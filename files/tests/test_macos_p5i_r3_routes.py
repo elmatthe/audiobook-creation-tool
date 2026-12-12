@@ -21,12 +21,12 @@ from pathlib import Path
 
 import pytest
 
-from shared import child_ownership
-from shared import ffmpeg_utils
-from shared import subprocess_utils as sp
-from shared.cancellation import ConversionCancelled
-from shared.job_control import JobController
-from tts import local_synthesis
+from act.runtime.process import ownership as child_ownership
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.runtime.process import subprocess_utils as sp
+from act.core.cancellation import ConversionCancelled
+from act.core.jobs import JobController
+from act.features.tts.engines import local_synthesis
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="POSIX containment is the Mac's")
 

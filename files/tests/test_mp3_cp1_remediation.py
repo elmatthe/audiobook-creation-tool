@@ -31,12 +31,13 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import config, job_control, job_ui, output_paths  # noqa: E402
-from shared.book_workspace import SharedMetadata, add_book, select_book, set_shared_metadata  # noqa: E402
-from shared.importing import IdFactory, ImportOptions  # noqa: E402
-from shared.job_control import JobAction, JobState  # noqa: E402
+from act.core import config, jobs as job_control, output_paths
+from act.ui import job_ui  # noqa: E402
+from act.core.book_workspace import SharedMetadata, add_book, select_book, set_shared_metadata  # noqa: E402
+from act.core.importing.importing import IdFactory, ImportOptions  # noqa: E402
+from act.core.jobs import JobAction, JobState  # noqa: E402
 
-from mp3 import mp3_plan, mp3_tool, mp3_workflow as wf  # noqa: E402
+from act.features.mp3 import plan as mp3_plan, panel as mp3_tool, workflow as wf  # noqa: E402
 
 import test_import_coordination as tic  # noqa: E402
 from test_import_coordination import RealThreads, RecordingThreads  # noqa: E402

@@ -20,8 +20,8 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared import config, output_paths as op
-from shared import paths as shared_paths
+from act.core import config, output_paths as op
+from act.core import paths as shared_paths
 from source_probe import application_python_files  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -37,7 +37,7 @@ ALL_TOOL_KEYS = ("tts", "m4b_converter", "mp3_tool", "m4b_maker", "cover", "m4b_
 def snapshot_with_base(tmp_path: Path, base: str = "") -> object:
     """An effective configuration snapshot pointing at a temporary base."""
     root = tmp_path / "fakerepo"
-    entry = root / "scripts" / "launcher.py"
+    entry = root / "src" / "act" / "app" / "act/app/launcher.py"
     entry.parent.mkdir(parents=True, exist_ok=True)
     entry.write_text("#\n", encoding="utf-8")
     body = f"""
@@ -45,7 +45,7 @@ def snapshot_with_base(tmp_path: Path, base: str = "") -> object:
 name = "Audiobook Creation Tool"
 version = "{config.DEFAULTS['project.version']}"
 python_min = "3.11"
-entry_point = "scripts/launcher.py"
+entry_point = "src/act/app/launcher.py"
 platforms = ["Windows", "MacOS"]
 
 [output]
@@ -212,7 +212,7 @@ def test_the_tool_parent_mapping_is_exactly_the_approved_six():
 
 def test_the_mapping_covers_every_registered_launcher_tool():
     """The registry must never drift from the launcher's six tools."""
-    import launcher
+    import act.app.launcher as launcher
 
     registered = [spec.key for spec in launcher.TOOLS]
     assert sorted(registered) == sorted(op.TOOL_OUTPUT_PARENTS)
@@ -1051,12 +1051,12 @@ def test_the_module_imports_no_tk_subprocess_or_network():
 def test_every_tool_panel_consumes_the_shared_service():
     """The guard flipped with the phase boundary: Phase 4 migrated all six."""
     tool_modules = [
-        "artwork/cover_resizer.py", "m4b/converter/m4b_converter.py",
-        "m4b/maker/m4b_maker.py", "m4b/metadata/m4b_metadata_editor.py",
-        "mp3/mp3_tool.py", "tts/epub2tts_gui.py",
+        "act/features/cover_image/panel.py", "act/features/m4b_converter/panel.py",
+        "act/features/m4b_maker/panel.py", "act/features/m4b_metadata/panel.py",
+        "act/features/mp3/panel.py", "act/features/tts/panel.py",
     ]
     for relative in tool_modules:
-        source = (REPO_ROOT / "scripts" / relative).read_text(encoding="utf-8")
+        source = (REPO_ROOT / "src" / relative).read_text(encoding="utf-8")
         assert "output_paths" in source, relative
         # Structural rather than a substring: the Converter's call now also
         # names the configuration its run was accepted with, so the exact call
@@ -1074,7 +1074,7 @@ def test_every_tool_panel_consumes_the_shared_service():
 
 def test_the_launcher_still_does_not_reserve_output():
     """The launcher hosts panels; it never claims an output directory."""
-    source = (REPO_ROOT / "scripts" / "launcher.py").read_text(encoding="utf-8")
+    source = (REPO_ROOT / "src" / "act" / "app" / "launcher.py").read_text(encoding="utf-8")
     assert "reserve_run_directory" not in source
 
 
@@ -1087,17 +1087,17 @@ def test_no_production_code_calls_the_legacy_output_helpers():
     batch planner are now the single authority for a destination.
     """
     callers = set()
-    for path in application_python_files(REPO_ROOT / "scripts"):
+    for path in application_python_files(REPO_ROOT / "src"):
         if path.name == "paths.py":
             continue
         source = path.read_text(encoding="utf-8")
         if "next_output_dir(" in source or "avoid_input_overwrite(" in source:
-            callers.add(path.relative_to(REPO_ROOT / "scripts").as_posix())
+            callers.add(path.relative_to(REPO_ROOT / "src").as_posix())
     assert callers == set(), f"legacy output helper still called by {sorted(callers)}"
 
 
 def test_the_legacy_helpers_survive_as_documented_dormant_api():
-    source = (REPO_ROOT / "scripts" / "shared" / "paths.py").read_text(
+    source = (REPO_ROOT / "src" / "act" / "core" / "paths.py").read_text(
         encoding="utf-8"
     )
     assert "def next_output_dir" in source
@@ -1108,13 +1108,13 @@ def test_the_legacy_helpers_survive_as_documented_dormant_api():
 def test_no_cleanup_or_post_exit_behaviour_exists_anywhere():
     import ast
 
-    for relative in ("shared/output_paths.py", "shared/preferences_ui.py", "launcher.py"):
-        source = (REPO_ROOT / "scripts" / relative).read_text(encoding="utf-8")
+    for relative in ("act/core/output_paths.py", "act/ui/preferences.py", "act/app/launcher.py"):
+        source = (REPO_ROOT / "src" / relative).read_text(encoding="utf-8")
         tree = ast.parse(source)
         called = {n.func.attr for n in ast.walk(tree)
                   if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}
         assert "rmtree" not in called, relative
-        for word in ("Clear Downloaded Data" if relative != "shared/preferences_ui.py" else "",):
+        for word in ("Clear Downloaded Data" if relative != "act/ui/preferences.py" else "",):
             if word:
                 assert word not in source, relative
 
@@ -1127,7 +1127,7 @@ def test_the_cleanup_flow_still_deletes_nothing_from_the_gui():
     starts a separate process — so this module still may not contain a deletion
     primitive, a process spawn, or the coordinator itself.
     """
-    from shared import preferences_ui
+    from act.ui import preferences as preferences_ui
 
     source = Path(preferences_ui.__file__).read_text(encoding="utf-8")
     assert "CLEANUP_PLACEHOLDER_TEXT" in source
@@ -1138,10 +1138,10 @@ def test_the_cleanup_flow_still_deletes_nothing_from_the_gui():
 
 def test_the_two_approved_exceptions_exist_and_no_others():
     """Phase 5 added exactly the two destination exceptions Decision 10A allows."""
-    cover = (REPO_ROOT / "scripts" / "artwork" / "cover_resizer.py").read_text(
+    cover = (REPO_ROOT / "src" / "act" / "features" / "cover_image" / "panel.py").read_text(
         encoding="utf-8"
     )
-    maker = (REPO_ROOT / "scripts" / "m4b" / "maker" / "m4b_maker.py").read_text(
+    maker = (REPO_ROOT / "src" / "act" / "features" / "m4b_maker" / "panel.py").read_text(
         encoding="utf-8"
     )
     assert "Save beside source images" in cover
@@ -1149,9 +1149,9 @@ def test_the_two_approved_exceptions_exist_and_no_others():
     assert "Choose custom destination" in maker
 
     # No third exception route arrived anywhere.
-    for relative in ("m4b/converter/m4b_converter.py", "mp3/mp3_tool.py",
-                     "m4b/metadata/m4b_metadata_editor.py", "tts/epub2tts_gui.py"):
-        source = (REPO_ROOT / "scripts" / relative).read_text(encoding="utf-8")
+    for relative in ("act/features/m4b_converter/panel.py", "act/features/mp3/panel.py",
+                     "act/features/m4b_metadata/panel.py", "act/features/tts/panel.py"):
+        source = (REPO_ROOT / "src" / relative).read_text(encoding="utf-8")
         assert "Save beside source" not in source
         assert "custom destination" not in source.lower()
 
@@ -1163,7 +1163,7 @@ def test_no_plan_three_importing_behaviour_arrived():
 
 
 def test_the_version_is_unchanged():
-    from shared.version import VERSION
+    from act.core.version import VERSION
 
     # v0.8.2 Phase 7 release-candidate identity (v0.8.1 is the published release).
     # This pins the application version without asserting publication.

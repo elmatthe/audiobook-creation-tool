@@ -29,10 +29,10 @@ import pytest
 Image = pytest.importorskip("PIL.Image")
 pytest.importorskip("tkinter")
 
-from shared import job_control as jc  # noqa: E402
-from shared import output_paths as op  # noqa: E402
+from act.core import jobs as jc  # noqa: E402
+from act.core import output_paths as op  # noqa: E402
 
-from artwork import cover_resizer as cr  # noqa: E402
+from act.features.cover_image import panel as cr  # noqa: E402
 
 # The shared fixtures and helpers of the Cover job tests: the panel factory, the inline runner, the replacement arming.
 from test_cover_jobs import (  # noqa: E402,F401  (fixtures are used by name)

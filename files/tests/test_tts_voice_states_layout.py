@@ -37,10 +37,10 @@ import pytest
 #: Every voice state here is offered on every platform (one engine policy since v0.9.0 P01-E; until then this suite ran
 #: on a Mac through the policy's Windows seam, for Chatterbox Turbo). A run on a Mac is never Windows-native evidence.
 
-from shared import ui_theme
-from shared.job_control import JobAction
-from tts import epub2tts_gui as panel_module
-from tts import omnivoice_runtime as ov
+from act.ui import theme as ui_theme
+from act.core.jobs import JobAction
+from act.features.tts import panel as panel_module
+from act.features.tts.engines.omnivoice import runtime as ov
 
 from test_tts_appearance import (  # noqa: F401 - fixtures are used by name
     KOKORO,

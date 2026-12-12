@@ -47,7 +47,7 @@ REPO_ROOT = HERE.parents[4]
 def main() -> int:
     config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     app_root = Path(config["app_root"])
-    sys.path.insert(0, str(app_root / "scripts"))
+    sys.path.insert(0, str(app_root / "src"))
     sys.path.insert(0, str(HERE))
     record = Path(config["record"])
 
@@ -55,7 +55,8 @@ def main() -> int:
         with open(record, "a", encoding="utf-8") as sink:
             sink.write(json.dumps({"kind": kind, "at": time.monotonic(), **facts}) + "\n")
 
-    from shared import bootstrap, long_paths
+    from act.runtime.bootstrap import bootstrap
+    from act.runtime import long_paths
 
     if Path(bootstrap.REPO_ROOT).resolve() != app_root.resolve() or app_root.resolve() == REPO_ROOT.resolve():
         raise SystemExit(f"refused: setup would run on {bootstrap.REPO_ROOT}, not the disposable copy {app_root}")

@@ -31,19 +31,19 @@ from pathlib import Path
 
 import pytest
 
-from shared import app_python as app_python_paths
-from shared import engine_policy
-from shared import env_ownership
-from shared import env_paths
-from shared import optional_setup_protocol as proto
-from shared import venv_layout
-from tts import model_assets as assets
-from tts import optional_setup as osu
-from tts import optional_setup_health as osh
-from tts import optional_setup_lifecycle as osl
-from tts import optional_setup_worker as worker
-from tts import runtime_support
-from tts import setup_support
+from act.runtime.env import python as app_python_paths
+from act.runtime import engine_policy
+from act.runtime.env import env_ownership
+from act.runtime.env import env_paths
+from act.runtime.setup import protocol as proto
+from act.runtime.env import venv_layout
+from act.runtime.setup import model_assets as assets
+from act.runtime.setup import planner as osu
+from act.runtime.setup import health as osh
+from act.runtime.setup import lifecycle as osl
+from act.runtime.setup import worker
+from act.runtime import support as runtime_support
+from act.runtime.setup import downloads as setup_support
 from engine_test_support import make_managed_python, make_parent
 from test_runtime_support import machine_guard_as_on_this_host, windows_file_locks_on_this_host
 
@@ -110,9 +110,9 @@ def sandbox(tmp_path, monkeypatch):
     # v0.9.0 P03-D (found natively on macOS): what setup records about the copy it set up (the Kokoro proof,
     # ``bootstrap.record_kokoro_proof``) is aimed at ``bootstrap.REPO_ROOT``, which in production is that copy; here it
     # is the sandbox too, so a checkout that has its own Kokoro is never written to (the session guard refused it).
-    from shared import bootstrap as _bootstrap
+    from act.runtime.bootstrap import bootstrap as _bootstrap
     monkeypatch.setattr(_bootstrap, "REPO_ROOT", tmp_path)
-    (tmp_path / "scripts").mkdir()
+    (tmp_path / "src").mkdir()
     monkeypatch.setattr(sys, "platform", "win32")
     windows_file_locks_on_this_host(monkeypatch)  # the locks' Windows branch, with a real lock under it on any host
     machine_guard_as_on_this_host(monkeypatch)  # a Windows kernel mutex: off Windows, the guard's own host answer
@@ -167,7 +167,7 @@ WHEEL = b"w" * 13
 
 @pytest.fixture
 def tiny_assets(monkeypatch):
-    """Tiny stand-ins for the pinned upstream tables (``tts.model_assets``), so a 'model' is a few bytes of b"k"."""
+    """Tiny stand-ins for the pinned upstream tables (``act.runtime.setup.model_assets``), so a 'model' is a few bytes of b"k"."""
     monkeypatch.setattr(assets, "KOKORO_FILES", {"config.json": pin(4), "kokoro-v1_0.pth": pin(40),
                                                  **{assets.kokoro_voice_name(v): pin(5) for v in osu.kokoro_roster()}})
     monkeypatch.setattr(assets, "SPACY_WHEEL_SIZE", len(WHEEL))
@@ -207,10 +207,10 @@ KOKORO_LOCK = b'version = 1\nrequires-python = "==3.12.*"\n'
 
 
 def kokoro_engine(root: Path, monkeypatch, state: str = "ready", reason: str = "") -> Path:
-    """v0.8.2 Phase 5C: Kokoro's packages live in its own environment (``shared.kokoro_env``). Unless a test says
+    """v0.8.2 Phase 5C: Kokoro's packages live in its own environment (``act.runtime.env.kokoro_env``). Unless a test says
     otherwise that environment is installed and vouched for -- what these tests always assumed of the app's own packages
     -- with a stand-in interpreter and a tiny project in the sandbox. Returns the stand-in interpreter."""
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     project = root / "env" / "projects" / "kokoro"
     project.mkdir(parents=True, exist_ok=True)
@@ -321,9 +321,9 @@ def test_an_unknown_component_keeps_its_own_refusal_words():
 
 
 def test_constants_repeated_for_the_pre_venv_path_agree_with_their_authorities():
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
-    from shared import uv_runner
+    from act.runtime.env import uv as uv_runner
 
     # (v0.9.0 P01-C: the margin was pinned through QWEN3_DISK_MARGIN_BYTES, removed with the engine; OmniVoice's is the
     # same installer margin, and the main interpreter is this copy's managed CPython's minor version.)
@@ -569,7 +569,7 @@ def test_busy_is_reported_and_never_acquires(world):
 def test_unknown_and_changed_estimates_are_never_passed_off_as_known(world, monkeypatch):
     # The engine download is what its lock installs; a changed figure is a new plan (v0.9.0 P01-C: was Qwen3's wheel
     # set; until P01-D Chatterbox's engine, now Kokoro's).
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     kokoro_engine(world, monkeypatch, state="absent")
     before = as_json([K], health={K: True})
@@ -939,7 +939,7 @@ def test_the_launch_is_an_argv_list_from_scripts_with_no_ambient_python_settings
     python = proto.main_console_python(root)
     python.parent.mkdir(parents=True)
     python.write_bytes(b"")
-    worker_file = root / "scripts" / "tts" / "optional_setup_worker.py"
+    worker_file = root / "src" / "act" / "runtime" / "setup" / "worker.py"
     worker_file.parent.mkdir(parents=True)
     worker_file.write_text("", encoding="utf-8")
     request = proto.new_request(proto.ACTION_PLAN, [K], session=SESSION)
@@ -947,9 +947,9 @@ def test_the_launch_is_an_argv_list_from_scripts_with_no_ambient_python_settings
     env = {"PATH": "x", "PYTHONPATH": "evil", "PYTHONHOME": "evil", "PYTHONSTARTUP": "evil", "VIRTUAL_ENV": "v",
            "pythonpath": "evil"}
     spec = proto.worker_launch(root, path, SESSION, base_env=env)
-    assert spec.argv == (str(python), "-E", "-s", "-m", "tts.optional_setup_worker", "--request", str(path),
+    assert spec.argv == (str(python), "-E", "-s", str(worker_file), "--request", str(path),
                          "--result", str(path.with_name("result.json")), "--session", SESSION)
-    assert spec.cwd == root / "scripts" and spec.env == {"PATH": "x"}
+    assert spec.cwd == root / "src" and spec.env == {"PATH": "x"}
     for other in (root / "env" / ".venv" / "Scripts" / "pythonw.exe", Path(sys._base_executable),
                   root / ".venv" / "Scripts" / "python.exe",  # v0.9.0 P03-C: the earlier place is not the app's
                   runtime_support.repo_root() / ".venv-engines" / "omnivoice" / "Scripts" / "python.exe"):
@@ -1155,13 +1155,12 @@ HEAVY = ("torch", "kokoro", "chatterbox", "huggingface_hub", "spacy", "numpy", "
 
 @pytest.fixture(scope="module")
 def app(tmp_path_factory):
-    """A disposable copy of the app: its scripts, an empty ``files/``, and a pip-less ``.venv`` built from the base
+    """A disposable copy of the app: its application source, an empty ``files/``, and a pip-less ``.venv`` built from the base
     CPython 3.12 with a tripwire ``sitecustomize``. Nothing of the real installation is used or touched. On POSIX the
     copy has its own base Python where setup puts it, and the venv is made from that (:func:`venv_base`)."""
     root = tmp_path_factory.mktemp("disposable-app")
-    for package in ("shared", "tts"):
-        shutil.copytree(REPO / "scripts" / package, root / "scripts" / package,
-                        ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(REPO / "src" / "act", root / "src" / "act",
+                    ignore=shutil.ignore_patterns("__pycache__"))
     (root / "files").mkdir()
     make_venv(venv_base(root), root / "env" / ".venv")
     python = proto.main_console_python(root)
@@ -1251,8 +1250,8 @@ def test_the_worker_runs_in_the_apps_environment_and_acquires_nothing(app):
     assert len(probes) == len(probed) and all(p.startswith(head + " ") for p in probes), probes
     modules = child_modules(app, run.process.pid)
     assert not [m for m in modules if m.split(".")[0] in HEAVY]
-    ours = {m: f for m, f in modules.items() if m.split(".")[0] in ("shared", "tts") and f}
-    assert ours and all(venv_layout.is_within(app / "scripts", f) for f in ours.values())
+    ours = {m: f for m, f in modules.items() if (m == "act" or m.startswith("act.")) and f}
+    assert ours and all(venv_layout.is_within(app / "src", f) for f in ours.values())
     assert sorted(p.name for p in (app / "files").iterdir()) == ["runtime-data"]
     # v0.9.0 P03-B: the copy's own base Python (put there by the fixture) is in env/python, no longer in runtime data
     assert sorted(p.name for p in (app / "files" / "runtime-data").iterdir()) == ["optional-setup"]
@@ -1312,20 +1311,19 @@ def test_negative_control_the_base_interpreter_is_refused_by_the_worker_itself(a
     path = proto.write_request(app, request)
     argv = list(proto.worker_launch(app, path, session).argv)
     argv[0] = str(Path(getattr(sys, "_base_executable", "") or sys.executable))
-    done = subprocess.run(argv, cwd=app / "scripts", capture_output=True, text=True, timeout=120)
+    done = subprocess.run(argv, cwd=app / "src", capture_output=True, text=True, timeout=120)
     result = proto.decode_result(proto.read_message_file(path.with_name("result.json")), request_id=request.request_id)
     assert done.returncode == 4 and result["error"]["code"] == proto.WRONG_INTERPRETER
 
 
 def test_negative_control_an_ambient_pythonpath_cannot_choose_the_workers_code(app, tmp_path):
     planted = tmp_path / "planted"
-    (planted / "tts").mkdir(parents=True)
+    (planted / "act").mkdir(parents=True)
     marker = tmp_path / "PLANTED-RAN"
-    (planted / "tts" / "__init__.py").write_text("", encoding="utf-8")
-    (planted / "tts" / "optional_setup_worker.py").write_text(
+    (planted / "act" / "__init__.py").write_text(
         f"open({str(marker)!r}, 'w').close()\n", encoding="utf-8")
-    # The scripts/ folder precedes PYTHONPATH for -m, so a planted 'tts' alone cannot prove -E. A planted stdlib module
-    # can: PYTHONPATH precedes the standard library, so without -E this 'argparse' would be the one imported.
+    # The direct entry's source path takes precedence for act. A planted argparse still proves -E
+    # ignores PYTHONPATH, which otherwise precedes the standard library.
     (planted / "argparse.py").write_text(f"open({str(marker)!r}, 'w').close()\n", encoding="utf-8")
     session = proto.new_token()
     request = proto.new_request(proto.ACTION_PLAN, [K], session=session)
@@ -1342,34 +1340,39 @@ def test_negative_control_an_ambient_pythonpath_cannot_choose_the_workers_code(a
 # Task C — the pre-venv import set, proved in a bare interpreter
 # --------------------------------------------------------------------------- #
 FORBIDDEN_PRE_VENV = ("subprocess", "socket", "ssl", "urllib.request", "http.client", "tkinter", "_tkinter",
-                      "threading", "ctypes", "tts.setup_support", "tts.omnivoice_setup", "shared.process_containment",
-                      "shared.bootstrap")
-# v0.9.0 P01-B: tts.qwen3_process became shared.process_containment and the download/command half of tts.qwen3_setup
-# became tts.setup_support (both forbidden here); tts.runtime_support (the engine-neutral half of tts.qwen3_runtime:
-# repo root, links, hashing, locks) imports only the standard library and shared.venv_layout at module level.
-#: v0.8.0 Phase 3: estimating OmniVoice reads its shipped manifest through ``tts.omnivoice_runtime`` (and its reference
+                      "threading", "ctypes", "act.runtime.setup.downloads", "act.features.tts.engines.omnivoice.setup", "act.runtime.process.job",
+                      "act.runtime.bootstrap.bootstrap")
+# v0.9.0 P01-B: tts.qwen3_process became act.runtime.process.job and the download/command half of tts.qwen3_setup
+# became act.runtime.setup.downloads (both forbidden here); act.runtime.support (the engine-neutral half of tts.qwen3_runtime:
+# repo root, links, hashing, locks) imports only the standard library and act.runtime.env.venv_layout at module level.
+#: v0.8.0 Phase 3: estimating OmniVoice reads its shipped manifest through ``act.features.tts.engines.omnivoice.runtime`` (and its reference
 #: list module), both standard-library only like the rest of this set -- never the installer, torch or OmniVoice.
-# macOS P4C: shared.engine_policy (standard library only, process-free) answers which engines a platform offers.
-# v0.8.2 Phase 5A: the engine registry and the engines' uv lock identity (shared.engine_env -> shared.uv_runner,
+# macOS P4C: act.runtime.engine_policy (standard library only, process-free) answers which engines a platform offers.
+# v0.8.2 Phase 5A: the engine registry and the engines' uv lock identity (act.runtime.env.engine_env -> act.runtime.env.uv,
 # whose only process-starting code imports subprocess where it runs) are standard library only and process-free too.
 # v0.9.0 P01-C: tts.qwen3_runtime (and its estimate) went with the engine; it is no longer imported here. P01-D:
 # shared.chatterbox_env went with Chatterbox Turbo.
-# v0.8.2 Phase 9B-1U: shared.record_access (the one read of the installed-state records, through engine_env and
+# v0.8.2 Phase 9B-1U: act.runtime.env.records (the one read of the installed-state records, through engine_env and
 # model_assets) imports only contextlib, contextvars, pathlib and typing: standard library only and process-free.
-#: v0.9.0 P01-E: ``shared.engine_lease`` too -- ``tts.runtime_support.setup_lock_path`` takes the setup lock's place from
-#: it, the one definition of ``files/runtime-data/locks``; standard library only (and ``shared.venv_layout``), as the
+#: v0.9.0 P01-E: ``act.runtime.env.leases`` too -- ``act.runtime.support.setup_lock_path`` takes the setup lock's place from
+#: it, the one definition of ``files/runtime-data/locks``; standard library only (and ``act.runtime.env.venv_layout``), as the
 #: bootstrap that runs it before any environment exists requires, and still held to FORBIDDEN_PRE_VENV here.
-ALLOWED_PROJECT = {"shared", "shared.engine_env", "shared.engine_lease", "shared.engine_policy", "shared.kokoro_env",
-                   "shared.env_ownership", "shared.env_paths", "shared.optional_setup_protocol", "shared.record_access",
-                   "shared.spacy_store", "shared.uv_runner", "shared.venv_integrity", "shared.venv_layout", "tts",
-                   "tts.clone_references", "tts.engines", "tts.engines.registry", "tts.model_assets",
-                   "tts.omnivoice_runtime", "tts.optional_setup", "tts.runtime_support",
-                   "tts.voice_registry"}
+ALLOWED_PROJECT = {
+    "act", "act.core", "act.core.paths", "act.core.version",
+    "act.features", "act.features.tts", "act.features.tts.engines",
+    "act.features.tts.engines.clone_references", "act.features.tts.engines.omnivoice",
+    "act.features.tts.engines.omnivoice.runtime", "act.features.tts.voices",
+    "act.runtime", "act.runtime.assets", "act.runtime.assets.spacy_store", "act.runtime.engine_policy",
+    "act.runtime.engines", "act.runtime.env", "act.runtime.env.engine_env", "act.runtime.env.env_ownership",
+    "act.runtime.env.env_paths", "act.runtime.env.integrity", "act.runtime.env.kokoro_env", "act.runtime.env.leases",
+    "act.runtime.env.records", "act.runtime.env.uv", "act.runtime.env.venv_layout", "act.runtime.setup",
+    "act.runtime.setup.model_assets", "act.runtime.setup.planner", "act.runtime.setup.protocol", "act.runtime.support",
+}
 PRE_VENV_PROBE = '''\
 import json, sys
 sys.path.insert(0, {scripts!r})
-from shared import optional_setup_protocol
-from tts import optional_setup
+from act.runtime.setup import protocol as optional_setup_protocol
+from act.runtime.setup import planner as optional_setup
 {extra}
 optional_setup.plan_to_json(optional_setup.estimate(optional_setup_protocol.COMPONENTS))
 print(json.dumps(sorted(sys.modules)))
@@ -1378,7 +1381,7 @@ print(json.dumps(sorted(sys.modules)))
 
 def pre_venv_modules(tmp_path: Path, extra: str = "") -> list[str]:
     base = Path(getattr(sys, "_base_executable", "") or sys.executable)
-    probe = PRE_VENV_PROBE.format(scripts=str(REPO / "scripts"), extra=extra)
+    probe = PRE_VENV_PROBE.format(scripts=str(REPO / "src"), extra=extra)
     done = subprocess.run([str(base), "-I", "-S", "-c", probe], cwd=tmp_path, capture_output=True, text=True,
                           timeout=120)
     assert done.returncode == 0, done.stderr
@@ -1386,9 +1389,9 @@ def pre_venv_modules(tmp_path: Path, extra: str = "") -> list[str]:
 
 
 def pre_venv_violations(modules: list[str]) -> list[str]:
-    project = {m for m in modules if m.split(".")[0] in ("shared", "tts")}
+    project = {m for m in modules if m == "act" or m.startswith("act.")}
     foreign = [m for m in modules if m.split(".")[0] not in sys.stdlib_module_names
-               and m.split(".")[0] not in ("shared", "tts", "__main__")]
+               and m.split(".")[0] not in ("act", "__main__")]
     return sorted(set(foreign) | (project - ALLOWED_PROJECT) | {m for m in FORBIDDEN_PRE_VENV if m in modules})
 
 
@@ -1400,19 +1403,19 @@ def test_the_pre_venv_planning_path_is_standard_library_only_and_process_free(tm
 
 def test_negative_control_the_pre_venv_check_catches_the_installer_and_its_network_modules(tmp_path):
     # (v0.9.0 P01-C: the installer imported here was tts.qwen3_setup, removed with the engine; OmniVoice's is one too.)
-    modules = pre_venv_modules(tmp_path, extra="from tts import omnivoice_setup")
+    modules = pre_venv_modules(tmp_path, extra="from act.features.tts.engines.omnivoice import setup")
     violations = pre_venv_violations(modules)
-    assert {"tts.omnivoice_setup", "subprocess", "socket"} <= set(violations)
+    assert {"act.features.tts.engines.omnivoice.setup", "subprocess", "socket"} <= set(violations)
     assert not [m for m in modules if "qwen" in m or "chatterbox" in m], \
         "no retired Qwen3 or Chatterbox Turbo module is importable, let alone imported"
 
 
 def test_negative_control_the_pre_venv_check_catches_the_shared_setup_support_and_containment(tmp_path):
-    """v0.9.0 P01-B: the download and command half of the installers is ``tts.setup_support`` (it contains every command
-    through ``shared.process_containment``); importing it before the venv is caught the same way."""
-    modules = pre_venv_modules(tmp_path, extra="from tts import setup_support")
+    """v0.9.0 P01-B: the download and command half of the installers is ``act.runtime.setup.downloads`` (it contains every command
+    through ``act.runtime.process.job``); importing it before the venv is caught the same way."""
+    modules = pre_venv_modules(tmp_path, extra="from act.runtime.setup import downloads")
     violations = pre_venv_violations(modules)
-    assert {"tts.setup_support", "shared.process_containment", "subprocess", "socket"} <= set(violations)
+    assert {"act.runtime.setup.downloads", "act.runtime.process.job", "subprocess", "socket"} <= set(violations)
 
 
 # --------------------------------------------------------------------------- #
@@ -1445,7 +1448,7 @@ def test_planning_the_real_installation_is_read_only_offline_and_never_claims_un
     assert all(c["readiness"] in proto.READINESS for c in data["components"])
     # Since 5C an engine is ready only on its environment's receipt, written after that environment's proof; a
     # checkout holding such an environment (and the verified model) is ready without any health fact here.
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     assert component(data, K)["readiness"] != proto.READY or kokoro_env.assess(REPO).state == kokoro_env.READY
     assert data["hardware"]["gpu"]["probed"] is False
@@ -1663,7 +1666,7 @@ def test_an_unsupported_choice_cannot_be_consented_even_from_the_estimate(world,
 # P05B Stage 1 — Task B: fail-closed publication, claims, untrustworthy results
 # =========================================================================== #
 def stand_in_spec(root: Path, request_path: Path) -> proto.LaunchSpec:
-    return proto.LaunchSpec(("never-started",), root / "scripts", {}, request_path,
+    return proto.LaunchSpec(("never-started",), root / "src", {}, request_path,
                             request_path.with_name(proto.RESULT_NAME))
 
 
@@ -1934,9 +1937,8 @@ def plain_app(tmp_path_factory):
     on purpose, to prove that cancelling, timing out or finishing a run ends every one of them. Its venv is made as
     :func:`app`'s is."""
     root = tmp_path_factory.mktemp("disposable-plain-app")
-    for package in ("shared", "tts"):
-        shutil.copytree(REPO / "scripts" / package, root / "scripts" / package,
-                        ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(REPO / "src" / "act", root / "src" / "act",
+                    ignore=shutil.ignore_patterns("__pycache__"))
     (root / "files").mkdir()
     make_venv(venv_base(root), root / "env" / ".venv")
     return root
@@ -2020,7 +2022,7 @@ def test_a_failing_event_callback_cannot_strand_the_worker(plain_app, tmp_path):
     spec = proto.worker_launch(plain_app, path, session)
     cancel = str(path.with_name(proto.CANCEL_NAME))
     script = ("import os, time\n"
-              "from shared import optional_setup_protocol as p\n"
+              "from act.runtime.setup import protocol as p\n"
               f"for i in range({count}):\n"
               f"    print(p.encode_event({request.request_id!r}, i, 'progress', {{'i': i, 'pad': 'x' * 100}}), "
               "flush=True)\n"
@@ -2043,7 +2045,7 @@ def test_a_failing_event_callback_cannot_strand_the_worker(plain_app, tmp_path):
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows Job Object containment")
 def test_a_worker_that_cannot_be_contained_is_never_run(plain_app, tmp_path, monkeypatch):
-    from shared import process_containment
+    from act.runtime.process import job as process_containment
 
     def refused():
         raise OSError(5, "job objects are not allowed here")
@@ -2072,8 +2074,8 @@ POSIX_GROUPS = pytest.mark.skipif(os.name == "nt", reason="POSIX process groups 
 
 
 def ownership():
-    """``shared.child_ownership``: the module the run's POSIX group rule is (imported where it is used)."""
-    from shared import child_ownership
+    """``act.runtime.process.ownership``: the module the run's POSIX group rule is (imported where it is used)."""
+    from act.runtime.process import ownership as child_ownership
 
     return child_ownership
 
@@ -2092,7 +2094,7 @@ def end_by_identity(*identities) -> None:
 def test_a_valid_result_stays_valid_when_a_grandchild_outlives_the_worker(plain_app, tmp_path):
     def publish(request, spec):
         return ("from pathlib import Path\n"
-                "from shared import optional_setup_protocol as p\n"
+                "from act.runtime.setup import protocol as p\n"
                 f"p.publish_once(Path({str(spec.result_path)!r}), p.encode(p.make_result({request.request_id!r}, "
                 "p.SUCCEEDED, plan={'stand-in': True})))\n")
     run, worker_pid, grandchild_pid = tree_run(plain_app, tmp_path, publish)
@@ -2174,7 +2176,7 @@ def test_ending_a_workers_group_leaves_unrelated_processes_alone(plain_app, tmp_
 def test_the_client_does_not_reap_the_worker_before_its_group_is_ended(plain_app, tmp_path, monkeypatch):
     """What the wizard and Install & Continue call: ``optional_setup_client.run`` watches the worker without reaping
     it, so the run's end still ends a grandchild the worker left behind."""
-    from shared import optional_setup_client as client
+    from act.runtime.setup import client
 
     grand, own = tmp_path / "grand.pid", tmp_path / "own.pid"
     script = ("import os, subprocess, sys, time\n"
@@ -2198,10 +2200,10 @@ def test_the_client_does_not_reap_the_worker_before_its_group_is_ended(plain_app
 def test_without_the_ownership_module_a_posix_worker_is_never_started(plain_app, tmp_path, monkeypatch):
     """Partial start-up fails closed: nothing could later prove which group is the worker's, so it never runs."""
     import shared
-    from shared import process_containment
+    from act.runtime.process import job as process_containment
 
     monkeypatch.delattr(shared, "child_ownership", raising=False)
-    monkeypatch.setitem(sys.modules, "shared.child_ownership", None)  # the import now fails
+    monkeypatch.setitem(sys.modules, "act.runtime.process.ownership", None)  # the import now fails
     session = proto.new_token()
     request = proto.new_request(proto.ACTION_PLAN, [K], session=session)
     spec = proto.worker_launch(plain_app, proto.write_request(plain_app, request), session)
@@ -2261,7 +2263,7 @@ def test_a_job_keeps_the_released_windows_path_on_every_platform(plain_app, monk
 def success_code(request: proto.Request, spec: proto.LaunchSpec, verified=()) -> str:
     """Code for a stand-in worker that publishes its own valid success, as the real worker does, and then exits."""
     return ("from pathlib import Path\n"
-            "from shared import optional_setup_protocol as p\n"
+            "from act.runtime.setup import protocol as p\n"
             f"p.publish_once(Path({str(spec.result_path)!r}), p.encode(p.make_result({request.request_id!r}, "
             f"p.SUCCEEDED, plan={{'stand-in': True}}, verified={list(verified)!r})))\n")
 
@@ -2402,7 +2404,7 @@ def test_an_install_success_with_unconfirmed_cleanup_keeps_what_was_proved_but_i
         plain_app, tmp_path, monkeypatch):
     """What was installed and proved stays named (``verified``: the caller can still use it), but the outcome is a
     containment failure and its text never reads as an unqualified "Installed and checked"."""
-    from shared import optional_setup_client as client
+    from act.runtime.setup import client
 
     no_time_to_confirm(monkeypatch)
     request = stand_in_install_request()
@@ -2464,7 +2466,7 @@ def test_cancel_and_timeout_with_unconfirmed_cleanup_are_containment_failures(pl
 def test_the_client_reports_a_containment_failure_instead_of_the_workers_success(plain_app, tmp_path, monkeypatch):
     """The public caller (``optional_setup_client.run``: the wizard and Install & Continue) receives the containment
     failure, not the success the worker published."""
-    from shared import optional_setup_client as client
+    from act.runtime.setup import client
 
     answers = no_time_to_confirm(monkeypatch)
     grand = tmp_path / "grand.pid"
@@ -2475,7 +2477,7 @@ def test_the_client_reports_a_containment_failure_instead_of_the_workers_success
         _, request_id = proto.check_exchange_path(root, str(spec.request_path), proto.REQUEST_NAME)
         script = ("import os, subprocess, sys, time\n"
                   "from pathlib import Path\n"
-                  "from shared import optional_setup_protocol as p\n"
+                  "from act.runtime.setup import protocol as p\n"
                   f"subprocess.Popen([sys.executable, '-c', {GRANDCHILD_CODE!r}, {str(grand)!r}])\n"
                   f"while not (os.path.exists({str(grand)!r}) and open({str(grand)!r}).read()): time.sleep(0.02)\n"
                   f"p.publish_once(Path({str(spec.result_path)!r}), p.encode(p.make_result({request_id!r}, "
@@ -2533,7 +2535,7 @@ def test_a_job_run_keeps_the_workers_own_success_on_every_platform(plain_app, mo
 #: ``python -m venv`` makes ``.venv/bin/python`` a symlink only off Windows; Windows' rule is pinned further below.
 POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="python -m venv makes interpreter links only off Windows")
 #: Where setup's stage 0 puts a fresh copy's own base CPython, relative to the copy (v0.8.2 Phase 9, finding 9A-03):
-#: the uv-managed folder, ``shared.app_python.managed``. ``proto.app_python`` never resolves to the interpreter of v0.8.1
+#: the uv-managed folder, ``act.runtime.env.python.managed``. ``proto.app_python`` never resolves to the interpreter of v0.8.1
 #: and earlier (``files/runtime-data/python``, retired in v0.9.0 P02-A).
 BASE_HOME = app_python_paths.managed(Path(), "darwin").parent.parent
 BASE = BASE_HOME.as_posix()
@@ -2620,7 +2622,8 @@ def request_names(root: Path) -> set:
 
 
 def test_the_app_python_location_agrees_with_setup_and_the_integrity_check():
-    from shared import bootstrap, venv_integrity
+    from act.runtime.bootstrap import bootstrap
+    from act.runtime.env import integrity as venv_integrity
 
     # v0.9.0 P02-A: the historical place both named (files/runtime-data/python) is gone from both; the one resolver
     # names the managed interpreter, whatever the copy's .venv says.
@@ -2650,12 +2653,12 @@ def test_a_real_venv_link_into_this_copys_own_python_is_accepted(linked_copy):
     assert chain and chain[-1][1] == str(proto.app_python(root))  # what -m venv really made: links ending at the base
     assert venv_layout.unsafe_component(root, python) == python  # the general rule still calls it a link (unchanged)
     assert proto.interpreter_problem(root) == ""
-    worker_file = root / "scripts" / "tts" / "optional_setup_worker.py"
+    worker_file = root / "src" / "act" / "runtime" / "setup" / "worker.py"
     worker_file.parent.mkdir(parents=True)
     worker_file.write_text("", encoding="utf-8")
     path = proto.write_request(root, proto.new_request(proto.ACTION_PLAN, [K], session=SESSION))
     spec = proto.worker_launch(root, path, SESSION, base_env={"PATH": "x", "PYTHONPATH": "evil", "VIRTUAL_ENV": "v"})
-    assert spec.argv[:5] == (str(python), "-E", "-s", "-m", "tts.optional_setup_worker") and spec.env == {"PATH": "x"}
+    assert spec.argv[:5] == (str(python), "-E", "-s", "-m", "act.runtime.setup.worker") and spec.env == {"PATH": "x"}
 
 
 @POSIX_ONLY
@@ -2870,10 +2873,10 @@ def test_only_the_environments_own_console_python_may_be_a_link(linked_copy):
 def test_the_worker_started_from_the_venv_link_attests_its_own_home(app):
     python = proto.main_console_python(app)
     assert python.is_symlink()
-    code = ("import sys; from pathlib import Path; from shared import optional_setup_protocol as p; "
+    code = ("import sys; from pathlib import Path; from act.runtime.setup import protocol as p; "
             "root = Path(sys.argv[1]); print(repr(p.execution_home_problem(root))); "
             "print(repr(p.worker_home_problem(root)))")
-    done = subprocess.run([str(python), "-E", "-s", "-c", code, str(app)], cwd=app / "scripts", capture_output=True,
+    done = subprocess.run([str(python), "-E", "-s", "-c", code, str(app)], cwd=app / "src", capture_output=True,
                           text=True, timeout=60)
     assert done.returncode == 0 and done.stdout.split() == ["''", "''"], (done.stdout, done.stderr)
 
@@ -2888,17 +2891,18 @@ def test_a_worker_started_by_hand_from_another_copys_python_refuses_itself(app, 
     make_venv(proto.app_python(rogue), rogue / "env" / ".venv")
     relink(rogue / "env" / ".venv" / "bin" / "python3.12", proto.app_python(app))
     python = proto.main_console_python(rogue)
-    show = ("import sys; from pathlib import Path; from shared import optional_setup_protocol as p; "
+    show = ("import sys; from pathlib import Path; from act.runtime.setup import protocol as p; "
             "print(repr(p.execution_home_problem(Path(sys.argv[1]))))")
-    shown = subprocess.run([str(python), "-E", "-s", "-c", show, str(rogue)], cwd=rogue / "scripts",
+    shown = subprocess.run([str(python), "-E", "-s", "-c", show, str(rogue)], cwd=rogue / "src",
                            capture_output=True, text=True, timeout=60)
     assert shown.stdout.strip() == "''", shown  # the old self-check alone would have let it run
     session = proto.new_token()
     request = proto.new_request(proto.ACTION_PLAN, [K], session=session)
     path = proto.write_request(rogue, request)
-    argv = [str(python), "-E", "-s", "-m", proto.WORKER_MODULE, "--request", str(path), "--result",
+    argv = [str(python), "-E", "-s",
+            str(rogue / "src" / "act" / "runtime" / "setup" / "worker.py"), "--request", str(path), "--result",
             str(path.with_name(proto.RESULT_NAME)), "--session", session]
-    done = subprocess.run(argv, cwd=rogue / "scripts", capture_output=True, text=True, timeout=120)
+    done = subprocess.run(argv, cwd=rogue / "src", capture_output=True, text=True, timeout=120)
     result = proto.decode_result(proto.read_message_file(path.with_name(proto.RESULT_NAME)),
                                  request_id=request.request_id)
     assert done.returncode == proto.EXIT_CODES[proto.REFUSED], (done.stdout, done.stderr)
@@ -2909,7 +2913,7 @@ def test_a_worker_started_by_hand_from_another_copys_python_refuses_itself(app, 
 def test_the_real_worker_refuses_a_consent_that_is_not_the_reviewed_plan_and_acquires_nothing(app):
     """Through the real client and worker: a consent whose byte budget or fingerprint differs from the plan that was
     shown is refused before anything is spent, downloaded or written outside the request folders."""
-    from shared import optional_setup_client as client
+    from act.runtime.setup import client
 
     started_processes(app)
     before = tripped(app)
@@ -2941,7 +2945,8 @@ def test_a_worker_from_the_venv_link_ends_with_its_owner_however_the_owner_ends(
                 "time.sleep(120)\n")
     owner_code = ("import sys, time\n"
                   "from pathlib import Path\n"
-                  "from shared import optional_setup_protocol as proto, subprocess_utils\n"
+                  "from act.runtime.setup import protocol as proto\n"
+                  "from act.runtime.process import subprocess_utils\n"
                   "assert subprocess_utils.enable_containment() is not None\n"
                   f"root = Path({str(plain_app)!r})\n"
                   "session = proto.new_token()\n"
@@ -2953,7 +2958,7 @@ def test_a_worker_from_the_venv_link_ends_with_its_owner_however_the_owner_ends(
                   "run.start()\n"
                   "time.sleep(120)\n")
     owner = subprocess.Popen([str(proto.main_console_python(plain_app)), "-E", "-s", "-c", owner_code],
-                             cwd=plain_app / "scripts", start_new_session=True, stdout=subprocess.DEVNULL,
+                             cwd=plain_app / "src", start_new_session=True, stdout=subprocess.DEVNULL,
                              stderr=subprocess.PIPE, text=True)
     try:
         worker_pid, grandchild_pid = wait_for_pid(own), wait_for_pid(grand)
@@ -2972,7 +2977,7 @@ def test_a_worker_from_the_venv_link_ends_with_its_owner_however_the_owner_ends(
 def test_a_base_python_that_is_not_a_program_never_runs_and_the_launch_fails_closed(app, tmp_path):
     """Bytes the rule cannot judge (an executable file of the right shape that is not a program) are stopped by the OS:
     the worker never runs as Python, the client never reports success, and the request's one result is a failure."""
-    from shared import optional_setup_client as client
+    from act.runtime.setup import client
 
     corrupt = tmp_path / "corrupt-app"
     clone_tree(app, corrupt)

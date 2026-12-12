@@ -37,13 +37,14 @@ from pathlib import Path
 
 import pytest
 
-from shared import ffmpeg_utils, output_paths
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core import output_paths
 
 NATIVE_P1B = "native macOS only (P1B): Aqua Tk 9 shell, POSIX containment and macOS filesystem checks"
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_P1B)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO_ROOT / "scripts"
+SCRIPTS = REPO_ROOT / "src"  # the import root of the act package (P04-B/C)
 
 
 def _volume(tmp_path: Path, filesystem: str, megabytes: int):
@@ -172,8 +173,8 @@ def test_a_read_only_output_folder_refuses_publication_and_keeps_nothing(tmp_pat
 
 def test_a_real_mp3_run_on_a_full_volume_fails_retryably_and_publishes_nothing(small_apfs, tmp_path):
     import test_ffmpeg_cancel as cx
-    from mp3 import mp3_processing as proc
-    from shared.job_control import JobController
+    from act.features.mp3 import processing as proc
+    from act.core.jobs import JobController
 
     if not ffmpeg_utils.ffmpeg_path():
         pytest.fail("the adopted FFmpeg is not pinned in this checkout; set the app up before P1B's filesystem tests")
@@ -226,7 +227,7 @@ def test_two_app_copies_reserving_runs_at_once_never_share_a_run_folder(tmp_path
         import json, sys, time
         sys.path.insert(0, {str(SCRIPTS)!r})
         from pathlib import Path
-        from shared import output_paths
+        from act.core import output_paths
         start = float(sys.argv[1])
         while time.time() < start:
             pass
@@ -255,8 +256,8 @@ def test_eight_workers_with_ffmpeg_pipes_files_and_sockets_fit_under_256_and_the
         sys.path.insert(0, {str(SCRIPTS)!r})
         soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
         resource.setrlimit(resource.RLIMIT_NOFILE, (256, hard))
-        from shared import ffmpeg_utils
-        from tts import ffmpeg_watch
+        from act.media.ffmpeg import utils as ffmpeg_utils
+        from act.features.tts.audio import ffmpeg_watch
         ffmpeg = ffmpeg_utils.ffmpeg_path()
         peak = [len(os.listdir("/dev/fd"))]
         errors = []

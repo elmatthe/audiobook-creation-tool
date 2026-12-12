@@ -68,7 +68,7 @@ def problems_with(darwin):
 #  The basis: production refuses a too-deep folder on Windows only; the Windows journey is unchanged
 # --------------------------------------------------------------------------------------------------------------------- #
 def test_production_has_no_installation_path_refusal_off_windows_and_keeps_it_on_windows(monkeypatch, tmp_path):
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     deep = tmp_path / ("x" * 240) / "Audiobook Creation Tool"
     monkeypatch.setattr(bootstrap, "IS_WINDOWS", False)

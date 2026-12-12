@@ -33,8 +33,9 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared import importing, output_paths
-from shared.importing import (
+from act.core.importing import importing
+from act.core import output_paths
+from act.core.importing.importing import (
     CommitResult,
     CommitStatus,
     IdFactory,

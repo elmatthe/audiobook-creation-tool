@@ -22,10 +22,10 @@ from pathlib import Path
 
 import pytest
 
-from shared import child_ownership
-from shared import subprocess_utils as sp
-from shared.cancellation import ConversionCancelled
-from shared.job_control import JobController
+from act.runtime.process import ownership as child_ownership
+from act.runtime.process import subprocess_utils as sp
+from act.core.cancellation import ConversionCancelled
+from act.core.jobs import JobController
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="POSIX containment is the Mac's")
 

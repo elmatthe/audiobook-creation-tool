@@ -43,8 +43,8 @@ import pytest
 #: on a Mac through the policy's Windows seam, for Chatterbox Turbo). A run on a Mac is never Windows-native evidence.
 import soundfile as sf
 
-from shared import ffmpeg_utils
-from shared.cancellation import ConversionCancelled
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core.cancellation import ConversionCancelled
 
 RATE = 24000
 WINDOW_MS = 10
@@ -238,7 +238,7 @@ def mp3_encodes(monkeypatch):
         real_encode = False
 
     captures = Captures()
-    from tts import publication
+    from act.features.tts import publication
 
     real_verify = publication.verify_finished_mp3
     # A placeholder is not an MP3: the check of the finished file applies only when there really is one.
@@ -273,8 +273,8 @@ def _text_for(splitter, n: int) -> str:
 
 def _frozen_params(voice_id: str, run_directory: Path | None = None) -> dict:
     """The run options the TTS panel freezes when Create is pressed (``epub2tts_gui``, start of a run)."""
-    from tts import epub2tts_gui as gui
-    from tts import voice_registry as vr
+    from act.features.tts import panel as gui
+    from act.features.tts import voices as vr
 
     entry = next(v for v in vr.VOICES if v.voice_id == voice_id)
     preset = entry.timing_preset
@@ -306,10 +306,10 @@ LOCAL_VOICES = {"kokoro": "af_heart", "omnivoice": "omnivoice-female-1"}  # Chat
 
 @pytest.fixture
 def local_engine(monkeypatch, tmp_path, mp3_encodes):
-    import tts.kokoro_synth as ks
-    from tts import epub2tts_gui as gui
-    from tts import omnivoice_runtime as ov
-    from tts import omnivoice_synth as osy
+    import act.features.tts.engines.kokoro as ks
+    from act.features.tts import panel as gui
+    from act.features.tts.engines.omnivoice import runtime as ov
+    from act.features.tts.engines.omnivoice import synth as osy
 
     pending: list[np.ndarray] = []
     worker_encodes: list = []
@@ -471,7 +471,7 @@ def test_the_oracle_peak_guard_sees_a_click_that_rms_alone_misses():
 @needs_ffmpeg
 def test_the_final_encode_is_gapless_so_codec_padding_cannot_spend_the_budget(tmp_path):
     """Section 5.1 codec facts with the production encode contract, at every bitrate the panel offers."""
-    import tts.kokoro_synth as ks
+    import act.features.tts.engines.kokoro as ks
 
     ffmpeg_utils.configure_pydub()
     speech = _tone(2.0)
@@ -492,7 +492,7 @@ def test_the_final_encode_is_gapless_so_codec_padding_cannot_spend_the_budget(tm
     "omnivoice",  # (and "chatterbox" until v0.9.0 P01-D removed its voices)
 ])
 def test_no_registry_voice_carries_a_closing_pause(backend):
-    from tts import voice_registry as vr
+    from act.features.tts import voices as vr
 
     voices = [v for v in vr.VOICES if v.backend == backend]
     if not voices:
@@ -503,14 +503,14 @@ def test_no_registry_voice_carries_a_closing_pause(backend):
 
 
 def test_the_panels_fallback_preset_carries_no_closing_pause():
-    from tts import epub2tts_gui as gui
+    from act.features.tts import panel as gui
 
     assert int(gui._default_timing_preset().get("end_pause", "0")) == 0
 
 
 def test_the_edge_command_line_default_carries_no_closing_pause(monkeypatch):
-    from tts.epub2tts_edge import epub2tts_edge as engine
-    from tts.epub2tts_edge import runner
+    from act.features.tts.edge import epub2tts_edge as engine
+    from act.features.tts.edge import runner
 
     seen: dict = {}
     monkeypatch.setattr(sys, "argv", ["epub2tts-edge", "book.txt", "--format", "mp3"])
@@ -576,7 +576,7 @@ def test_a_local_engine_with_no_rendered_audio_publishes_nothing(local_engine):
 
 
 def test_a_failed_worker_engine_publishes_nothing(local_engine):
-    from tts import omnivoice_synth as osy
+    from act.features.tts.engines.omnivoice import synth as osy
 
     local_engine.state_["fail_worker"] = True
     with pytest.raises(osy.OmniVoiceFailed):
@@ -607,7 +607,7 @@ def test_cancelling_a_finished_worker_engine_run_leaves_the_existing_file_untouc
 # --------------------------------------------------------------------------- #
 def test_kokoro_called_with_its_own_defaults_adds_no_closing_pause(local_engine):
     """A caller that passes no timing at all (``kokoro_file_to_mp3``'s own defaults) gets the product policy too."""
-    import tts.kokoro_synth as ks
+    import act.features.tts.engines.kokoro as ks
 
     source = local_engine.root / "direct.txt"
     source.write_text(local_engine.text("kokoro", 2), encoding="utf-8")
@@ -622,13 +622,13 @@ def test_kokoro_called_with_its_own_defaults_adds_no_closing_pause(local_engine)
 
 
 def _sample_voice(voice_id: str):
-    from tts import voice_registry as vr
+    from act.features.tts import voices as vr
 
     return next(v for v in vr.VOICES if v.voice_id == voice_id)
 
 
 def test_the_sample_helpers_kokoro_route_adds_nothing(local_engine):
-    from tts import generate_voice_samples as gvs
+    from scripts.tts import generate_voice_samples as gvs
 
     speech = _tone(1.1)
     local_engine.queue([speech])
@@ -646,7 +646,7 @@ def test_the_sample_helpers_kokoro_route_adds_nothing(local_engine):
 ])
 def test_the_sample_helpers_local_routes_add_no_closing_pause(local_engine, voice_id, chunks):
     """``generate_voice_samples`` calls the file converters with their own defaults (3000 ms end at v0.6.6)."""
-    from tts import generate_voice_samples as gvs
+    from scripts.tts import generate_voice_samples as gvs
 
     engine = _sample_voice(voice_id).backend
     text = local_engine.text(engine, chunks)
@@ -677,9 +677,9 @@ def test_the_published_kokoro_mp3_decodes_with_a_bounded_tail(local_engine):
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def edge_direct(monkeypatch, tmp_path, mp3_encodes):
-    from tts import epub2tts_gui as gui
-    from tts.epub2tts_edge import epub2tts_edge as engine
-    from tts.epub2tts_edge import runner
+    from act.features.tts import panel as gui
+    from act.features.tts.edge import epub2tts_edge as engine
+    from act.features.tts.edge import runner
 
     lines: dict[str, np.ndarray] = {}
     failing: set[str] = set()
@@ -820,7 +820,7 @@ def test_an_edge_direct_book_keeps_every_internal_pause_and_final_sound(edge_dir
 
 @needs_edge_direct
 def test_the_edge_runner_called_with_its_own_defaults_adds_no_closing_pause(edge_direct):
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     text, book, audio = _edge_book("multi_chapter")
     out, rate, _params = edge_direct.run(text, audio, defaults=True)
@@ -911,7 +911,7 @@ def edge_folder(monkeypatch, tmp_path, mp3_encodes):
     """``convert_single_pdf`` exactly as the panel's worker calls it; each "network" chunk is exact PCM."""
     from pydub import AudioSegment
 
-    from tts import batch_convert as bc
+    from act.features.tts.edge import batch_convert as bc
 
     pending: list[np.ndarray] = []
 
@@ -951,7 +951,7 @@ def _folder_expected(chunks: list[np.ndarray], keep_last: int):
     """``merge_mp3s`` up to ``keep_last`` samples of the final chunk, rebuilt with pydub's own arithmetic."""
     from pydub import AudioSegment
 
-    from tts import batch_convert as bc
+    from act.features.tts.edge import batch_convert as bc
 
     silence = AudioSegment.silent(duration=bc.CHUNK_PAUSE_MS)
     combined = AudioSegment.empty()
@@ -1053,7 +1053,7 @@ def test_the_edge_folder_run_log_reports_the_final_tail(edge_folder):
 
 
 # --------------------------------------------------------------------------- #
-# G. The production final-tail policy itself (P01B, ``tts.audio_tail``)
+# G. The production final-tail policy itself (P01B, ``act.features.tts.audio.audio_tail``)
 # --------------------------------------------------------------------------- #
 def _sine(seconds: float, dbfs_peak: float, freq: float = 220.0) -> np.ndarray:
     return (10 ** (dbfs_peak / 20) * np.sin(2 * np.pi * freq * np.arange(_samples(seconds)) / RATE)).astype(np.float32)
@@ -1061,7 +1061,7 @@ def _sine(seconds: float, dbfs_peak: float, freq: float = 220.0) -> np.ndarray:
 
 def test_the_policy_constants_are_the_calibrated_ones():
     """P01A calibration; a change needs a new calibration and listening, never a quiet edit."""
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     assert (audio_tail.WINDOW_MS, audio_tail.NOMINAL_THRESHOLD_DBFS, audio_tail.CONSERVATIVE_THRESHOLD_DBFS,
             audio_tail.KEEP_MS, audio_tail.BUDGET_MS) == (10, -60.0, -70.0, 150, 300)
@@ -1069,7 +1069,7 @@ def test_the_policy_constants_are_the_calibrated_ones():
 
 @pytest.mark.parametrize("sound", SOUNDS)
 def test_the_policy_finds_the_same_end_as_the_independent_oracle(sound):
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     tail, _keep = _final_sound(sound)
     pcm = np.concatenate([_zeros(0.3), _tone(0.7), tail])
@@ -1080,7 +1080,7 @@ def test_the_policy_finds_the_same_end_as_the_independent_oracle(sound):
 
 def test_the_policy_only_ever_shortens_the_terminal_suffix():
     """Leading and internal silence are untouched: the result is an exact prefix of the input, same dtype/shape."""
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     pcm = np.concatenate([_zeros(1.0), _tone(0.5), _zeros(2.0), _tone(0.5, 330.0), _zeros(3.0)])
     result = audio_tail.apply_final_tail_policy(pcm, RATE)
@@ -1092,7 +1092,7 @@ def test_the_policy_only_ever_shortens_the_terminal_suffix():
 
 
 def test_a_short_natural_tail_is_left_exactly_as_it_is():
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     pcm = np.concatenate([_tone(1.0), _zeros(0.04)])
     result = audio_tail.apply_final_tail_policy(pcm, RATE)
@@ -1119,7 +1119,7 @@ def test_the_aiden_ending_is_flagged_for_listening_and_left_exactly_as_it_is():
     """v0.7.0 review: a recording that stops mid-sound used to read "0.00 s of trailing near-silence; nothing removed"
     -- acceptable by every number. It is now flagged for listening. Nothing is added (no silence, no fade) and
     nothing is removed: the model's ending is the owner's to judge, not this policy's to repair."""
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     pcm = np.concatenate([_noise(1.0, -19.0, seed=99), _windows_at(AIDEN_ENDING_DBFS)])
     result = audio_tail.apply_final_tail_policy(pcm, RATE)
@@ -1135,7 +1135,7 @@ def test_the_aiden_ending_is_flagged_for_listening_and_left_exactly_as_it_is():
 def test_only_sound_that_reaches_the_last_window_counts_as_an_abrupt_ending(silence_ms, abrupt):
     """Natural endings (measured on the former Qwen3 voices) come after 50-290 ms of quiet: not flagged. Sound within
     one window of the end of the file is."""
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     pcm = np.concatenate([_tone(1.0), _zeros(silence_ms / 1000)])
     result = audio_tail.apply_final_tail_policy(pcm, RATE)
@@ -1145,7 +1145,7 @@ def test_only_sound_that_reaches_the_last_window_counts_as_an_abrupt_ending(sile
 
 
 def test_a_shortened_tail_is_never_abrupt():
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     result = audio_tail.apply_final_tail_policy(np.concatenate([_tone(1.0), _zeros(2.0)]), RATE)
     assert result.removed_samples > 0 and not result.abrupt and result.tail_ms == pytest.approx(KEEP_MS)
@@ -1153,18 +1153,18 @@ def test_a_shortened_tail_is_never_abrupt():
 
 def test_every_route_logs_the_tail_summary_so_an_abrupt_ending_reaches_the_run_log():
     """The flag is only useful where the person sees it: each engine's final encode logs ``summary()``."""
-    tts_dir = Path(__file__).resolve().parents[2] / "scripts" / "tts"
+    tts_dir = Path(__file__).resolve().parents[2] / "src/act/features/tts"
     # v0.9.0 P01-B: the OmniVoice final encode is the shared local_synthesis.publish_mp3 (was qwen3_synth's).
-    for module in ("kokoro_synth", "local_synthesis", "batch_convert"):  # chatterbox_synth until v0.9.0 P01-D
+    for module in ("engines/kokoro", "engines/local_synthesis", "edge/batch_convert"):  # chatterbox_synth until v0.9.0 P01-D
         source = (tts_dir / f"{module}.py").read_text(encoding="utf-8")
         assert "apply_final_tail_policy" in source and "tail.summary()" in source, module
-    edge = (tts_dir / "epub2tts_edge" / "epub2tts_edge.py").read_text(encoding="utf-8")
+    edge = (tts_dir / "edge" / "epub2tts_edge.py").read_text(encoding="utf-8")
     assert "apply_final_tail_policy_to_segment(combined)" in edge and "print(tail.summary())" in edge
 
 
 def test_a_quiet_decay_that_only_the_conservative_threshold_sees_is_kept():
     """A -65 dBpk decay lasting 250 ms: -60 dBFS no longer sees it, so 150 ms alone would cut 100 ms of it."""
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     decay = _sine(0.25, -65.0)
     pcm = np.concatenate([_tone(1.0), decay, _zeros(1.0)])
@@ -1176,7 +1176,7 @@ def test_a_quiet_decay_that_only_the_conservative_threshold_sees_is_kept():
 
 def test_quiet_sound_past_the_budget_is_kept_in_full_and_reported_never_clipped():
     """Section 5.1: if the conservative end cannot meet 300 ms, keep it and say so rather than cut audio."""
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     pcm = np.concatenate([_tone(1.0), _sine(0.6, -65.0), _zeros(1.0)])
     result = audio_tail.apply_final_tail_policy(pcm, RATE)
@@ -1186,7 +1186,7 @@ def test_quiet_sound_past_the_budget_is_kept_in_full_and_reported_never_clipped(
 
 
 def test_audio_with_no_sound_at_all_is_left_unchanged_and_reported():
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     pcm = _noise(2.0, -90, seed=9)
     result = audio_tail.apply_final_tail_policy(pcm, RATE)
@@ -1196,7 +1196,7 @@ def test_audio_with_no_sound_at_all_is_left_unchanged_and_reported():
 
 def test_every_channel_counts_on_its_own():
     """A quiet right-channel tail and an antiphase tail (which a downmix cancels) both survive."""
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     speech = _tone(1.0)
     right = _fade(_noise(0.25, -58, seed=3, highpass=True), 0.3)
@@ -1210,7 +1210,7 @@ def test_every_channel_counts_on_its_own():
 
 
 def test_16_bit_frames_first_pcm_is_handled_like_float():
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     pcm = np.concatenate([_tone(1.0), _final_sound("breath")[0]])
     as_float = audio_tail.apply_final_tail_policy(pcm, RATE)
@@ -1221,7 +1221,7 @@ def test_16_bit_frames_first_pcm_is_handled_like_float():
 
 def test_a_long_silent_suffix_is_searched_back_across_blocks():
     """The tail is scanned backwards in 30 s blocks; a sound 65 s before the end is still found exactly."""
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     rate = 8000
     pcm = np.concatenate([(0.3 * np.sin(np.arange(rate) / 3)).astype(np.float32), np.zeros(rate * 65, np.float32)])
@@ -1230,7 +1230,7 @@ def test_a_long_silent_suffix_is_searched_back_across_blocks():
 
 
 def test_the_policy_rejects_shapes_and_types_it_cannot_measure():
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     with pytest.raises(ValueError):
         audio_tail.apply_final_tail_policy(np.zeros((2, 3, 4), np.float32), RATE)
@@ -1243,7 +1243,7 @@ def test_the_policy_rejects_shapes_and_types_it_cannot_measure():
 @pytest.mark.parametrize("channels", [1, 2])
 def test_a_pydub_segment_is_cut_exactly_where_its_pcm_would_be(width, channels):
     """P01C: the Edge routes assemble in pydub; the segment form is the same rule, an exact sample prefix."""
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     pcm = np.concatenate([_tone(0.5), _zeros(0.8)])  # digital silence stays silence at every width
     segment = _seg(np.stack([pcm] * channels, axis=1)).set_sample_width(width)
@@ -1257,7 +1257,7 @@ def test_a_pydub_segment_is_cut_exactly_where_its_pcm_would_be(width, channels):
 
 
 def test_a_pydub_segment_of_an_unknown_sample_width_is_refused():
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     with pytest.raises(ValueError):
         audio_tail.apply_final_tail_policy_to_segment(SimpleNamespace(sample_width=3, raw_data=b"", channels=1,
@@ -1267,7 +1267,7 @@ def test_a_pydub_segment_of_an_unknown_sample_width_is_refused():
 @pytest.mark.parametrize("engine", ["kokoro", "omnivoice"])
 def test_the_run_log_reports_the_final_tail(local_engine, engine):
     """The owner can see in the run log what the policy did (and when an ending needs listening)."""
-    from tts import epub2tts_gui as gui
+    from act.features.tts import panel as gui
 
     converter = {"kokoro": gui.convert_with_kokoro, "omnivoice": gui.convert_with_omnivoice}[engine]
     source = local_engine.root / "logged.txt"

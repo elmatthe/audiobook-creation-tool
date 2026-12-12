@@ -142,7 +142,7 @@ def test_the_boundary_drops_the_applications_cached_indicator_images_it_disarmed
     the next build draws new images and ttk accepts them. The control: a cache whose images are alive is left alone."""
     from tkinter import ttk
 
-    from shared import appearance
+    from act.ui import appearance
 
     root = tk_root.winfo_toplevel()
     style = ttk.Style(tk_root)

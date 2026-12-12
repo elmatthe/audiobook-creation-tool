@@ -269,32 +269,34 @@ def no_text(context: Context) -> None:
 
 
 KOKORO_VOICE = "Kokoro Female (Default) - Heart (en-US)"
-KOKORO_VOICE_ID = "af_heart"  # the pinned voice file the Heart voice loads (tts.voice_registry)
+KOKORO_VOICE_ID = "af_heart"  # the pinned voice file the Heart voice loads (act.features.tts.voices)
 REPO_ROOT = Path(__file__).resolve().parents[4]
 MODEL_CACHE = REPO_ROOT / "files" / "runtime-data" / "models" / "huggingface"
 
 #: v0.8.2 Revision 50: what the candidate itself would answer before it synthesizes, asked of the candidate's own production modules
-#: (standard library only) in an isolated child: the managed environment's state (``shared.kokoro_env.assess``: its own location, no
-#: link, this copy's uv on the managed Python, a current receipt), the pinned model and voice files (``tts.model_assets.assess``: size and
+#: (standard library only) in an isolated child: the managed environment's state (``act.runtime.env.kokoro_env.assess``: its own location, no
+#: link, this copy's uv on the managed Python, a current receipt), the pinned model and voice files (``act.runtime.setup.model_assets.assess``: size and
 #: SHA-256, or a current verification record) and spaCy's English model in that environment (metadata only). Nothing is imported from the
 #: engine, nothing is loaded, started, written or downloaded. Every module the child ended up holding is reported, so that can be checked.
 _KOKORO_PROBE = """
 import json, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-sys.path.insert(0, str(root / "scripts"))
-from shared import kokoro_env
-from tts import model_assets as assets, runtime_support as rs
+sys.path.insert(0, str(root / "src"))
+from act.runtime.env import kokoro_env
+from act.runtime.setup import model_assets as assets
+from act.runtime import support as rs
 state = kokoro_env.assess(root)
 names = (*assets.KOKORO_MODEL_NAMES, assets.kokoro_voice_name(sys.argv[2]))
 spacy = (assets.spacy_english_state(lambda name: kokoro_env.package_version(root, name))
          if state.state == kokoro_env.READY else None)
 print(json.dumps({
-    "root": str(rs.repo_root()), "modules": [kokoro_env.__file__, assets.__file__],
+    "root": str(rs.repo_root()), "modules": [module.__file__ for name, module in sys.modules.items()
+                if name.partition(".")[0] == "act" and getattr(module, "__file__", None)],
     "env": [state.state, state.reason],
     "files": {name: list(found) for name, found in assets.assess(assets.kokoro_set(), names).items()},
     "spacy": None if spacy is None else list(spacy),
-    "imported": sorted({name.split(".")[0] for name in sys.modules} - set(sys.stdlib_module_names) - {"__main__", "shared", "tts"}),
+    "imported": sorted({name.split(".")[0] for name in sys.modules} - set(sys.stdlib_module_names) - {"__main__", "act"}),
 }))
 """
 
@@ -318,7 +320,7 @@ def kokoro_judgement(facts: dict, root: Path = REPO_ROOT, *, gate_has_kokoro: bo
     interpreter never counts: the application never runs Kokoro there. (v0.9.0 P02-A: a Kokoro in the app's base ``.venv``, the layout
     before v0.8.2 Phase 5C, is no longer recognised by the application, so the probe no longer reports it.)"""
     root = Path(root).resolve()
-    scripts = root / "scripts"
+    scripts = root / "src"
     if Path(facts.get("root", "")).resolve() != root or not all(Path(path).resolve().is_relative_to(scripts) for path in facts.get("modules", [])):
         return False, f"the readiness answer came from another copy ({facts.get('root')}), not the candidate {root}"
     if facts.get("imported"):

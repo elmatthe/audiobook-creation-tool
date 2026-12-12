@@ -20,7 +20,9 @@ from types import SimpleNamespace
 import pytest
 
 from ownership_support import make_interpreter, record_environment
-from shared import bootstrap, ffmpeg_health, venv_integrity
+from act.runtime.bootstrap import bootstrap
+from act.media.ffmpeg import health as ffmpeg_health
+from act.runtime.env import integrity as venv_integrity
 
 EXE = ".exe" if os.name == "nt" else ""
 
@@ -409,7 +411,7 @@ def test_a_failed_repair_of_an_environment_that_cannot_run_still_says_so(monkeyp
 
 
 def test_kokoro_never_tells_a_user_to_pip_install(monkeypatch):
-    from tts import kokoro_synth
+    from act.features.tts.engines import kokoro as kokoro_synth
 
     text = str(kokoro_synth._pipeline_failure(ImportError("No module named 'numpy.core'")))
     assert "pip install" not in text and "Setup_and_Run-audiobook-creation-tool" in text
@@ -423,8 +425,9 @@ def test_kokoro_never_tells_a_user_to_pip_install(monkeypatch):
 # --------------------------------------------------------------------------- #
 tk = pytest.importorskip("tkinter")
 import tk_gate  # noqa: E402
-from shared import config, preferences_ui  # noqa: E402
-from shared import settings as app_settings  # noqa: E402
+from act.core import config
+from act.ui import preferences as preferences_ui  # noqa: E402
+from act.core import settings as app_settings  # noqa: E402
 
 
 @pytest.fixture(scope="module")

@@ -1,7 +1,7 @@
 """The CLI-only Edge ``make_m4b`` writer against long chapters, with a real FFmpeg.
 
 v0.6.6 Phase 10 disposition of the v0.6.5 Phase 9 review note. That note said
-``tts.epub2tts_edge.epub2tts_edge.make_m4b`` writes chapters through the same mov
+``act.features.tts.edge.epub2tts_edge.make_m4b`` writes chapters through the same mov
 muxer whose automatic movie timescale truncated the M4B Maker/Metadata Editor's
 chapter text track (Changelog 2026-09-20), and that it had no structural read-back
 test.
@@ -26,8 +26,9 @@ import subprocess
 import pytest
 from PIL import Image
 
-from shared import ffmpeg_utils, metadata
-from tts.epub2tts_edge import epub2tts_edge as edge
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.media import metadata
+from act.features.tts.edge import epub2tts_edge as edge
 
 from test_m4b_metadata_workflow import _ff, require_ffmpeg
 

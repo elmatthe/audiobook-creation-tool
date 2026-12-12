@@ -17,29 +17,29 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared import book_workspace, output_paths
-from shared.book_workspace import (
+from act.core import book_workspace, output_paths
+from act.core.book_workspace import (
     BookDisposition, BookJob, SharedMetadata, WorkspaceSnapshot, remove_book,
     set_shared_metadata,
 )
-from shared.importing import (
+from act.core.importing.importing import (
     IdFactory, ImportOptions, ImportedFile, ImportedFileSnapshot, ImportRoot, Revision,
 )
-from shared.job_control import RunSnapshot
+from act.core.jobs import RunSnapshot
 
-from m4b.metadata import m4b_metadata_plan as mp
-from m4b.metadata import m4b_metadata_workflow as wf
-from m4b.metadata.m4b_metadata_plan import (
+from act.features.m4b_metadata import plan as mp
+from act.features.m4b_metadata import workflow as wf
+from act.features.m4b_metadata.plan import (
     BookPlan, EditorAction, EditorRunOptions, PlanError, RunPlan,
 )
-from m4b.metadata.m4b_metadata_workflow import ObservationStore
+from act.features.m4b_metadata.workflow import ObservationStore
 
 from test_importing import make_config
 from test_m4b_metadata_workflow import _META, _ff, m4b, require_ffmpeg, vendor_series
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "m4b" / "metadata" / "m4b_metadata_plan.py"
+SRC = REPO_ROOT / "src"
+MODULE = SRC / "act" / "features" / "m4b_metadata" / "plan.py"
 
 _IDS = IdFactory("ep-")
 
@@ -469,13 +469,13 @@ def test_the_plan_module_imports_no_tk_process_media_or_writer_and_writes_nothin
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
     for banned in ("tkinter", "subprocess", "threading", "queue", "shutil", "tempfile",
-                   "shared.metadata", "shared.ffmpeg_utils", "shared.job_ui",
-                   "shared.import_coordination", "shared.numbering", "mutagen", "PIL",
-                   "m4b.metadata.m4b_metadata_editor", "artwork.m4b_artwork",
-                   "m4b.maker.m4b_maker_plan", "mp3.mp3_plan", "re"):
+                   "act.media.metadata", "act.media.ffmpeg.utils", "act.ui.job_ui",
+                   "act.core.importing.import_coordination", "act.core.numbering", "mutagen", "PIL",
+                   "act.features.m4b_metadata.panel", "act.media.artwork.m4b",
+                   "act.features.m4b_maker.plan", "act.features.mp3.plan", "re"):
         assert banned not in modules, banned
-    for required in ("shared.output_paths", "shared.book_workspace", "shared.importing",
-                     "m4b.metadata.m4b_metadata_workflow"):
+    for required in ("act.core.output_paths", "act.core.book_workspace", "act.core.importing.importing",
+                     "act.features.m4b_metadata.workflow"):
         assert required in modules, required
     called = {node.func.attr for node in ast.walk(tree)
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
@@ -495,7 +495,7 @@ def test_the_plan_module_imports_no_tk_process_media_or_writer_and_writes_nothin
 def test_the_plan_module_is_registered_as_a_plan3_adopter():
     from test_plan3_boundaries import ADOPTED
 
-    assert "m4b/metadata/m4b_metadata_plan.py" in ADOPTED
+    assert "act/features/m4b_metadata/plan.py" in ADOPTED
 
 
 def test_the_editor_panel_now_freezes_its_actions_through_this_module():
@@ -503,7 +503,7 @@ def test_the_editor_panel_now_freezes_its_actions_through_this_module():
     the panel their consumer (the old byte-identity pin retired with the conversion)."""
     from test_plan6_boundaries import EDITOR_PHASE0_HASH, sha256_as_checked_out_on_windows
 
-    panel = UNIVERSAL / "m4b" / "metadata" / "m4b_metadata_editor.py"
+    panel = SRC / "act" / "features" / "m4b_metadata" / "panel.py"
     assert sha256_as_checked_out_on_windows(panel) != EDITOR_PHASE0_HASH
     tree = ast.parse(panel.read_text(encoding="utf-8"))
     calls = {ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}

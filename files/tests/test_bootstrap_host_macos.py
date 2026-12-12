@@ -1,4 +1,4 @@
-"""Stage 0 on macOS (``scripts/shared/bootstrap_host_macos.sh``), run for real under bash 3.2.
+"""Stage 0 on macOS (``src/act/runtime/stage0/bootstrap_host_macos.sh``), run for real under bash 3.2.
 
 v0.8.x P1A introduced it; v0.8.2 Phase 4 made it provide the app's own pinned uv 0.13.10
 (``env/uv/uv`` since v0.9.0 P03-B) and let that uv install the pinned CPython 3.12.15 (python-build-standalone 20261009)
@@ -41,13 +41,13 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-STAGE0 = REPO_ROOT / "scripts" / "shared" / "bootstrap_host_macos.sh"
-DOWNLOADS_JSON = REPO_ROOT / "scripts" / "shared" / "python-downloads.json"
+STAGE0 = REPO_ROOT / "src" / "act" / "runtime" / "stage0" / "bootstrap_host_macos.sh"
+DOWNLOADS_JSON = REPO_ROOT / "src" / "act" / "runtime" / "stage0" / "python-downloads.json"
 NATIVE_MACOS = "native macOS only (P1A): bash 3.2 stage 0, POSIX process groups, Mach-O and codesign checks"
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_MACOS)
 
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
-from shared import uv_runner  # noqa: E402  (standard library only)
+sys.path.insert(0, str(REPO_ROOT / "src"))
+from act.runtime.env import uv as uv_runner  # noqa: E402  (standard library only)
 
 PINS = uv_runner.MACOS
 PY_KEY = PINS.python_key
@@ -83,7 +83,7 @@ def _clone_tree(source: Path, destination: Path) -> None:
 class App:
     def __init__(self, root: Path):
         self.root = root
-        self.script = root / "scripts" / "shared" / STAGE0.name
+        self.script = root / STAGE0.relative_to(REPO_ROOT)  # P04-B/C: it finds the copy four folders up from here
         self.runtime = root / "files" / "runtime-data"  # the app's data; earlier versions' tools stay here, unused
         self.tools = root / "env"  # v0.9.0 P03-B: the tools (never `env`: that name is the method below)
         self.uv_home = self.tools / "uv"
@@ -134,9 +134,10 @@ class App:
 @pytest.fixture
 def app(tmp_path) -> App:
     root = tmp_path / "My Apps" / "ACT C1"
-    (root / "scripts" / "shared").mkdir(parents=True)
-    shutil.copy2(STAGE0, root / "scripts" / "shared" / STAGE0.name)
-    shutil.copy2(DOWNLOADS_JSON, root / "scripts" / "shared" / DOWNLOADS_JSON.name)
+    stage0 = root / STAGE0.parent.relative_to(REPO_ROOT)  # src/act/runtime/stage0, where the launcher runs it from
+    stage0.mkdir(parents=True)
+    shutil.copy2(STAGE0, stage0 / STAGE0.name)
+    shutil.copy2(DOWNLOADS_JSON, stage0 / DOWNLOADS_JSON.name)
     return App(root)
 
 
@@ -587,8 +588,13 @@ LAUNCHER = REPO_ROOT / "Setup_and_Run-audiobook-creation-tool.command"
 def _launcher_sandbox(root: Path, venv_python_link: str | None) -> Path:
     """The real launcher beside a stand-in stage 0 (it names a stand-in app Python) and that Python, which records the
     arguments it was started with. Nothing real is set up or launched."""
-    shared = root / "scripts" / "shared"
+    shared = root / STAGE0.parent.relative_to(REPO_ROOT)  # the stand-in stage 0 sits where the launcher runs it
     shared.mkdir(parents=True)
+    # P04-B/C: the launcher recognises a complete copy by its bootstrap entry (before: the scripts folder); a stand-in
+    # file is enough, as the stand-in app Python only records its arguments.
+    entry = root / "src" / "act" / "runtime" / "bootstrap" / "__main__.py"
+    entry.parent.mkdir(parents=True)
+    entry.write_text("# stand-in bootstrap entry\n")
     shutil.copy2(LAUNCHER, root / LAUNCHER.name)
     record = root.parent / "app-python.args"
     fake_python = root.parent / "fake python3.12"
@@ -616,5 +622,5 @@ def test_a_moved_copy_whose_environment_python_link_dangles_is_repaired_not_set_
         done = subprocess.run(["/bin/bash", str(root / LAUNCHER.name)], capture_output=True, text=True, timeout=60,
                               stdin=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)})
         assert done.returncode == 0, done.stdout + done.stderr
-    assert moved_record.read_text().splitlines() == ["scripts/shared/bootstrap.py --repair-venv"]
-    assert fresh_record.read_text().splitlines() == ["scripts/shared/bootstrap.py"]
+    assert moved_record.read_text().splitlines() == ["src/act/runtime/bootstrap/bootstrap.py --repair-venv"]
+    assert fresh_record.read_text().splitlines() == ["src/act/runtime/bootstrap/bootstrap.py"]

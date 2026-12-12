@@ -22,17 +22,18 @@ from tkinter import ttk  # noqa: E402
 
 import tk_gate  # noqa: E402
 
-from shared import image_capabilities, ui_theme  # noqa: E402
-from shared.job_control import ControlKind  # noqa: E402
-from shared.job_ui import LockGroup, MainThreadError  # noqa: E402
+from act.media import image_capabilities
+from act.ui import theme as ui_theme  # noqa: E402
+from act.core.jobs import ControlKind  # noqa: E402
+from act.ui.job_ui import LockGroup, MainThreadError  # noqa: E402
 
-from artwork import m4b_artwork  # noqa: E402
-from artwork import m4b_artwork_ui as art_ui  # noqa: E402
-from artwork.m4b_artwork_ui import ArtworkControl  # noqa: E402
+from act.media.artwork import m4b as m4b_artwork  # noqa: E402
+from act.ui import artwork_picker as art_ui  # noqa: E402
+from act.ui.artwork_picker import ArtworkControl  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "artwork" / "m4b_artwork_ui.py"
+UNIVERSAL = REPO_ROOT / "src"
+MODULE = UNIVERSAL / "act" / "ui" / "artwork_picker.py"
 
 
 @pytest.fixture(scope="module")
@@ -255,12 +256,12 @@ def test_the_adapter_carries_no_policy_no_decoder_and_no_maker_vocabulary():
         elif isinstance(node, ast.ImportFrom):
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
-    for banned in ("pillow_heif", "shared.image_capabilities", "shared.book_workspace",
-                   "m4b.maker.m4b_maker", "m4b.maker.m4b_maker_workflow",
-                   "m4b.maker.m4b_maker_plan", "m4b.metadata.m4b_metadata_editor",
-                   "artwork.mp3_artwork", "mp3.mp3_tool", "threading", "subprocess"):
+    for banned in ("pillow_heif", "act.media.image_capabilities", "act.core.book_workspace",
+                   "act.features.m4b_maker.panel", "act.features.m4b_maker.workflow",
+                   "act.features.m4b_maker.plan", "act.features.m4b_metadata.panel",
+                   "act.media.artwork.mp3", "act.features.mp3.panel", "threading", "subprocess"):
         assert banned not in modules, banned
-    assert "artwork.m4b_artwork" in modules
+    assert "act.media.artwork.m4b" in modules
     literals = {node.value for node in ast.walk(tree)
                 if isinstance(node, ast.Constant) and isinstance(node.value, str)}
     for suffix in (".heic", ".heif", ".jpg", ".jpeg", ".png"):
@@ -277,4 +278,4 @@ def test_the_adapter_carries_no_policy_no_decoder_and_no_maker_vocabulary():
 def test_the_adapter_is_registered_as_a_plan3_adopter():
     from test_plan3_boundaries import ADOPTED
 
-    assert "artwork/m4b_artwork_ui.py" in ADOPTED
+    assert "act/ui/artwork_picker.py" in ADOPTED

@@ -17,9 +17,9 @@ from pathlib import Path
 
 import pytest
 
-from tts import clone_references as cr
-from tts import omnivoice_runtime as ov
-from tts import voice_registry as vr
+from act.features.tts.engines import clone_references as cr
+from act.features.tts.engines.omnivoice import runtime as ov
+from act.features.tts import voices as vr
 
 pytestmark = pytest.mark.usefixtures("production_writes_refused")
 
@@ -66,7 +66,7 @@ def test_the_list_covers_exactly_the_6_registered_clones_each_in_its_own_engine_
     assert {backend for backend, _voice in assets} == {"omnivoice"}  # Chatterbox Turbo's six left in v0.9.0 P01-D
     for (backend, voice_id), asset in assets.items():
         voice = voice_id.split("-", 1)[1].replace("-", " ").title()
-        assert asset.file == f"{ENGINE[backend]}/{ENGINE[backend]} - {voice}.wav"
+        assert asset.file == f"{backend}/{ENGINE[backend]} - {voice}.wav"
         assert asset.parts == vr.reference_recording_parts(backend, voice_id)
         assert asset.reference_id == vr.reference_id(backend, voice_id)
     assert len({a.wav_sha256 for a in assets.values()}) == 6, "6 distinct recordings, none shared"

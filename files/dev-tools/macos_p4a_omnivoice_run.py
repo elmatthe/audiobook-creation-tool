@@ -43,19 +43,19 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path[:0] = [str(REPO / "src"), str(REPO)]
 sys.path.insert(0, str(HERE))
 
 import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
 
 import macos_p4a_omnivoice as acq  # noqa: E402  (the consented manifest and its locations; acquisition code untouched)
-from tts import omnivoice_runtime as ov  # noqa: E402
-from tts import omnivoice_synth as osy  # noqa: E402
-from tts import local_synthesis
-from tts.speech.document import read_source_text  # noqa: E402,F401
-from tts.speech.pipeline import prepare  # noqa: E402
-from tts.speech.profiles import OMNIVOICE as OMNIVOICE_ROUTE  # noqa: E402
+from act.features.tts.engines.omnivoice import runtime as ov  # noqa: E402
+from act.features.tts.engines.omnivoice import synth as osy  # noqa: E402
+from act.features.tts.engines import local_synthesis
+from act.features.tts.speech.document import read_source_text  # noqa: E402,F401
+from act.features.tts.speech.pipeline import prepare  # noqa: E402
+from act.features.tts.speech.profiles import OMNIVOICE as OMNIVOICE_ROUTE  # noqa: E402
 
 AREA = acq.AREA
 VENV = AREA / "venv"
@@ -304,7 +304,7 @@ def worker_env() -> dict:
 
 
 def snapshot():
-    from tts import generate_voice_samples as gvs
+    from scripts.tts import generate_voice_samples as gvs
 
     return gvs.omnivoice_speech_prep()
 
@@ -597,7 +597,7 @@ def cmd_s1(args) -> int:
 # S2: the owner listening pack through the production source-to-MP3 path
 # --------------------------------------------------------------------------- #
 def production_sample(cfg: str, voice_id: str, text: str, dest: Path, snap) -> dict:
-    from tts import generate_voice_samples as gvs
+    from scripts.tts import generate_voice_samples as gvs
 
     configure(cfg)
     voice = next(v for v in gvs.VOICES if v.backend == "omnivoice" and v.voice_id == voice_id)

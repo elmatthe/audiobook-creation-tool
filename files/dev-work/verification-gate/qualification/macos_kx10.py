@@ -54,7 +54,7 @@ def kx10_case(context) -> None:
     from adapters.macos import native_input as native
     from journeys.common import expect_clean_close, log_text, open_tool, oracle, wait_for_job, wait_for_listbox, wait_until
     from journeys.shutdown import wait_for_long_encode
-    import child_ownership  # scripts/shared, on the path the macOS session puts it
+    import act.runtime.process.ownership as child_ownership
 
     report = context.report
     root = context.output_base / "M4B-Maker-Outputs"

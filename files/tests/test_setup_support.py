@@ -1,4 +1,4 @@
-"""v0.9.0 P01-B — what every optional install shares (``tts.setup_support``): the verified, resumable download, the
+"""v0.9.0 P01-B — what every optional install shares (``act.runtime.setup.downloads``): the verified, resumable download, the
 install lock, and the contained command runner.
 
 Moved here, unchanged in what they assert, from ``test_qwen3_setup.py`` when the code left ``tts/qwen3_setup.py``.
@@ -25,9 +25,9 @@ from pathlib import Path
 
 import pytest
 
-from shared import process_containment
-from tts import runtime_support
-from tts import setup_support
+from act.runtime.process import job as process_containment
+from act.runtime import support as runtime_support
+from act.runtime.setup import downloads as setup_support
 
 from test_runtime_support import hold_in_another_process, make_junction, stop_holder
 

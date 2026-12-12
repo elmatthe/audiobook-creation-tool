@@ -36,8 +36,8 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared import book_workspace
-from shared.book_workspace import (
+from act.core import book_workspace
+from act.core.book_workspace import (
     SKIP_DISPOSITIONS,
     BookDisposition,
     BookIdentityError,
@@ -57,7 +57,7 @@ from shared.book_workspace import (
     retry_failed_books,
     set_shared_metadata,
 )
-from shared.importing import (
+from act.core.importing.importing import (
     IdFactory,
     ImportedFile,
     ImportedFileSnapshot,
@@ -67,7 +67,7 @@ from shared.importing import (
     SupportedType,
     SupportedTypeCatalog,
 )
-from shared.job_control import (
+from act.core.jobs import (
     FailureLog,
     FailureRecord,
     ItemStatus,
@@ -1276,7 +1276,7 @@ def test_no_job_controller_is_built_or_stored_anywhere():
 
 
 def test_a_retry_costs_no_number_and_a_retried_success_takes_the_next_one():
-    from shared.numbering import SuccessNumbers
+    from act.core.numbering import SuccessNumbers
 
     won, lost, last = book("A"), book("B"), book("C")
     space = workspace(won, lost, last)
@@ -1327,7 +1327,7 @@ def test_retry_production_code_does_not_reach_the_allocator():
         elif isinstance(node, ast.ImportFrom):
             imported.add(node.module or "")
             imported |= {alias.name for alias in node.names}
-    assert "shared.numbering" not in imported
+    assert "act.core.numbering" not in imported
     assert "numbering" not in imported
     assert "SuccessNumbers" not in imported
 

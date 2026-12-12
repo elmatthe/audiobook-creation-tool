@@ -44,7 +44,7 @@ import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS_DIR = Path(__file__).resolve().parent
-SCRIPTS = ROOT / "scripts"
+SCRIPTS = ROOT / "src"
 PREVIEW_DIR = ROOT / "files" / "voice-previews"
 MANIFEST = PREVIEW_DIR / "previews.json"
 README = PREVIEW_DIR / "README.md"
@@ -148,16 +148,16 @@ PLACEHOLDER_TEXT = "To Be Added"
 def registry_voices() -> list:
     """The registry's voices that the preview collection covers (Edge and Kokoro), in registry order."""
     sys.path.insert(0, str(SCRIPTS))
-    from tts import voice_registry
+    from act.features.tts import voices as voice_registry
 
     return [entry for entry in voice_registry.VOICES if entry.backend in PREVIEW_BACKENDS]
 
 
 def availability_for(backend: str) -> str:
-    """The README's Availability cell: every registered engine is offered on both platforms (``shared.engine_policy``,
+    """The README's Availability cell: every registered engine is offered on both platforms (``act.runtime.engine_policy``,
     one roster since v0.9.0 P01-E); anything else is refused, never given a cell."""
     sys.path.insert(0, str(SCRIPTS))
-    from shared import engine_policy
+    from act.runtime import engine_policy
 
     engine_policy.require_offered(backend)
     return "MacOS + Windows"
@@ -521,7 +521,7 @@ def synthesize(entry, text_path: Path, out_wav: Path) -> None:
     """Run the app's own entry point for this voice, capturing PCM instead of encoding an MP3."""
     sys.path.insert(0, str(SCRIPTS))
     if entry.backend == "kokoro":
-        from tts import kokoro_synth
+        from act.features.tts.engines import kokoro as kokoro_synth
 
         original = kokoro_synth._export_mp3
         kokoro_synth._export_mp3 = lambda arr, rate, output, bitrate=None: sf.write(
@@ -543,7 +543,7 @@ def _synthesize_edge(entry, text_path: Path, out_wav: Path) -> None:
     Nothing is re-encoded to MP3: the service's MP3 is decoded straight to a WAV. There is no retry, fallback voice or
     other engine here -- a refusal or outage is reported (in ``edge_failures`` wording) and the voice stays pending.
     """
-    from tts import batch_convert, edge_failures
+    from act.features.tts.edge import batch_convert, edge_failures
 
     text = text_path.read_text(encoding="utf-8")
     chunks = batch_convert.split_into_chunks(text)

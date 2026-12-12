@@ -1,4 +1,4 @@
-"""v0.7.1 — how many source files one TTS run converts at once, and when one may assemble (``tts.worker_limits``).
+"""v0.7.1 — how many source files one TTS run converts at once, and when one may assemble (``act.features.tts.worker_limits``).
 
 effective = max(1, min(requested, queued files, engine ceiling, Edge service ceiling, processors, memory)).
 The memory ceiling comes from a model of each queued file's narration, and a runtime gate admits each assembly by its
@@ -14,8 +14,8 @@ import time
 
 import pytest
 
-from shared.cancellation import ConversionCancelled
-from tts import worker_limits as wl
+from act.core.cancellation import ConversionCancelled
+from act.features.tts import worker_limits as wl
 
 @pytest.fixture(autouse=True)
 def _in_memory_route_as_on_every_platform_but_macos(monkeypatch):
@@ -305,8 +305,8 @@ def folder(text: str, **settings) -> float:
 
 def test_the_estimator_keeps_the_engine_constants():
     """Copied so this module stays standard-library only; kept equal here."""
-    from tts import batch_convert
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import batch_convert
+    from act.features.tts.edge import epub2tts_edge as engine
 
     assert wl.COMMA_PAUSE_MS == engine.COMMA_PAUSE_MS
     assert wl.ELLIPSIS_PAUSE_MS == engine.ELLIPSIS_PAUSE_MS
@@ -471,7 +471,7 @@ def write(path, text):
 
 
 def make_pdf(path, pages):
-    from tts import pdf_extractor
+    from act.features.tts import pdf_extractor
 
     doc = pdf_extractor.fitz.open()
     for text, fontsize in pages:
@@ -553,7 +553,7 @@ def test_a_bare_path_is_sized_as_the_longer_direct_route(tmp_path, monkeypatch):
 
 
 def test_speech_preparation_expansion_is_seen_when_it_is_on(tmp_path):
-    from tts.speech import pipeline
+    from act.features.tts.speech import pipeline
 
     snapshot = pipeline.build_snapshot(pipeline.SETTING_V1, user_dir=None)
     assert snapshot.enabled
@@ -571,7 +571,7 @@ def test_speech_preparation_expansion_is_seen_when_it_is_on(tmp_path):
 
 
 def test_speech_preparation_off_never_runs_it(tmp_path, monkeypatch):
-    from tts.speech import pipeline
+    from act.features.tts.speech import pipeline
 
     monkeypatch.setattr(pipeline, "normalize", lambda *a, **k: pytest.fail("off means off"))
     assert wl._prepared("text", True, wl.NarrationSettings(speech_prep=pipeline.OFF)) == "text"
@@ -579,7 +579,7 @@ def test_speech_preparation_off_never_runs_it(tmp_path, monkeypatch):
 
 
 def test_speech_preparation_on_an_enormous_text_falls_back_to_the_digit_weights(monkeypatch):
-    from tts.speech import pipeline
+    from act.features.tts.speech import pipeline
 
     snapshot = pipeline.build_snapshot(pipeline.SETTING_V1, user_dir=None)
     monkeypatch.setattr(wl, "PREPARE_SCAN_CHARS", 10)
@@ -591,7 +591,7 @@ def test_a_dense_one_page_pdf_is_sized_by_its_text_not_by_its_page_count(tmp_pat
     """Codex HIGH-002: a one-page PDF held 11,399 characters against an assumed 3,000 per page."""
     path = make_pdf(tmp_path / "dense.pdf", [("Dense words in a line of text. " * 500, 5)])
     seconds, basis = estimated(wl.QueuedSource(path))
-    from tts import pdf_extractor
+    from act.features.tts import pdf_extractor
 
     extracted = pdf_extractor.extract_text_from_pdf(str(path))
     assert len(extracted) > 10_000, "the fixture is the dense case"
@@ -611,7 +611,7 @@ def test_a_long_pdf_is_read_at_a_bounded_number_of_pages_and_scaled_up(tmp_path,
 
 
 def test_the_page_sample_spreads_through_the_document(tmp_path):
-    from tts import pdf_extractor
+    from act.features.tts import pdf_extractor
 
     path = make_pdf(tmp_path / "p.pdf", [(f"Marker{i} words here.", 12) for i in range(10)])
     pages, read, text = pdf_extractor.pdf_text_sample(str(path), 3)
@@ -622,7 +622,7 @@ def test_the_page_sample_spreads_through_the_document(tmp_path):
 
 def test_pdf_sizing_goes_through_the_pymupdf_lock(tmp_path, monkeypatch):
     """PyMuPDF is not thread-safe: a sizing call waits for a conversion's extraction like any other."""
-    from tts import pdf_extractor
+    from act.features.tts import pdf_extractor
 
     path = make_pdf(tmp_path / "p.pdf", [("Some words.", 12)])
     with pdf_extractor._PYMUPDF_LOCK:
@@ -760,7 +760,7 @@ def test_out_of_time_every_remaining_source_is_sized_from_its_length(tmp_path, m
 
 
 def test_out_of_time_a_pdf_is_not_opened_at_all(tmp_path, monkeypatch):
-    from tts import pdf_extractor
+    from act.features.tts import pdf_extractor
 
     path = make_pdf(tmp_path / "p.pdf", [("Some words.", 12)] * 3)
     monkeypatch.setattr(pdf_extractor, "pdf_text_sample", lambda *a, **k: pytest.fail("out of time"))
@@ -782,7 +782,7 @@ def test_a_long_pdf_stops_being_read_between_its_pages(tmp_path, monkeypatch, st
     """The bound used to be checked only between files: 49 s on one 400-page vector PDF, Cancel ignored (found by review)."""
     machine(monkeypatch)
     path = make_pdf(tmp_path / "long.pdf", [(f"Words on page {i}. " * 20, 10) for i in range(6)])
-    from tts import pdf_extractor
+    from act.features.tts import pdf_extractor
 
     # Counted where a page is read. (Until v0.7.2 Phase 9 this counted the cleaning, which then ran page by page; the pages
     # are now cleaned together once they have been read, because what is a page number is decided across pages.)
@@ -819,7 +819,7 @@ def test_stopping_before_any_page_falls_back_to_the_length(tmp_path):
 
 def test_an_abnormal_page_is_not_given_the_conversions_costly_cleaning(tmp_path, monkeypatch):
     """Its cost grows with the square of the lines: 57 s and a 12 s freeze on one 108 KB page (found by review)."""
-    from tts import pdf_extractor
+    from act.features.tts import pdf_extractor
 
     monkeypatch.setattr(pdf_extractor, "SIZING_CLEAN_CHARS", 500)
     path = make_pdf(tmp_path / "abnormal.pdf", [("abc def ghi " * 200, 6)])
@@ -832,7 +832,7 @@ def test_an_abnormal_page_is_not_given_the_conversions_costly_cleaning(tmp_path,
 
 
 def test_an_ordinary_dense_page_is_cleaned_as_a_conversion_cleans_it(tmp_path, monkeypatch):
-    from tts import pdf_extractor
+    from act.features.tts import pdf_extractor
 
     assert pdf_extractor.SIZING_CLEAN_CHARS >= 16_000, "the densest page anyone has reported is 15,499 characters"
     path = make_pdf(tmp_path / "dense.pdf", [("Dense words in a line of text. " * 500, 5)])
@@ -1149,7 +1149,7 @@ def test_a_large_join_asks_the_gate_for_its_budget(monkeypatch):
 def test_decoded_size_reads_real_headers_without_decoding(tmp_path):
     from pydub.generators import Sine
 
-    from shared import ffmpeg_utils
+    from act.media.ffmpeg import utils as ffmpeg_utils
 
     if not ffmpeg_utils.have_ffmpeg():
         pytest.skip("needs ffmpeg to make the fixtures")
@@ -1168,7 +1168,7 @@ def test_long_silence_is_counted_by_its_length_not_its_compressed_size(tmp_path)
     pause-heavy case again, and why the gate reads headers."""
     from pydub import AudioSegment
 
-    from shared import ffmpeg_utils
+    from act.media.ffmpeg import utils as ffmpeg_utils
 
     if not ffmpeg_utils.have_ffmpeg():
         pytest.skip("needs ffmpeg to make the fixtures")
@@ -1193,7 +1193,7 @@ def test_a_file_whose_header_cannot_be_read_is_sized_generously_and_a_missing_on
 
 def test_the_panel_and_the_command_line_reach_the_same_decision(tmp_path, monkeypatch):
     """Both call ``plan_for_sources`` with the folder route's real settings: the same files, the same answer."""
-    from tts import batch_convert
+    from act.features.tts.edge import batch_convert
 
     in_dir = tmp_path / "in"
     in_dir.mkdir()

@@ -36,11 +36,11 @@ from pathlib import Path
 
 import pytest
 
-from m4b.metadata import m4b_metadata_batch as batch
-from m4b.metadata import m4b_metadata_editor as editor
-from shared import paths
-from shared.book_workspace import BookDisposition
-from shared.job_control import JobEventKind, JobState
+from act.features.m4b_metadata import batch
+from act.features.m4b_metadata import panel as editor
+from act.core import paths
+from act.core.book_workspace import BookDisposition
+from act.core.jobs import JobEventKind, JobState
 
 from test_m4b_maker_ui import (  # noqa: E402,F401 - v0.8.2: the M4B panels' preparation helpers
     ParkedProcessing,
@@ -59,7 +59,7 @@ windows_only = pytest.mark.skipif(
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
+SRC = REPO_ROOT / "src"
 
 
 def _digest(root: Path) -> dict[str, str]:
@@ -193,12 +193,12 @@ def test_cancel_mid_run_finishes_the_current_book_and_stops_the_rest(make_panel,
 
 def test_cancellation_uses_the_shared_primitive_raised_by_the_controller_not_the_panel():
     """The panel forwards the request; the runner and the engine honour the primitive."""
-    panel = (UNIVERSAL / "m4b" / "metadata" / "m4b_metadata_editor.py").read_text(encoding="utf-8")
+    panel = (SRC / "act" / "features" / "m4b_metadata" / "panel.py").read_text(encoding="utf-8")
     tree = ast.parse(panel)
     modules = {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     modules |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "shared.cancellation" not in modules
+    assert "act.core.cancellation" not in modules
     names = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
     names |= {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
     for private in ("_cancel_event", "Event", "ConversionCancelled", "raise_if_cancelled"):
@@ -216,8 +216,8 @@ def test_cancellation_uses_the_shared_primitive_raised_by_the_controller_not_the
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)                 and node.func.attr == "request_cancel":
             assert ast.unparse(node.func.value) == "self._coordinator"
-    runner = (UNIVERSAL / "m4b" / "metadata" / "m4b_metadata_batch.py").read_text(encoding="utf-8")
-    assert "from shared.cancellation import ConversionCancelled" in runner
+    runner = (SRC / "act" / "features" / "m4b_metadata" / "batch.py").read_text(encoding="utf-8")
+    assert "from act.core.cancellation import ConversionCancelled" in runner
     assert callable(getattr(batch.EditorRun, "cancel"))
 
 
@@ -228,7 +228,7 @@ def test_cancellation_uses_the_shared_primitive_raised_by_the_controller_not_the
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from shared import appearance, ui_theme  # noqa: E402
+from act.ui import appearance, theme as ui_theme  # noqa: E402
 from test_importing import make_config  # noqa: E402
 from test_button_roles import assert_aqua_button_layout  # noqa: E402
 from test_import_coordination import RecordingThreads  # noqa: E402
@@ -376,7 +376,7 @@ def test_building_the_whole_app_leaves_the_generic_styles_untouched(
     This snapshots across the entire application coming up, which is what a
     user actually does.
     """
-    import launcher
+    import act.app.launcher as launcher
 
     generic = ("TFrame", "TLabel", "TButton", "TEntry", "TCombobox",
                "TCheckbutton", "TRadiobutton", "TLabelframe",

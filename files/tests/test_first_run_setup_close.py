@@ -34,10 +34,10 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import messagebox, ttk  # noqa: E402  (run_with_gui imports this module's functions)
 
-from shared import bootstrap  # noqa: E402
-from shared import optional_setup_panel  # noqa: E402
-from shared import optional_setup_protocol as proto  # noqa: E402
-from shared import work_area  # noqa: E402
+from act.runtime.bootstrap import bootstrap  # noqa: E402
+from act.ui import setup_panel as optional_setup_panel  # noqa: E402
+from act.runtime.setup import protocol as proto  # noqa: E402
+from act.core import work_area  # noqa: E402
 
 from test_setup_log_follow import (  # noqa: E402,F401  (fixtures are collected by name)
     WAIT,
@@ -49,7 +49,7 @@ from test_setup_log_follow import (  # noqa: E402,F401  (fixtures are collected 
     tk_root,
 )
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+SOURCE_ROOT = Path(__file__).resolve().parents[2] / "src"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 #: Says who it really is (the venv's python.exe is a launcher), starts a grandchild that says the same, then prints
@@ -59,8 +59,8 @@ import json, os, subprocess, sys, time
 from pathlib import Path
 barrier, scripts = sys.argv[1], sys.argv[2]
 sys.path.insert(0, scripts)
-from shared import work_area
-GRANDCHILD = ("import json, os, sys, time; sys.path.insert(0, sys.argv[2]); from shared import work_area; "
+from act.core import work_area
+GRANDCHILD = ("import json, os, sys, time; sys.path.insert(0, sys.argv[2]); from act.core import work_area; "
               "from pathlib import Path; p = Path(sys.argv[1]); "
               "p.with_suffix('.new').write_text(json.dumps({'pid': os.getpid(), 'created': work_area._own_creation_time()})); "
               "os.replace(p.with_suffix('.new'), p); time.sleep(300)")
@@ -119,7 +119,7 @@ def end_standin(ids: dict) -> None:
 
 def standin(tmp_path: Path) -> tuple[list[str], Path]:
     barrier = tmp_path / "pip-barrier"
-    return [sys.executable, "-c", PIP_STANDIN, str(barrier), str(SCRIPTS)], barrier
+    return [sys.executable, "-c", PIP_STANDIN, str(barrier), str(SOURCE_ROOT)], barrier
 
 
 # --------------------------------------------------------------------------- the pip step itself (ACT72-039)

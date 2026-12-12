@@ -18,12 +18,39 @@ import os
 from pathlib import Path
 
 import pytest
+from source_probe import RETAINED_SCRIPT_SOURCES, pre_move_id
 
 from source_probe import application_python_files
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-UNIVERSAL = REPO_ROOT / "scripts"
-SHARED = UNIVERSAL / "shared"
+UNIVERSAL = REPO_ROOT / "src"
+SHARED_SOURCE = {
+    "book_workspace.py": "src/act/core/book_workspace.py",
+    "book_workspace_ui.py": "src/act/ui/book_workspace_ui.py",
+    "cancellation.py": "src/act/core/cancellation.py",
+    "config.py": "src/act/core/config.py",
+    "import_coordination.py": "src/act/core/importing/import_coordination.py",
+    "importing.py": "src/act/core/importing/importing.py",
+    "job_control.py": "src/act/core/jobs.py",
+    "job_ui.py": "src/act/ui/job_ui.py",
+    "logging_setup.py": "src/act/core/logging_setup.py",
+    "maintenance.py": "src/act/runtime/maintenance/maintenance.py",
+    "metadata.py": "src/act/media/metadata.py",
+    "numbering.py": "src/act/core/numbering.py",
+    "output_paths.py": "src/act/core/output_paths.py",
+    "paths.py": "src/act/core/paths.py",
+    "release.py": "scripts/shared/release.py",
+    "ui_theme.py": "src/act/ui/theme.py",
+}
+
+
+def shared_source(name):
+    return REPO_ROOT / SHARED_SOURCE[name]
+
+
+def source_module(name):
+    relative = SHARED_SOURCE[name + ".py"]
+    return relative.removeprefix("src/").removesuffix(".py").replace("/", ".")
 TESTS = REPO_ROOT / "files" / "tests"
 
 #: The Tk-free core this drop owns. ``job_ui.py`` is deliberately **not** here: Phase 8
@@ -71,18 +98,18 @@ PURE_VOCABULARY_MODULES = ("importing.py",)
 #: because composing the foundation is the one thing it is *for*; that it is still
 #: adopted by nothing is proved separately, from the launcher and panel side.
 PRODUCTION_SOURCES = tuple(
-    path for path in application_python_files(UNIVERSAL)
+    path for path in [*application_python_files(UNIVERSAL), *RETAINED_SCRIPT_SOURCES]
     if path.name not in ALL_PLAN3_MODULES
 )
 
 PANELS = (
-    "launcher.py",
-    "tts/epub2tts_gui.py",
-    "m4b/converter/m4b_converter.py",
-    "mp3/mp3_tool.py",
-    "m4b/maker/m4b_maker.py",
-    "artwork/cover_resizer.py",
-    "m4b/metadata/m4b_metadata_editor.py",
+    "act/app/launcher.py",
+    "act/features/tts/panel.py",
+    "act/features/m4b_converter/panel.py",
+    "act/features/mp3/panel.py",
+    "act/features/m4b_maker/panel.py",
+    "act/features/cover_image/panel.py",
+    "act/features/m4b_metadata/panel.py",
 )
 
 #: The production modules that have **adopted** the Plan 3 foundation, and are
@@ -101,25 +128,27 @@ PANELS = (
 #: name to this tuple is the only way a module can start using the foundation,
 #: and ``test_exactly_these_production_modules_have_adopted_the_foundation``
 #: pins the tuple against the tree so it cannot drift.
-ADOPTED = ("artwork/cover_resizer.py", "tts/epub2tts_gui.py",
-            "m4b/converter/m4b_converter.py", "m4b/converter/m4b_destinations.py",
-            "m4b/converter/m4b_plan.py", "shared/book_workspace.py",
-            "shared/book_workspace_ui.py", "mp3/mp3_workflow.py",
-            "mp3/mp3_tool.py", "mp3/mp3_plan.py",
-            "mp3/mp3_processing.py", "m4b/maker/m4b_maker_workflow.py",
-            "m4b/maker/m4b_maker_plan.py", "m4b/maker/m4b_maker_batch.py",
-            "artwork/m4b_artwork_ui.py", "m4b/maker/m4b_maker.py",
-            "m4b/metadata/m4b_metadata_workflow.py", "m4b/metadata/m4b_metadata_plan.py",
-            "m4b/metadata/m4b_metadata_batch.py", "m4b/metadata/m4b_metadata_editor.py")
+ADOPTED = ("act/features/cover_image/panel.py", "act/features/tts/panel.py",
+            "act/features/m4b_converter/panel.py", "act/features/m4b_converter/destinations.py",
+            "act/features/m4b_converter/plan.py", "act/core/book_workspace.py",
+            "act/ui/book_workspace_ui.py", "act/features/mp3/workflow.py",
+            "act/features/mp3/panel.py", "act/features/mp3/plan.py",
+            "act/features/mp3/processing.py", "act/features/m4b_maker/workflow.py",
+            "act/features/m4b_maker/plan.py", "act/features/m4b_maker/batch.py",
+            "act/ui/artwork_picker.py", "act/features/m4b_maker/panel.py",
+            "act/features/m4b_metadata/workflow.py", "act/features/m4b_metadata/plan.py",
+            "act/features/m4b_metadata/batch.py", "act/features/m4b_metadata/panel.py")
 
 
 def relative_name(path: Path) -> str:
-    return str(path.relative_to(UNIVERSAL)).replace(os.sep, "/")
+    root = UNIVERSAL if path.is_relative_to(UNIVERSAL) else REPO_ROOT / "scripts"
+    return path.relative_to(root).as_posix()
 
 
 #: Everything still required to know nothing of Plan 3.
+FOUNDATION = {shared_source(name) for name in ALL_PLAN3_MODULES}
 UNADOPTED_SOURCES = tuple(
-    path for path in PRODUCTION_SOURCES if relative_name(path) not in set(ADOPTED))
+    path for path in PRODUCTION_SOURCES if path not in FOUNDATION and relative_name(path) not in set(ADOPTED))
 UNADOPTED_PANELS = tuple(entry for entry in PANELS if entry not in set(ADOPTED))
 
 
@@ -188,8 +217,8 @@ def imports_the_plan3_foundation(tree: ast.Module) -> bool:
     """Whether this module imports any Plan 3 module, in any import spelling."""
     modules = imported_names(tree)
     return any(
-        f"shared.{plan3}" in modules
-        or any(entry.startswith(f"shared.{plan3}.") for entry in modules)
+        source_module(plan3) in modules
+        or any(entry.startswith(source_module(plan3) + ".") for entry in modules)
         or plan3 in modules
         for plan3 in PLAN3_MODULE_NAMES
     )
@@ -215,9 +244,9 @@ def assert_no_plan3_adoption(tree: ast.Module, label: str) -> None:
     """
     modules = imported_names(tree)
     for plan3 in PLAN3_MODULE_NAMES:
-        assert f"shared.{plan3}" not in modules, (label, plan3)
+        assert source_module(plan3) not in modules, (label, plan3)
         assert not any(
-            entry.startswith(f"shared.{plan3}.") for entry in modules), (label, plan3)
+            entry.startswith(source_module(plan3) + ".") for entry in modules), (label, plan3)
         assert plan3 not in modules, (label, f"bare import {plan3}")
 
     referenced = referenced_names(tree)
@@ -232,7 +261,7 @@ def assert_no_plan3_adoption(tree: ast.Module, label: str) -> None:
 
 @pytest.fixture(scope="module")
 def plan3_trees() -> dict[str, ast.Module]:
-    return {name: parse(SHARED / name) for name in PLAN3_MODULES}
+    return {name: parse(shared_source(name)) for name in PLAN3_MODULES}
 
 
 # --------------------------------------------------------------------------- #
@@ -245,7 +274,7 @@ def test_a_plan3_module_imports_no_tk(plan3_trees, name):
     """§5.1: the platform-neutral core must be testable with no display at all."""
     for module in imported_names(plan3_trees[name]):
         assert "tkinter" not in module.lower(), (name, module)
-    text = (SHARED / name).read_text(encoding="utf-8")
+    text = (shared_source(name)).read_text(encoding="utf-8")
     for forbidden in ("tkinter", "ttk.", "tk.Tk", "StringVar", "BooleanVar", ".after("):
         assert forbidden not in text, (name, forbidden)
 
@@ -279,7 +308,7 @@ def test_a_plan3_module_starts_no_worker_and_owns_no_queue(plan3_trees, name):
 
 def test_the_only_threading_use_in_the_vocabulary_is_a_lock_for_identifiers():
     """``IdFactory`` needs a lock. A lock is not concurrency; a thread is."""
-    text = (SHARED / "importing.py").read_text(encoding="utf-8")
+    text = (shared_source("importing.py")).read_text(encoding="utf-8")
     assert "threading.Lock()" in text
     assert text.count("threading.") == 1, "threading is used for exactly one lock"
 
@@ -298,7 +327,7 @@ def test_the_job_controller_owns_one_condition_and_starts_nothing():
     module-wide count it replaces: the controller's budget is still one condition and
     the one lock inside it, and the reporter's is one plain lock over an integer.
     """
-    tree = parse(SHARED / "job_control.py")
+    tree = parse(shared_source("job_control.py"))
     modules = imported_names(tree)
     for forbidden in ("asyncio", "concurrent", "multiprocessing", "queue", "sched"):
         assert forbidden not in {entry.split(".")[0] for entry in modules}, forbidden
@@ -310,7 +339,7 @@ def test_the_job_controller_owns_one_condition_and_starts_nothing():
                       "Event"):
         assert primitive not in constructed, primitive
 
-    text = (SHARED / "job_control.py").read_text(encoding="utf-8")
+    text = (shared_source("job_control.py")).read_text(encoding="utf-8")
     sources = {
         node.name: ast.get_source_segment(text, node)
         for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
@@ -339,7 +368,7 @@ def test_the_reporter_calls_no_user_code_while_holding_its_lock():
     inside the ``with self._lock`` block, because a lock held across somebody else's
     code is how a reporting call ends up deadlocking a conversion.
     """
-    tree = parse(SHARED / "job_control.py")
+    tree = parse(shared_source("job_control.py"))
     emit = next(
         node for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef) and node.name == "_emit")
@@ -355,11 +384,11 @@ def test_the_reporter_calls_no_user_code_while_holding_its_lock():
 
 def test_the_pause_wait_is_a_condition_wait_and_never_a_sleep():
     """§6.10: "waits on a condition without busy-spinning" — checked in the source."""
-    text = (SHARED / "job_control.py").read_text(encoding="utf-8")
+    text = (shared_source("job_control.py")).read_text(encoding="utf-8")
     assert "self._condition.wait()" in text
     assert "notify_all()" in text
 
-    tree = parse(SHARED / "job_control.py")
+    tree = parse(shared_source("job_control.py"))
     # Checked as *calls*, not as substrings: the prose is entitled to say the word
     # "sleep" while explaining that nothing here does it.
     called = called_attributes(tree) | called_bare_names(tree)
@@ -397,7 +426,7 @@ def test_the_coordinator_owns_exactly_one_worker_and_one_queue():
     progress gate. No executor, no pool, no second queue, no timer, and no ``asyncio``
     loop hiding behind an import.
     """
-    tree = parse(SHARED / "import_coordination.py")
+    tree = parse(shared_source("import_coordination.py"))
     modules = imported_names(tree)
     for forbidden in ("asyncio", "concurrent", "multiprocessing", "subprocess", "sched"):
         assert forbidden not in {entry.split(".")[0] for entry in modules}, forbidden
@@ -408,7 +437,7 @@ def test_the_coordinator_owns_exactly_one_worker_and_one_queue():
                       "BoundedSemaphore", "Barrier", "Condition"):
         assert primitive not in constructed, primitive
 
-    text = (SHARED / "import_coordination.py").read_text(encoding="utf-8")
+    text = (shared_source("import_coordination.py")).read_text(encoding="utf-8")
     assert text.count("threading.Thread(") == 1, "exactly one place creates a worker"
     assert text.count("queue.SimpleQueue()") == 1, "exactly one queue"
     assert ".daemon = " not in text, "the daemon flag is set at construction or not at all"
@@ -422,7 +451,7 @@ def test_the_coordinator_touches_no_filesystem_at_all():
     environment variable rather than a disk — it classifies a broad root without
     scanning to decide, exactly as §6.7 requires.
     """
-    tree = parse(SHARED / "import_coordination.py")
+    tree = parse(shared_source("import_coordination.py"))
     attributes = called_attributes(tree)
     for forbidden in _FORBIDDEN_FILESYSTEM_CALLS + ("scandir", "lstat"):
         assert forbidden not in attributes, forbidden
@@ -438,13 +467,13 @@ def test_import_cancellation_cannot_reach_the_processing_controller():
     nothing for it to reach — and the module it would have had to touch is byte-for-
     byte the one Plan 2 approved.
     """
-    tree = parse(SHARED / "import_coordination.py")
+    tree = parse(shared_source("import_coordination.py"))
     modules = imported_names(tree)
     assert not any("cancellation" in entry for entry in modules), modules
 
-    assert not any(entry.startswith("shared.job_control") for entry in modules), modules
+    assert not any(entry.startswith("act.core.jobs") for entry in modules), modules
 
-    text = (SHARED / "import_coordination.py").read_text(encoding="utf-8")
+    text = (shared_source("import_coordination.py")).read_text(encoding="utf-8")
     for processing_concept in (
         "ConversionCancelled", "raise_if_cancelled", "JobState(", "JobController",
     ):
@@ -452,7 +481,7 @@ def test_import_cancellation_cannot_reach_the_processing_controller():
 
     # And the import-scoped primitive is genuinely its own: a plain Event, created per
     # operation, with no reset that could let a stale cancellation stop a fresh import.
-    from shared.import_coordination import ImportCancellation
+    from act.core.importing.import_coordination import ImportCancellation
 
     first, second = ImportCancellation(), ImportCancellation()
     first.request()
@@ -466,7 +495,7 @@ def test_the_worker_never_had_a_manager_to_mutate():
     ``_run_scan`` is a module-level function: everything it can see is a parameter,
     none of those parameters is the manager, and nothing in its body calls a mutation.
     """
-    tree = parse(SHARED / "import_coordination.py")
+    tree = parse(shared_source("import_coordination.py"))
     worker = next(
         node for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef) and node.name == "_run_scan")
@@ -496,12 +525,12 @@ def test_the_worker_never_had_a_manager_to_mutate():
 
 def test_only_the_commit_helper_appends_to_the_manager():
     """One door into the list, so every unhappy path is one that never reaches it."""
-    text = (SHARED / "import_coordination.py").read_text(encoding="utf-8")
+    text = (shared_source("import_coordination.py")).read_text(encoding="utf-8")
     assert text.count("self._manager.commit(") == 2, (
         "the first attempt and the single recomputed retry, and nothing else")
     assert text.count("self._manager.plan(") == 1
     assert text.count("self._manager.recompute(") == 1
-    tree = parse(SHARED / "import_coordination.py")
+    tree = parse(shared_source("import_coordination.py"))
     committing = {
         node.name for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef)
@@ -514,17 +543,17 @@ def test_only_the_commit_helper_appends_to_the_manager():
 
 
 def test_the_coordinator_depends_on_importing_and_not_the_other_way_round():
-    coordination = imported_names(parse(SHARED / "import_coordination.py"))
-    importing = imported_names(parse(SHARED / "importing.py"))
-    job_control = imported_names(parse(SHARED / "job_control.py"))
-    assert any(entry.startswith("shared.importing") for entry in coordination)
+    coordination = imported_names(parse(shared_source("import_coordination.py")))
+    importing = imported_names(parse(shared_source("importing.py")))
+    job_control = imported_names(parse(shared_source("job_control.py")))
+    assert any(entry.startswith("act.core.importing.importing") for entry in coordination)
     for consumer in (importing, job_control):
         assert not any("import_coordination" in entry for entry in consumer)
 
 
 def test_job_control_touches_no_filesystem_at_all():
     """The job vocabulary never had a reason to look at a disk, and still has none."""
-    tree = parse(SHARED / "job_control.py")
+    tree = parse(shared_source("job_control.py"))
     attributes = called_attributes(tree)
     for forbidden in _FORBIDDEN_FILESYSTEM_CALLS + ("scandir", "lstat"):
         assert forbidden not in attributes, forbidden
@@ -539,7 +568,7 @@ def test_the_scanner_reads_metadata_and_can_never_write_or_follow():
     forbidden — ``resolve`` and ``stat`` especially, because those are the two that
     would quietly walk through a junction.
     """
-    tree = parse(SHARED / "importing.py")
+    tree = parse(shared_source("importing.py"))
     attributes = called_attributes(tree)
     for forbidden in _FORBIDDEN_FILESYSTEM_CALLS:
         assert forbidden not in attributes, forbidden
@@ -549,7 +578,7 @@ def test_the_scanner_reads_metadata_and_can_never_write_or_follow():
     assert filesystem_verbs == {"scandir", "lstat"}, \
         "the traversal core is expected to use exactly these two"
 
-    text = (SHARED / "importing.py").read_text(encoding="utf-8")
+    text = (shared_source("importing.py")).read_text(encoding="utf-8")
     assert "follow_symlinks=True" not in text
     assert ".resolve()" not in text
 
@@ -561,10 +590,10 @@ def test_a_plan3_module_reimplements_no_plan2_service(plan3_trees, name):
     modules = imported_names(tree)
     forbidden_modules = [
         "tomllib", "subprocess", "logging", "shutil", "socket", "urllib", "http",
-        "shared.output_paths", "shared.settings", "shared.preferences_ui",
-        "shared.cleanup_state", "shared.cleanup_worker",
-        "shared.release", "shared.subprocess_utils",
-        "shared.ui_theme", "shared.ffmpeg_utils", "shared.metadata", "shared.bootstrap",
+        "act.core.output_paths", "act.core.settings", "act.ui.preferences",
+        "act.runtime.maintenance.cleanup_state", "act.runtime.maintenance.cleanup_worker",
+        "scripts.shared.release", "act.runtime.process.subprocess_utils",
+        "act.ui.theme", "act.media.ffmpeg.utils", "act.media.metadata", "act.runtime.bootstrap.bootstrap",
     ]
     if name != "job_control.py":
         # §8's Phase 7 task 2 directs the job module to bridge technical events into
@@ -572,11 +601,11 @@ def test_a_plan3_module_reimplements_no_plan2_service(plan3_trees, name):
         # opposite of reimplementing it — which is why the stdlib ``logging`` import
         # stays forbidden above for every module including this one, and why the
         # guard below pins what the bridge is allowed to do with it.
-        forbidden_modules.append("shared.logging_setup")
+        forbidden_modules.append("act.core.logging_setup")
     if name != "importing.py":
         # Phase 2 gave the scanner one narrow, sanctioned edge to maintenance; the
         # test below pins it to exactly ``is_link``.
-        forbidden_modules.append("shared.maintenance")
+        forbidden_modules.append("act.runtime.maintenance.maintenance")
     for forbidden in forbidden_modules:
         assert not any(entry == forbidden or entry.startswith(forbidden + ".")
                        for entry in modules), (name, forbidden)
@@ -602,7 +631,7 @@ def test_the_scanner_borrows_exactly_one_name_from_maintenance():
     follow is the rest of the cleanup module leaking into the importer, so this pins
     the edge to one function and proves nothing was refactored to make it fit.
     """
-    tree = parse(SHARED / "importing.py")
+    tree = parse(shared_source("importing.py"))
     borrowed = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("maintenance"):
@@ -613,7 +642,7 @@ def test_the_scanner_borrows_exactly_one_name_from_maintenance():
                     "import the one function, not the whole cleanup module"
     assert borrowed == {"is_link"}, borrowed
 
-    text = (SHARED / "importing.py").read_text(encoding="utf-8")
+    text = (shared_source("importing.py")).read_text(encoding="utf-8")
     for cleanup_concept in (
         "authorized_target", "compiled_target", "inventory", "estimate_size",
         "PROTECTED_RELATIVE", "ASSET_IDS", "CleanupRequest", "asset(",
@@ -623,7 +652,7 @@ def test_the_scanner_borrows_exactly_one_name_from_maintenance():
 
 def test_maintenance_itself_was_not_refactored_for_the_importer():
     """Reuse, not rearrangement. ``is_link`` keeps its shape and its one caller set."""
-    tree = parse(SHARED / "maintenance.py")
+    tree = parse(shared_source("maintenance.py"))
     defined = defined_names(tree)
     for name in ("is_link", "_is_link", "authorized_target", "inventory", "estimate_size"):
         assert name in defined, name
@@ -639,23 +668,23 @@ def test_maintenance_itself_was_not_refactored_for_the_importer():
 
 def test_configuration_is_consumed_not_rebuilt():
     """A captured ``EffectiveConfig`` is carried; no second loader exists."""
-    text = (SHARED / "importing.py").read_text(encoding="utf-8")
-    assert "from shared import config as _config" in text
+    text = (shared_source("importing.py")).read_text(encoding="utf-8")
+    assert "from act.core import config as _config" in text
     assert "EffectiveConfig" in text
     assert "tomllib" not in text
 
 
 def test_the_dependency_between_config_and_importing_runs_one_way():
     """The same rule ``logging_setup`` follows: config must not learn about us."""
-    config_modules = imported_names(parse(SHARED / "config.py"))
+    config_modules = imported_names(parse(shared_source("config.py")))
     for name in PLAN3_MODULE_NAMES:
         assert not any(entry.endswith(name) for entry in config_modules), name
 
 
 def test_job_control_depends_on_importing_and_not_the_other_way_round():
-    job = imported_names(parse(SHARED / "job_control.py"))
-    imports = imported_names(parse(SHARED / "importing.py"))
-    assert any(entry.startswith("shared.importing") for entry in job)
+    job = imported_names(parse(shared_source("job_control.py")))
+    imports = imported_names(parse(shared_source("importing.py")))
+    assert any(entry.startswith("act.core.importing.importing") for entry in job)
     assert not any("job_control" in entry for entry in imports)
 
 
@@ -747,7 +776,7 @@ def test_exactly_these_twenty_production_modules_are_authorized_to_adopt():
     Book into the foundation's own ``RunResult`` from ``FailureRecord`` values
     keyed by the real occurrence id — which is exactly what Plan 6's
     ``WorkspaceRunResult`` and ``retry_failed_books`` consume — so it names
-    ``shared.job_control`` and nothing else of Plan 3: no importer, no
+    ``act.core.jobs`` and nothing else of Plan 3: no importer, no
     controller, no adapter. The composition guard below asks that of it
     positively as a result-side adopter.
 
@@ -797,7 +826,7 @@ def test_exactly_these_twenty_production_modules_are_authorized_to_adopt():
     v0.6.4 Phase 7 adds the **seventeenth**: ``m4b/metadata/m4b_metadata_workflow.py``
     is the M4B Metadata Editor's pure model — the Editor ``SupportedTypeCatalog``,
     the one-occurrence-one-Book projection over the Plan 6 workspace, frozen
-    source observations through ``shared.metadata`` and the source-versus-edit
+    source observations through ``act.media.metadata`` and the source-versus-edit
     intent rules. Like the two other workflow models it names ``ImportedFile``,
     ``ImportedFileSnapshot``, ``SupportedType`` and ``IdFactory`` because those
     are the importer's own values. It builds no manager, coordinator, controller
@@ -841,31 +870,31 @@ def test_exactly_these_twenty_production_modules_are_authorized_to_adopt():
     part of what is pinned: a widening that did not have to rename this test
     would be a widening nobody had to think about.
     """
-    assert ADOPTED == ("artwork/cover_resizer.py", "tts/epub2tts_gui.py",
-                       "m4b/converter/m4b_converter.py",
-                       "m4b/converter/m4b_destinations.py",
-                       "m4b/converter/m4b_plan.py",
-                       "shared/book_workspace.py",
-                       "shared/book_workspace_ui.py",
-                       "mp3/mp3_workflow.py",
-                       "mp3/mp3_tool.py",
-                       "mp3/mp3_plan.py",
-                       "mp3/mp3_processing.py",
-                       "m4b/maker/m4b_maker_workflow.py",
-                       "m4b/maker/m4b_maker_plan.py",
-                       "m4b/maker/m4b_maker_batch.py",
-                       "artwork/m4b_artwork_ui.py",
-                       "m4b/maker/m4b_maker.py",
-                       "m4b/metadata/m4b_metadata_workflow.py",
-                       "m4b/metadata/m4b_metadata_plan.py",
-                       "m4b/metadata/m4b_metadata_batch.py",
-                       "m4b/metadata/m4b_metadata_editor.py")
+    assert ADOPTED == ("act/features/cover_image/panel.py", "act/features/tts/panel.py",
+                       "act/features/m4b_converter/panel.py",
+                       "act/features/m4b_converter/destinations.py",
+                       "act/features/m4b_converter/plan.py",
+                       "act/core/book_workspace.py",
+                       "act/ui/book_workspace_ui.py",
+                       "act/features/mp3/workflow.py",
+                       "act/features/mp3/panel.py",
+                       "act/features/mp3/plan.py",
+                       "act/features/mp3/processing.py",
+                       "act/features/m4b_maker/workflow.py",
+                       "act/features/m4b_maker/plan.py",
+                       "act/features/m4b_maker/batch.py",
+                       "act/ui/artwork_picker.py",
+                       "act/features/m4b_maker/panel.py",
+                       "act/features/m4b_metadata/workflow.py",
+                       "act/features/m4b_metadata/plan.py",
+                       "act/features/m4b_metadata/batch.py",
+                       "act/features/m4b_metadata/panel.py")
     assert set(UNADOPTED_PANELS) == {
-        "launcher.py",
+        "act/app/launcher.py",
     }
 
 
-@pytest.mark.parametrize("path", UNADOPTED_SOURCES, ids=relative_name)
+@pytest.mark.parametrize("path", UNADOPTED_SOURCES, ids=lambda path: pre_move_id(relative_name(path)))
 def test_no_production_module_imports_the_plan3_foundation(path):
     """The whole shipped tree, minus the modules in ``ADOPTED``.
 
@@ -876,12 +905,12 @@ def test_no_production_module_imports_the_plan3_foundation(path):
     """
     modules = imported_names(parse(path))
     for plan3 in PLAN3_MODULE_NAMES:
-        assert f"shared.{plan3}" not in modules, (path.name, plan3)
-        assert not any(entry.startswith(f"shared.{plan3}.") for entry in modules), path.name
+        assert source_module(plan3) not in modules, (path.name, plan3)
+        assert not any(entry.startswith(source_module(plan3) + ".") for entry in modules), path.name
         assert plan3 not in modules, (path.name, f"bare import {plan3}")
 
 
-@pytest.mark.parametrize("relative", UNADOPTED_PANELS)
+@pytest.mark.parametrize("relative", UNADOPTED_PANELS, ids=pre_move_id)
 def test_the_launcher_and_every_panel_still_names_nothing_from_plan3(relative):
     """The launcher and every panel that has not adopted, proved structurally.
 
@@ -911,7 +940,7 @@ def test_exactly_these_production_modules_have_adopted_the_foundation():
     """
     importers = {
         relative_name(path) for path in PRODUCTION_SOURCES
-        if imports_the_plan3_foundation(parse(path))
+        if path not in FOUNDATION and imports_the_plan3_foundation(parse(path))
     }
     assert importers == set(ADOPTED), importers
     assert len(importers) == 20, importers
@@ -941,7 +970,7 @@ def test_the_adopting_panel_composes_the_foundation_and_reimplements_none_of_it(
     argument pointed the other way.** ``shared/book_workspace_ui.py`` adopts the
     *UI* half of the foundation — ``MainThreadGuard``, ``LockGroup``,
     ``style_name``, ``ControlKind`` — and has no business naming
-    ``shared.importing`` at all: it is handed an immutable ``WorkspaceSnapshot``
+    ``act.core.importing.importing`` at all: it is handed an immutable ``WorkspaceSnapshot``
     and renders it, so an ``IdFactory`` or an ``ImportedFileSnapshot`` would be a
     dependency it must not have. So the "composes the importer" half is asked of
     the adopters that adopt the importer, and a UI-side adopter is held to the
@@ -962,12 +991,12 @@ def test_the_adopting_panel_composes_the_foundation_and_reimplements_none_of_it(
         }
         assert not (defined & forbidden), (relative, defined & forbidden)
         modules = imported_names(tree)
-        ui_side = "shared.job_ui" in modules and "shared.importing" not in modules
-        result_side = (relative == "mp3/mp3_processing.py")
+        ui_side = "act.ui.job_ui" in modules and "act.core.importing.importing" not in modules
+        result_side = (relative == "act/features/mp3/processing.py")
         if ui_side:
             # A UI-side adopter composes the UI foundation. Asked positively, so
             # this branch cannot become an escape hatch for adopting nothing.
-            assert "shared.job_control" in modules, relative
+            assert "act.core.jobs" in modules, relative
             for reused in ("MainThreadGuard", "style_name"):
                 assert reused in modules or any(
                     entry.endswith(f".{reused}") for entry in modules), (relative, reused)
@@ -975,8 +1004,8 @@ def test_the_adopting_panel_composes_the_foundation_and_reimplements_none_of_it(
             # A result-side engine composes the result vocabulary and nothing
             # more: it settles Books into RunResults and must build them from
             # the foundation's own records, never from a controller of its own.
-            assert "shared.job_control" in modules, relative
-            assert "shared.importing" not in modules, relative
+            assert "act.core.jobs" in modules, relative
+            assert "act.core.importing.importing" not in modules, relative
             for reused in ("FailureRecord", "FailureLog", "RunResult"):
                 assert reused in modules or any(
                     entry.endswith(f".{reused}") for entry in modules), (relative, reused)
@@ -984,27 +1013,27 @@ def test_the_adopting_panel_composes_the_foundation_and_reimplements_none_of_it(
             assert "settle" in built, "RunResult.settle decides the state, not the engine"
             assert "JobController" not in built, relative
         else:
-            assert "shared.importing" in modules, relative
+            assert "act.core.importing.importing" in modules, relative
         if relative in set(PANELS):
-            assert "shared.import_coordination" in modules, relative
-            assert "shared.job_ui" in modules, relative
+            assert "act.core.importing.import_coordination" in modules, relative
+            assert "act.ui.job_ui" in modules, relative
 
 
 def test_every_adopting_panel_is_still_checked_for_the_full_composition():
     """The narrowing above must not quietly empty the panel half."""
     panels = [relative for relative in ADOPTED if relative in set(PANELS)]
     assert sorted(panels) == [
-        "artwork/cover_resizer.py",
-        "m4b/converter/m4b_converter.py",
-        "m4b/maker/m4b_maker.py",
-        "m4b/metadata/m4b_metadata_editor.py",
-        "mp3/mp3_tool.py",
-        "tts/epub2tts_gui.py",
+        "act/features/cover_image/panel.py",
+        "act/features/m4b_converter/panel.py",
+        "act/features/m4b_maker/panel.py",
+        "act/features/m4b_metadata/panel.py",
+        "act/features/mp3/panel.py",
+        "act/features/tts/panel.py",
     ], panels
 
 
 def test_the_launcher_tool_registry_gained_no_seventh_entry():
-    tree = parse(UNIVERSAL / "launcher.py")
+    tree = parse(UNIVERSAL / "act/app/launcher.py")
     for node in ast.walk(tree):
         targets = (
             node.targets if isinstance(node, ast.Assign)
@@ -1034,7 +1063,7 @@ def test_the_existing_cancellation_api_is_unchanged_and_unwrapped():
     """
     import inspect
 
-    from shared import cancellation
+    from act.core import cancellation
 
     assert issubclass(cancellation.ConversionCancelled, Exception)
     assert cancellation.ConversionCancelled.__mro__[1] is Exception
@@ -1053,7 +1082,7 @@ def test_the_existing_cancellation_api_is_unchanged_and_unwrapped():
     assert cancellation.is_cancelled(None) is False
     assert cancellation.is_cancelled(lambda: True) is True
 
-    tree = parse(SHARED / "cancellation.py")
+    tree = parse(shared_source("cancellation.py"))
     assert defined_names(tree) == {
         "ConversionCancelled", "raise_if_cancelled", "is_cancelled"}
     assert imported_names(tree) == {"__future__", "__future__.annotations",
@@ -1075,20 +1104,20 @@ def test_every_pre_existing_caller_of_the_cancellation_api_still_resolves():
     remaining callers are unchanged.
     """
     callers = {
-        "m4b/maker/m4b_maker_processing.py": ("ConversionCancelled", "raise_if_cancelled"),
-        "m4b/maker/m4b_maker_batch.py": ("ConversionCancelled",),
-        "m4b/metadata/m4b_metadata_processing.py": ("ConversionCancelled", "raise_if_cancelled"),
-        "m4b/metadata/m4b_metadata_batch.py": ("ConversionCancelled",),
-        "tts/epub2tts_gui.py": ("ConversionCancelled",),
-        "tts/epub2tts_edge/epub2tts_edge.py": ("ConversionCancelled",),
-        "tts/kokoro_synth.py": ("ConversionCancelled",),
+        "act/features/m4b_maker/processing.py": ("ConversionCancelled", "raise_if_cancelled"),
+        "act/features/m4b_maker/batch.py": ("ConversionCancelled",),
+        "act/features/m4b_metadata/processing.py": ("ConversionCancelled", "raise_if_cancelled"),
+        "act/features/m4b_metadata/batch.py": ("ConversionCancelled",),
+        "act/features/tts/panel.py": ("ConversionCancelled",),
+        "act/features/tts/edge/epub2tts_edge.py": ("ConversionCancelled",),
+        "act/features/tts/engines/kokoro.py": ("ConversionCancelled",),
     }
-    from shared import cancellation
+    from act.core import cancellation
 
     for relative, names in callers.items():
         text = (UNIVERSAL / relative).read_text(encoding="utf-8")
         for name in names:
-            assert f"from shared.cancellation import" in text, relative
+            assert f"from act.core.cancellation import" in text, relative
             assert name in text, (relative, name)
             assert hasattr(cancellation, name), name
 
@@ -1101,16 +1130,16 @@ def test_only_the_job_controller_may_raise_the_conversion_exception():
     and must keep their own unrelated cancellation, which is what stops a Cancel
     Import button from ever reaching a conversion.
     """
-    authorized = (SHARED / "job_control.py").read_text(encoding="utf-8")
+    authorized = (shared_source("job_control.py")).read_text(encoding="utf-8")
     assert "ConversionCancelled" in authorized
-    assert "from shared.cancellation import ConversionCancelled" in authorized
+    assert "from act.core.cancellation import ConversionCancelled" in authorized
 
     for name in ("importing.py", "import_coordination.py"):
-        text = (SHARED / name).read_text(encoding="utf-8")
+        text = (shared_source(name)).read_text(encoding="utf-8")
         assert "ConversionCancelled" not in text, name
         assert "raise_if_cancelled" not in text, name
         assert "is_cancelled" not in text, name
-        modules = imported_names(parse(SHARED / name))
+        modules = imported_names(parse(shared_source(name)))
         assert not any("cancellation" in entry for entry in modules), (name, modules)
 
 
@@ -1214,7 +1243,7 @@ def test_no_phase_six_to_eight_behaviour_exists_yet(plan3_trees, name):
 
 def test_phase_six_delivered_its_own_names_and_no_more():
     """Capture, locking, outcomes and retry exist, and still do."""
-    from shared import job_control
+    from act.core import jobs as job_control
 
     for delivered in (
         "capture_run", "ControlKind", "LOCK_MATRIX", "is_locked",
@@ -1225,7 +1254,8 @@ def test_phase_six_delivered_its_own_names_and_no_more():
 
 def test_phase_seven_delivered_its_own_names_and_no_more():
     """Reporting exists, in the job module, and Phase 8's adapters still do not."""
-    from shared import import_coordination, importing, job_control
+    from act.core.importing import import_coordination, importing
+    from act.core import jobs as job_control
 
     for delivered in _PHASE_SEVEN_NAMES + (
         "SUMMARY_KINDS", "CALCULATING", "DEFAULT_MINIMUM_SAMPLES",
@@ -1246,7 +1276,7 @@ def test_phase_seven_delivered_its_own_names_and_no_more():
 
 def test_the_phase_seven_surface_is_pure_and_owns_no_lifecycle():
     """It reports a run. It does not run one, render one, or store one."""
-    from shared import job_control
+    from act.core import jobs as job_control
 
     assert job_control.SUMMARY_KINDS.isdisjoint({
         job_control.JobEventKind.PROGRESS,
@@ -1271,7 +1301,7 @@ def test_the_phase_seven_surface_is_pure_and_owns_no_lifecycle():
 
 def test_no_second_progress_or_logging_implementation_exists():
     """§5.2: reuse ``ProgressIndicator`` and the session logger; build neither again."""
-    text = (SHARED / "job_control.py").read_text(encoding="utf-8")
+    text = (shared_source("job_control.py")).read_text(encoding="utf-8")
     for owned_by_ui_theme in ("Progressbar", "ProgressIndicator(", "ttk.", "apply_theme"):
         assert owned_by_ui_theme not in text, owned_by_ui_theme
     for owned_by_logging_setup in (
@@ -1284,10 +1314,10 @@ def test_no_second_progress_or_logging_implementation_exists():
 
     # The two reused services are themselves untouched by this drop.
     for reused in ("logging_setup.py", "ui_theme.py"):
-        modules = imported_names(parse(SHARED / reused))
+        modules = imported_names(parse(shared_source(reused)))
         for plan3 in PLAN3_MODULE_NAMES:
             assert not any(entry.endswith(plan3) for entry in modules), (reused, plan3)
-    theme = defined_names(parse(SHARED / "ui_theme.py"))
+    theme = defined_names(parse(shared_source("ui_theme.py")))
     assert "ProgressIndicator" in theme
     # Still an exact set, so a second logging implementation appearing here would
     # still fail this test. The four names beyond the original three are v0.6.1
@@ -1296,7 +1326,7 @@ def test_no_second_progress_or_logging_implementation_exists():
     # one place this application writes diagnostics — is where `faulthandler` had
     # to be wired. That is an authorized Plan 4 extension of this module, not
     # Plan 3 rebuilding logging, which is what the assertion exists to forbid.
-    assert defined_names(parse(SHARED / "logging_setup.py")) == {
+    assert defined_names(parse(shared_source("logging_setup.py"))) == {
         "configured_max_sessions", "_prune_old_logs", "get_logger",
         "session_log_path", "enable_fatal_diagnostics",
         "disable_fatal_diagnostics", "fatal_diagnostics_armed"}
@@ -1309,7 +1339,7 @@ def test_phase_six_added_no_output_descriptor():
     it the first time the two disagreed. Nothing in the outcome, the result or the
     retry names a destination, and the module still imports no output service.
     """
-    from shared.job_control import ItemOutcome, RetryRequest, RunResult
+    from act.core.jobs import ItemOutcome, RetryRequest, RunResult
 
     for owner in (ItemOutcome, RunResult, RetryRequest):
         fields = set(getattr(owner, "__slots__", ()))
@@ -1317,7 +1347,7 @@ def test_phase_six_added_no_output_descriptor():
                           "run_directory", "reservation", "planned", "plan"):
             assert forbidden not in fields, (owner.__name__, forbidden)
 
-    text = (SHARED / "job_control.py").read_text(encoding="utf-8")
+    text = (shared_source("job_control.py")).read_text(encoding="utf-8")
     for owned_by_output_paths in (
         "numbered_variant", "sanitize_component", "sanitize_relative",
         "reserve_run_directory", "release_if_empty", "assert_contained",
@@ -1329,7 +1359,7 @@ def test_phase_six_added_no_output_descriptor():
 
 def test_the_lock_matrix_is_derived_and_exhaustive():
     """Every kind classified in every state, from the Phase 1 frozen set alone."""
-    from shared.job_control import (
+    from act.core.jobs import (
         INPUT_LOCKED_STATES, LOCK_MATRIX, ControlKind, JobState, is_locked)
 
     assert set(LOCK_MATRIX) == set(ControlKind), "no kind may be silently absent"
@@ -1344,7 +1374,7 @@ def test_the_lock_matrix_is_derived_and_exhaustive():
 
 def test_an_item_failure_cannot_force_a_job_level_failure():
     """§6.14: a run that lost items still completed; only a fatal record fails it."""
-    tree = parse(SHARED / "job_control.py")
+    tree = parse(shared_source("job_control.py"))
     result_class = next(
         node for node in ast.walk(tree)
         if isinstance(node, ast.ClassDef) and node.name == "RunResult")
@@ -1357,12 +1387,13 @@ def test_an_item_failure_cannot_force_a_job_level_failure():
         assert controller_call not in called, controller_call
     # And no instance of the controller is constructed anywhere near the result.
     assert "JobController(" not in ast.get_source_segment(
-        (SHARED / "job_control.py").read_text(encoding="utf-8"), result_class)
+        (shared_source("job_control.py")).read_text(encoding="utf-8"), result_class)
 
 
 def test_phase_five_delivered_its_own_names_and_no_more():
     """The run controller exists, in the job module, and nothing beyond it does."""
-    from shared import import_coordination, importing, job_control
+    from act.core.importing import import_coordination, importing
+    from act.core import jobs as job_control
 
     for delivered in (
         # Phase 1 vocabulary
@@ -1385,7 +1416,7 @@ def test_phase_five_delivered_its_own_names_and_no_more():
 
 def test_phase_four_delivered_its_own_names_and_no_more():
     """The coordinator exists, in its own module, and nothing beyond it does."""
-    from shared import import_coordination, importing
+    from act.core.importing import import_coordination, importing
 
     for delivered in (
         # Phase 2
@@ -1419,7 +1450,7 @@ def test_the_manager_neither_plans_nor_creates_an_output_path():
     sanitising or run reservation ever appeared here, two services would be deciding
     where a file lands and they would eventually disagree.
     """
-    text = (SHARED / "importing.py").read_text(encoding="utf-8")
+    text = (shared_source("importing.py")).read_text(encoding="utf-8")
     for owned_by_output_paths in (
         "numbered_variant", "sanitize_component", "sanitize_relative",
         "reserve_run_directory", "release_if_empty", "assert_contained",
@@ -1428,14 +1459,14 @@ def test_the_manager_neither_plans_nor_creates_an_output_path():
     ):
         assert owned_by_output_paths not in text, owned_by_output_paths
 
-    tree = parse(SHARED / "importing.py")
+    tree = parse(shared_source("importing.py"))
     modules = imported_names(tree)
-    assert not any(entry.startswith("shared.output_paths") for entry in modules)
+    assert not any(entry.startswith("act.core.output_paths") for entry in modules)
 
 
 def test_output_paths_was_not_changed_for_the_importer():
     """Reuse, not rearrangement — the Phase 3 compatibility gate, checked in code."""
-    tree = parse(SHARED / "output_paths.py")
+    tree = parse(shared_source("output_paths.py"))
     defined = defined_names(tree)
     for planner in ("plan_flat", "plan_mirrored", "plan_multi_root",
                     "DestinationPlanner", "RunReservation", "reserve_run_directory"):
@@ -1472,7 +1503,7 @@ def test_the_importing_modules_still_do_no_eta_arithmetic():
     nothing that produces one.
     """
     for name in ("importing.py", "import_coordination.py"):
-        assert "Calculating" not in (SHARED / name).read_text(encoding="utf-8"), name
+        assert "Calculating" not in (shared_source(name)).read_text(encoding="utf-8"), name
         defined = defined_names(plan3_trees_for(name))
         for symbol in defined:
             lowered = symbol.lower()
@@ -1482,12 +1513,12 @@ def test_the_importing_modules_still_do_no_eta_arithmetic():
 
 def test_the_estimate_lives_in_exactly_one_place():
     """One estimator, one reliability policy, one place that formats a duration."""
-    text = (SHARED / "job_control.py").read_text(encoding="utf-8")
+    text = (shared_source("job_control.py")).read_text(encoding="utf-8")
     assert text.count("class EtaEstimator") == 1
     assert text.count("def format_duration") == 1
     assert text.count('CALCULATING = "Calculating…"') == 1
 
-    tree = parse(SHARED / "job_control.py")
+    tree = parse(shared_source("job_control.py"))
     formatting = {
         node.name for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef)
@@ -1500,7 +1531,7 @@ def test_the_estimate_lives_in_exactly_one_place():
 
 
 def plan3_trees_for(name: str) -> ast.Module:
-    return parse(SHARED / name)
+    return parse(shared_source(name))
 
 
 # --------------------------------------------------------------------------- #
@@ -1510,9 +1541,9 @@ def plan3_trees_for(name: str) -> ast.Module:
 
 def test_the_adapter_is_the_only_new_reusable_tk_module():
     """§6.15 puts every adapter in one module, and Phase 8 added exactly that one."""
-    assert (SHARED / ADAPTER_MODULE).is_file()
+    assert (shared_source(ADAPTER_MODULE)).is_file()
     added = {
-        path.name for path in SHARED.glob("*.py")
+        path.name for path in (shared_source(name) for name in SHARED_SOURCE)
         if "job_ui" in path.name or "import_ui" in path.name
     }
     assert added == {ADAPTER_MODULE}, added
@@ -1533,19 +1564,19 @@ def test_the_single_intended_ui_test_module_is_the_one_that_exists():
 def test_the_tk_free_core_is_still_tk_free_now_that_tk_exists_next_door():
     """The adapter's whole reason for being: three modules that still know no Tk."""
     for name in PLAN3_MODULES:
-        tree = parse(SHARED / name)
+        tree = parse(shared_source(name))
         for module in imported_names(tree):
             assert "tkinter" not in module.lower(), (name, module)
-    adapter = imported_names(parse(SHARED / ADAPTER_MODULE))
+    adapter = imported_names(parse(shared_source(ADAPTER_MODULE)))
     assert "tkinter" in adapter, "the adapter is where Tk is allowed to be"
 
 
 def test_the_adapter_composes_the_foundation_and_duplicates_none_of_it():
     """It draws the answers. It never becomes a second place that decides them."""
-    tree = parse(SHARED / ADAPTER_MODULE)
+    tree = parse(shared_source(ADAPTER_MODULE))
     modules = imported_names(tree)
-    for required in ("shared.importing", "shared.import_coordination",
-                     "shared.job_control", "shared.ui_theme"):
+    for required in ("act.core.importing.importing", "act.core.importing.import_coordination",
+                     "act.core.jobs", "act.ui.theme"):
         assert any(entry == required or entry.startswith(required + ".")
                    for entry in modules), required
 
@@ -1569,8 +1600,8 @@ def test_the_adapter_composes_the_foundation_and_duplicates_none_of_it():
 
 def test_the_adapter_owns_no_state_machine_and_no_second_estimator():
     """No enum of job states, no lock matrix, no duration arithmetic of its own."""
-    tree = parse(SHARED / ADAPTER_MODULE)
-    text = (SHARED / ADAPTER_MODULE).read_text(encoding="utf-8")
+    tree = parse(shared_source(ADAPTER_MODULE))
+    text = (shared_source(ADAPTER_MODULE)).read_text(encoding="utf-8")
 
     enums = {
         node.name for node in ast.walk(tree)
@@ -1589,9 +1620,9 @@ def test_the_adapter_owns_no_state_machine_and_no_second_estimator():
 
 def test_the_adapter_reuses_the_shared_progress_indicator():
     """§5.2: reuse it. A second progressbar here would be a second implementation."""
-    text = (SHARED / ADAPTER_MODULE).read_text(encoding="utf-8")
+    text = (shared_source(ADAPTER_MODULE)).read_text(encoding="utf-8")
     assert "ui_theme.ProgressIndicator(" in text
-    tree = parse(SHARED / ADAPTER_MODULE)
+    tree = parse(shared_source(ADAPTER_MODULE))
     constructed = called_attributes(tree) | called_bare_names(tree)
     assert "Progressbar" not in constructed, "no second bar"
     assert text.count("ui_theme.ProgressIndicator(") == 1, "and only one of the first"
@@ -1599,7 +1630,7 @@ def test_the_adapter_reuses_the_shared_progress_indicator():
 
 def test_the_adapter_creates_no_thread_and_no_queue_of_its_own():
     """It drains what a worker publishes; it never becomes the worker."""
-    tree = parse(SHARED / ADAPTER_MODULE)
+    tree = parse(shared_source(ADAPTER_MODULE))
     constructed = called_attributes(tree) | called_bare_names(tree)
     for primitive in ("Thread", "Timer", "Queue", "SimpleQueue", "LifoQueue",
                       "PriorityQueue", "Condition", "Event", "Semaphore", "Barrier",
@@ -1631,7 +1662,7 @@ def test_every_tk_reaching_method_asks_the_guard_first():
     list/reorder actions delegate to ``_mutate``, whose own first statement is the
     guard, so they are checked through that delegation rather than exempted.
     """
-    tree = parse(SHARED / ADAPTER_MODULE)
+    tree = parse(shared_source(ADAPTER_MODULE))
     exempt = {"MainThreadPump.cancel", "LockGroup.registered",
               "JobControlBar.availability"}
     unguarded = []
@@ -1684,7 +1715,7 @@ def test_every_tk_reaching_method_asks_the_guard_first():
 
 def test_the_adapter_neither_creates_nor_inspects_an_output():
     """An output-location event may be displayed. It may not be acted on."""
-    tree = parse(SHARED / ADAPTER_MODULE)
+    tree = parse(shared_source(ADAPTER_MODULE))
     attributes = called_attributes(tree)
     # ``remove`` is the one name on the shared list that a list also answers to — the
     # pump removes a *drain*. The import check below is what actually closes it: with
@@ -1696,34 +1727,36 @@ def test_the_adapter_neither_creates_nor_inspects_an_output():
     assert "open" not in called_bare_names(tree)
     modules = imported_names(tree)
     assert "os" not in {entry.split(".")[0] for entry in modules}
-    for service in ("shared.output_paths", "shared.settings", "shared.maintenance",
-                    "shared.subprocess_utils", "shared.cleanup_worker",
-                    "shared.cleanup_state", "shared.release", "shared.config",
-                    "shared.logging_setup", "subprocess", "logging", "shutil"):
+    for service in ("act.core.output_paths", "act.core.settings", "act.runtime.maintenance.maintenance",
+                    "act.runtime.process.subprocess_utils", "act.runtime.maintenance.cleanup_worker",
+                    "act.runtime.maintenance.cleanup_state", "scripts.shared.release", "act.core.config",
+                    "act.core.logging_setup", "subprocess", "logging", "shutil"):
         assert not any(entry == service or entry.startswith(service + ".")
                        for entry in modules), service
 
 
 def test_the_adapter_does_not_log_what_the_bridge_already_logged():
     """Phase 7's LoggerBridge owns forwarding; a second call would double every line."""
-    tree = parse(SHARED / ADAPTER_MODULE)
+    tree = parse(shared_source(ADAPTER_MODULE))
     called = called_attributes(tree)
     for level in ("debug", "info", "warning", "error", "exception", "critical",
                   "getLogger", "get_logger", "forward"):
         assert level not in called, level
-    text = (SHARED / ADAPTER_MODULE).read_text(encoding="utf-8")
+    text = (shared_source(ADAPTER_MODULE)).read_text(encoding="utf-8")
     assert "LoggerBridge" in text, "it accepts one, and hands it to the stream"
 
 
 @pytest.mark.parametrize("name", ALL_PLAN3_MODULES)
 def test_no_module_in_this_drop_grows_a_universal_base_panel(name):
-    defined = defined_names(parse(SHARED / name))
+    defined = defined_names(parse(shared_source(name)))
     for shape in _FORBIDDEN_EVERYWHERE:
         assert shape not in defined, (name, shape)
 
 
 def test_phase_eight_delivered_its_own_names_and_no_more():
-    from shared import import_coordination, importing, job_control, job_ui
+    from act.core.importing import import_coordination, importing
+    from act.core import jobs as job_control
+    from act.ui import job_ui
 
     for delivered in _PHASE_EIGHT_NAMES:
         assert hasattr(job_ui, delivered), delivered
@@ -1738,8 +1771,8 @@ def test_phase_eight_delivered_its_own_names_and_no_more():
 
 def test_the_adapter_uses_only_namespaced_or_native_styles():
     """Every style name it can ask for comes from the theme bundle, never a literal."""
-    tree = parse(SHARED / ADAPTER_MODULE)
-    text = (SHARED / ADAPTER_MODULE).read_text(encoding="utf-8")
+    tree = parse(shared_source(ADAPTER_MODULE))
+    text = (shared_source(ADAPTER_MODULE)).read_text(encoding="utf-8")
     for generic in ('style="TButton"', 'style="TFrame"', 'style="TLabel"',
                     'ttk.Style(', 'style.configure(', 'style.map(', 'style.layout(',
                     'theme_use('):
@@ -1765,7 +1798,7 @@ def test_the_adapter_uses_only_namespaced_or_native_styles():
 
 def test_the_theme_and_the_progress_indicator_were_not_changed_for_the_adapter():
     """Reuse, not rearrangement — checked from the other side too."""
-    tree = parse(SHARED / "ui_theme.py")
+    tree = parse(shared_source("ui_theme.py"))
     defined = defined_names(tree)
     for name in ("ProgressIndicator", "apply_theme", "style_tk_widget",
                  "enable_mousewheel"):
@@ -1791,7 +1824,7 @@ def test_the_manual_harness_is_registered_nowhere():
     harness_name = "manual_plan3_harness"
     for path in application_python_files(UNIVERSAL):
         assert harness_name not in path.read_text(encoding="utf-8"), path
-    launcher = (UNIVERSAL / "launcher.py").read_text(encoding="utf-8")
+    launcher = (UNIVERSAL / "act/app/launcher.py").read_text(encoding="utf-8")
     assert "job_ui" not in launcher and harness_name not in launcher
 
 
@@ -1810,15 +1843,15 @@ def test_the_foundation_added_no_runtime_dependency(name):
     """
     import sys
 
-    for module in imported_names(parse(SHARED / name)):
+    for module in imported_names(parse(shared_source(name))):
         head = module.split(".")[0]
-        if not head or head == "shared" or head == "__future__":
+        if not head or head in {"act", "__future__"}:
             continue
         assert head in sys.stdlib_module_names, (name, module)
 
 
 def test_the_version_is_untouched():
-    from shared.version import VERSION
+    from act.core.version import VERSION
 
     # v0.8.2 Phase 7 release-candidate identity (v0.8.1 is the published release).
     # This pins the application version without asserting publication.
@@ -1898,7 +1931,7 @@ def test_only_the_five_canonical_documents_keep_their_exact_names():
 def test_the_new_modules_ship_and_the_new_tests_do_not():
     """``scripts/`` ships; ``files/`` never does. The split must stay strict."""
     for name in ALL_PLAN3_MODULES:
-        assert (SHARED / name).is_file()
+        assert (shared_source(name)).is_file()
     for name in ("test_importing.py", "test_job_control.py", "test_plan3_boundaries.py",
                  "test_import_traversal.py", "test_import_manager.py",
                  "test_import_coordination.py", "test_job_controller.py",

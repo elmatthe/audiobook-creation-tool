@@ -44,7 +44,8 @@ from pathlib import Path
 import pytest
 
 import source_probe
-from shared import bootstrap, ffmpeg_health
+from act.runtime.bootstrap import bootstrap
+from act.media.ffmpeg import health as ffmpeg_health
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 EXE = ffmpeg_health.EXE
@@ -144,7 +145,7 @@ def test_a_moved_build_is_re_proved_at_its_new_location(
 def test_a_moved_build_grants_no_runtime_permission_until_re_proved(
         sandbox, proves_everything, monkeypatch):
     """Phase-4 trust: an invalid pin is not a licence to run something else."""
-    from shared import ffmpeg_utils
+    from act.media.ffmpeg import utils as ffmpeg_utils
 
     original = install(sandbox / "installed" / "9.0.0" / "bin")
     monkeypatch.setenv("PATH", str(original))
@@ -219,7 +220,7 @@ def test_no_production_command_is_built_by_splitting_a_string():
     ``shlex.split``/``str.split`` on a path is how a spaced repository breaks,
     and it breaks silently: the first element still looks like a program name.
     """
-    tree = source_probe.module("shared/bootstrap.py")
+    tree = source_probe.module("act/runtime/bootstrap/bootstrap.py")
     offenders = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
@@ -237,7 +238,7 @@ def test_no_production_command_is_built_by_splitting_a_string():
 
 def test_every_subprocess_argv_in_bootstrap_is_a_list(spaced_repo):
     """A string command line is where quoting rules start deciding correctness."""
-    tree = source_probe.module("shared/bootstrap.py")
+    tree = source_probe.module("act/runtime/bootstrap/bootstrap.py")
     bad = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
@@ -254,14 +255,19 @@ def test_every_subprocess_argv_in_bootstrap_is_a_list(spaced_repo):
 
 
 def test_the_health_module_derives_its_roots_from_its_own_file():
-    """It runs before the venv exists, so it cannot import shared.paths.
+    """It runs before the venv exists, so it cannot import act.core.paths.
 
     Which means a spaced repository has to work through ``__file__`` alone —
     stated here so the derivation is not quietly replaced with something that
     assumes a well-behaved path.
     """
+    # P04-B/C: the module moved from scripts/shared/ffmpeg_health.py to src/act/media/ffmpeg/health.py, two
+    # folders deeper below the repository root. It now takes the root from act.core.paths, which is itself derived
+    # from __file__ alone and standard library only (no package import beyond act.core), so the before-the-venv
+    # property above still holds through the package; the root must still be the real, spaced repository.
     assert ffmpeg_health.REPO_ROOT == Path(ffmpeg_health.__file__).resolve() \
-        .parent.parent.parent
+        .parent.parent.parent.parent.parent
+    assert ffmpeg_health.REPO_ROOT == REPO_ROOT
     assert ffmpeg_health.RESOURCES_DIR.is_absolute()
     assert ffmpeg_health.BIN_DIR.is_absolute()
 
@@ -541,16 +547,16 @@ def test_the_probe_separates_code_strings_from_docstrings():
 
 
 def test_the_probe_follows_an_edge_and_stops_at_a_missing_one():
-    assert source_probe.reaches("shared/bootstrap.py", "ensure_ffmpeg",
+    assert source_probe.reaches("act/runtime/bootstrap/bootstrap.py", "ensure_ffmpeg",
                                 "repair_ffmpeg")
-    assert not source_probe.reaches("shared/bootstrap.py", "ensure_ffmpeg",
+    assert not source_probe.reaches("act/runtime/bootstrap/bootstrap.py", "ensure_ffmpeg",
                                     "a_function_that_does_not_exist")
 
 
 def test_the_probe_refuses_to_silently_match_nothing():
     """Naming a function that no longer exists must fail, not pass vacuously."""
     with pytest.raises(AssertionError):
-        source_probe.function("shared/bootstrap.py", "no_such_function")
+        source_probe.function("act/runtime/bootstrap/bootstrap.py", "no_such_function")
 
 
 def test_no_structural_guard_in_this_phase_slices_python_source():

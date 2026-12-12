@@ -24,9 +24,9 @@ from pathlib import Path
 
 import pytest
 
-from shared import cancellation as processing_cancellation
-from shared import import_coordination
-from shared.import_coordination import (
+from act.core import cancellation as processing_cancellation
+from act.core.importing import import_coordination
+from act.core.importing.import_coordination import (
     CloseReport,
     ImportCancellation,
     ImportCoordinationError,
@@ -40,7 +40,7 @@ from shared.import_coordination import (
     StartOutcome,
     StartReport,
 )
-from shared.importing import (
+from act.core.importing.importing import (
     CommitResult,
     CommitStatus,
     IdFactory,
@@ -1343,7 +1343,7 @@ def test_the_threshold_comes_from_the_captured_config_not_a_live_read(tmp_path, 
     """A preference saved mid-scan cannot change the rule this result is judged by."""
     calls: list = []
     monkeypatch.setattr(
-        "shared.config.get_effective",
+        "act.core.config.get_effective",
         lambda: calls.append(1) or make_config(0),
     )
     manager = ImportedFileManager()
@@ -2013,7 +2013,7 @@ def test_a_link_is_still_refused_through_the_coordinator(tmp_path, monkeypatch):
     fake = root / "shortcut.mp3"
     fake.write_text("x", encoding="utf-8")
     monkeypatch.setattr(
-        "shared.importing._is_link", lambda path: Path(path).name == "shortcut.mp3")
+        "act.core.importing.importing._is_link", lambda path: Path(path).name == "shortcut.mp3")
 
     manager = ImportedFileManager()
     coordinator = coordinator_for(manager)
@@ -2053,8 +2053,8 @@ def test_the_coordinator_starts_no_subprocess_and_reads_no_config(tmp_path, monk
     def explode(*args, **kwargs):  # pragma: no cover - the assertion is that it is unused
         raise AssertionError("coordination must not reach this")
 
-    monkeypatch.setattr("shared.config.load", explode)
-    monkeypatch.setattr("shared.config.get_effective", explode)
+    monkeypatch.setattr("act.core.config.load", explode)
+    monkeypatch.setattr("act.core.config.get_effective", explode)
 
     manager = ImportedFileManager()
     coordinator = coordinator_for(manager)

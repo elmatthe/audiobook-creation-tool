@@ -30,25 +30,28 @@ from pathlib import Path, PurePath, PurePosixPath
 import pytest
 from PIL import Image
 
-from shared import book_workspace, ffmpeg_utils, image_capabilities, metadata, output_paths
-from shared import subprocess_utils as sp
-from shared.book_workspace import BookJob, SharedMetadata, WorkspaceSnapshot
-from shared.cancellation import ConversionCancelled
-from shared.importing import (
+from act.core import book_workspace, output_paths
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.media import image_capabilities, metadata
+from act.runtime.process import subprocess_utils as sp
+from act.core.book_workspace import BookJob, SharedMetadata, WorkspaceSnapshot
+from act.core.cancellation import ConversionCancelled
+from act.core.importing.importing import (
     IdFactory, ImportOptions, ImportedFile, ImportedFileSnapshot, ImportRoot, Revision,
 )
 
-from artwork import m4b_artwork
-from m4b.maker import m4b_maker_plan as mp
-from m4b.maker import m4b_maker_processing as proc
-from m4b.maker import m4b_maker_workflow as wf
-from m4b.maker.m4b_maker_processing import BookOutcome, ProcessingError, ProcessingEvent
+from act.media.artwork import m4b as m4b_artwork
+from act.features.m4b_maker import plan as mp
+from act.features.m4b_maker import processing as proc
+from act.features.m4b_maker import workflow as wf
+from act.features.m4b_maker.processing import BookOutcome, ProcessingError, ProcessingEvent
 
 from test_importing import make_config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "m4b" / "maker" / "m4b_maker_processing.py"
+SRC = REPO_ROOT / "src"
+MODULE = SRC / "act" / "features" / "m4b_maker" / "processing.py"
+PANEL = SRC / "act" / "features" / "m4b_maker" / "panel.py"
 
 _IDS = IdFactory("mk-")
 
@@ -271,7 +274,7 @@ def test_264_chapters_all_survive_readback_in_the_real_chapter_text_track(source
     engine.
 
     ffprobe's chapter list *merges* ``chpl`` and the QuickTime chapter text
-    track by id (see ``shared.metadata.ChapterStructure``), so reading only
+    track by id (see ``act.media.metadata.ChapterStructure``), so reading only
     the merged list could hide a track truncated at 255 the way it hid the
     2026-09-20 movie_timescale defect. ``read_chapter_structure`` is used
     instead so the text track's own sample count is checked directly.
@@ -675,15 +678,15 @@ def test_the_engine_reads_no_tk_workspace_or_panel_and_discovers_ffmpeg_only_onc
         elif isinstance(node, ast.ImportFrom):
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
-    for banned in ("tkinter", "threading", "queue", "shared.book_workspace", "shared.job_ui",
-                   "shared.job_control", "shared.importing", "shared.import_coordination",
-                   "shared.ui_theme", "shared.settings", "m4b.maker.m4b_maker",
-                   "mp3.mp3_processing", "mp3.mp3_tool", "mp3.mp3_plan",
-                   "m4b.maker.m4b_maker_workflow", "shared.numbering", "PIL", "pillow_heif"):
+    for banned in ("tkinter", "threading", "queue", "act.core.book_workspace", "act.ui.job_ui",
+                   "act.core.jobs", "act.core.importing.importing", "act.core.importing.import_coordination",
+                   "act.ui.theme", "act.core.settings", "act.features.m4b_maker.panel",
+                   "act.features.mp3.processing", "act.features.mp3.panel", "act.features.mp3.plan",
+                   "act.features.m4b_maker.workflow", "act.core.numbering", "PIL", "pillow_heif"):
         assert banned not in modules, banned
-    for required in ("shared.ffmpeg_utils", "shared.subprocess_utils", "shared.metadata",
-                     "shared.output_paths", "shared.cancellation", "artwork.m4b_artwork",
-                     "m4b.maker.m4b_maker_plan"):
+    for required in ("act.media.ffmpeg.utils", "act.runtime.process.subprocess_utils", "act.media.metadata",
+                     "act.core.output_paths", "act.core.cancellation", "act.media.artwork.m4b",
+                     "act.features.m4b_maker.plan"):
         assert required in modules, required
     # No command list is headed by a bare executable name: every FFmpeg or
     # ffprobe launch starts with the shared authority's resolved command.
@@ -708,7 +711,7 @@ def test_the_moved_algorithms_left_the_panel_whole():
     """Phase 4 proved the helpers verbatim against the hash-pinned panel by AST
     body equality (recorded in Handoff.md). Phase 6 converted the panel, which
     now defines none of them: the engine is the one place they live."""
-    panel = ast.parse((UNIVERSAL / "m4b" / "maker" / "m4b_maker.py").read_text(encoding="utf-8"))
+    panel = ast.parse(PANEL.read_text(encoding="utf-8"))
     engine = ast.parse(MODULE.read_text(encoding="utf-8"))
     in_panel = {n.name for n in ast.walk(panel) if isinstance(n, ast.FunctionDef)}
     in_engine = {n.name for n in ast.walk(engine) if isinstance(n, ast.FunctionDef)}
@@ -727,7 +730,7 @@ def test_the_maker_panel_runs_nothing_itself():
     Phase 5 runner and never imports the engine or FFmpeg directly."""
     from test_plan6_boundaries import MAKER_PHASE0_HASH, sha256_as_checked_out_on_windows
 
-    panel = UNIVERSAL / "m4b" / "maker" / "m4b_maker.py"
+    panel = PANEL
     assert sha256_as_checked_out_on_windows(panel) != MAKER_PHASE0_HASH
     tree = ast.parse(panel.read_text(encoding="utf-8"))
     modules = set()
@@ -737,6 +740,6 @@ def test_the_maker_panel_runs_nothing_itself():
         elif isinstance(node, ast.ImportFrom):
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
-    assert "m4b.maker.m4b_maker_processing" not in modules
-    assert "shared.ffmpeg_utils" not in modules
-    assert "m4b.maker.m4b_maker_batch" in modules
+    assert "act.features.m4b_maker.processing" not in modules
+    assert "act.media.ffmpeg.utils" not in modules
+    assert "act.features.m4b_maker.batch" in modules

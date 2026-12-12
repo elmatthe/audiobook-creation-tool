@@ -25,10 +25,28 @@ from pathlib import Path
 
 import pytest
 
-from m4b import m4b_chapters
-from m4b.m4b_chapters import ChapterProbe, ProbeStatus, SourceChapter
+from act.media.m4b import chapters as m4b_chapters
+from act.media.m4b.chapters import ChapterProbe, ProbeStatus, SourceChapter
+
+from source_probe import SRC
 
 MODULE_PATH = Path(m4b_chapters.__file__)
+PANEL_PATH = SRC / "act" / "features" / "m4b_converter" / "panel.py"
+
+
+def imported_modules(path: Path) -> set[str]:
+    """Every module an import statement in ``path`` names: ``from a.b import c`` counts as ``a.b`` and ``a.b.c``.
+
+    P04-B/C: ``m4b_chapters`` named every import of this module in the source text; the moved module is imported as
+    ``from act.media.m4b import chapters``, which that token does not match."""
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module)
+            names |= {f"{node.module}.{alias.name}" for alias in node.names}
+    return names
 
 
 # --------------------------------------------------------------------------- #
@@ -223,12 +241,14 @@ def test_the_probe_model_performs_no_io_and_runs_no_subprocess():
 
 
 def test_the_probe_model_is_converter_local():
+    # A location: ``scripts/m4b/`` (not ``scripts/shared/``) before P04-B/C, the M4B media package now.
     assert MODULE_PATH.parent.name == "m4b"
+    assert MODULE_PATH.resolve().parent == (SRC / "act" / "media" / "m4b").resolve()
 
 
 def test_shared_ffmpeg_utils_gained_no_chapter_vocabulary():
     """The ownership boundary in §11.1: the shared module stays chapter-free."""
-    from shared import ffmpeg_utils
+    from act.media.ffmpeg import utils as ffmpeg_utils
 
     shared_source = Path(ffmpeg_utils.__file__).read_text(encoding="utf-8")
     assert "ChapterProbe" not in shared_source
@@ -240,13 +260,14 @@ def test_shared_ffmpeg_utils_gained_no_chapter_vocabulary():
 
 def test_the_metadata_chapter_title_helper_is_untouched():
     """``read_chapter_titles`` remains the Metadata Editor's titles-only helper."""
-    from shared import metadata
+    from act.media import metadata
 
     assert callable(metadata.read_chapter_titles)
     assert list(inspect.signature(metadata.read_chapter_titles).parameters) == ["path"]
     metadata_source = Path(metadata.__file__).read_text(encoding="utf-8")
     assert "ChapterProbe" not in metadata_source
     assert "m4b_chapters" not in metadata_source
+    assert "act.media.m4b.chapters" not in imported_modules(Path(metadata.__file__))
 
 
 def test_no_later_phase_responsibilities_have_leaked_in():
@@ -278,7 +299,7 @@ def test_the_converter_panel_still_names_no_probe_model():
     The assertion is unchanged; what it protects is now "the panel owns no
     chapter logic of its own" rather than "nothing has adopted this yet".
     """
-    panel = MODULE_PATH.parent / "converter" / "m4b_converter.py"
-    source = panel.read_text(encoding="utf-8")
+    source = PANEL_PATH.read_text(encoding="utf-8")
     assert "m4b_chapters" not in source
     assert "ChapterProbe" not in source
+    assert "act.media.m4b.chapters" not in imported_modules(PANEL_PATH)

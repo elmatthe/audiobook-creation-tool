@@ -1068,8 +1068,93 @@
       "scripts/README.md": [
         "files/tests/test_layout_canary.py"
       ],
+      "files/dev-tools/macos_p4b_omnivoice_qualify.py": [
+        "files/tests/test_macos_p5h_r1_evidence_tools.py"
+      ],
+      "files/dev-tools/omnivoice_p1.py": [
+        "files/tests/test_omnivoice_phase1.py"
+      ],
+      "scripts/m4b/converter/__init__.py": [
+        "files/tests/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
+      ],
+      "scripts/m4b/maker/__init__.py": [
+        "files/tests/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
+      ],
+      "scripts/m4b/metadata/__init__.py": [
+        "files/tests/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
+      ],
+      "scripts/tts/epub2tts_edge/__init__.py": [
+        "files/tests/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
+      ],
+      "scripts/m4b/m4b_numbering.py": [
+        "files/tests/test_plan6_boundaries.py::test_the_legacy_path_is_a_re_export_and_not_a_second_implementation"
+      ],
       "scripts/shared/release.py": [
         "files/tests/test_release_packaging.py"
+      ],
+      ".gitattributes": [
+        "files/tests/test_layout_canary.py",
+        "files/tests/test_release_packaging.py"
+      ],
+      "src/act/runtime/stage0/": [
+        "files/tests/test_bootstrap_host.py",
+        "files/tests/test_env_tooling.py",
+        "files/tests/test_uv_provisioning.py"
+      ],
+      "scripts/shared/python-downloads.json": [
+        "files/tests/test_bootstrap_host.py",
+        "files/tests/test_uv_provisioning.py"
+      ],
+      "src/act/resources/voices/": [
+        "files/tests/test_reference_directory.py",
+        "files/tests/test_release_packaging.py"
+      ],
+      "files/Cloned-Voice-Uploads/OmniVoice/": [
+        "files/tests/test_reference_directory.py",
+        "files/tests/test_release_packaging.py"
+      ],
+      "src/act/features/tts/engines/clone_references.json": [
+        "files/tests/test_reference_directory.py"
+      ],
+      "scripts/tts/data/clone_references.json": [
+        "files/tests/test_reference_directory.py",
+        "files/tests/test_release_packaging.py"
+      ],
+      "src/act/features/tts/engines/omnivoice/manifest.json": [
+        "files/tests/test_omnivoice_layout.py",
+        "files/tests/test_omnivoice_setup.py"
+      ],
+      "scripts/tts/omnivoice_manifest.json": [
+        "files/tests/test_omnivoice_layout.py",
+        "files/tests/test_release_packaging.py"
+      ],
+      "src/act/features/tts/speech/data/": [
+        "files/tests/test_speech_normalize.py",
+        "files/tests/test_speech_glossary.py"
+      ],
+      "scripts/tts/speech/data/": [
+        "files/tests/test_speech_normalize.py",
+        "files/tests/test_speech_glossary.py"
+      ],
+      "scripts/tts/generate_voice_samples.py": [
+        "files/tests/test_voice_samples.py",
+        "files/tests/test_engine_policy.py"
+      ],
+      "scripts/tts/quality_corpus.py": [
+        "files/tests/test_quality_corpus.py",
+        "files/tests/test_speech_document.py"
+      ],
+      "scripts/shared/bootstrap_host.ps1": [
+        "files/tests/test_bootstrap_host.py",
+        "files/tests/test_env_tooling.py"
+      ],
+      "scripts/shared/bootstrap_host_fallback.cmd": [
+        "files/tests/test_bootstrap_host.py",
+        "files/tests/test_env_tooling.py"
+      ],
+      "scripts/shared/bootstrap_host_macos.sh": [
+        "files/tests/test_bootstrap_host.py",
+        "files/tests/test_env_tooling.py"
       ],
       "Setup_and_Run-audiobook-creation-tool.bat": [
         "files/tests/test_bootstrap_host.py",
@@ -1258,9 +1343,9 @@
       }
     ],
     "import_smoke": [
-      "shared.version",
-      "shared.config",
-      "shared.paths"
+      "act.core.version",
+      "act.core.config",
+      "act.core.paths"
     ]
   },
   "regression": {
@@ -1759,14 +1844,14 @@
       "tts.kokoro-local"
     ],
     "journey_routes": {
-      "scripts/mp3/": [
+      "src/act/features/mp3/": [
         "mp3.typed-values-survive-first-import",
         "mp3.unreadable-track",
         "mp3.write-id3-then-combine",
         "shutdown.mp3-close-during-work",
         "shutdown.mp3-close-forced-landing"
       ],
-      "scripts/m4b/converter/": [
+      "src/act/features/m4b_converter/": [
         "converter.cancel-during-encode",
         "converter.corrupt-source",
         "converter.split-by-chapter",
@@ -1774,21 +1859,21 @@
         "shutdown.converter-close-during-work",
         "shutdown.converter-close-forced-landing"
       ],
-      "scripts/m4b/maker/": [
+      "src/act/features/m4b_maker/": [
         "maker.build-with-chapters-and-artwork",
         "maker.unreadable-track",
         "maker.wheel-over-a-long-book",
         "shutdown.maker-close-during-work",
         "shutdown.maker-close-forced-landing"
       ],
-      "scripts/m4b/metadata/": [
+      "src/act/features/m4b_metadata/": [
         "metadata.confirmation-declined",
         "metadata.save-tags-then-clear",
         "metadata.unreadable-file",
         "shutdown.metadata-close-during-work",
         "shutdown.metadata-close-forced-landing"
       ],
-      "scripts/artwork/": [
+      "src/act/features/cover_image/": [
         "cover.center-crop",
         "cover.corrupt-image",
         "cover.letterbox-numbered-run",
@@ -1797,7 +1882,7 @@
         "shutdown.cover-close-during-work",
         "shutdown.cover-close-forced-landing"
       ],
-      "scripts/tts/": [
+      "src/act/features/tts/": [
         "shutdown.tts-close-during-work",
         "shutdown.tts-close-forced-landing",
         "tts.cancel-during-narration",
@@ -1808,30 +1893,40 @@
         "tts.pdf-without-text",
         "tts.service-failure-then-retry"
       ],
-      "scripts/launcher.py": [
+      "src/act/app/launcher.py": [
         "launcher.settings-survive-relaunch",
         "launcher.six-tools-at-three-sizes",
         "launcher.switch-tools-during-work",
         "setup.clear-downloaded-data"
       ],
-      "scripts/shared/bootstrap.py": [
+      "src/act/runtime/bootstrap/": [
         "setup.first-run-choices-and-cancel",
         "setup.first-run-refuses-a-folder-too-deep"
       ],
-      "scripts/shared/preferences_ui.py": [
+      "src/act/__main__.py": [
+        "launcher.settings-survive-relaunch",
+        "launcher.six-tools-at-three-sizes",
+        "launcher.switch-tools-during-work",
         "setup.clear-downloaded-data"
       ],
-      "scripts/shared/maintenance.py": [
+      "src/act/runtime/stage0/": [
+        "setup.first-run-choices-and-cancel",
+        "setup.first-run-refuses-a-folder-too-deep"
+      ],
+      "src/act/ui/preferences.py": [
         "setup.clear-downloaded-data"
       ],
-      "scripts/shared/cleanup_": [
+      "src/act/runtime/maintenance/maintenance.py": [
+        "setup.clear-downloaded-data"
+      ],
+      "src/act/runtime/maintenance/": [
         "setup.clear-downloaded-data"
       ],
       "Setup_and_Run": [
         "setup.first-run-choices-and-cancel",
         "setup.first-run-refuses-a-folder-too-deep"
       ],
-      "scripts/": [
+      "src/act/": [
         "inventory.live-surfaces"
       ],
       "files/dev-work/verification-gate/coverage.json": [

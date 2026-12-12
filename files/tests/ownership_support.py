@@ -2,7 +2,7 @@
 
 Since P02-B-R2 nothing about a folder makes it this copy's environment -- not its ``pyvenv.cfg``, its uv or Python, a
 receipt, a working interpreter or successful imports -- only the ownership record of the very folder setup made
-(``shared.bootstrap.OWNERSHIP_FILE``; conftest points it at a scratch file for every test). A test whose subject is an
+(``act.runtime.bootstrap.bootstrap.OWNERSHIP_FILE``; conftest points it at a scratch file for every test). A test whose subject is an
 environment this copy made records it here once it has laid the folder (and its interpreter) out; a test about a folder
 this copy did not make simply does not.
 
@@ -18,7 +18,7 @@ import os
 import sys
 from pathlib import Path
 
-from shared import bootstrap
+from act.runtime.bootstrap import bootstrap
 
 # The checkout itself, never ``bootstrap.REPO_ROOT`` (tests move that into their own folder).
 _REAL_REPO_ROOT = Path(__file__).resolve().parents[2]

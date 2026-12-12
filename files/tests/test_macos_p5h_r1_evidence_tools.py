@@ -117,7 +117,7 @@ def test_eb1_fails_on_its_own_checks(p2):
 OWNER = r"""
 import json, os, subprocess, sys, time
 sys.path.insert(0, sys.argv[1])
-from shared import child_ownership
+from act.runtime.process import ownership as child_ownership
 worker = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read(); " + sys.argv[3]],
                           stdin=subprocess.PIPE, start_new_session=True)
 report = {"worker_pid": worker.pid, "worker_pgid": os.getpgid(worker.pid),
@@ -140,7 +140,7 @@ def kx(tmp_path):
 
     def start(mode: str, worker_code: str):
         report = tmp_path / f"{mode}.json"
-        owner = subprocess.Popen([sys.executable, "-I", "-B", "-c", OWNER, str(REPO / "scripts"), str(report), worker_code,
+        owner = subprocess.Popen([sys.executable, "-I", "-B", "-c", OWNER, str(REPO / "src"), str(report), worker_code,
                                   mode], start_new_session=True)
         started.append(owner)
         deadline = time.monotonic() + 20

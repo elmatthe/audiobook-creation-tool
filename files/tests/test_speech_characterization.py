@@ -114,14 +114,15 @@ def test_the_goldens_contain_no_machine_specific_data():
 # The goldens are sensitive: changing any pinned behaviour changes the collected output
 # --------------------------------------------------------------------------- #
 def test_changing_the_edge_comma_pause_changes_the_baseline(monkeypatch):
-    from tts.epub2tts_edge import epub2tts_edge
+    from act.features.tts.edge import epub2tts_edge
 
     monkeypatch.setattr(epub2tts_edge, "COMMA_PAUSE_MS", epub2tts_edge.COMMA_PAUSE_MS + 1)
     assert fresh("edge_direct") != stored("edge_direct")
 
 
 def test_changing_a_chunk_ceiling_changes_the_baseline(monkeypatch):
-    from tts import batch_convert, kokoro_synth
+    from act.features.tts.edge import batch_convert
+    from act.features.tts.engines import kokoro as kokoro_synth
 
     monkeypatch.setattr(batch_convert, "CHUNK_TARGET", 2000)
     monkeypatch.setattr(kokoro_synth, "split_into_chunks", lambda text, max_chars=2000: [text])

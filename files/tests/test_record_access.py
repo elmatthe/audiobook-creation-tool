@@ -1,4 +1,4 @@
-"""Production record and receipt reads (``shared.record_access``, ``shared.engine_env``).
+"""Production record and receipt reads (``act.runtime.env.records``, ``act.runtime.env.engine_env``).
 
 Moved verbatim in v0.9.0 P01-A from ``test_windows_qualification_adapters.py`` when the qualification adapters it tested
 (fresh-windows, fresh-copy, optional-engines) were retired: these two tests exercise production modules, not the adapters.
@@ -43,10 +43,10 @@ def _ordinary_opens(named: dict):
 
 
 def test_the_record_reader_is_scoped_restored_and_never_falls_back(tmp_path):
-    """``shared.record_access``: by default the ordinary read; inside a block exactly the supplied reader (nested blocks
+    """``act.runtime.env.records``: by default the ordinary read; inside a block exactly the supplied reader (nested blocks
     stack); a refusal propagates as the reader's own ``OSError`` and nothing reads the path instead; the reader is restored
     when the block ends, an exception included."""
-    from shared import record_access
+    from act.runtime.env import records as record_access
 
     record = tmp_path / "record.json"
     record.write_bytes(b'{"a": 1}')
@@ -79,7 +79,7 @@ def test_the_record_reader_is_scoped_restored_and_never_falls_back(tmp_path):
 def test_the_receipt_rules_are_the_same_for_a_path_read_and_for_bytes_read_another_way(tmp_path, monkeypatch, data):
     """``engine_env.parse_receipt`` and ``receipt_payload_problem`` are ``read_receipt``'s and ``receipt_problem``'s own rules,
     separated from the reading: judged from the bytes, every case answers exactly as the path read does."""
-    from shared import engine_env
+    from act.runtime.env import engine_env
 
     monkeypatch.setattr(engine_env, "lock_identity", lambda root, key: {"x": 1})
     path = engine_env.receipt_path(tmp_path, "kokoro")

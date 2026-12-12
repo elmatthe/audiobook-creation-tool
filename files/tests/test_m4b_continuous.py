@@ -32,15 +32,16 @@ import pytest
 
 import tkinter as tk
 
-from shared import ffmpeg_utils, output_paths
-from shared import job_control as jc
-from shared import subprocess_utils as sp
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core import output_paths
+from act.core import jobs as jc
+from act.runtime.process import subprocess_utils as sp
 
-from m4b import m4b_commands, m4b_continuous, m4b_execution
-from m4b.converter import m4b_converter
-from m4b.converter.m4b_metadata import AttachedPicture, MetadataMode, SourceTags
-from m4b.converter.m4b_plan import ConversionMode, PlanOptions, assemble_plan
-from m4b.m4b_continuous import (
+from act.media.m4b import commands as m4b_commands, continuous as m4b_continuous, execution as m4b_execution
+from act.features.m4b_converter import panel as m4b_converter
+from act.features.m4b_converter.metadata import AttachedPicture, MetadataMode, SourceTags
+from act.features.m4b_converter.plan import ConversionMode, PlanOptions, assemble_plan
+from act.media.m4b.continuous import (
     AAC_FRAME_SAMPLES,
     ContinuousDecodeError,
     ContinuousDecoder,
@@ -52,9 +53,9 @@ from m4b.m4b_continuous import (
     qualify,
     static_refusal,
 )
-from m4b.m4b_execution import ProcessResult, SegmentWork, convert_segment, run_argv_streaming
-from m4b.m4b_naming import segment_filename
-from m4b.m4b_probe import AudioStreamFacts, SourceReport
+from act.media.m4b.execution import ProcessResult, SegmentWork, convert_segment, run_argv_streaming
+from act.media.m4b.naming import segment_filename
+from act.media.m4b.probe import AudioStreamFacts, SourceReport
 
 from test_m4b_conversion_plan import (  # noqa: E402
     StubThread,

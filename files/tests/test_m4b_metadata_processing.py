@@ -23,20 +23,22 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared import ffmpeg_utils, metadata, output_paths
-from shared.book_workspace import SharedMetadata, WorkspaceSnapshot, set_shared_metadata
-from shared.cancellation import ConversionCancelled
-from shared.importing import (
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.media import metadata
+from act.core import output_paths
+from act.core.book_workspace import SharedMetadata, WorkspaceSnapshot, set_shared_metadata
+from act.core.cancellation import ConversionCancelled
+from act.core.importing.importing import (
     IdFactory, ImportOptions, ImportedFile, ImportedFileSnapshot, ImportRoot, Revision,
 )
 
-from artwork import m4b_artwork
-from m4b.metadata import m4b_metadata_plan as mp
-from m4b.metadata import m4b_metadata_processing as proc
-from m4b.metadata import m4b_metadata_workflow as wf
-from m4b.metadata.m4b_metadata_plan import EditorAction, EditorRunOptions
-from m4b.metadata.m4b_metadata_processing import BookOutcome, ProcessingError
-from m4b.metadata.m4b_metadata_workflow import ObservationStore
+from act.media.artwork import m4b as m4b_artwork
+from act.features.m4b_metadata import plan as mp
+from act.features.m4b_metadata import processing as proc
+from act.features.m4b_metadata import workflow as wf
+from act.features.m4b_metadata.plan import EditorAction, EditorRunOptions
+from act.features.m4b_metadata.processing import BookOutcome, ProcessingError
+from act.features.m4b_metadata.workflow import ObservationStore
 
 from test_importing import make_config
 from test_m4b_chapter_remux_timescale import (
@@ -45,8 +47,8 @@ from test_m4b_chapter_remux_timescale import (
 from test_m4b_metadata_workflow import _META, _ff, m4b, require_ffmpeg, vendor_series
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "m4b" / "metadata" / "m4b_metadata_processing.py"
+UNIVERSAL = REPO_ROOT / "src"
+MODULE = UNIVERSAL / "act/features/m4b_metadata/processing.py"
 
 _IDS = IdFactory("ex-")
 
@@ -757,16 +759,16 @@ def test_the_engine_uses_the_shared_authorities_and_re_encodes_nothing():
         elif isinstance(node, ast.ImportFrom):
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
-    for banned in ("tkinter", "threading", "queue", "subprocess", "shared.book_workspace",
-                   "shared.job_ui", "shared.job_control", "shared.importing",
-                   "shared.import_coordination", "shared.numbering", "shared.subprocess_utils",
-                   "mutagen", "PIL", "m4b.metadata.m4b_metadata_editor",
-                   "m4b.metadata.m4b_metadata_workflow", "m4b.maker.m4b_maker_processing",
-                   "mp3.mp3_processing", "wave", "json"):
+    for banned in ("tkinter", "threading", "queue", "subprocess", "act.core.book_workspace",
+                   "act.ui.job_ui", "act.core.jobs", "act.core.importing.importing",
+                   "act.core.importing.import_coordination", "act.core.numbering", "act.runtime.process.subprocess_utils",
+                   "mutagen", "PIL", "act.features.m4b_metadata.panel",
+                   "act.features.m4b_metadata.workflow", "act.features.m4b_maker.processing",
+                   "act.features.mp3.processing", "wave", "json"):
         assert banned not in modules, banned
-    for required in ("shared.metadata", "shared.ffmpeg_utils", "shared.cancellation",
-                     "artwork.m4b_artwork", "m4b.m4b_staging",
-                     "m4b.metadata.m4b_metadata_plan"):
+    for required in ("act.media.metadata", "act.media.ffmpeg.utils", "act.core.cancellation",
+                     "act.media.artwork.m4b", "act.media.m4b.staging",
+                     "act.features.m4b_metadata.plan"):
         assert required in modules, required
     calls = {ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
     # The authorities are handed to one guarded step runner, so they appear as
@@ -791,7 +793,7 @@ def test_the_editor_panel_reaches_this_engine_only_through_the_runner():
     the runner its one consumer — the panel still names no engine call."""
     from test_plan6_boundaries import EDITOR_PHASE0_HASH, sha256_as_checked_out_on_windows
 
-    panel = UNIVERSAL / "m4b" / "metadata" / "m4b_metadata_editor.py"
+    panel = UNIVERSAL / "act/features/m4b_metadata/panel.py"
     assert sha256_as_checked_out_on_windows(panel) != EDITOR_PHASE0_HASH
     tree = ast.parse(panel.read_text(encoding="utf-8"))
     modules = {f"{node.module}.{alias.name}" for node in ast.walk(tree)
@@ -799,5 +801,5 @@ def test_the_editor_panel_reaches_this_engine_only_through_the_runner():
     modules |= {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     modules |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "m4b.metadata.m4b_metadata_processing" not in modules
-    assert "m4b.metadata.m4b_metadata_batch" in modules
+    assert "act.features.m4b_metadata.processing" not in modules
+    assert "act.features.m4b_metadata.batch" in modules

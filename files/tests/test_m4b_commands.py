@@ -28,9 +28,11 @@ from pathlib import Path
 
 import pytest
 
-from m4b import m4b_commands
-from m4b.m4b_commands import segment_argv, whole_book_argv
-from shared import ffmpeg_utils
+from act.media.m4b import commands as m4b_commands
+from act.media.m4b.commands import segment_argv, whole_book_argv
+from act.media.ffmpeg import utils as ffmpeg_utils
+
+from source_probe import legacy_import_roots
 
 MODULE_PATH = Path(m4b_commands.__file__)
 
@@ -518,12 +520,23 @@ def tree() -> ast.Module:
 
 
 def imported() -> set[str]:
+    """Pre-move top-level names (P04-B/C): an ``act.core`` import still reads as ``shared``, not as ``act``."""
+    names: set[str] = set()
+    for node in ast.walk(tree()):
+        if isinstance(node, ast.Import) or (isinstance(node, ast.ImportFrom) and node.module):
+            names |= legacy_import_roots(node)
+    return names
+
+
+def imported_modules() -> set[str]:
+    """Every module an import statement names: ``from a.b import c`` counts as ``a.b`` and ``a.b.c``."""
     names: set[str] = set()
     for node in ast.walk(tree()):
         if isinstance(node, ast.Import):
-            names.update(alias.name.split(".")[0] for alias in node.names)
+            names |= {alias.name for alias in node.names}
         elif isinstance(node, ast.ImportFrom) and node.module:
-            names.add(node.module.split(".")[0])
+            names.add(node.module)
+            names |= {f"{node.module}.{alias.name}" for alias in node.names}
     return names
 
 
@@ -620,6 +633,8 @@ def test_no_metadata_policy_is_decided_here():
 def test_the_metadata_module_is_not_imported_here():
     """The dependency runs one way: policy composes commands, never the reverse."""
     assert "m4b_metadata" not in imported()
+    # A root never reads ``m4b_metadata`` since checkpoint B2's absolute imports; the module itself is named here.
+    assert "act.features.m4b_converter.metadata" not in imported_modules()
     assert "shared" not in imported()
 
 
@@ -676,7 +691,7 @@ def test_no_naming_or_filename_logic_leaked_in():
 
 def test_the_chapter_layer_is_untouched_by_naming_a_span():
     """The builder takes scalars, so planning a command cannot mutate a span."""
-    from m4b.m4b_chapters import ChapterSpan
+    from act.media.m4b.chapters import ChapterSpan
 
     span = ChapterSpan(order=1, source_index=0, start=19.87, end=41.055, title="Ch 1")
     segment_argv(**base(start=span.start, end=span.end))

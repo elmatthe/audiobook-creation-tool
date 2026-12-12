@@ -21,10 +21,10 @@ from pathlib import Path
 
 import pytest
 
-from shared import ffmpeg_utils
-from shared.job_control import JobAction, JobState
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core.jobs import JobAction, JobState
 
-from mp3 import mp3_plan, mp3_processing as proc, mp3_tool  # noqa: E402
+from act.features.mp3 import plan as mp3_plan, processing as proc, panel as mp3_tool  # noqa: E402
 
 from test_import_coordination import RealThreads  # noqa: E402
 from test_mp3_orchestration import settle, three_books, wait_for  # noqa: E402

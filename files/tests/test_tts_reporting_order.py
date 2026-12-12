@@ -58,10 +58,10 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import job_control  # noqa: E402
-from shared.job_control import EventVerdict, JobState  # noqa: E402
+from act.core import jobs as job_control  # noqa: E402
+from act.core.jobs import EventVerdict, JobState  # noqa: E402
 
-from tts import epub2tts_gui as panel_module  # noqa: E402
+from act.features.tts import panel as panel_module  # noqa: E402
 
 # The Phase 6 module owns "a TtsPanel built safely"; the Phase 7 module owns
 # "a run accepted without starting a real thread". Reusing both keeps one

@@ -42,10 +42,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from shared import env_ownership, env_paths
-from shared import bootstrap  # noqa: E402
-from shared import child_ownership  # noqa: E402
-from shared import venv_layout  # noqa: E402
+import source_probe
+
+from act.runtime.env import env_ownership, env_paths
+from act.runtime.bootstrap import bootstrap  # noqa: E402
+from act.runtime.process import ownership as child_ownership  # noqa: E402
+from act.runtime.env import venv_layout  # noqa: E402
 
 import ownership_support  # noqa: E402
 
@@ -690,7 +692,8 @@ def _sandbox(tmp_path: Path, *, exit_code: int | None, runnable: bool = True,
     exists. A first-run fixture never creates an environment just to delete it.
     """
     root = tmp_path / folder
-    (root / "scripts" / "shared").mkdir(parents=True)
+    (root / "src" / "act" / "runtime" / "bootstrap").mkdir(parents=True)
+    (root / "src" / "act" / "runtime" / "stage0").mkdir(parents=True)
     if venv_present:
         (root / "env" / ".venv" / "Scripts").mkdir(parents=True)
 
@@ -711,12 +714,12 @@ def _sandbox(tmp_path: Path, *, exit_code: int | None, runnable: bool = True,
             (home / "BUILD").write_text(build, encoding="ascii")  # as uv writes it: the build tag, no newline
     base = exit_code if exit_code is not None else 0
     launch = launch_exit_code if launch_exit_code is not None else base
-    stub = root / "scripts" / "shared" / "bootstrap.py"
+    stub = root / "src" / "act" / "runtime" / "bootstrap" / "__main__.py"
     # --venv-check stands in for assess_venv_health: like the real one it probes env/.venv's interpreter (only that
     # probe runs it) and asks for a repair when it cannot run. Every start records which interpreter ran bootstrap.
     stub.write_text(
         "import subprocess, sys, pathlib\n"
-        "root = pathlib.Path(__file__).resolve().parents[2]\n"
+        "root = pathlib.Path(__file__).resolve().parents[4]\n"
         "with (root / 'calls.log').open('a', encoding='utf-8') as fh:\n"
         "    fh.write(' '.join(sys.argv[1:]) + '\\n')\n"
         "with (root / 'interpreters.log').open('a', encoding='utf-8') as fh:\n"
@@ -730,7 +733,7 @@ def _sandbox(tmp_path: Path, *, exit_code: int | None, runnable: bool = True,
         encoding="utf-8")
     # v0.8.2 Phase 4 (D-6): a launcher never falls back to a Python found on PATH any more, so the sandbox carries a
     # stand-in stage 0 that reports this interpreter the way the real one reports the app's managed Python.
-    (root / "scripts" / "shared" / "bootstrap_host.ps1").write_text(
+    (root / "src" / "act" / "runtime" / "stage0" / "bootstrap_host.ps1").write_text(
         "param([string]$OutFile)\n"
         f"[IO.File]::WriteAllText((Join-Path (Get-Location) $OutFile), '{sys.executable}')\n"
         "exit 0\n", encoding="ascii")
@@ -1021,12 +1024,12 @@ def test_neither_launcher_runs_anything_in_venv():
             if ".venv" in line:
                 assert line.startswith(("if ", "elif ")) and ("exist" in line or "[ -e" in line), (launcher.name, line)
     command = COMMAND.read_text(encoding="utf-8")
-    assert 'nohup "$MANAGED_PY" "scripts/shared/close_terminal.py"' in command
+    assert 'nohup "$MANAGED_PY" "src/act/runtime/macos/close_terminal.py"' in command
     assert 'elif "$MANAGED_PY" "$BOOTSTRAP" --launch-only; then' in command
 
 
 def test_the_launchers_name_exactly_the_pinned_python_and_its_build():
-    """G. Held to ``shared.uv_runner``: the exact folder and uv ``BUILD`` stamp of the pinned build, no wildcard."""
+    """G. Held to ``act.runtime.env.uv``: the exact folder and uv ``BUILD`` stamp of the pinned build, no wildcard."""
     pins = bootstrap.uv_runner.pins
     bat = BAT.read_text(encoding="utf-8")
     assert f'set "APP_PY_HOME=env\\python\\{pins("win32").python_key}"' in bat  # v0.9.0 P03-B
@@ -1051,9 +1054,9 @@ def test_both_launchers_and_both_stage_zeros_check_every_place_they_run_or_write
     assert bat.index("call :linkedpart", findpython) < bat.index('mkdir "files\\temp\\bootstrap"', findpython)
     healthy = " ".join(_shell_lines(bat[:bat.index(":launchfailed")]))
     assert "powershell" not in healthy.lower(), "PowerShell runs on the healthy launch"
-    ps1 = (REPO_ROOT / "scripts" / "shared" / "bootstrap_host.ps1").read_text(encoding="utf-8")
+    ps1 = (REPO_ROOT / "src" / "act" / "runtime" / "stage0" / "bootstrap_host.ps1").read_text(encoding="utf-8")
     assert ps1.index("$linked = Get-LinkedPart") < ps1.index("$uvOk = Test-Uv")
-    sh = (REPO_ROOT / "scripts" / "shared" / "bootstrap_host_macos.sh").read_text(encoding="utf-8")
+    sh = (REPO_ROOT / "src" / "act" / "runtime" / "stage0" / "bootstrap_host_macos.sh").read_text(encoding="utf-8")
     assert sh.index('if LINKED="$(linked_part)"; then') < sh.index("\nrecover_stale\n")
     command = COMMAND.read_text(encoding="utf-8")
     assert command.index("refuse_linked") < command.index('rm -f "$APP_PY_FILE"')
@@ -1077,7 +1080,7 @@ def test_python_is_never_installed_on_the_computer():
 
     text = BAT.read_text(encoding="utf-8", errors="replace")
     assert "bootstrap_host.ps1" in text  # the launcher hands Python acquisition to stage 0
-    stage0 = (BAT.parent / "scripts" / "shared" / "bootstrap_host.ps1").read_text(encoding="ascii")
+    stage0 = (BAT.parent / "src" / "act" / "runtime" / "stage0" / "bootstrap_host.ps1").read_text(encoding="ascii")
     assert "winget" not in stage0 and "InstallAllUsers" not in stage0
     # v0.9.0 P03-B: what earlier versions kept in files\runtime-data (their Python included) is never used.
     assert "files\\runtime-data\n(python, uv, uvc) is never used" in stage0.replace("\r\n", "\n")
@@ -2170,7 +2173,7 @@ def _protected(env) -> dict[str, str]:
     """Models, transcripts, settings, caches and logs: outside every environment, and hashed.
 
     The lock files are here too, empty, as on any copy that has installed an engine: since v0.7.0 P04C a repair locks
-    ``setup.lock`` and OmniVoice's two (``shared.engine_lease``), and locking must neither change them nor add anything
+    ``setup.lock`` and OmniVoice's two (``act.runtime.env.leases``), and locking must neither change them nor add anything
     beside them. The Qwen3 data and its ``inference.lock``/``engine.lock`` are what a copy an earlier version used
     still holds (v0.9.0 P01-C: no longer taken, never changed).
     """
@@ -2690,16 +2693,13 @@ def test_a_uniquely_named_older_aside_holding_an_engine_is_never_touched(env, mo
 def test_the_app_environment_repair_can_never_reach_an_engine_installer():
     """A main repair must not be able to start a multi-gigabyte engine acquisition."""
     tree = ast.parse(Path(bootstrap.__file__).read_text(encoding="utf-8"))
-    imported = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            imported.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            imported.add(node.module or "")
+    imported = {name for node in ast.walk(tree) for name in source_probe.imported_modules(node)}
     # v0.8.2 Phase 5A: the engine registry (tts.engines, standard library only, test_engine_registry.py) names the
-    # first-run choices; nothing else of tts -- no installer, no runtime -- may be reached from here.
-    assert not any((name == "tts" or name.startswith("tts.")) and name not in ("tts.engines", "tts.engines.registry")
-                   for name in imported), imported
+    # first-run choices; nothing else of tts -- no installer, no runtime -- may be reached from here. P04-B/C R3: every
+    # act.* import reads as the package it came from (source_probe.legacy_root), and nothing under act.features.tts.
+    assert not any((source_probe.legacy_root(name) == "tts" or name.startswith("act.features.tts"))
+                   and name != "act.runtime.engines" for name in imported), imported
+    assert "act.runtime.engines" in imported, "the registry is how bootstrap names the engines; the guard must see it"
     names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} | \
         {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
     # v0.9.0 P01-C: the Qwen3 installer and runtime named here before are gone; OmniVoice's are the remaining ones.
@@ -2717,7 +2717,7 @@ def test_every_delete_of_a_whole_environment_is_guarded_by_the_held_engine_check
         return call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, "id", "")
 
     for name, acting in (("_delete_identified", "_delete_environment"), ("_move_identified", "_replace_retrying")):
-        node = function("shared/bootstrap.py", name)
+        node = function("act/runtime/bootstrap/bootstrap.py", name)
         calls = [n for n in ast.walk(node) if isinstance(n, ast.Call)]
         held = [n.lineno for n in calls if called(n) == "holds_environments"]
         owned = [n.lineno for n in calls if called(n) == "directory_identity"]
@@ -2734,7 +2734,7 @@ def test_every_delete_of_a_whole_environment_is_guarded_by_the_held_engine_check
 def test_the_retired_cross_version_migration_is_gone():
     """v0.9.0 P02-A: nothing moves an earlier version's engines -- not across a replacement, not out of the base. (Until
     then the carry, the Kokoro move out of the base and Chatterbox Turbo's before it were proved here.)"""
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     for owner, name in ((bootstrap, "_carry_held_environments"), (bootstrap, "migrate_kokoro_out_of_base"),
                         (bootstrap, "_move_engines_out_of_base"), (bootstrap, "chatterbox_migration_due"),
@@ -2760,7 +2760,7 @@ def test_the_retired_cross_version_migration_is_gone():
 # --------------------------------------------------------------------------- #
 import time  # noqa: E402
 
-from shared import engine_lease as el  # noqa: E402
+from act.runtime.env import leases as el  # noqa: E402
 from engine_test_support import (  # noqa: E402
     all_lease_locks_free, held_by_another_process, lease_free, omnivoice_lock_dir, setup_lock_dir,
 )
@@ -2942,8 +2942,9 @@ def test_a_linked_lock_folder_refuses_the_repair_and_nothing_is_created_behind_i
 
 
 def test_the_lease_is_held_for_the_whole_replacement_and_refuses_every_newcomer(env, monkeypatch):
-    from tts import omnivoice_runtime as ov
-    from tts import runtime_support, setup_support
+    from act.features.tts.engines.omnivoice import runtime as ov
+    from act.runtime import support as runtime_support
+    from act.runtime.setup import downloads as setup_support
 
     keepsake = _plain_parent(env, monkeypatch)
     monkeypatch.setattr(runtime_support, "repo_root", lambda: env.tmp)
@@ -3027,14 +3028,14 @@ def test_with_nothing_held_a_repair_still_takes_the_whole_lease_and_still_works(
 def test_the_lease_module_is_standard_library_only():
     """The bootstrap runs it on a base interpreter before any environment exists. (The Qwen3 worker's claim, checked
     here too before v0.9.0 P01-C, left with that worker.)"""
-    tree = ast.parse((Path(bootstrap.SCRIPTS_DIR) / "shared" / "engine_lease.py").read_text(encoding="utf-8"))
+    tree = ast.parse(Path(el.__file__).read_text(encoding="utf-8"))
     top = set()
     for node in tree.body:
         if isinstance(node, ast.Import):
             top.update(alias.name.split(".")[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
             top.add((node.module or "").split(".")[0])
-    top -= {"__future__", "shared"}
+    top -= {"__future__", "act"}
     assert top <= set(sys.stdlib_module_names), top - set(sys.stdlib_module_names)
 
 
@@ -3873,11 +3874,11 @@ def test_a_folder_keeps_its_identity_through_a_rename_and_in_another_process(env
     os.replace(env.venv, bootstrap._venv_aside_path())
     assert bootstrap.directory_identity(bootstrap._venv_aside_path()) == recorded
     os.replace(bootstrap._venv_aside_path(), env.venv)
-    scripts = Path(bootstrap.__file__).resolve().parent.parent
-    code = ("import json, sys; sys.path.insert(0, sys.argv[1]); from pathlib import Path; from shared import bootstrap; "
+    source_root = bootstrap.SOURCE_ROOT
+    code = ("import json, sys; sys.path.insert(0, sys.argv[1]); from pathlib import Path; from act.runtime.bootstrap import bootstrap; "
             "bootstrap.VENV_DIR = Path(sys.argv[2]); bootstrap.REPO_ROOT = Path(sys.argv[2]).parent.parent; "
             "print(json.dumps(bootstrap.directory_identity(sys.argv[2])))")
-    child = subprocess.run([sys.executable, "-I", "-c", code, str(scripts), str(env.venv)], capture_output=True,
+    child = subprocess.run([sys.executable, "-I", "-c", code, str(source_root), str(env.venv)], capture_output=True,
                            text=True, timeout=120)
     assert child.returncode == 0, child.stderr
     assert json.loads(child.stdout.strip().splitlines()[-1]) == recorded == bootstrap.directory_identity(env.venv)

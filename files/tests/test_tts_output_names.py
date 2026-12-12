@@ -27,10 +27,10 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import output_paths as op  # noqa: E402
-from tts import epub2tts_gui as panel_module  # noqa: E402
-from tts import output_names as on  # noqa: E402
-from tts import voice_registry as vr  # noqa: E402
+from act.core import output_paths as op  # noqa: E402
+from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import output_names as on  # noqa: E402
+from act.features.tts import voices as vr  # noqa: E402
 
 from test_tts_importing import make_panel, output_base, sources, stubs, tk_root  # noqa: E402,F401
 from test_tts_jobs import (  # noqa: E402,F401
@@ -45,7 +45,7 @@ from tts_panel_support import OmniVoiceStub, panel_kwargs, select  # noqa: E402
 from test_voice_labels import PERMUTATIONS, REVERSED, SHIPPED_KEYS, relabelled  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO_ROOT / "scripts"
+SCRIPTS = REPO_ROOT / "src"
 
 #: The default voice's shipped label, written as a literal so the tests state the contract.
 STEFFAN = "Edge Male - Steffan (en-US)"
@@ -464,7 +464,7 @@ def test_the_label_is_frozen_with_the_other_run_options():
 def test_destinations_are_planned_from_the_frozen_label_not_the_live_dropdown():
     # v0.8.2 Checkpoint 4: planning runs on the preparation worker (``prepare_run``), from the label its
     # ``_Preparation`` took from the frozen snapshot at the press -- never from the dropdown.
-    tree = ast.parse((SCRIPTS / "tts" / "epub2tts_gui.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SCRIPTS / "act/features/tts/panel.py").read_text(encoding="utf-8"))
     worker = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "prepare_run")
     call = next(n for n in ast.walk(worker)
                 if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "plan_destinations")
@@ -489,7 +489,8 @@ def test_no_other_tool_reaches_the_tts_naming_policy():
 
     checked = {package: 0 for package in NON_TTS_PACKAGES}
     for path in application_python_files(SCRIPTS):
-        package = path.relative_to(SCRIPTS).parts[0]
+        from source_probe import pre_move_id
+        package = pre_move_id(path.relative_to(SCRIPTS).as_posix()).split("/")[0]
         if package not in checked:
             continue
         checked[package] += 1
@@ -522,14 +523,14 @@ def _registry_error():
 
 
 def test_a_registry_error_names_the_problem_and_the_file_and_never_blames_dependencies():
-    import launcher
+    import act.app.launcher as launcher
 
     spec = next(t for t in launcher.TOOLS if t.key == "tts")
     exc = _registry_error()
     assert launcher.is_voice_registry_error(exc)
     message = launcher.load_error_message(spec, exc, "Traceback ...")
     assert str(exc) in message and "edge/en-US-SteffanNeural" in message
-    assert "scripts/tts/voice_registry.py" in message and "stays unavailable" in message
+    assert "src/act/features/tts/voices.py" in message and "stays unavailable" in message
     for misleading in ("dependency", "reinstall", "requirements", "Traceback"):
         assert misleading not in message, misleading
 
@@ -541,7 +542,7 @@ def test_a_registry_error_names_the_problem_and_the_file_and_never_blames_depend
     type("VoiceRegistryError", (ValueError,), {"__module__": "someone.else"})("spoof"),
 ])
 def test_a_genuine_dependency_failure_keeps_the_reinstall_advice(exc):
-    import launcher
+    import act.app.launcher as launcher
 
     spec = next(t for t in launcher.TOOLS if t.key == "tts")
     assert not launcher.is_voice_registry_error(exc)
@@ -550,22 +551,22 @@ def test_a_genuine_dependency_failure_keeps_the_reinstall_advice(exc):
 
 
 class _DisposableRegistry(importlib.abc.MetaPathFinder):
-    """Serves ``tts.voice_registry`` from a disposable file, so the real import path meets an invalid roster."""
+    """Serves ``act.features.tts.voices`` from a disposable file, so the real import path meets an invalid roster."""
 
     def __init__(self, path: Path):
         self.path = path
 
     def find_spec(self, fullname, path=None, target=None):
-        if fullname == "tts.voice_registry":
+        if fullname == "act.features.tts.voices":
             return importlib.util.spec_from_file_location(fullname, self.path)
         return None
 
 
 def test_the_launcher_shows_the_registry_error_and_builds_the_other_five_tools(tk_root, tmp_path, monkeypatch):
-    import launcher
-    from shared import paths, settings
+    import act.app.launcher as launcher
+    from act.core import paths, settings
 
-    source = (SCRIPTS / "tts" / "voice_registry.py").read_text(encoding="utf-8")
+    source = (SCRIPTS / "act/features/tts/voices.py").read_text(encoding="utf-8")
     anchor = "\ncheck_registry(VOICES)\n"
     assert source.count(anchor) == 1
     broken = tmp_path / "voice_registry.py"
@@ -574,7 +575,7 @@ def test_the_launcher_shows_the_registry_error_and_builds_the_other_five_tools(t
     monkeypatch.setattr(paths, "SETTINGS_FILE", tmp_path / "settings.json")
     settings.invalidate()
     monkeypatch.setattr(sys, "meta_path", [_DisposableRegistry(broken)] + sys.meta_path)
-    for name in ("tts.voice_registry", "tts.epub2tts_gui"):
+    for name in ("act.features.tts.voices", "act.features.tts.panel"):
         monkeypatch.delitem(sys.modules, name, raising=False)
 
     shown = []
@@ -599,7 +600,7 @@ def test_the_launcher_shows_the_registry_error_and_builds_the_other_five_tools(t
         assert type(exc).__name__ == "VoiceRegistryError" and launcher.is_voice_registry_error(exc)
         assert "edge/en-US-SteffanNeural" in str(exc)
         texts = [w.get("1.0", "end") for w in _walk(app.containers["tts"]) if isinstance(w, tk.Text)]
-        assert len(texts) == 1 and "scripts/tts/voice_registry.py" in texts[0]
+        assert len(texts) == 1 and "src/act/features/tts/voices.py" in texts[0]
         assert "reinstall" not in texts[0] and "dependency" not in texts[0]
         assert not [w for w in _walk(app.containers["tts"]) if type(w).__name__ == "TtsPanel"], "TTS stays unavailable"
         for key in tools[1:]:

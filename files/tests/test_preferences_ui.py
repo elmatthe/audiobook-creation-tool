@@ -20,9 +20,10 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from shared import appearance, config, preferences_ui, logging_setup  # noqa: E402
-from shared import settings as app_settings  # noqa: E402
-from shared import ui_theme  # noqa: E402
+from act.ui import appearance, preferences as preferences_ui
+from act.core import config, logging_setup  # noqa: E402
+from act.core import settings as app_settings  # noqa: E402
+from act.ui import theme as ui_theme  # noqa: E402
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -94,7 +95,7 @@ def make_dialog(root, *, answer=True, chosen=None, theme=None, logger=None):
 
 @pytest.mark.parametrize("outcome", ["success", "cancel", "write_failure"])
 def test_reset_keeps_live_appearance_and_next_toggle_consistent(fresh_root, monkeypatch, outcome):
-    import launcher
+    import act.app.launcher as launcher
 
     # The launcher owns the live bundle and toggle label. Isolate unrelated
     # launch reports and lazy panel imports; use real settings, styles and reset.
@@ -182,7 +183,7 @@ def toplevels(root):
 
 
 def test_the_launcher_exposes_a_preferences_entry_point(fresh_root):
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp(fresh_root)
     assert app.preferences_button.cget("text") == preferences_ui.MENU_LABEL
@@ -190,7 +191,7 @@ def test_the_launcher_exposes_a_preferences_entry_point(fresh_root):
 
 
 def test_the_entry_point_is_wired_to_open_preferences(fresh_root, monkeypatch):
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp(fresh_root)
     opened: list[int] = []
@@ -201,7 +202,7 @@ def test_the_entry_point_is_wired_to_open_preferences(fresh_root, monkeypatch):
 
 
 def test_the_entry_point_is_keyboard_reachable(fresh_root):
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp(fresh_root)
     assert int(app.preferences_button.cget("takefocus")) == 1
@@ -214,7 +215,7 @@ def test_both_platform_accelerators_are_bound(fresh_root):
     ``<Control-Key-comma>``, ``<Command-comma>`` becomes ``<Mod1-Key-comma>``),
     so the binding is looked up rather than string-matched against the list.
     """
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp(fresh_root)
     for sequence in preferences_ui.ACCELERATORS:
@@ -222,7 +223,7 @@ def test_both_platform_accelerators_are_bound(fresh_root):
 
 
 def test_opening_twice_focuses_the_same_dialog_instead_of_duplicating(fresh_root):
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp(fresh_root)
     first = app.open_preferences()
@@ -232,7 +233,7 @@ def test_opening_twice_focuses_the_same_dialog_instead_of_duplicating(fresh_root
 
 
 def test_a_closed_dialog_is_replaced_rather_than_reused(fresh_root):
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp(fresh_root)
     first = app.open_preferences()
@@ -458,7 +459,7 @@ def test_reset_asks_for_confirmation_and_explains_the_scope(fresh_root):
 def test_reset_names_the_appearance_it_returns_to_light(fresh_root):
     """v0.7.2 Phase 6, ACT72-042: Reset also returns Light/Dark to Light, but neither the confirmation nor the card's
     caption said so. Every kind of value the program saves in settings.json is named in both."""
-    from shared import appearance
+    from act.ui import appearance
 
     assert appearance.set_appearance(appearance.DARK)
     dialog = make_dialog(fresh_root, answer=True)
@@ -775,7 +776,7 @@ def test_take_launch_warning_returns_none_when_nothing_is_wrong():
 
 def test_the_launcher_survives_a_warning_presentation_failure(fresh_root, monkeypatch):
     """A configuration warning must never become a startup failure."""
-    import launcher
+    import act.app.launcher as launcher
 
     def boom(*_args, **_kwargs):
         raise RuntimeError("no display for you")
@@ -787,7 +788,7 @@ def test_the_launcher_survives_a_warning_presentation_failure(fresh_root, monkey
 
 def test_the_launcher_still_starts_with_a_broken_settings_file(fresh_root, tmp_path):
     """Safe continuation on fallback values."""
-    import launcher
+    import act.app.launcher as launcher
 
     broken = tmp_path / "runtime-data" / "settings.json"
     broken.parent.mkdir(parents=True, exist_ok=True)
@@ -973,7 +974,7 @@ def test_the_earlier_version_files_control_is_retired_and_has_no_reachable_path(
     for retired in ("button_earlier", "review_earlier_files", "_earlier_surveyed", "_earlier_removed", "_off_tk"):
         assert not hasattr(dialog, retired), retired
     assert not [name for name in vars(preferences_ui) if name.startswith("EARLIER_")]
-    assert importlib.util.find_spec("shared.legacy_cleanup") is None
+    assert importlib.util.find_spec("act.runtime.maintenance.legacy_cleanup") is None
     dialog.update()
     assert confirm.calls == [] and store.is_dir() and historical.read_bytes() == b"an earlier version's interpreter"
 
@@ -1007,7 +1008,7 @@ def test_escape_closes_the_dialog(fresh_root):
 def test_the_configuration_parser_still_imports_no_tk():
     import ast
 
-    source = (REPO_ROOT / "scripts" / "shared" / "config.py").read_text(
+    source = (REPO_ROOT / "src" / "act" / "core" / "config.py").read_text(
         encoding="utf-8"
     )
     imported: set[str] = set()
@@ -1031,8 +1032,8 @@ def test_no_tool_panel_was_touched_by_phase_two():
     """Output behaviour belongs to Phases 3-5; the panels are untouched here."""
     import importlib
 
-    for module_name in ("artwork.cover_resizer", "m4b.maker.m4b_maker",
-                        "m4b.converter.m4b_converter", "mp3.mp3_tool"):
+    for module_name in ("act.features.cover_image.panel", "act.features.m4b_maker.panel",
+                        "act.features.m4b_converter.panel", "act.features.mp3.panel"):
         module = importlib.import_module(module_name)
         source = Path(module.__file__).read_text(encoding="utf-8")
         assert "preferences_ui" not in source

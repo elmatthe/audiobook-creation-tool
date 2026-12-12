@@ -23,22 +23,23 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import config, output_paths, preferences_ui  # noqa: E402
-from shared import settings as app_settings  # noqa: E402
+from act.core import config, output_paths
+from act.ui import preferences as preferences_ui  # noqa: E402
+from act.core import settings as app_settings  # noqa: E402
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-UNIVERSAL = REPO_ROOT / "scripts"
+UNIVERSAL = REPO_ROOT / "src"
 
 TOOL_KEYS = ("tts", "m4b_converter", "mp3_tool", "m4b_maker", "cover", "m4b_metadata")
 
 PANEL_SOURCES = {
-    "tts": UNIVERSAL / "tts" / "epub2tts_gui.py",
-    "m4b_converter": UNIVERSAL / "m4b" / "converter" / "m4b_converter.py",
-    "mp3_tool": UNIVERSAL / "mp3" / "mp3_tool.py",
-    "m4b_maker": UNIVERSAL / "m4b" / "maker" / "m4b_maker.py",
-    "cover": UNIVERSAL / "artwork" / "cover_resizer.py",
-    "m4b_metadata": UNIVERSAL / "m4b" / "metadata" / "m4b_metadata_editor.py",
+    "tts": UNIVERSAL / "act/features/tts/panel.py",
+    "m4b_converter": UNIVERSAL / "act/features/m4b_converter/panel.py",
+    "mp3_tool": UNIVERSAL / "act/features/mp3/panel.py",
+    "m4b_maker": UNIVERSAL / "act/features/m4b_maker/panel.py",
+    "cover": UNIVERSAL / "act/features/cover_image/panel.py",
+    "m4b_metadata": UNIVERSAL / "act/features/m4b_metadata/panel.py",
 }
 
 
@@ -350,14 +351,14 @@ def test_no_panel_recomputes_the_output_base_itself(key):
 
 
 def test_preferences_refreshes_through_the_shared_helper_only():
-    source = (UNIVERSAL / "shared" / "preferences_ui.py").read_text(encoding="utf-8")
+    source = (UNIVERSAL / "act/ui/preferences.py").read_text(encoding="utf-8")
     assert "refresh_destination_hints" in source
     assert "destination_hint(" not in source.replace("refresh_destination_hints(", "")
 
 
 def test_preferences_refreshes_on_both_success_paths_and_nowhere_else():
     """Exactly two call sites: the successful commit and the successful reset."""
-    tree = ast.parse((UNIVERSAL / "shared" / "preferences_ui.py").read_text(encoding="utf-8"))
+    tree = ast.parse((UNIVERSAL / "act/ui/preferences.py").read_text(encoding="utf-8"))
     owners = []
     for function in ast.walk(tree):
         if not isinstance(function, ast.FunctionDef):
@@ -370,7 +371,7 @@ def test_preferences_refreshes_on_both_success_paths_and_nowhere_else():
 
 
 def test_no_panel_is_destroyed_or_rebuilt_to_refresh_a_label():
-    source = (UNIVERSAL / "shared" / "preferences_ui.py").read_text(encoding="utf-8")
+    source = (UNIVERSAL / "act/ui/preferences.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     for function in ast.walk(tree):
         if not isinstance(function, ast.FunctionDef):
@@ -384,7 +385,7 @@ def test_no_panel_is_destroyed_or_rebuilt_to_refresh_a_label():
 
 def test_the_launcher_still_owns_panel_lifecycle():
     """The refresh must not have moved panel building into Preferences."""
-    source = (UNIVERSAL / "shared" / "preferences_ui.py").read_text(encoding="utf-8")
+    source = (UNIVERSAL / "act/ui/preferences.py").read_text(encoding="utf-8")
     assert "containers" not in source and "select_tool" not in source
 
 
@@ -402,7 +403,7 @@ def test_registration_added_no_styling_or_layout_change(key):
 
 
 def test_reservation_still_re_reads_the_configuration_at_run_start():
-    source = (UNIVERSAL / "shared" / "output_paths.py").read_text(encoding="utf-8")
+    source = (UNIVERSAL / "act/core/output_paths.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     function = next(n for n in ast.walk(tree)
                     if isinstance(n, ast.FunctionDef) and n.name == "reserve_run_directory")

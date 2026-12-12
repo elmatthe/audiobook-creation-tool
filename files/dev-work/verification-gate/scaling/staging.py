@@ -2,7 +2,7 @@
 
 v0.7.2 Phase 9, review finding P9-04. T5 asks for the peak of the bytes the application stages (its ``.act-tmp-*`` files
 under the output base). The total can only be read exactly at the moments it is about to fall, so everything depends on
-knowing every such moment. Phase 8 read before two helpers of ``shared.output_paths`` (the discard and the publication)
+knowing every such moment. Phase 8 read before two helpers of ``act.core.output_paths`` (the discard and the publication)
 and assumed nothing else lowered the total. The review made a copy inside the publication and unlinked it directly: 154,048
 bytes were staged and T5 read 92,520. An assumption about which functions the application calls is not a measurement.
 

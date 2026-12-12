@@ -3,7 +3,7 @@
 ``m4b/metadata/m4b_metadata_workflow.py`` is the Editor's Tk-free layer between the
 shared Plan 6 workspace and the panel that adopts it later (Phase 10). One
 imported M4B-family occurrence is one stable Book; each Book carries a frozen
-observation of what its source contains (read through ``shared.metadata``, with
+observation of what its source contains (read through ``act.media.metadata``, with
 series provenance preserved), and its configuration holds **only explicit
 edits** — a prefilled value is displayed from the observation, never stored as
 an edit, so blank means preserve and unchanged means nothing to write.
@@ -22,24 +22,26 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared import book_workspace, ffmpeg_utils, metadata
-from shared.book_workspace import (
+from act.core import book_workspace
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.media import metadata
+from act.core.book_workspace import (
     BookJob, BookMutation, SharedMetadata, WorkspaceSnapshot, disabled_fields,
     has_meaningful_work, next_book, previous_book, remove_book, select_book,
     set_shared_metadata,
 )
-from shared.importing import (
+from act.core.importing.importing import (
     IdFactory, ImportRoot, ImportedFile, ImportedFileSnapshot, Revision, SupportedTypeCatalog,
 )
 
-from m4b.metadata import m4b_metadata_workflow as wf
-from m4b.metadata.m4b_metadata_workflow import (
+from act.features.m4b_metadata import workflow as wf
+from act.features.m4b_metadata.workflow import (
     EditorContractError, ObservationStore, SourceObservation,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "m4b" / "metadata" / "m4b_metadata_workflow.py"
+UNIVERSAL = REPO_ROOT / "src"
+MODULE = UNIVERSAL / "act/features/m4b_metadata/workflow.py"
 
 _IDS = IdFactory("ed-")
 _BOOKS = IdFactory("edbook-")
@@ -552,13 +554,13 @@ def test_the_model_imports_no_tk_process_output_or_writer_and_writes_nothing():
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
     for banned in ("tkinter", "subprocess", "threading", "queue", "shutil", "tempfile",
-                   "shared.output_paths", "shared.ffmpeg_utils", "shared.job_ui",
-                   "shared.job_control", "shared.import_coordination", "shared.numbering",
-                   "m4b.metadata.m4b_metadata_editor", "m4b.maker.m4b_maker",
-                   "m4b.maker.m4b_maker_workflow", "mp3.mp3_workflow",
-                   "artwork.m4b_artwork", "PIL"):
+                   "act.core.output_paths", "act.media.ffmpeg.utils", "act.ui.job_ui",
+                   "act.core.jobs", "act.core.importing.import_coordination", "act.core.numbering",
+                   "act.features.m4b_metadata.panel", "act.features.m4b_maker.panel",
+                   "act.features.m4b_maker.workflow", "act.features.mp3.workflow",
+                   "act.media.artwork.m4b", "PIL"):
         assert banned not in modules, banned
-    for required in ("shared.book_workspace", "shared.importing", "shared.metadata"):
+    for required in ("act.core.book_workspace", "act.core.importing.importing", "act.media.metadata"):
         assert required in modules, required
     called = {node.func.attr for node in ast.walk(tree)
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
@@ -580,7 +582,7 @@ def test_the_model_imports_no_tk_process_output_or_writer_and_writes_nothing():
 def test_the_model_is_registered_as_a_plan3_adopter():
     from test_plan3_boundaries import ADOPTED
 
-    assert "m4b/metadata/m4b_metadata_workflow.py" in ADOPTED
+    assert "act/features/m4b_metadata/workflow.py" in ADOPTED
 
 
 def test_the_editor_panel_now_consumes_this_model():
@@ -588,7 +590,7 @@ def test_the_editor_panel_now_consumes_this_model():
     the panel its consumer (the old byte-identity pin retired with the conversion)."""
     from test_plan6_boundaries import EDITOR_PHASE0_HASH, sha256_as_checked_out_on_windows
 
-    panel = UNIVERSAL / "m4b" / "metadata" / "m4b_metadata_editor.py"
+    panel = UNIVERSAL / "act/features/m4b_metadata/panel.py"
     assert sha256_as_checked_out_on_windows(panel) != EDITOR_PHASE0_HASH
     tree = ast.parse(panel.read_text(encoding="utf-8"))
     modules = {f"{node.module}.{alias.name}" for node in ast.walk(tree)
@@ -596,7 +598,7 @@ def test_the_editor_panel_now_consumes_this_model():
     modules |= {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     modules |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "m4b.metadata.m4b_metadata_workflow" in modules
+    assert "act.features.m4b_metadata.workflow" in modules
     declared = {node.name for node in ast.walk(tree)
                 if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
     for owned_here in ("observe_source", "prefill_values", "page_values", "edit_intent",

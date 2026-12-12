@@ -2,8 +2,8 @@
 
 Until v0.7.2 a conversion's ``epub2tts_*``, ``tts_direct_*`` and ``tts_local_*`` folders, pydub's temporaries and the local
 engines' encode WAV lay loose in the system temp folder. A killed program left them there, and nothing could tell whose they
-were. :mod:`shared.work_area` makes each conversion's folders entries of one process's workspace, listed in a manifest that names
-the owner by process id and creation time, and :func:`shared.work_area.recover` removes a workspace only when that manifest is
+were. :mod:`act.core.work_area` makes each conversion's folders entries of one process's workspace, listed in a manifest that names
+the owner by process id and creation time, and :func:`act.core.work_area.recover` removes a workspace only when that manifest is
 intact and its owner provably gone.
 
 Every fixture lives under ``tmp_path``, which each test makes the temp folder. Killed and live owners are real child processes
@@ -27,15 +27,15 @@ from pathlib import Path
 
 import pytest
 
-from shared.cancellation import ConversionCancelled
-from tts import epub2tts_gui as panel_module  # module top: test_epub_retirement leaves fresh copies in sys.modules
-from tts import ffmpeg_watch
-from shared import work_area
-from tts.epub2tts_edge import runner
+from act.core.cancellation import ConversionCancelled
+from act.features.tts import panel as panel_module  # module top: test_epub_retirement leaves fresh copies in sys.modules
+from act.features.tts.audio import ffmpeg_watch
+from act.core import work_area
+from act.features.tts.edge import runner
 
 WINDOWS = os.name == "nt"
 windows_only = pytest.mark.skipif(not WINDOWS, reason="recovering another process's files is proved on Windows only")
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "src"
 WAIT = 60.0
 NO_WINDOW = 0x08000000 if WINDOWS else 0
 
@@ -46,7 +46,7 @@ import json, os, sys
 from pathlib import Path
 def identify(barrier, scripts):
     sys.path.insert(0, scripts)
-    from shared import work_area
+    from act.core import work_area
     staged = Path(barrier + ".new")
     staged.write_text(json.dumps({"pid": os.getpid(), "created": work_area._own_creation_time()}), encoding="utf-8")
     os.replace(staged, barrier)
@@ -58,8 +58,8 @@ import tempfile, time
 temp, barrier, scripts = sys.argv[1:4]
 tempfile.tempdir = temp
 sys.path.insert(0, scripts)
-from tts import ffmpeg_watch
-from shared import work_area
+from act.features.tts.audio import ffmpeg_watch
+from act.core import work_area
 with ffmpeg_watch.controlled(None):
     with work_area.conversion_folder("edge") as folder:
         (folder / "part0.flac").write_bytes(b"F" * 4096)
@@ -317,7 +317,7 @@ def test_workspace_names_are_unpredictable_and_never_reused(temp):
 
 def test_every_temporary_of_a_local_engine_conversion_lies_in_a_listed_entry(temp, tmp_path, monkeypatch):
     """The real panel route, the real Kokoro encode WAV and pydub's own temporaries, caught at the moment of the encode."""
-    from tts import kokoro_synth
+    from act.features.tts.engines import kokoro as kokoro_synth
     import numpy as np
     import pydub.audio_segment
 
@@ -841,9 +841,9 @@ def _calls(path: Path) -> list[tuple[str, int, set[str]]]:
 
 
 def test_no_tts_conversion_route_makes_a_temporary_outside_the_work_area():
-    for name in ("tts/epub2tts_gui.py", "tts/epub2tts_edge/runner.py"):
+    for name in ("act/features/tts/panel.py", "act/features/tts/edge/runner.py"):
         assert _calls(SCRIPTS / name) == [], f"{name} makes its own temporaries again"
-    for name in ("tts/kokoro_synth.py",):  # (and tts/chatterbox_synth.py until v0.9.0 P01-D removed it)
+    for name in ("act/features/tts/engines/kokoro.py",):  # (and tts/chatterbox_synth.py until v0.9.0 P01-D removed it)
         made = [call for call in _calls(SCRIPTS / name) if call[0] in ("NamedTemporaryFile", "mkstemp", "mkdtemp",
                                                                          "TemporaryDirectory")]
         assert made and all("dir" in keywords for _attr, _line, keywords in made), f"{name}: {made}"

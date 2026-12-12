@@ -65,12 +65,12 @@ import tkinter as tk
 from pathlib import Path, PurePath
 from tkinter import ttk
 
-_UNIVERSAL = Path(__file__).resolve().parents[2] / "scripts"
+_UNIVERSAL = Path(__file__).resolve().parents[2] / "src"
 if str(_UNIVERSAL) not in sys.path:
     sys.path.insert(0, str(_UNIVERSAL))
 
-from shared import job_ui, ui_theme  # noqa: E402
-from shared.book_workspace import (  # noqa: E402
+from act.ui import job_ui, theme as ui_theme  # noqa: E402
+from act.core.book_workspace import (  # noqa: E402
     BookJob,
     SharedMetadata,
     WorkspaceSnapshot,
@@ -86,8 +86,8 @@ from shared.book_workspace import (  # noqa: E402
     select_book,
     set_shared_metadata,
 )
-from shared.book_workspace_ui import BookNavigator, SharedMetadataSurface  # noqa: E402
-from shared.importing import (  # noqa: E402
+from act.ui.book_workspace_ui import BookNavigator, SharedMetadataSurface  # noqa: E402
+from act.core.importing.importing import (  # noqa: E402
     IdFactory,
     ImportedFile,
     ImportedFileSnapshot,

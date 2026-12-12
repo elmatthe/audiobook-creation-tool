@@ -25,9 +25,9 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from shared import appearance  # noqa: E402
-from shared import settings as app_settings  # noqa: E402
-from shared import ui_theme  # noqa: E402
+from act.ui import appearance  # noqa: E402
+from act.core import settings as app_settings  # noqa: E402
+from act.ui import theme as ui_theme  # noqa: E402
 import tk_gate  # noqa: E402
 
 
@@ -490,7 +490,7 @@ def test_the_appearance_key_is_recognised_user_state_not_a_config_override():
     toggled Light/Dark, every launch reported ``appearance`` in settings.json
     as an unrecognised configuration override. It is remembered user state,
     like ``last_tool``."""
-    from shared import config
+    from act.core import config
 
     assert appearance.SETTINGS_KEY in config.USER_STATE_SETTINGS
     snapshot = config.load(settings_data={appearance.SETTINGS_KEY: appearance.DARK})

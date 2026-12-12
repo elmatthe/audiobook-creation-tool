@@ -25,7 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 GATE_DIR = HERE.parent
 REPO_ROOT = GATE_DIR.parents[2]
-SCRIPTS = REPO_ROOT / "scripts"
+SOURCE_ROOT = REPO_ROOT / "src"
 OUTPUTS = GATE_DIR / "outputs"
 # CREATE_NO_WINDOW on Windows; creationflags is refused on any other platform (v0.8.x P1B closeout: the darwin scenarios share this).
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
@@ -60,7 +60,7 @@ def sha256(path: Path) -> str:
 def code_digest(*extra: str) -> str:
     """The tracked and untracked bytes of the application and of this folder, as Git would store them, so a result names its code."""
     digest = hashlib.sha256()
-    roots = ("scripts", "files/dev-work/verification-gate/qualification", *extra)
+    roots = ("src", "files/dev-work/verification-gate/qualification", *extra)
     listed = git("ls-files", *roots).splitlines() + git("ls-files", "--others", "--exclude-standard", *roots).splitlines()
     for relative in sorted(set(listed)):
         path = REPO_ROOT / relative
@@ -177,12 +177,12 @@ def _end_job(job, bound_s: float) -> dict:
 
 
 def run_owned(argv: list, output, environment: dict, folder: Path, timeout: float) -> tuple[int | None, str, dict]:
-    """Run *argv* as a job-owned child (``shared.process_containment.spawn(require_job=True)``: started suspended, assigned, resumed),
+    """Run *argv* as a job-owned child (``act.runtime.process.job.spawn(require_job=True)``: started suspended, assigned, resumed),
     wait for it within *timeout*, then judge and close its job (:func:`owned_tree`; closing kills any straggler). A job that
     cannot be made is BLOCKED: the child is never started without one."""
-    if str(SCRIPTS) not in sys.path:
-        sys.path.insert(0, str(SCRIPTS))
-    from shared import process_containment
+    if str(SOURCE_ROOT) not in sys.path:
+        sys.path.insert(0, str(SOURCE_ROOT))
+    from act.runtime.process import job as process_containment
 
     try:
         proc = process_containment.spawn(argv, require_job=True, stdout=output, stderr=subprocess.STDOUT,
@@ -230,8 +230,8 @@ class Scenario:
         record = {"scenario": self.name, "head": git("rev-parse", "HEAD"), "tree": git("rev-parse", "HEAD^{tree}"),
                   "policy_sha256": sha256(GATE_DIR / "verification.json"),
                   "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
-                  "dirty": git("status", "--porcelain=v1", "--", "scripts", "files/dev-work/verification-gate", "config.toml"),
-                  "code_digest": code_digest(), "python": sys.version.split()[0], "platform": sys.platform,
+                  "dirty": git("status", "--porcelain=v1", "--", "src", "files/dev-work/verification-gate", "config.toml"),
+                  "code_scope": "src", "code_digest": code_digest(), "python": sys.version.split()[0], "platform": sys.platform,
                   "windows": " ".join(os.popen("ver").read().split()) if sys.platform == "win32" else "", "network": self.args.network, **more}
         (self.root / "identity.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
         return record
@@ -428,8 +428,9 @@ def contain_application(out: Path) -> dict:
     for key in ("TEMP", "TMP", "TMPDIR"):
         os.environ[key] = str(temp)
     tempfile.tempdir = str(temp)
-    sys.path.insert(0, str(SCRIPTS))
-    from shared import ffmpeg_health, paths
+    sys.path.insert(0, str(SOURCE_ROOT))
+    from act.media.ffmpeg import health as ffmpeg_health
+    from act.core import paths
 
     runtime = out / "runtime-data"
     (runtime / "logs").mkdir(parents=True, exist_ok=True)
@@ -437,9 +438,9 @@ def contain_application(out: Path) -> dict:
     paths.RESOURCES_DIR, paths.LOGS_DIR, paths.SETTINGS_FILE = runtime, runtime / "logs", runtime / "settings.json"
     ffmpeg_health.RESOURCES_DIR = runtime
     shutil.copyfile(real_runtime / ffmpeg_health.HEALTH_STATE_NAME, runtime / ffmpeg_health.HEALTH_STATE_NAME)
-    from shared import config as shared_config
-    from shared import output_paths
-    from shared import subprocess_utils as sp
+    from act.core import config as shared_config
+    from act.core import output_paths
+    from act.runtime.process import subprocess_utils as sp
 
     base = out / "output-base"
     base.mkdir(exist_ok=True)

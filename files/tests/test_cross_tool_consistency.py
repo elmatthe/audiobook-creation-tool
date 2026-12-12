@@ -47,10 +47,11 @@ from tkinter import ttk
 import pytest
 
 import tk_gate
-# ``shared.paths`` must be imported at collection: the session-scoped log
+# ``act.core.paths`` must be imported at collection: the session-scoped log
 # sandbox in ``conftest.py`` redirects only modules already imported, and the
 # real launcher built below logs through it.
-from shared import appearance, paths, ui_theme  # noqa: F401
+from act.ui import appearance, theme as ui_theme
+from act.core import paths  # noqa: F401
 from source_probe import application_python_files  # noqa: E402
 
 TOOLS = ("tts", "m4b_converter", "mp3_tool", "m4b_maker", "cover", "m4b_metadata")
@@ -82,7 +83,7 @@ FLEX_MIN_WIDTH = 40
 #: The Windows process-DPI APIs; none may be called (see the module docstring).
 DPI_APIS = frozenset({"SetProcessDpiAwareness", "SetProcessDPIAware",
                       "SetProcessDpiAwarenessContext", "SetThreadDpiAwarenessContext"})
-UNIVERSAL = Path(__file__).resolve().parents[2] / "scripts"
+UNIVERSAL = Path(__file__).resolve().parents[2] / "src"
 
 
 @pytest.fixture(scope="module")
@@ -119,7 +120,7 @@ def _geometries(root) -> dict[str, str]:
 @pytest.fixture
 def fake_settings(monkeypatch):
     """In-memory launcher/appearance storage: no test touches settings.json."""
-    import launcher
+    import act.app.launcher as launcher
 
     store: dict = {}
 
@@ -151,7 +152,7 @@ class _Shell:
         self.root, self.geometry = root, geometry
 
     def __enter__(self):
-        import launcher
+        import act.app.launcher as launcher
 
         self.existing = set(self.root.winfo_children())
         self.root.deiconify()

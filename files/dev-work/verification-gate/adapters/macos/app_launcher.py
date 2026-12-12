@@ -52,7 +52,7 @@ def _load(name: str, path: Path):
     return module
 
 
-# The portable launcher reads sys.argv[1] at import and puts the application's scripts/ on sys.path.
+# The portable launcher reads sys.argv[1] at import and puts the application's src/ on sys.path.
 base = _load("act_portable_app_launcher", WINDOWS / "app_launcher.py")
 windows_channel = _load("act_windows_channel", WINDOWS / "channel.py")
 native_ui = _load("act_native_ui", HERE / "native_ui.py")
@@ -88,7 +88,7 @@ def _append(name: str, record: dict) -> None:
 #  The spawn record
 # --------------------------------------------------------------------------------------------------------------- #
 def _start_time(pid: int):
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     return child_ownership.process_start_time(pid)
 
@@ -133,7 +133,7 @@ class ThreadCheckingTk:
         def checked(*args, **kwargs):
             if threading.current_thread() is not self._main:
                 frames = [f"{Path(f.filename).name}:{f.lineno} {f.name}" for f in traceback.extract_stack()[:-1]
-                          if "/scripts/" in f.filename.replace(os.sep, "/")][-4:]
+                          if "/src/act/" in f.filename.replace(os.sep, "/")][-4:]
                 record = {"thread": threading.current_thread().name, "call": name,
                           "what": str(args[0])[:80] if args else "", "where": frames, "at": time.time()}
                 AUDIT.append(record)
@@ -437,7 +437,7 @@ class MacChannel(windows_channel.Channel):
         top = self.root.nametowidget(request.get("toplevel") or ".")
         top.update_idletasks()
         title, size = str(top.wm_title()), (top.winfo_width(), top.winfo_height())
-        from shared import appearance
+        from act.ui import appearance
 
         facts = {"ok": True, "toplevel": str(top), "title": title, "content_points": list(size),
                  "screen_recording_granted": native_ui.screen_recording_granted(),
@@ -463,7 +463,7 @@ class MacChannel(windows_channel.Channel):
         return {"ok": True, "off_main_thread": AUDIT[-50:], "count": len(AUDIT)}
 
     def _op_containment(self, request: dict) -> dict:
-        from shared import subprocess_utils
+        from act.runtime.process import subprocess_utils
 
         owner = subprocess_utils.containment_owner()
         if owner is None:
@@ -480,7 +480,7 @@ def main() -> int:
     channel_module.Channel = MacChannel
     sys.modules["channel"] = channel_module  # the portable launcher's ``from channel import Channel``
 
-    import launcher
+    import act.app.launcher as launcher
 
     real_tk = tk.Tk
 

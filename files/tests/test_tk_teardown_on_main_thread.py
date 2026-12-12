@@ -23,7 +23,7 @@ import pytest
 
 pytest.importorskip("tkinter")
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "src"
 VARIABLES = 3
 
 CHILD = r"""
@@ -32,7 +32,7 @@ sys.path.insert(0, sys.argv[1])
 release = sys.argv[2] == "release"
 import tkinter as tk
 import tkinter.font as tkfont
-import launcher
+import act.app.launcher as launcher
 
 root = tk.Tk()
 launcher._ROOT = root          # held for the life of the process, as the application does

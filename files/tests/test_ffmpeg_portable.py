@@ -35,7 +35,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from shared import ffmpeg_health, ffmpeg_portable  # noqa: E402
+from act.media.ffmpeg import health as ffmpeg_health, portable as ffmpeg_portable  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 BUILD = ffmpeg_portable.PORTABLE_FFMPEG_BUILD_DIR
@@ -171,7 +171,7 @@ def test_no_actionable_floating_source_survives_in_production():
     superseded implementation in a docstring is how the next reader learns why
     this module exists, so the assertion is about fetchable addresses.
     """
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     for module in (ffmpeg_portable, ffmpeg_health, bootstrap):
         text = Path(module.__file__).read_text(encoding="utf-8")
@@ -181,7 +181,7 @@ def test_no_actionable_floating_source_survives_in_production():
 
 
 def test_the_only_download_url_in_production_is_the_pinned_one():
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     for module in (ffmpeg_portable, ffmpeg_health, bootstrap):
         text = Path(module.__file__).read_text(encoding="utf-8")
@@ -914,7 +914,7 @@ def test_there_is_no_second_health_state_file(sandbox, monkeypatch):
 def _reaches(entry: str, target: str) -> bool:
     """Whether ``target`` is reachable from ``entry`` in bootstrap's call graph."""
     import ast
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     src = Path(bootstrap.__file__).read_text(encoding="utf-8")
     tree = ast.parse(src)
@@ -976,7 +976,7 @@ def test_the_acquisition_route_is_reachable_where_it_should_be():
 
 
 def test_bootstrap_has_exactly_one_portable_implementation():
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
     text = Path(bootstrap.__file__).read_text(encoding="utf-8")
     assert text.count("def _download_portable_ffmpeg_windows") == 1
     assert "ffmpeg_portable.acquire" in text

@@ -272,11 +272,12 @@ def test_a_key_path_has_no_way_to_call_anything():
 def test_only_the_test_launcher_starts_the_channel_and_nothing_shipped_imports_it():
     import ast
 
-    from source_probe import application_python_files
+    from source_probe import RETAINED_SCRIPT_SOURCES, application_python_files
 
     test_only = {"adapters", "journeys", "channel", "app_launcher", "app_session", "native_input", "control_target", "acceptance_runner",
                  "containment"}
-    for path in application_python_files():
+    # P04-B/C: src/act, plus the three tracked files that stayed under scripts/ (the whole tree this guard read before).
+    for path in [*application_python_files(), *RETAINED_SCRIPT_SOURCES]:
         for node in ast.walk(ast.parse(Path(path).read_text(encoding="utf-8"))):
             names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
             assert not {name.split(".")[0] for name in names} & test_only, f"{path} imports a test-only module: {names}"
@@ -390,8 +391,8 @@ def test_a_change_reaches_its_tools_journeys_and_a_gate_change_reaches_them_all(
     finally:
         sys.path.remove(str(GATE_DIR))
     known = ["mp3.a", "cover.b", "shutdown.mp3-c"]
-    routes = {"scripts/mp3/": ["mp3.a", "shutdown.mp3-c"], "files/dev-work/verification-gate/adapters/": "all"}
-    assert selection.journeys_for_changes(["scripts/mp3/mp3_tool.py"], routes, known) == ["mp3.a", "shutdown.mp3-c"]
+    routes = {"src/act/features/mp3/": ["mp3.a", "shutdown.mp3-c"], "files/dev-work/verification-gate/adapters/": "all"}
+    assert selection.journeys_for_changes(["src/act/features/mp3/panel.py"], routes, known) == ["mp3.a", "shutdown.mp3-c"]
     assert selection.journeys_for_changes(["files/dev-work/verification-gate/adapters/windows/channel.py"], routes, known) == known
     assert selection.journeys_for_changes(["README.md"], routes, known) == []
-    assert selection.journeys_for_changes(["scripts/mp3/x.py"], {"scripts/mp3/": ["retired.id"]}, known) == [], "an id the policy no longer knows is not run"
+    assert selection.journeys_for_changes(["src/act/features/mp3/x.py"], {"src/act/features/mp3/": ["retired.id"]}, known) == [], "an id the policy no longer knows is not run"

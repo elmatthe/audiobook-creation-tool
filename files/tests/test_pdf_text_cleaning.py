@@ -2,7 +2,7 @@
 
 Every case here is a real PDF, built line by line with PyMuPDF so each line of the page is exactly the line the test
 names and stands exactly where the test puts it, and read back through the production extractor
-(``tts.pdf_extractor.extract_text_from_pdf``). Each fixture is checked first: the raw text PyMuPDF hands the cleaner must
+(``act.features.tts.pdf_extractor.extract_text_from_pdf``). Each fixture is checked first: the raw text PyMuPDF hands the cleaner must
 be the lines the test laid out, so a case cannot pass or fail because the page was not what it was meant to be. The
 expected narration is written out by hand in each test. It is what a person reading the page aloud would say, never the
 cleaner's own output copied back.
@@ -27,7 +27,7 @@ import pytest
 
 fitz = pytest.importorskip("fitz")
 
-from tts import pdf_extractor  # noqa: E402
+from act.features.tts import pdf_extractor  # noqa: E402
 
 #: A book-sized page; body text starts well below the running head and ends well above the page number.
 PAGE_WIDTH, PAGE_HEIGHT = 432, 648

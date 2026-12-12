@@ -4,7 +4,7 @@ The review found that an allocation failure while pydub read FFmpeg's output hun
 held and Cancel powerless. Three groups here:
 
 * The rules, on injected readings and failures: what the gate counts, how it falls back, when it gives up, what Cancel does.
-* :mod:`tts.ffmpeg_watch` on real child processes: nothing can block on a pipe, and every deadline really fires.
+* :mod:`act.features.tts.audio.ffmpeg_watch` on real child processes: nothing can block on a pipe, and every deadline really fires.
 * The whole thing on Windows under a real limit (``low_memory_probe``): a Job Object makes allocations really fail in a child process,
   with the real gate, runner, folder worker and FFmpeg, and a parent outside the limit that can see a hang and clean up after it.
   ``test_the_old_hang_is_what_this_test_would_see`` puts pydub back on the raw module and requires that hang: the negative control.
@@ -27,12 +27,14 @@ import pytest
 from pydub import AudioSegment
 from pydub.exceptions import CouldntDecodeError, CouldntEncodeError
 
-from shared import ffmpeg_utils
-from shared.cancellation import ConversionCancelled
-from tts import batch_convert, disk_assembly, edge_failures, ffmpeg_watch, publication
-from tts import worker_limits as wl
-from tts.epub2tts_edge import epub2tts_edge as engine
-from tts.epub2tts_edge import runner  # Here, with ``engine``: ``test_epub_retirement`` leaves a fresh copy of both in ``sys.modules``.
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core.cancellation import ConversionCancelled
+from act.features.tts.edge import batch_convert, edge_failures
+from act.features.tts.audio import disk_assembly, ffmpeg_watch
+from act.features.tts import publication
+from act.features.tts import worker_limits as wl
+from act.features.tts.edge import epub2tts_edge as engine
+from act.features.tts.edge import runner  # Here, with ``engine``: ``test_epub_retirement`` leaves a fresh copy of both in ``sys.modules``.
 
 from test_assembly_on_disk import clip_for, direct_mp3, folder_mp3, write_book
 
@@ -1233,7 +1235,7 @@ def test_cancel_with_more_to_synthesise_stops_midbook_ffmpeg_at_once(tmp_path, r
 @windows_only
 def test_a_stalled_holder_without_cancel_is_stopped_and_those_waiting_go_on(tmp_path, real_clip, reference):
     report = _supervised(tmp_path, real_clip, route="folder", files=3, gate="one-fits", stall="decode",
-                         constants={"tts.ffmpeg_watch.STALL_SECONDS": 6})
+                         constants={"act.features.tts.audio.ffmpeg_watch.STALL_SECONDS": 6})
     _assert_ended_cleanly(report)
     statuses = sorted(result["status"] for result in report["results"].values())
     assert statuses == ["failed", "success", "success"], report["results"]

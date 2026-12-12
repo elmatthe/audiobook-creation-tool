@@ -29,11 +29,14 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO_ROOT / "scripts"
+#: The package import root (P04-B/C: the application moved from scripts/ into src/act).
+SOURCE_ROOT = REPO_ROOT / "src"
+PACKAGE = SOURCE_ROOT / "act"
 
-from shared import appearance, job_ui, optional_setup_panel, output_paths, ui_theme  # noqa: E402
+from act.ui import appearance, job_ui, setup_panel as optional_setup_panel, theme as ui_theme
+from act.core import output_paths  # noqa: E402
 from tk_gate import open_tk_root  # noqa: E402
-from tts import publication, worker_limits  # noqa: E402
+from act.features.tts import publication, worker_limits  # noqa: E402
 
 NATIVE_P1B = "native macOS only (P1B): Aqua Tk 9 shell, POSIX containment and macOS filesystem checks"
 native = pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_P1B)
@@ -138,9 +141,9 @@ def test_a_text_inside_the_region_is_scrolled_once_by_its_own_class_binding(root
 
 @native
 def test_the_cover_browser_canvas_answers_the_trackpad(root):
-    from artwork import cover_resizer
+    from act.features.cover_image import panel as cover_resizer
 
-    source = (SCRIPTS / "artwork" / "cover_resizer.py").read_text(encoding="utf-8")
+    source = (PACKAGE / "features" / "cover_image" / "panel.py").read_text(encoding="utf-8")
     assert "canvas.bind(ui_theme.TOUCHPAD_SCROLL, self._touchpad_handler(canvas), add=\"+\")" in source
     canvas = tk.Canvas(root, height=100, scrollregion=(0, 0, 100, 5000))
     canvas.pack()
@@ -213,7 +216,7 @@ def test_the_optional_setup_panel_uses_the_macs_own_ui_font_at_its_own_size(root
 # --------------------------------------------------------------------------- #
 @native
 def test_cmd_q_and_settings_are_registered_on_aqua_and_quit_is_the_one_close_path(root, monkeypatch):
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp.__new__(launcher.LauncherApp)
     app.root = root
@@ -235,7 +238,7 @@ def test_cmd_q_and_settings_are_registered_on_aqua_and_quit_is_the_one_close_pat
 
 def test_on_windows_the_close_is_exactly_as_before(root, monkeypatch):
     """Windows control: the one-close guard is POSIX only; each close request on Windows runs the close as at v0.8.0."""
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp.__new__(launcher.LauncherApp)
     app.root = root
@@ -251,7 +254,7 @@ def test_on_windows_the_close_is_exactly_as_before(root, monkeypatch):
 
 
 def test_nothing_mac_is_registered_where_tk_is_not_aqua(root, monkeypatch):
-    import launcher
+    import act.app.launcher as launcher
 
     monkeypatch.setattr(ui_theme, "is_aqua", lambda _w: False)
     app = launcher.LauncherApp.__new__(launcher.LauncherApp)
@@ -264,7 +267,7 @@ def test_nothing_mac_is_registered_where_tk_is_not_aqua(root, monkeypatch):
 
 
 def test_windows_routes_no_signal_and_changes_no_open_file_limit(monkeypatch):
-    import launcher
+    import act.app.launcher as launcher
 
     monkeypatch.setattr(launcher.sys, "platform", "win32")
     assert launcher._route_signals_to_close(None, None) is False
@@ -280,7 +283,7 @@ def test_once_the_window_is_gone_the_close_signals_are_handed_back_and_hold_noth
     import signal
     import weakref
 
-    import launcher
+    import act.app.launcher as launcher
 
     class App:
         closed = 0
@@ -312,10 +315,10 @@ def test_once_the_window_is_gone_the_close_signals_are_handed_back_and_hold_noth
 def test_the_open_file_limit_is_raised_from_launchds_256_and_never_lowered(tmp_path):
     probe = textwrap.dedent(f"""
         import resource, sys
-        sys.path.insert(0, {str(SCRIPTS)!r})
+        sys.path.insert(0, {str(SOURCE_ROOT)!r})
         soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
         resource.setrlimit(resource.RLIMIT_NOFILE, (256, hard))
-        import launcher
+        import act.app.launcher as launcher
         print(launcher._raise_open_file_limit(), resource.getrlimit(resource.RLIMIT_NOFILE)[0])
         resource.setrlimit(resource.RLIMIT_NOFILE, (8192, hard))
         print(launcher._raise_open_file_limit(), resource.getrlimit(resource.RLIMIT_NOFILE)[0])
@@ -420,11 +423,11 @@ def test_with_neither_primitive_the_refusal_is_clear_and_nothing_is_published(tm
 
 
 def test_the_windows_publication_branches_are_still_a_plain_rename():
-    tree = ast.parse((SCRIPTS / "tts" / "publication.py").read_text(encoding="utf-8"))
+    tree = ast.parse((PACKAGE / "features" / "tts" / "publication.py").read_text(encoding="utf-8"))
     function = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_publish_no_clobber")
     windows = next(n for n in ast.walk(function) if isinstance(n, ast.If) and ast.unparse(n.test) == "_IS_WINDOWS")
     assert [ast.unparse(s) for s in windows.body] == ["os.rename(staged, destination)"]
-    tree = ast.parse((SCRIPTS / "shared" / "output_paths.py").read_text(encoding="utf-8"))
+    tree = ast.parse((PACKAGE / "core" / "output_paths.py").read_text(encoding="utf-8"))
     function = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "move_without_replacing")
     windows = next(n for n in ast.walk(function) if isinstance(n, ast.If) and ast.unparse(n.test) == "os.name == 'nt'")
     assert [ast.unparse(s) for s in windows.body] == ["os.rename(source, destination)", "return"]

@@ -36,17 +36,19 @@ from tkinter import ttk  # noqa: E402
 
 import tk_gate  # noqa: E402
 
-from shared import appearance, job_ui, metadata, output_paths, ui_theme  # noqa: E402
-from shared.book_workspace import BookDisposition  # noqa: E402
-from shared.book_workspace_ui import BookNavigator, SharedMetadataSurface  # noqa: E402
-from shared.job_control import JobAction, JobState  # noqa: E402
+from act.ui import appearance, job_ui, theme as ui_theme
+from act.media import metadata
+from act.core import output_paths  # noqa: E402
+from act.core.book_workspace import BookDisposition  # noqa: E402
+from act.ui.book_workspace_ui import BookNavigator, SharedMetadataSurface  # noqa: E402
+from act.core.jobs import JobAction, JobState  # noqa: E402
 
-from artwork import m4b_artwork_ui
-from m4b.metadata import m4b_metadata_editor as editor  # noqa: E402
-from m4b.metadata import m4b_metadata_batch as batch  # noqa: E402
-from m4b.metadata import m4b_metadata_plan as mp  # noqa: E402
-from m4b.metadata import m4b_metadata_workflow as wf  # noqa: E402
-from m4b.metadata.m4b_metadata_plan import EditorAction  # noqa: E402
+from act.ui import artwork_picker as m4b_artwork_ui
+from act.features.m4b_metadata import panel as editor  # noqa: E402
+from act.features.m4b_metadata import batch  # noqa: E402
+from act.features.m4b_metadata import plan as mp  # noqa: E402
+from act.features.m4b_metadata import workflow as wf  # noqa: E402
+from act.features.m4b_metadata.plan import EditorAction  # noqa: E402
 
 from test_button_roles import assert_aqua_button_layout  # noqa: E402
 from test_import_coordination import RecordingThreads  # noqa: E402
@@ -63,8 +65,8 @@ from test_m4b_metadata_processing import (  # noqa: E402,F401 - fixtures by impo
 from test_m4b_metadata_workflow import m4b, vendor_series  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "m4b" / "metadata" / "m4b_metadata_editor.py"
+UNIVERSAL = REPO_ROOT / "src"
+MODULE = UNIVERSAL / "act/features/m4b_metadata/panel.py"
 FIXTURE_PATH = Path(__file__).with_name("manual_windows_ui_prototype.py")
 
 windows_only = pytest.mark.skipif(
@@ -1136,17 +1138,17 @@ def test_the_panel_composes_the_editor_layers_and_defines_no_business_rule():
         elif isinstance(node, ast.ImportFrom):
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
-    for required in ("shared.book_workspace", "shared.book_workspace_ui", "shared.job_ui",
-                     "shared.job_control", "shared.import_coordination", "shared.importing",
-                     "m4b.metadata.m4b_metadata_workflow", "m4b.metadata.m4b_metadata_plan",
-                     "m4b.metadata.m4b_metadata_batch", "artwork.m4b_artwork_ui"):
+    for required in ("act.core.book_workspace", "act.ui.book_workspace_ui", "act.ui.job_ui",
+                     "act.core.jobs", "act.core.importing.import_coordination", "act.core.importing.importing",
+                     "act.features.m4b_metadata.workflow", "act.features.m4b_metadata.plan",
+                     "act.features.m4b_metadata.batch", "act.ui.artwork_picker"):
         assert required in modules, required
-    for banned in ("shared.metadata", "mutagen", "shared.ffmpeg_utils", "shared.cancellation",
-                   "shutil", "tempfile", "m4b.metadata.m4b_metadata_processing",
-                   "m4b.m4b_staging", "m4b.maker.m4b_maker",
-                   "m4b.maker.m4b_maker_workflow", "m4b.maker.m4b_maker_plan",
-                   "m4b.maker.m4b_maker_batch", "mp3.mp3_workflow",
-                   "mp3.mp3_plan", "mp3.mp3_processing", "mp3.mp3_tool"):
+    for banned in ("act.media.metadata", "mutagen", "act.media.ffmpeg.utils", "act.core.cancellation",
+                   "shutil", "tempfile", "act.features.m4b_metadata.processing",
+                   "act.media.m4b.staging", "act.features.m4b_maker.panel",
+                   "act.features.m4b_maker.workflow", "act.features.m4b_maker.plan",
+                   "act.features.m4b_maker.batch", "act.features.mp3.workflow",
+                   "act.features.mp3.plan", "act.features.mp3.processing", "act.features.mp3.panel"):
         assert banned not in modules, banned
     declared = {node.name for node in ast.walk(tree)
                 if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
@@ -1179,7 +1181,7 @@ def test_the_panel_composes_the_editor_layers_and_defines_no_business_rule():
 
 
 def test_the_public_surface_the_launcher_expects_is_intact(tk_root):
-    from shared import paths
+    from act.core import paths
 
     assert callable(editor.build_ui) and callable(editor.main)
     assert editor.TOOL_KEY == "m4b_metadata"
@@ -1196,21 +1198,21 @@ def test_the_public_surface_the_launcher_expects_is_intact(tk_root):
 
 
 def test_the_launcher_still_exposes_exactly_six_tools_with_the_editor_among_them():
-    import launcher
+    import act.app.launcher as launcher
 
     assert len(launcher.TOOLS) == 6
     assert [spec.key for spec in launcher.TOOLS].count("m4b_metadata") == 1
     spec = next(spec for spec in launcher.TOOLS if spec.key == "m4b_metadata")
-    assert spec.module == "m4b.metadata.m4b_metadata_editor"
+    assert spec.module == "act.features.m4b_metadata.panel"
 
 
 def test_the_editor_panel_is_now_an_adopter_and_its_hash_pin_is_retired():
     from test_plan3_boundaries import ADOPTED, UNADOPTED_PANELS
     from test_plan6_boundaries import PHASE0_PANEL_HASHES
 
-    assert "m4b/metadata/m4b_metadata_editor.py" in ADOPTED
-    assert "m4b/metadata/m4b_metadata_editor.py" not in UNADOPTED_PANELS
-    assert "m4b/metadata/m4b_metadata_editor.py" not in PHASE0_PANEL_HASHES
+    assert "act/features/m4b_metadata/panel.py" in ADOPTED
+    assert "act/features/m4b_metadata/panel.py" not in UNADOPTED_PANELS
+    assert "act/features/m4b_metadata/panel.py" not in PHASE0_PANEL_HASHES
 
 
 # --------------------------------------------------------------------------- #
@@ -1219,17 +1221,17 @@ def test_the_editor_panel_is_now_an_adopter_and_its_hash_pin_is_retired():
 
 
 def test_manual_fixture_is_developer_only_and_unreachable_at_runtime():
-    import launcher
+    import act.app.launcher as launcher
 
     assert FIXTURE_PATH.exists()
     source = FIXTURE_PATH.read_text(encoding="utf-8")
     assert not FIXTURE_PATH.name.startswith("test_")
     assert "def " + "test_" not in source
     assert all("manual_windows_ui_prototype" not in spec.module for spec in launcher.TOOLS)
-    scripts_root = FIXTURE_PATH.parents[2] / "scripts"
-    assert not list(scripts_root.rglob("manual_windows_ui_prototype.py"))
-    assert "from shared import ui_theme" in source
-    assert "from m4b.metadata import m4b_metadata_editor" in source
+    app_source = FIXTURE_PATH.parents[2] / "src" / "act"
+    assert not list(app_source.rglob("manual_windows_ui_prototype.py"))
+    assert "from act.ui import theme as ui_theme" in source
+    assert "from act.features.m4b_metadata import panel as m4b_metadata_editor" in source
 
 
 def test_manual_fixture_states_are_deterministic_and_offline(make_panel):

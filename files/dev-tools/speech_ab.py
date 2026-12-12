@@ -44,7 +44,7 @@ import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO_ROOT / "scripts"
+SCRIPTS = REPO_ROOT / "src"
 DEV_TOOLS = Path(__file__).resolve().parent
 OUT = REPO_ROOT / "files" / "dev-work" / "speech-ab" / "a4"
 LISTEN, KEY = OUT / "listen", OUT / "key"
@@ -52,10 +52,10 @@ for _path in (str(SCRIPTS), str(DEV_TOOLS)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from tts.speech import classes, profiles  # noqa: E402
-from tts.speech.integrity import reconstruct_source  # noqa: E402
-from tts.speech.normalize import normalize  # noqa: E402
-from tts.speech.pipeline import SETTING_V1, SpeechPrepSnapshot, prepare  # noqa: E402
+from act.features.tts.speech import classes, profiles  # noqa: E402
+from act.features.tts.speech.integrity import reconstruct_source  # noqa: E402
+from act.features.tts.speech.normalize import normalize  # noqa: E402
+from act.features.tts.speech.pipeline import SETTING_V1, SpeechPrepSnapshot, prepare  # noqa: E402
 
 SHUFFLE_SEED = 20261020
 SEED_BASE = 20261020
@@ -185,7 +185,7 @@ PROBE_FRAMES = {"count cue": "It held {n} pages.", "year cue": "It happened in {
 def kokoro_probe() -> dict:
     from misaki import en
 
-    from tts.speech import numbers_en as num
+    from act.features.tts.speech import numbers_en as num
 
     g2p = en.G2P(trf=False, british=False, fallback=None)
     rows = []
@@ -211,7 +211,7 @@ def kokoro_probe() -> dict:
 # --------------------------------------------------------------------------- generation
 
 def _edge_kwargs(voice_id: str) -> dict:
-    from tts.voice_registry import VOICES as REGISTRY
+    from act.features.tts.voices import VOICES as REGISTRY
 
     preset = next(v for v in REGISTRY if v.voice_id == voice_id).timing_preset
     return {"sentencepause": int(preset["sentencepause"]), "paragraphpause": int(preset["paragraphpause"]),
@@ -221,7 +221,7 @@ def _edge_kwargs(voice_id: str) -> dict:
 
 
 def _local_preset(voice_id: str) -> dict:
-    from tts.voice_registry import VOICES as REGISTRY
+    from act.features.tts.voices import VOICES as REGISTRY
 
     return next(v for v in REGISTRY if v.voice_id == voice_id).timing_preset
 
@@ -236,8 +236,8 @@ def synthesize(route: str, voice: str, source_text: str, snapshot, out_wav: Path
         src = Path(work) / "snippet.txt"
         src.write_text(source_text, encoding="utf-8")
         if route == "edge_direct":
-            from shared import ffmpeg_utils
-            from tts.epub2tts_edge import epub2tts_edge, runner
+            from act.media.ffmpeg import utils as ffmpeg_utils
+            from act.features.tts.edge import epub2tts_edge, runner
 
             ffmpeg_utils.configure_pydub()
             epub2tts_edge.ensure_punkt()
@@ -254,7 +254,7 @@ def synthesize(route: str, voice: str, source_text: str, snapshot, out_wav: Path
             sf.write(str(output), np.asarray(arr, dtype="float32"), rate, subtype="PCM_16")
 
         if route == "kokoro":
-            from tts import kokoro_synth as ks
+            from act.features.tts.engines import kokoro as ks
 
             with _patched(ks, "_export_mp3", to_wav):
                 ks.kokoro_file_to_mp3(str(src), str(out_wav), voice, speed=float(preset["kokoro_speed"]),
@@ -668,9 +668,9 @@ def g2() -> int:
     """Each representative voice reads the G2 passage through its production entry point, with the A5 snapshot."""
     import edge_tts
 
-    from shared import ffmpeg_utils
-    from tts.epub2tts_gui import SPEECH_USER_DIR
-    from tts.speech.pipeline import build_snapshot
+    from act.media.ffmpeg import utils as ffmpeg_utils
+    from act.features.tts.panel import SPEECH_USER_DIR
+    from act.features.tts.speech.pipeline import build_snapshot
 
     ffmpeg_utils.configure_pydub()
     from pydub import AudioSegment
@@ -695,7 +695,7 @@ def g2() -> int:
                 src.write_text(G2_PASSAGE, encoding="utf-8")
                 log = lambda m: log_file.write(str(m) + "\n")  # noqa: E731
                 if route == "edge_direct":
-                    from tts.epub2tts_edge import epub2tts_edge, runner
+                    from act.features.tts.edge import epub2tts_edge, runner
 
                     epub2tts_edge.ensure_punkt()
                     kwargs = {**_edge_kwargs(voice), "end_of_book_pause": int(_local_preset(voice)["end_pause"])}
@@ -708,7 +708,7 @@ def g2() -> int:
                     common = dict(end_silence_ms=int(preset["end_pause"]), chunk_pause_ms=int(preset["paragraphpause"]),
                                   log=log, bitrate=G2_BITRATE, speech_prep=snapshot)
                     if route == "kokoro":
-                        from tts import kokoro_synth as ks
+                        from act.features.tts.engines import kokoro as ks
 
                         ks.kokoro_file_to_mp3(str(src), str(target), voice, speed=float(preset["kokoro_speed"]), **common)
                     else:
@@ -763,7 +763,7 @@ def edge_smoke() -> int:
     """Every registered Edge voice through ACT's production Edge entry point (``runner.run_conversion_job``)."""
     import edge_tts
 
-    from tts.voice_registry import VOICES as REGISTRY
+    from act.features.tts.voices import VOICES as REGISTRY
 
     EDGE_SMOKE_DIR.mkdir(parents=True, exist_ok=True)
     version = getattr(edge_tts, "__version__", "unknown")
@@ -780,7 +780,7 @@ def edge_smoke() -> int:
         print(f"{entry.voice_id:<24} {'PASS' if check['pass'] else 'FAIL'} {check.get('seconds', '-')} s "
               f"{'; '.join(check['problems'])}")
     write_json(EDGE_SMOKE_DIR / "results.json", {"edge_tts": version, "sentence": EDGE_SMOKE_SENTENCE,
-                                                 "entry_point": "tts.epub2tts_edge.runner.run_conversion_job",
+                                                 "entry_point": "act.features.tts.edge.runner.run_conversion_job",
                                                  "voices": results})
     return 0 if results and all(r["pass"] for r in results) else 1
 

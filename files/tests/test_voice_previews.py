@@ -62,7 +62,7 @@ def test_the_committed_folder_is_consistent_with_the_registry_the_files_and_the_
 
 
 def test_the_manifest_lists_exactly_the_14_roster_voices_in_registry_order():
-    from tts import voice_registry
+    from act.features.tts import voices as voice_registry
 
     ids = [v["voice_id"] for v in manifest()["voices"]]
     assert ids == [e.voice_id for e in vp.registry_voices()] and len(ids) == 14
@@ -435,7 +435,7 @@ def test_no_private_path_or_account_name_is_in_the_published_record():
 
 
 def test_the_previews_are_not_part_of_the_release_archive_or_bundled_anywhere():
-    from shared import release
+    from scripts.shared import release
 
     assert not any("voice-previews" in asset for asset in release.REFERENCE_ASSETS)
     assert "voice-previews" not in " ".join(release.ROOT_FILES)
@@ -602,7 +602,7 @@ def test_the_checker_flags_a_missing_preview_file(folder):
 
 
 def test_sync_adds_a_new_registry_voice_as_blocked_or_pending_never_as_available(folder, monkeypatch):
-    from tts import voice_registry
+    from act.features.tts import voices as voice_registry
 
     collection = vp.registry_voices()
     # The template was a Chatterbox Turbo voice until v0.9.0 P01-D.
@@ -796,7 +796,7 @@ def write_content_as(path, **kwargs):
 
 @pytest.fixture()
 def fake_edge(monkeypatch):
-    import tts.batch_convert as bc
+    import act.features.tts.edge.batch_convert as bc
 
     FakeCommunicate.outcome, FakeCommunicate.calls = None, []
     monkeypatch.setattr(bc.edge_tts, "Communicate", FakeCommunicate)
@@ -815,7 +815,7 @@ def handshake_error(status):
 
 @pytest.mark.parametrize("voice_id", EDGE_IDS)
 def test_an_edge_preview_is_the_folder_routes_own_request_for_exactly_that_voice(fake_edge, tmp_path, voice_id):
-    from tts import voice_registry
+    from act.features.tts import voices as voice_registry
 
     entry = next(e for e in voice_registry.VOICES if e.voice_id == voice_id)
     text_path = tmp_path / "sample.txt"
@@ -827,7 +827,8 @@ def test_an_edge_preview_is_the_folder_routes_own_request_for_exactly_that_voice
 
 
 def test_an_edge_refusal_leaves_the_voice_pending_with_advice_and_substitutes_nothing(folder, fake_edge, monkeypatch):
-    from tts import kokoro_synth, omnivoice_synth
+    from act.features.tts.engines import kokoro as kokoro_synth
+    from act.features.tts.engines.omnivoice import synth as omnivoice_synth
 
     for module, name in ((kokoro_synth, "kokoro_file_to_mp3"), (omnivoice_synth, "omnivoice_file_to_mp3")):
         monkeypatch.setattr(module, name, lambda *a, **k: pytest.fail("another engine was used in place of Edge"))
@@ -859,7 +860,8 @@ async def _write_stereo(path):
 
 def test_a_kokoro_preview_runs_the_production_entry_with_zero_pauses_and_writes_a_pcm16_wav(tmp_path, monkeypatch):
     """(Pinned on Chatterbox Turbo's entry point until v0.9.0 P01-D; Kokoro's follows the same rule.)"""
-    from tts import kokoro_synth, voice_registry
+    from act.features.tts.engines import kokoro as kokoro_synth
+    from act.features.tts import voices as voice_registry
 
     entry = next(e for e in voice_registry.VOICES if e.voice_id == "am_michael")
     original = kokoro_synth._export_mp3
@@ -880,7 +882,8 @@ def test_a_kokoro_preview_runs_the_production_entry_with_zero_pauses_and_writes_
 
 
 def test_the_kokoro_encoder_swap_is_undone_even_when_the_engine_fails(tmp_path, monkeypatch):
-    from tts import kokoro_synth, voice_registry
+    from act.features.tts.engines import kokoro as kokoro_synth
+    from act.features.tts import voices as voice_registry
 
     entry = next(e for e in voice_registry.VOICES if e.voice_id == "af_bella")
     original = kokoro_synth._export_mp3
@@ -1016,7 +1019,7 @@ def _stress_registry(monkeypatch, name="interleaved"):
     "interleaved" deals the engines out in turn (Edge, Kokoro, Edge, ...) until each row is placed once. (The orders were
     borrowed from ``test_voice_labels`` while they covered exactly the collection; v0.9.0 made the collection 20 rows in
     P01-C and 14 in P01-D, so they are built here from it.)"""
-    from tts import voice_registry
+    from act.features.tts import voices as voice_registry
 
     rows = vp.registry_voices()
     if name == "reversed":
@@ -1074,7 +1077,7 @@ def test_after_a_label_sync_the_folder_checks_clean_and_before_it_the_stale_labe
 
 def test_the_committed_manifest_already_carries_the_registrys_labels():
     """Negative control for the check above: with the shipped registry, nothing is stale."""
-    from tts import voice_registry
+    from act.features.tts import voices as voice_registry
 
     assert [v["label"] for v in manifest()["voices"]] == [e.display_label for e in vp.registry_voices()]
     assert [e.display_label for e in vp.registry_voices()] == [e.display_label for e in voice_registry.VOICES[:14]]
@@ -1084,7 +1087,7 @@ def test_the_committed_manifest_already_carries_the_registrys_labels():
 def test_a_label_sync_refuses_a_roster_or_engine_change_and_leaves_the_data_alone(monkeypatch):
     from dataclasses import replace
 
-    from tts import voice_registry
+    from act.features.tts import voices as voice_registry
 
     data = manifest()
     snapshot = json.dumps(data, sort_keys=True)

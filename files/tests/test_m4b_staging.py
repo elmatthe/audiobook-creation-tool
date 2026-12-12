@@ -29,17 +29,17 @@ from pathlib import Path
 
 import pytest
 
-from shared import output_paths
-from m4b.maker import m4b_maker_processing
-from m4b.metadata import m4b_metadata_processing
-from m4b import m4b_staging
-from m4b.m4b_staging import StagingError
+from act.core import output_paths
+from act.features.m4b_maker import processing as m4b_maker_processing
+from act.features.m4b_metadata import processing as m4b_metadata_processing
+from act.media.m4b import staging as m4b_staging
+from act.media.m4b.staging import StagingError
 
 from test_output_paths import make_dir_link, make_file_link
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "m4b" / "m4b_staging.py"
+UNIVERSAL = REPO_ROOT / "src"
+MODULE = UNIVERSAL / "act/media/m4b/staging.py"
 
 
 @dataclass(frozen=True)
@@ -338,7 +338,7 @@ def test_the_pattern_knows_nothing_of_ffmpeg_tags_covers_or_tk():
     modules = {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     modules |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert modules == {"__future__", "os", "shutil", "pathlib", "typing", "shared"}
+    assert modules == {"__future__", "os", "shutil", "pathlib", "typing", "act.core"}
     for banned in ("subprocess", "tkinter", "threading", "mutagen", "PIL", "ffmpeg"):
         assert not any(banned in name for name in modules), banned
     calls = {ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}

@@ -1,4 +1,4 @@
-"""v0.8.2 Phase 5A (OmniVoice placement since 5B) — the engine registry (``scripts/tts/engines/registry.py``) and every table derived from it.
+"""v0.8.2 Phase 5A (OmniVoice placement since 5B) — the engine registry (``src/act/runtime/engines.py``) and every table derived from it.
 
 The app's engine tables used to be parallel literals in seven modules. They are now derived from one explicit list of
 :class:`EngineDefinition` objects. These tests pin that the derived tables are exactly the released ones (so nothing a
@@ -20,13 +20,19 @@ import sys
 from pathlib import Path
 
 import pytest
+from source_probe import pre_move_id
 
-from shared import bootstrap, engine_policy, optional_setup_protocol as proto, release, venv_layout
-from tts import local_engine_host, voice_registry
-from tts.engines import registry
+from act.runtime.bootstrap import bootstrap
+from act.runtime import engine_policy
+from act.runtime.setup import protocol as proto
+from scripts.shared import release
+from act.runtime.env import venv_layout
+from act.features.tts.engines import local_host as local_engine_host
+from act.features.tts import voices as voice_registry
+from act.runtime import engines as registry
 
 REPO = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO / "scripts"
+SCRIPTS = REPO / "src"
 
 # The tables exactly as v0.8.1 released them (literals in their own modules until v0.8.2 Phase 5A), less the Qwen3-TTS
 # rows v0.9.0 P01-C removed and the Chatterbox Turbo rows P01-D removed (since then both platforms offer the same three).
@@ -93,15 +99,15 @@ def test_every_consumer_holds_the_registry_s_table_not_a_copy_of_its_own():
 
 
 _TABLE_NAMES = {
-    "shared/engine_policy.py": {"ENGINES", "ENGINE_NAMES", "COMPONENT_ENGINES"},
-    "tts/voice_registry.py": {"BACKENDS"},
-    "shared/optional_setup_protocol.py": {"COMPONENTS", "LABELS", "WIZARD_DEFAULTS"},
-    "shared/bootstrap.py": {"WINDOWS_OPTIONAL_CHOICES"},
-    "tts/local_engine_host.py": {"ENGINE_NAMES"},
+    "act/runtime/engine_policy.py": {"ENGINES", "ENGINE_NAMES", "COMPONENT_ENGINES"},
+    "act/features/tts/voices.py": {"BACKENDS"},
+    "act/runtime/setup/protocol.py": {"COMPONENTS", "LABELS", "WIZARD_DEFAULTS"},
+    "act/runtime/bootstrap/bootstrap.py": {"WINDOWS_OPTIONAL_CHOICES"},
+    "act/features/tts/engines/local_host.py": {"ENGINE_NAMES"},
 }
 
 
-@pytest.mark.parametrize("module", sorted(_TABLE_NAMES))
+@pytest.mark.parametrize("module", sorted(_TABLE_NAMES), ids=pre_move_id)
 def test_no_consumer_writes_an_engine_table_as_a_literal_again(module):
     """A parallel literal would drift from the registry the first time an engine changes (AST, not substrings)."""
     tree = ast.parse((SCRIPTS / module).read_text(encoding="utf-8"))
@@ -140,15 +146,16 @@ def test_the_omnivoice_definition_names_files_that_exist():
 
 def test_the_registry_is_standard_library_only_and_imports_no_app_module():
     base = Path(getattr(sys, "_base_executable", "") or sys.executable)
-    probe = (f"import json, sys; sys.path.insert(0, {str(SCRIPTS)!r}); from tts.engines import registry; "
+    probe = (f"import json, sys; sys.path.insert(0, {str(SCRIPTS)!r}); from act.runtime import engines as registry; "
              "print(json.dumps(sorted(sys.modules)))")
     done = subprocess.run([str(base), "-I", "-S", "-c", probe], capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr
     modules = json.loads(done.stdout.strip().splitlines()[-1])
-    app = {m for m in modules if m.split(".")[0] in ("tts", "shared")}
+    app = {m for m in modules if m.split(".")[0] == "act"}
     # v0.9.0 P03-A: the one application module it may import is the standard-library-only path authority.
-    assert app == {"tts", "tts.engines", "tts.engines.registry", "shared", "shared.env_paths"}
-    assert [m for m in modules if m.split(".")[0] not in (*sys.stdlib_module_names, "tts", "shared", "__main__")] == []
+    assert app == {"act", "act.core", "act.core.version", "act.runtime", "act.runtime.engines",
+                   "act.runtime.env", "act.runtime.env.env_paths"}
+    assert [m for m in modules if m.split(".")[0] not in (*sys.stdlib_module_names, "act", "__main__")] == []
 
 
 # --------------------------------------------------------------------------- #

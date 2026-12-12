@@ -10,8 +10,8 @@ What these tests are about
 --------------------------
 * **One run, frozen once.** ``capture_run`` is called once per accepted run.
   After that the worker and every retry read the frozen
-  :class:`~shared.job_control.RunSnapshot` and nothing else — not a widget, not
-  a ``tk.Variable``, not the live :class:`~shared.importing.ImportedFileManager`,
+  :class:`~act.core.jobs.RunSnapshot` and nothing else — not a widget, not
+  a ``tk.Variable``, not the live :class:`~act.core.importing.importing.ImportedFileManager`,
   not today's configuration.
 * **The controller is the only cancellation authority.** Phase 6's second
   ``threading.Event`` is gone. ``CANCELLED`` means the worker acknowledged the
@@ -25,7 +25,7 @@ What these tests are about
   destination its original run planned and can never overwrite an earlier
   success.
 * **An item failure is not a job failure.** One source that will not convert is
-  a :class:`~shared.job_control.FailureRecord` against its occurrence; the run
+  a :class:`~act.core.jobs.FailureRecord` against its occurrence; the run
   continues and settles ``COMPLETED_WITH_FAILURES``, which is what makes Retry
   Failed possible at all.
 
@@ -61,15 +61,15 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import job_control  # noqa: E402
-from shared.job_control import (  # noqa: E402
+from act.core import jobs as job_control  # noqa: E402
+from act.core.jobs import (  # noqa: E402
     ControlKind,
     JobState,
     RunSnapshot,
     is_locked,
 )
 
-from tts import epub2tts_gui as panel_module  # noqa: E402
+from act.features.tts import panel as panel_module  # noqa: E402
 
 # The Phase 6 module owns the panel fixtures and the engine stubs; reusing them
 # keeps one description of "a TtsPanel built safely" rather than two that drift.
@@ -240,9 +240,9 @@ class FailingStubs(_Stubs):
         self.marker = marker
 
     def install(self, monkeypatch):
-        from tts import batch_convert
-        from tts import pdf_extractor
-        from tts.epub2tts_edge import runner
+        from act.features.tts.edge import batch_convert
+        from act.features.tts import pdf_extractor
+        from act.features.tts.edge import runner
 
         def run_conversion_job(sourcefile, **kwargs):
             self.conversion_jobs.append({"source": sourcefile, **kwargs})
@@ -261,7 +261,7 @@ class FailingStubs(_Stubs):
                 "source": path, "output_dir": output_dir, "speaker": speaker,
                 "rate": rate, "out_mp3": out_mp3, "bitrate": bitrate, "overwrite": overwrite})
             if self.marker in Path(path).name:
-                # v0.7.1: a failed folder conversion leaves nothing at its destination (tts.publication).
+                # v0.7.1: a failed folder conversion leaves nothing at its destination (act.features.tts.publication).
                 return "failed", Path(path), "chunk merge failed"
             Path(out_mp3).parent.mkdir(parents=True, exist_ok=True)
             Path(out_mp3).write_bytes(b"audio")
@@ -280,7 +280,7 @@ class FailingStubs(_Stubs):
 
 @pytest.fixture()
 def failing_stubs(monkeypatch):
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
     monkeypatch.setattr(panel_module, "ensure_punkt", lambda: None)
@@ -302,8 +302,8 @@ class GatedStubs(_Stubs):
         self.order: list[str] = []
 
     def install(self, monkeypatch):
-        from tts import batch_convert
-        from tts.epub2tts_edge import runner
+        from act.features.tts.edge import batch_convert
+        from act.features.tts.edge import runner
 
         def hold(name: str) -> None:
             self.order.append(name)
@@ -337,7 +337,7 @@ class GatedStubs(_Stubs):
 
 @pytest.fixture()
 def gated_stubs(monkeypatch):
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
     monkeypatch.setattr(panel_module, "ensure_punkt", lambda: None)
@@ -562,7 +562,7 @@ def test_cancelled_requires_a_real_acknowledgement_not_a_button_press(
 
 
 def test_the_panel_installs_the_shared_job_adapter(make_panel):
-    from shared import job_ui
+    from act.ui import job_ui
 
     panel = make_panel()
     assert isinstance(panel.jobs, job_ui.JobAdapter)
@@ -675,7 +675,7 @@ def test_summary_and_details_are_the_authoritative_job_record(
 def test_retry_availability_follows_the_shared_state(
     make_panel, output_base, tmp_path, failing_stubs
 ):
-    from shared.job_control import JobAction
+    from act.core.jobs import JobAction
 
     panel, _chosen = direct_panel(make_panel, tmp_path, "good.txt", "bad.txt")
     run_attempt(panel)
@@ -754,7 +754,7 @@ def test_a_direct_and_a_grouped_file_cannot_be_planned_onto_one_path(
     make_panel, output_base, tmp_path, stubs, monkeypatch
 ):
     """One shared planner, so a flat name and a mirrored name cannot collide."""
-    from tts import voice_registry as vr
+    from act.features.tts import voices as vr
 
     stubs.install_kokoro(monkeypatch)
     kokoro = next(voice for voice in vr.VOICES if voice.backend == "kokoro")
@@ -781,7 +781,7 @@ def test_a_direct_and_a_grouped_file_cannot_be_planned_onto_one_path(
 def test_edge_and_kokoro_receive_identical_placement_for_one_source_tree(
     make_panel, output_base, tmp_path, stubs, monkeypatch
 ):
-    from tts import voice_registry as vr
+    from act.features.tts import voices as vr
 
     panel, _folders = folder_panel(make_panel, tmp_path)
     edge = run_attempt(panel)
@@ -869,7 +869,7 @@ def test_deliberate_duplicates_stay_distinct_with_two_safe_destinations(
 def test_a_mismatched_pairing_is_refused_loudly_rather_than_guessed(
     make_panel, output_base, tmp_path, stubs
 ):
-    from shared import output_paths
+    from act.core import output_paths
 
     panel, _direct, _folders = mixed_panel(make_panel, tmp_path)
     snapshot = panel._manager.snapshot()
@@ -1039,13 +1039,13 @@ def test_retrying_one_duplicate_occurrence_leaves_the_other_alone(
     """Same path, two occurrences: retrying B may never touch A's output."""
     chosen = sources(tmp_path / "Loose", "twice.txt")
     stubs = FailingStubs(marker="never").install(monkeypatch)
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
     monkeypatch.setattr(panel_module, "ensure_punkt", lambda: None)
 
     seen: list[str] = []
-    from tts.epub2tts_edge import runner
+    from act.features.tts.edge import runner
 
     def flaky(sourcefile, **kwargs):
         seen.append(str(sourcefile))
@@ -1143,7 +1143,7 @@ def _refused_by_the_edge_service():
     from multidict import CIMultiDict, CIMultiDictProxy
     from yarl import URL
 
-    from tts import edge_failures
+    from act.features.tts.edge import edge_failures
 
     url = URL("wss://speech.example.test/v1?TrustedClientToken=SECRETTOKEN")
     info = aiohttp.RequestInfo(url=url, method="GET", headers=CIMultiDictProxy(CIMultiDict()), real_url=url)
@@ -1154,7 +1154,7 @@ def _refused_by_the_edge_service():
 def test_a_direct_edge_service_refusal_reaches_the_failure_record_as_one_line_of_advice(
     make_panel, output_base, tmp_path, failing_stubs, monkeypatch
 ):
-    from tts.epub2tts_edge import runner
+    from act.features.tts.edge import runner
 
     def refused(sourcefile, **kwargs):
         raise _refused_by_the_edge_service()
@@ -1174,7 +1174,7 @@ def test_a_direct_edge_service_refusal_reaches_the_failure_record_as_one_line_of
 def test_a_folder_edge_service_refusal_reaches_the_failure_record_the_same_way(
     make_panel, output_base, tmp_path, failing_stubs, monkeypatch
 ):
-    from tts import batch_convert
+    from act.features.tts.edge import batch_convert
 
     def refused(path, output_dir, speaker, rate, log=print, progress_report=None, cancel_check=None,
                 out_mp3=None, bitrate=None, speech_prep=None, overwrite=False):
@@ -1303,7 +1303,7 @@ def test_pause_and_resume_use_no_sleep_or_poll_in_production():
 def test_the_engines_receive_the_controllers_cancel_check(
     make_panel, output_base, tmp_path, stubs, monkeypatch
 ):
-    from tts import voice_registry as vr
+    from act.features.tts import voices as vr
 
     stubs.install_kokoro(monkeypatch)
     kokoro = next(voice for voice in vr.VOICES if voice.backend == "kokoro")
@@ -1728,8 +1728,8 @@ def test_the_worker_never_holds_the_estimator(
 def test_the_worker_receives_no_tk_object_and_no_import_state(
     make_panel, output_base, tmp_path, stubs
 ):
-    from shared import importing as shared_importing
-    from shared import job_ui
+    from act.core.importing import importing as shared_importing
+    from act.ui import job_ui
 
     panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt")
     params = accept(panel)["params"]
@@ -1786,9 +1786,9 @@ def test_the_two_cancellation_domains_never_cross(make_panel, tmp_path):
 
 
 def test_no_engine_module_changed_and_no_timing_default_moved():
-    from tts import batch_convert
-    from tts import voice_registry as vr
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import batch_convert
+    from act.features.tts import voices as vr
+    from act.features.tts.edge import epub2tts_edge as engine
 
     assert batch_convert.CHUNK_TARGET == 3000
     assert batch_convert.CHUNK_PAUSE_MS == 50
@@ -1845,7 +1845,7 @@ def test_the_batch_worker_is_still_called_through_its_existing_seam(
 
 def test_the_panel_composes_the_shared_job_foundation():
     source = PANEL_SOURCE.read_text(encoding="utf-8")
-    assert "shared.job_control" in source or "from shared import job_control" in source
+    assert "act.core.jobs" in source or "from shared import job_control" in source
     defined = {
         node.name for node in ast.walk(panel_tree())
         if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
@@ -1923,7 +1923,7 @@ def test_epub_stays_retired_and_the_archive_stays_inert():
                 continue
             assert ".epub" not in node.value, node.value
             assert "archived-code" not in node.value, node.value
-    assert "epub2tts_gui" in str(PANEL_SOURCE), "the compatibility name is retained"
+    assert PANEL_SOURCE.as_posix().endswith("src/act/features/tts/panel.py")
     assert source.count("SupportedType(") == 2, "PDF and TXT, and nothing else"
 
 

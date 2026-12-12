@@ -18,7 +18,7 @@ from pathlib import Path
 
 from helpers import repo_files
 
-ROOTS = ("scripts", "src", "files/tests", "files/dev-work/verification-gate")
+ROOTS = ("scripts", "src", "files/tests", "files/dev-tools", "files/dev-work/verification-gate", "")
 
 _MODULE_TEXT = re.compile(r"^[A-Za-z_]\w*(\.[A-Za-z_]\w*)+$")
 #: Calls that import or run a module named by their first argument; with a computed argument the target is unknowable.

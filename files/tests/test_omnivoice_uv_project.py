@@ -27,9 +27,9 @@ from packaging import tags
 from packaging.markers import Marker
 from packaging.utils import parse_wheel_filename
 
-from shared import engine_env, uv_runner
-from tts import omnivoice_runtime as ov
-from tts.engines import registry
+from act.runtime.env import engine_env, uv as uv_runner
+from act.features.tts.engines.omnivoice import runtime as ov
+from act.runtime import engines as registry
 
 REPO = Path(__file__).resolve().parents[2]
 PROJECT = REPO / "env" / "projects" / "omnivoice"

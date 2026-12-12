@@ -25,9 +25,9 @@ from pathlib import Path
 
 import pytest
 
-from shared import cleanup_state as state
-from shared import cleanup_worker as worker
-from shared import maintenance as mnt
+from act.runtime.maintenance import cleanup_state as state
+from act.runtime.maintenance import cleanup_worker as worker
+from act.runtime.maintenance import maintenance as mnt
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 MODULE = Path(worker.__file__)
@@ -39,17 +39,15 @@ UTC = timezone.utc
 #: removed only under this copy's engine lease. ``engine_policy.py`` joined
 #: at v0.8.x P4C: ``maintenance`` words its catalog for the engines the platform
 #: offers (standard library only; it acts on nothing).
-COORDINATOR_MODULES = ("__init__.py", "maintenance.py", "cleanup_state.py",
-                       "cleanup_worker.py", "venv_layout.py", "engine_lease.py",
-                       "engine_policy.py",
-                       # v0.8.2 Phase 4: cleanup_state resolves the base interpreter through these (standard library only)
-                       "app_python.py", "uv_runner.py",
-                       # v0.9.0 P03-A: where environments and tooling are (standard library only, imports nothing)
-                       "env_paths.py")
-#: v0.8.2 Phase 5A: ``engine_policy`` and ``venv_layout`` read the engine registry (standard library only), so the
-#: coordinator's copy carries it too, relative to ``scripts``.
-COORDINATOR_TTS_MODULES = ("tts/__init__.py", "tts/engines/__init__.py", "tts/engines/registry.py")
-#: The lease's lock files, relative to a root (``shared.engine_lease.EnvironmentLease``): the ``setup.lock`` every
+COORDINATOR_MODULES = (
+    "act/__init__.py", "act/core/__init__.py", "act/core/paths.py", "act/core/version.py",
+    "act/runtime/__init__.py", "act/runtime/engines.py",
+    "act/runtime/env/__init__.py", "act/runtime/env/env_paths.py", "act/runtime/env/leases.py",
+    "act/runtime/env/python.py", "act/runtime/env/uv.py", "act/runtime/env/venv_layout.py",
+    "act/runtime/maintenance/__init__.py", "act/runtime/maintenance/cleanup_state.py",
+    "act/runtime/maintenance/cleanup_worker.py", "act/runtime/maintenance/maintenance.py",
+)
+#: The lease's lock files, relative to a root (``act.runtime.env.leases.EnvironmentLease``): the ``setup.lock`` every
 #: install takes (in ``files/runtime-data/locks`` since v0.9.0 P01-E; the historical ``qwen3`` folder until then), then
 #: OmniVoice's two (v0.8.0: it is held in the same .venv).
 #: v0.9.0 P01-C: the Qwen3 engine's own ``inference.lock`` and ``engine.lock`` are no longer taken, so one appearing
@@ -80,6 +78,7 @@ def fake_root(tmp_path: Path, *, name="fake-repo", venv=True, binaries=True,
     """A disposable stand-in for the repository root, with known byte totals."""
     root = tmp_path / name
     (root / "scripts" / "shared").mkdir(parents=True, exist_ok=True)
+    (root / "src" / "act").mkdir(parents=True, exist_ok=True)  # the application source since P04-B/C
     (root / "md-instructions").mkdir(parents=True, exist_ok=True)
     (root / "files" / "tests").mkdir(parents=True, exist_ok=True)
     (root / "files" / "runtime-data").mkdir(parents=True, exist_ok=True)
@@ -447,6 +446,7 @@ def test_nothing_outside_the_selected_targets_is_touched(tmp_path):
         assert path.exists(), key
         assert hashlib.sha256(path.read_bytes()).hexdigest() == before[key]
     assert (root / "scripts").is_dir()
+    assert (root / "src" / "act").is_dir()
     assert (root / "files" / "tests").is_dir()
 
 
@@ -736,15 +736,10 @@ def test_the_summary_carries_no_path():
 def disposable_copy(tmp_path: Path, *, name="disposable-repo") -> Path:
     """A fake root carrying its own copy of the coordinator's modules."""
     root = fake_root(tmp_path, name=name)
-    source = REPO_ROOT / "scripts" / "shared"
-    destination = root / "scripts" / "shared"
-    destination.mkdir(parents=True, exist_ok=True)
     for module in COORDINATOR_MODULES:
-        shutil.copy2(source / module, destination / module)
-    for module in COORDINATOR_TTS_MODULES:
-        target = root / "scripts" / module
+        target = root / "src" / module
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(REPO_ROOT / "scripts" / module, target)
+        shutil.copy2(REPO_ROOT / "src" / module, target)
     return root
 
 
@@ -759,12 +754,12 @@ def test_a_real_coordinator_process_runs_entirely_outside_the_venv(tmp_path):
     """Imported by a base interpreter, with no project packages available."""
     root = disposable_copy(tmp_path)
     python = base_python(root)
-    script = root / "scripts" / "shared" / "cleanup_worker.py"
+    script = root / "src" / "act" / "runtime" / "maintenance" / "cleanup_worker.py"
     finished = subprocess.run(
         [str(python), "-c",
          "import sys; sys.path.insert(0, r'%s'); "
-         "from shared import cleanup_worker as w; "
-         "print(w.repository_root())" % (root / "scripts")],
+         "from act.runtime.maintenance import cleanup_worker as w; "
+         "print(w.repository_root())" % (root / "src")],
         capture_output=True, text=True, timeout=120, cwd=str(tmp_path),
     )
     assert finished.returncode == 0, finished.stderr
@@ -777,7 +772,7 @@ def test_a_real_coordinator_process_deletes_only_the_disposable_copy(tmp_path):
     bystander = disposable_copy(tmp_path, name="bystander-repo")
     before = snapshot(bystander)
     python = base_python(root)
-    script = root / "scripts" / "shared" / "cleanup_worker.py"
+    script = root / "src" / "act" / "runtime" / "maintenance" / "cleanup_worker.py"
     request = scheduled(root, ("application_logs", "downloaded_models"),
                         pid=os.getpid())
 
@@ -806,9 +801,9 @@ def test_the_real_repository_is_never_the_coordinators_target(tmp_path):
     finished = subprocess.run(
         [str(python), "-c",
          "import sys; sys.path.insert(0, r'%s'); "
-         "from shared import cleanup_worker as w, maintenance as m; "
+         "from act.runtime.maintenance import cleanup_worker as w, maintenance as m; "
          "print(m.compiled_target('virtual_environment', w.repository_root()))"
-         % (root / "scripts")],
+         % (root / "src")],
         capture_output=True, text=True, timeout=120, cwd=str(REPO_ROOT),
     )
     assert finished.returncode == 0, finished.stderr
@@ -844,7 +839,7 @@ def test_the_coordinator_is_standard_library_only():
         elif isinstance(node, ast.ImportFrom):
             imported.add((node.module or "").split(".")[0])
     allowed = {"__future__", "argparse", "os", "stat", "sys", "datetime",
-               "pathlib", "shared"}
+               "pathlib", "act"}
     assert imported <= allowed, imported - allowed
 
 
@@ -908,25 +903,32 @@ def test_deletion_of_a_catalog_target_is_reachable_only_from_the_coordinator():
     (v0.8.2 Phase 6 added ``legacy_cleanup.py`` as the eleventh -- Preferences & Data's removal of what earlier versions
     left behind. v0.9.0 P02-A retired it with the control (owner decision D-90-2), so the place is closed again.)
     """
-    shared = REPO_ROOT / "scripts" / "shared"
+    from source_probe import application_python_files, pre_move_id
+
+    src = REPO_ROOT / "src"
+    subjects = {path: pre_move_id(path.relative_to(src).as_posix()) for path in application_python_files()}
+    assert subjects[src / "act/runtime/maintenance/cleanup_worker.py"] == "shared/cleanup_worker.py"
     allowed_rmtree = {"bootstrap.py", "metadata.py", "ffmpeg_portable.py", "nltk_store.py", "work_area.py",
                       "long_paths.py", "child_guardian.py", "child_ownership.py", "uv_runner.py", "engine_env.py"}
     allowed_rmdir = {"cleanup_worker.py", "work_area.py", "child_ownership.py"}
-    for path in sorted(shared.glob("*.py")):
+    for path, previous in subjects.items():
+        if not previous.startswith("shared/"):
+            continue
+        filename = Path(previous).name
         source = path.read_text(encoding="utf-8")
         if "os.rmdir" in source:
-            assert path.name in allowed_rmdir, path.name
+            assert filename in allowed_rmdir, path
         if path.name == "work_area.py":
             assert "authorized_target" not in source
             assert "compiled_target" not in source
         if "rmtree" in source:
-            assert path.name in allowed_rmtree, path.name
+            assert filename in allowed_rmtree, path
             assert "authorized_target" not in source
             assert "compiled_target" not in source
 
 
 def test_the_guardian_removes_only_its_own_launch_permit_folder():
-    tree = ast.parse((REPO_ROOT / "scripts" / "shared" / "child_guardian.py").read_text(encoding="utf-8"))
+    tree = ast.parse((REPO_ROOT / "src" / "act" / "runtime" / "process" / "guardian.py").read_text(encoding="utf-8"))
     removals = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
                 and n.func.attr in ("rmtree", "rmdir", "remove", "unlink")]
     assert len(removals) == 1, [ast.dump(n.func) for n in removals]
@@ -940,7 +942,7 @@ def test_the_guardian_removes_only_its_own_launch_permit_folder():
     assert "PERMIT_ENV" in ast.dump(assigned[0].value)
 
     # The owner's side removes only a folder it made itself: its permit root and each launch's own directory.
-    owner = ast.parse((REPO_ROOT / "scripts" / "shared" / "child_ownership.py").read_text(encoding="utf-8"))
+    owner = ast.parse((REPO_ROOT / "src" / "act" / "runtime" / "process" / "ownership.py").read_text(encoding="utf-8"))
     trees = [n for n in ast.walk(owner) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
              and n.func.attr in ("rmtree", "rmdir")]
     assert sorted(n.func.attr for n in trees) == ["rmdir", "rmtree"], [ast.dump(n.func) for n in trees]
@@ -952,8 +954,8 @@ def test_the_guardian_removes_only_its_own_launch_permit_folder():
 
 
 def test_the_gui_contains_no_recursive_deletion():
-    for relative in ("shared/preferences_ui.py", "launcher.py"):
-        source = (REPO_ROOT / "scripts" / relative).read_text(
+    for relative in ("act/ui/preferences.py", "act/app/launcher.py"):
+        source = (REPO_ROOT / "src" / relative).read_text(
             encoding="utf-8"
         )
         for destructive in ("rmtree", "os.remove", "os.unlink", "os.rmdir",

@@ -24,9 +24,9 @@ from unittest.mock import patch
 
 import pytest
 
-from shared import child_ownership as co
-from shared import subprocess_utils as sp
-from shared.job_control import JobController
+from act.runtime.process import ownership as co
+from act.runtime.process import subprocess_utils as sp
+from act.core.jobs import JobController
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="POSIX containment is the Mac's")
 
@@ -49,7 +49,7 @@ def test_a_child_stalled_before_exec_is_announced_to_a_replacement_guardian(tmp_
     app = f"""
 import os, signal, sys, threading, time
 from pathlib import Path
-from shared import child_ownership as co
+from act.runtime.process import ownership as co
 root = Path({str(tmp_path)!r})
 owner = co.Owner()
 owner.ensure_guardian()
@@ -72,7 +72,7 @@ wait(lambda: entry.announced)
 (root / 'ready').write_text(f'{{owner.guardian_pid()}} {{entry.state}}')
 time.sleep(20)
 """
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT / "scripts"), os.environ.get("PYTHONPATH", "")]))
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT / "src"), os.environ.get("PYTHONPATH", "")]))
     child = start = None
     with subprocess.Popen([sys.executable, "-B", "-c", app], env=env) as owner_proc:
         try:
@@ -96,9 +96,9 @@ time.sleep(20)
 
 
 def test_a_second_cancel_request_never_replaces_a_retirement_still_running():
-    from shared.job_control import RunResult
-    from tts import epub2tts_gui as gui
-    from tts import local_engine_host as hosts
+    from act.core.jobs import RunResult
+    from act.features.tts import panel as gui
+    from act.features.tts.engines import local_host as hosts
 
     owner = co.Owner()
     host = hosts.WorkerHost("kokoro", sample_rate=24000,

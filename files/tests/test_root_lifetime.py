@@ -2,7 +2,7 @@
 
 **The defect.** A closed Tk root freed by a collection on a worker thread deletes the Tcl interpreter on that thread: ``Tcl_AsyncDelete:
 async handler deleted by the wrong thread``, exit ``0x80000003`` (Phase 2 closeout). The real application did not crash only because two
-module lists happened to keep the closed root reachable, ``shared.output_paths._HINT_DISPLAYS`` and ``shared.appearance._listeners``.
+module lists happened to keep the closed root reachable, ``act.core.output_paths._HINT_DISPLAYS`` and ``act.ui.appearance._listeners``.
 Emptying both and forcing one collection onto a worker crashed real ACT (Phase 3, ``control.act-crash-seen-with-the-root-released``).
 
 **The fix.** ``launcher.main`` keeps the root in ``launcher._ROOT``, the application's own deliberate holder. The interpreter is then only
@@ -43,7 +43,9 @@ _CHILD = textwrap.dedent(
 
     sys.path.insert(0, {scripts!r})
     work, mode = Path({work!r}), {mode!r}
-    from shared import appearance, ffmpeg_health, output_paths, paths
+    from act.ui import appearance
+    from act.media.ffmpeg import health as ffmpeg_health
+    from act.core import output_paths, paths
 
     runtime = work / "runtime"
     (runtime / "logs").mkdir(parents=True)
@@ -52,7 +54,7 @@ _CHILD = textwrap.dedent(
     shutil.copyfile(Path({repo!r}) / "files" / "runtime-data" / ffmpeg_health.HEALTH_STATE_NAME, runtime / ffmpeg_health.HEALTH_STATE_NAME)
     (runtime / "settings.json").write_text(json.dumps({{"output_base_directory": str(work / "out"), "last_tool": "cover"}}), encoding="utf-8")
 
-    import launcher
+    import act.app.launcher as launcher
 
     roots = []
     real_app = launcher.LauncherApp
@@ -111,7 +113,7 @@ _CHILD = textwrap.dedent(
 def _run(tmp_path: Path, mode: str) -> tuple[subprocess.CompletedProcess, dict | None]:
     work = tmp_path / mode
     work.mkdir()
-    source = _CHILD.format(scripts=str(REPO_ROOT / "scripts"), work=str(work), mode=mode, repo=str(REPO_ROOT))
+    source = _CHILD.format(scripts=str(REPO_ROOT / "src"), work=str(work), mode=mode, repo=str(REPO_ROOT))
     env = {key: value for key, value in __import__("os").environ.items() if key not in ("PYTHONPATH", "PYTHONSTARTUP")}
     env.update(TEMP=str(work), TMP=str(work), APPDATA=str(work / "appdata"), LOCALAPPDATA=str(work / "localappdata"), PYTHONDONTWRITEBYTECODE="1")
     result = subprocess.run([sys.executable, "-I", "-B", "-c", source], capture_output=True, text=True, timeout=BOUND, cwd=work, env=env)
@@ -147,7 +149,7 @@ def test_the_holder_is_the_launchers_own_and_set_before_the_window_is_built():
     """Read from the source: main() takes the root into the module global in the same statement that creates it."""
     import ast
 
-    tree = ast.parse((REPO_ROOT / "scripts" / "launcher.py").read_text(encoding="utf-8"))
+    tree = ast.parse((REPO_ROOT / "src" / "act" / "app" / "launcher.py").read_text(encoding="utf-8"))
     module_names = {target.id for node in tree.body if isinstance(node, (ast.Assign, ast.AnnAssign))
                     for target in (node.targets if isinstance(node, ast.Assign) else [node.target]) if isinstance(target, ast.Name)}
     assert "_ROOT" in module_names

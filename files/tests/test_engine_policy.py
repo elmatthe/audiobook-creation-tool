@@ -16,7 +16,7 @@ on its worker, the per-item dispatch, model status, Install & Continue, setup re
 sample helper, a refused identity starts, reserves, installs, downloads and synthesises nothing, and is never
 substituted. The tests are table-driven and run each policy input as win32 and as darwin.
 
-Every test names the platform it asks about (``shared.engine_policy.current_platform``, or ``sys.platform`` where the
+Every test names the platform it asks about (``act.runtime.engine_policy.current_platform``, or ``sys.platform`` where the
 code under test reads it), so the file runs the same on a Mac and on Windows. Nothing here is native evidence for either
 platform: a darwin row proves the shared logic only, never macOS acceptance.
 """
@@ -30,11 +30,11 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import engine_policy  # noqa: E402
-from shared import optional_setup_protocol as proto  # noqa: E402
-from tts import epub2tts_gui as panel_module  # noqa: E402
-from tts import voice_install  # noqa: E402
-from tts import voice_registry as vr  # noqa: E402
+from act.runtime import engine_policy  # noqa: E402
+from act.runtime.setup import protocol as proto  # noqa: E402
+from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import voice_install  # noqa: E402
+from act.features.tts import voices as vr  # noqa: E402
 
 from test_tts_importing import (  # noqa: E402,F401
     _Stubs,
@@ -135,7 +135,7 @@ def test_every_platform_offers_edge_kokoro_and_omnivoice_and_nothing_else(on_pla
 
 
 def test_the_platform_is_read_at_call_time_and_changes_only_wording(monkeypatch):
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     for platform in (MAC, WINDOWS):
         monkeypatch.setattr(sys, "platform", platform)
@@ -218,7 +218,7 @@ def test_all_six_omnivoice_voices_are_offered_with_their_own_recordings(on_platf
     assert len(vr.REFERENCE_RECORDINGS) == 6 and len(vr.VOICE_REFERENCES) == 6
     for voice in omni:
         parts = vr.reference_recording_parts(*voice.key)
-        assert parts[2] == "OmniVoice" and REPO.joinpath(*parts).is_file()
+        assert parts[:-1] == ("src", "act", "resources", "voices", "omnivoice") and REPO.joinpath(*parts).is_file()
         assert voice_install.component_for(*voice.key) == proto.OMNIVOICE  # installable on both platforms
 
 
@@ -226,7 +226,7 @@ def test_all_six_omnivoice_voices_are_offered_with_their_own_recordings(on_platf
 # First-run setup (the wizard)
 # =========================================================================== #
 def test_the_mac_first_run_offers_exactly_kokoro_and_omnivoice():
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     mac = bootstrap.optional_choices_for(MAC)
     assert [(c, label, default) for c, label, default, _note in mac] == [
@@ -238,7 +238,7 @@ def test_the_mac_first_run_offers_exactly_kokoro_and_omnivoice():
 
 
 def test_windows_first_run_offers_its_two_choices():
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     windows = bootstrap.optional_choices_for(WINDOWS)
     assert windows is bootstrap.WINDOWS_OPTIONAL_CHOICES
@@ -258,7 +258,7 @@ def _descendants(widget):
 @pytest.mark.parametrize("skip_kokoro_default", [False, True])
 def test_the_mac_first_run_window_shows_two_choices_and_names_no_other_engine(
         monkeypatch, tk_root, setup_log, native_theme, skip_kokoro_default):
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     monkeypatch.setattr(bootstrap, "OPTIONAL_CHOICES", bootstrap.optional_choices_for(MAC))
     monkeypatch.setattr(bootstrap, "optional_estimates", lambda: {})
@@ -324,7 +324,7 @@ def test_a_windows_plan_keeps_windows_own_wording_though_the_engines_are_now_the
 
 @pytest.mark.parametrize("platform", [MAC, WINDOWS])
 def test_the_acquirer_refuses_a_removed_component_before_any_download(on_platform, platform):
-    from tts import optional_setup_acquire as osa
+    from act.runtime.setup import acquire as osa
 
     on_platform(platform)
     plan = {"acquire_units": ["chatterbox-model"], "units": [
@@ -342,8 +342,8 @@ def test_the_acquirer_refuses_a_removed_component_before_any_download(on_platfor
 
 @pytest.mark.parametrize("platform", [MAC, WINDOWS])
 def test_a_health_check_never_probes_a_removed_engine(on_platform, monkeypatch, platform):
-    from shared import kokoro_env
-    from tts import optional_setup_health as osh
+    from act.runtime.env import kokoro_env
+    from act.runtime.setup import health as osh
 
     # v0.8.2 Phase 5C: Kokoro is probed only in an installed environment of its own.
     monkeypatch.setattr(kokoro_env, "assess", lambda root: kokoro_env.State(kokoro_env.READY, ""))
@@ -398,7 +398,7 @@ def test_a_selection_of_any_registered_voice_is_kept_on_every_platform(make_pane
 # =========================================================================== #
 @pytest.mark.parametrize("platform", [MAC, WINDOWS])
 def test_samples_cover_the_twenty_voices_and_no_removed_one(on_platform, monkeypatch, capsys, platform):
-    from tts import generate_voice_samples as gvs
+    from scripts.tts import generate_voice_samples as gvs
 
     on_platform(platform)
     assert [v.key for v in gvs._select([])] == [(b, v) for b, v, _l in ROSTER]
@@ -425,17 +425,17 @@ def test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice(
     """The one dispatch the sample helper's modes share asks the registry before anything is imported or written."""
     from dataclasses import replace
 
-    from tts import generate_voice_samples as gvs
+    from scripts.tts import generate_voice_samples as gvs
 
     on_platform(platform)
-    for engine_module in ("tts.kokoro_synth", "tts.omnivoice_synth"):
+    for engine_module in ("act.features.tts.engines.kokoro", "act.features.tts.engines.omnivoice.synth"):
         monkeypatch.delitem(sys.modules, engine_module, raising=False)
     fake = replace(vr.VOICES[0], backend=backend, voice_id=voice_id)
     expected = (engine_policy.EngineNotOffered if backend not in engine_policy.ENGINES else vr.UnregisteredVoice)
     with pytest.raises(expected) as caught:
         gvs._synthesize_for_voice(fake, "Hi.", Path("never.mp3"))
     assert str(caught.value) == vr.voice_refusal(backend, voice_id)
-    assert "tts.kokoro_synth" not in sys.modules and "tts.omnivoice_synth" not in sys.modules
+    assert "act.features.tts.engines.kokoro" not in sys.modules and "act.features.tts.engines.omnivoice.synth" not in sys.modules
     assert not Path("never.mp3").exists()
 
 
@@ -443,7 +443,7 @@ def test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice(
 # Wording: the launcher, maintenance and repair; settings carry no voice
 # =========================================================================== #
 def test_the_launcher_describes_only_the_offered_engines_and_keeps_all_six_tools():
-    import launcher
+    import act.app.launcher as launcher
 
     assert launcher.TTS_DESCRIPTION == (  # one line on every platform since v0.9.0 P01-E (P01-D made the two equal)
         "Convert PDF / TXT into a narrated MP3 using Edge TTS or the local Kokoro and OmniVoice voices.")
@@ -458,7 +458,8 @@ def test_maintenance_and_repair_wording_is_one_text_that_names_no_removed_engine
     true on both: the environment item Windows' (the separately installed engines; a Mac's named OmniVoice alone), the
     models item a Mac's (Kokoro's models are installed again through Install & Continue; Windows' still said they
     "download again when needed", untrue since v0.7.0)."""
-    from shared import maintenance, preferences_ui
+    from act.runtime.maintenance import maintenance
+    from act.ui import preferences as preferences_ui
 
     assert [a.asset_id for a in maintenance.CATALOG] == list(maintenance.ASSET_IDS)
     assert not hasattr(maintenance, "catalog_for") and not hasattr(maintenance, "MAC_WORDING")
@@ -473,7 +474,7 @@ def test_maintenance_and_repair_wording_is_one_text_that_names_no_removed_engine
 
 
 def test_no_setting_can_carry_a_voice_or_an_engine():
-    from shared import config
+    from act.core import config
 
     names = " ".join(str(key) for key in config.USER_STATE_SETTINGS).lower()
     assert not any(word in names for word in ("voice", "engine", "backend", "speaker"))
@@ -518,7 +519,7 @@ def sample_cli(monkeypatch, tmp_path, capsys):
     final-acceptance folders are made in *tmp_path* only when the code asks for them (as the real ones are), and the
     two synthesis routes -- ``_synthesize_for_voice`` and the production run -- are recorders that keep the policy's
     own guard in front of them. No engine, network, FFmpeg or Tk window is touched."""
-    from tts import generate_voice_samples as gvs
+    from scripts.tts import generate_voice_samples as gvs
 
     cli = _SampleCli(gvs, tmp_path, capsys, monkeypatch)
 
@@ -649,7 +650,7 @@ def test_an_empty_quality_or_acceptance_report_is_never_a_success(sample_cli):
 def test_an_environment_on_an_incompatible_python_names_only_kokoro(on_platform, monkeypatch, tmp_path):
     """Reachable where an existing ``.venv`` was built on another Python (one from before the app's own Python). Since
     v0.9.0 P01-D Windows names only Kokoro too (it named Kokoro and Chatterbox until then)."""
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     python = tmp_path / "python3"
     python.write_text("")
@@ -693,7 +694,7 @@ class _Lines:
 @pytest.fixture
 def lease_copy(tmp_path, monkeypatch):
     """A disposable copy of the app's folder for the engine lease; the repair's ``.venv`` is pointed inside it."""
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     root = tmp_path / "copy"
     (root / "files" / "runtime-data").mkdir(parents=True)
@@ -705,7 +706,7 @@ def lease_copy(tmp_path, monkeypatch):
 
 def _uncheckable_lock(monkeypatch, folder: str, name: str) -> None:
     """*name* in ``files/runtime-data/<folder>`` cannot be opened. Everything else is the real lock code."""
-    from shared import engine_lease
+    from act.runtime.env import leases as engine_lease
 
     real = engine_lease.FileLock.acquire
 
@@ -733,7 +734,9 @@ UNCHECKABLE = [
                          ids=[row[0] for row in UNCHECKABLE])
 def test_a_repair_or_cleanup_that_cannot_check_the_locks_names_no_unoffered_or_removed_engine(
         on_platform, monkeypatch, lease_copy, folder, lock, unavailable, repair_words, cleanup_words):
-    from shared import bootstrap, cleanup_worker, engine_lease, maintenance
+    from act.runtime.bootstrap import bootstrap
+    from act.runtime.maintenance import cleanup_worker, maintenance
+    from act.runtime.env import leases as engine_lease
 
     _uncheckable_lock(monkeypatch, folder, lock)
     results = {}
@@ -762,7 +765,9 @@ def test_a_repair_or_cleanup_that_cannot_check_the_locks_names_no_unoffered_or_r
 
 def test_a_repair_names_only_omnivoice_when_the_locks_cannot_be_made_or_are_held_still(
         on_platform, monkeypatch, lease_copy):
-    from shared import bootstrap, cleanup_worker, engine_lease
+    from act.runtime.bootstrap import bootstrap
+    from act.runtime.maintenance import cleanup_worker
+    from act.runtime.env import leases as engine_lease
 
     def unmakeable(self):
         raise PermissionError(13, "Permission denied")
@@ -794,8 +799,8 @@ def test_a_kokoro_install_refused_by_another_install_names_no_engine(on_platform
     """Kokoro's and spaCy's installs run under ``setup_support.InstallLock`` (its ``setup.lock`` is the one every
     install and repair of a copy shares), so its two "already being installed" refusals are reachable on every
     platform; since v0.9.0 P01-C (the Qwen3 engine, whose words Windows used, is gone) they are the same everywhere."""
-    from tts import runtime_support
-    from tts import setup_support
+    from act.runtime import support as runtime_support
+    from act.runtime.setup import downloads as setup_support
 
     monkeypatch.setattr(runtime_support, "repo_root", lambda: tmp_path)
     texts = {}
@@ -900,7 +905,7 @@ def test_an_identity_that_is_not_a_registered_voice_is_refused_and_says_what_it_
 
 @pytest.mark.parametrize("engine", sorted(RETIRED_ENGINES))
 def test_a_setup_request_naming_a_removed_component_is_refused_as_removed(world, engine):
-    from tts import optional_setup as osu
+    from act.runtime.setup import planner as osu
 
     for retired_component in RETIRED_ENGINES[engine][0]:
         for request in (lambda: proto.canonical_selection([proto.KOKORO, retired_component]),
@@ -975,7 +980,7 @@ def test_start_with_a_removed_or_unknown_voice_is_refused_and_nothing_runs(
 def _as_a_removed_engines_run(snapshot, backend: str, voice_id: str) -> None:
     """Make *snapshot* the frozen run of an identity that is not a registered voice (a removed voice, as a result
     settled by an earlier version would be, or an unknown one). Only the frozen backend and voice id change."""
-    from shared import job_control
+    from act.core import jobs as job_control
 
     options = dict(snapshot.tool_options)
     options.update(backend=backend, voice_id=voice_id)
@@ -1064,7 +1069,7 @@ def test_model_status_and_install_and_continue_never_call_an_invalid_identity_in
         on_platform, monkeypatch, platform, backend, voice_id):
     """Until v0.9.0 P01-E ``voice_install.models_status`` answered ``(True, "")`` for every backend but Kokoro, a
     retired or unknown one included. Now it answers the registry's refusal first, without looking at any file."""
-    from tts import model_assets
+    from act.runtime.setup import model_assets
 
     on_platform(platform)
     monkeypatch.setattr(model_assets, "assess", lambda *a, **k: pytest.fail("a model file was looked at"))
@@ -1077,7 +1082,7 @@ def test_model_status_and_install_and_continue_never_call_an_invalid_identity_in
 def test_model_status_of_registered_voices_is_unchanged(on_platform, monkeypatch, platform):
     """Edge loads no local model; OmniVoice's answer is its own runtime's; Kokoro's is checked as before (its own tests
     are ``test_voice_install_models_status.py``)."""
-    from tts import omnivoice_runtime as ov
+    from act.features.tts.engines.omnivoice import runtime as ov
 
     on_platform(platform)
     asked = []

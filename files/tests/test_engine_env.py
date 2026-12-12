@@ -1,4 +1,4 @@
-"""v0.8.2 Phase 5A — ``shared.engine_env``: what every independent engine environment (``.venv-engines/<key>``) shares.
+"""v0.8.2 Phase 5A — ``act.runtime.env.engine_env``: what every independent engine environment (``.venv-engines/<key>``) shares.
 
 Ownership (v0.9.0 P02-C: only this copy's record of the folder it made), identity (an owned uv-built environment on
 its managed CPython, at its own place, through no link) and the receipt that binds it to its project's lock and that
@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import engine_env, env_ownership, uv_runner, venv_layout
+from act.runtime.env import engine_env, env_ownership, uv as uv_runner, venv_layout
 
 from engine_test_support import (make_engine_project, make_managed_python, make_own_engine, make_uv_engine,
                                  record_engine)

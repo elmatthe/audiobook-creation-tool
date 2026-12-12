@@ -27,8 +27,8 @@ from pathlib import Path
 
 import pytest
 
-from m4b import m4b_chapters
-from m4b.m4b_chapters import (
+from act.media.m4b import chapters as m4b_chapters
+from act.media.m4b.chapters import (
     ChapterProbe,
     ChapterSpan,
     ProbeStatus,
@@ -37,7 +37,10 @@ from m4b.m4b_chapters import (
     plan_timeline,
 )
 
+from source_probe import SRC, legacy_import_roots
+
 MODULE_PATH = Path(m4b_chapters.__file__)
+PANEL_PATH = SRC / "act" / "features" / "m4b_converter" / "panel.py"
 
 #: Only ever used to compare a floating-point *total* against D. Never to move,
 #: merge, trim or collapse a boundary — the boundaries are verbatim values.
@@ -393,14 +396,29 @@ def test_planning_is_deterministic():
 
 
 def _imported_roots() -> set[str]:
+    """Pre-move top-level names (P04-B/C): an ``act.core`` import still reads as ``shared``, not as ``act``."""
     tree = ast.parse(MODULE_PATH.read_text(encoding="utf-8"), filename=str(MODULE_PATH))
     roots: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            roots.update(a.name.split(".")[0] for a in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            roots.add(node.module.split(".")[0])
+        if isinstance(node, ast.Import) or (
+                isinstance(node, ast.ImportFrom) and node.module and node.level == 0):
+            roots |= legacy_import_roots(node)
     return roots
+
+
+def _imported_modules(path: Path) -> set[str]:
+    """Every module an import statement in ``path`` names: ``from a.b import c`` counts as ``a.b`` and ``a.b.c``.
+
+    P04-B/C: ``m4b_chapters`` named every import of this module in the source text; the moved module is imported as
+    ``from act.media.m4b import chapters``, which that token does not match."""
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module)
+            names |= {f"{node.module}.{alias.name}" for alias in node.names}
+    return names
 
 
 def test_the_planner_stays_pure():
@@ -431,13 +449,15 @@ def test_the_converter_panel_still_delegates_this_layer():
     owns no chapter logic of its own" rather than "nothing has adopted this
     yet".
     """
-    source = (MODULE_PATH.parent / "converter" / "m4b_converter.py").read_text(encoding="utf-8")
+    source = PANEL_PATH.read_text(encoding="utf-8")
     for name in ("m4b_chapters", "plan_timeline", "ChapterSpan"):
         assert name not in source, name
+    assert "act.media.m4b.chapters" not in _imported_modules(PANEL_PATH)
 
 
 def test_shared_modules_gained_no_timeline_vocabulary():
-    from shared import ffmpeg_utils, metadata
+    from act.media.ffmpeg import utils as ffmpeg_utils
+    from act.media import metadata
 
     for module in (ffmpeg_utils, metadata):
         text = Path(module.__file__).read_text(encoding="utf-8")

@@ -29,6 +29,7 @@ in the Handoff.
 
 from __future__ import annotations
 
+import ast
 import os
 import re
 from pathlib import Path
@@ -37,8 +38,8 @@ import pytest
 
 import source_probe
 
-from shared import bootstrap
-from shared import ffmpeg_health
+from act.runtime.bootstrap import bootstrap
+from act.media.ffmpeg import health as ffmpeg_health
 
 from test_ffmpeg_health import Log, both, install, runner_for  # noqa: F401
 
@@ -102,12 +103,13 @@ def test_it_never_falls_back_to_a_python_that_happens_to_be_on_the_computer(bat_
     """v0.8.2 Phase 4 (owner decision D-6): when PowerShell cannot run, the launcher sets the app's own Python up with
     Windows' own curl.exe, certutil and tar.exe; it no longer looks for ``py`` or ``python`` on PATH."""
     assert "where py" not in bat_text and "where python" not in bat_text
-    assert 'call "scripts\\shared\\bootstrap_host_fallback.cmd" "%PYFILE%"' in bat_text
+    assert 'call "src\\act\\runtime\\stage0\\bootstrap_host_fallback.cmd" "%PYFILE%"' in bat_text
+    assert (REPO_ROOT / "src" / "act" / "runtime" / "stage0" / "bootstrap_host_fallback.cmd").is_file()
 
 
 def _stage0() -> str:
     """Python acquisition moved from the launcher into Windows stage 0 (v0.6.7); the launcher hands off to it."""
-    return (Path(__file__).resolve().parents[2] / "scripts" / "shared" / "bootstrap_host.ps1").read_text(encoding="ascii")
+    return (Path(__file__).resolve().parents[2] / "src" / "act" / "runtime" / "stage0" / "bootstrap_host.ps1").read_text(encoding="ascii")
 
 
 def test_it_provides_the_apps_own_python_312_when_none_is_there(bat_text):
@@ -131,8 +133,15 @@ def test_the_unpacked_python_is_proved_at_its_final_place_not_trusted_from_the_a
 
 def test_the_located_interpreter_is_what_runs_the_bootstrap(bat_text):
     assert '"%PYCMD%" "%BOOTSTRAP%"' in bat_text
-    assert r"set \"BOOTSTRAP=scripts\shared\bootstrap.py\"".replace("\\\"", '"') \
-        in bat_text or "BOOTSTRAP=scripts\\shared\\bootstrap.py" in bat_text
+    assert r"set \"BOOTSTRAP=src\act\runtime\bootstrap\__main__.py\"".replace("\\\"", '"') \
+        in bat_text or "BOOTSTRAP=src\\act\\runtime\\bootstrap\\__main__.py" in bat_text
+    # P04-B/C: that entry is the bootstrap's program entry; run, it runs the bootstrap's own main().
+    entry = ast.parse((REPO_ROOT / "src" / "act" / "runtime" / "bootstrap" / "__main__.py").read_text(encoding="utf-8"))
+    assert any(isinstance(node, ast.ImportFrom) and node.module == "act.runtime.bootstrap.bootstrap"
+               and [alias.name for alias in node.names] == ["main"] for node in entry.body)
+    run = [node for node in entry.body
+           if isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'"]
+    assert len(run) == 1 and "main" in source_probe.calls(run[0])
 
 
 def test_failing_to_obtain_python_fails_truthfully_rather_than_obscurely(bat_text):
@@ -340,7 +349,7 @@ def test_windows_never_installs_ffmpeg_on_the_computer_only_the_apps_own_pinned_
     """v0.7.0 portable layout: no WinGet (or any other) install on Windows; the app's own stable, pinned Gyan build
     (ffmpeg_portable, verified by SHA-256) is the Windows route, into files/bin. A moving nightly cannot accumulate the
     reputation an unsigned build needs, so the pin stays a stable release (test_ffmpeg_portable.py)."""
-    source = (REPO_ROOT / "scripts" / "shared" / "bootstrap.py").read_text(encoding="utf-8")
+    source = (REPO_ROOT / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py").read_text(encoding="utf-8")
     assert '"winget", "install"' not in source.replace("'", '"')
     original = bootstrap.IS_WINDOWS
     try:
@@ -351,7 +360,7 @@ def test_windows_never_installs_ffmpeg_on_the_computer_only_the_apps_own_pinned_
         bootstrap.IS_WINDOWS = original
 
     order = source_probe.call_order(
-        source_probe.function("shared/bootstrap.py", "repair_ffmpeg"),
+        source_probe.function("act/runtime/bootstrap/bootstrap.py", "repair_ffmpeg"),
         ("_install_ffmpeg", "_download_portable_ffmpeg_windows"))
     assert order == ["_install_ffmpeg", "_download_portable_ffmpeg_windows"]
 
@@ -366,7 +375,7 @@ def test_the_user_is_never_told_to_fetch_ffmpeg_before_using_the_app():
     moved that function, and the slice silently began covering a different range
     of the file while still passing.
     """
-    setup = source_probe.function("shared/bootstrap.py", "run_setup")
+    setup = source_probe.function("act/runtime/bootstrap/bootstrap.py", "run_setup")
     strings = source_probe.code_strings(setup)
     links = [text for text in strings if "ffmpeg.org/download" in text]
 
@@ -475,9 +484,11 @@ def test_a_later_launch_does_not_probe_the_blocked_installation_at_all(
 
 def test_nothing_in_the_setup_path_weakens_a_security_policy():
     """**Structural.** The one thing this must never buy readiness with."""
-    for name in ("bootstrap.py", "ffmpeg_health.py", "ffmpeg_utils.py"):
-        source = (REPO_ROOT / "scripts" / "shared"
-                  / name).read_text(encoding="utf-8")
+    # P04-B/C: scripts/shared/{bootstrap,ffmpeg_health,ffmpeg_utils}.py moved into the package; the bootstrap's new
+    # program entry (what the launcher runs) is on the setup path too.
+    for name in ("runtime/bootstrap/__main__.py", "runtime/bootstrap/bootstrap.py", "media/ffmpeg/health.py",
+                 "media/ffmpeg/utils.py"):
+        source = (REPO_ROOT / "src" / "act" / name).read_text(encoding="utf-8")
         lowered = source.lower()
         for banned in ("unblock-file", "zone.identifier", "set-mppreference",
                        "add-mppreference", "exclusionpath", "icacls",

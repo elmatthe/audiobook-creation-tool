@@ -1,7 +1,7 @@
 """v0.8.x P1B, after MAC-032 -- a test's run publishes only into its own folder, never the real default output folder.
 
-Under the focused gate one pytest process runs many test files, and ``shared.config`` caches one configuration snapshot
-for the process. MAC-032 set its own output base through ``shared.settings`` after an earlier test had cached the
+Under the focused gate one pytest process runs many test files, and ``act.core.config`` caches one configuration snapshot
+for the process. MAC-032 set its own output base through ``act.core.settings`` after an earlier test had cached the
 snapshot, so its real MP3 Combine resolved the stale default and published into the real
 ``~/Downloads/Audiobook-Creation-Tool-Outputs``. ``output_guard`` is the fail-closed answer for any test that runs a real
 tool, and these are its negative controls: a stale cached snapshot, a different configuration, two tests sharing one
@@ -9,7 +9,7 @@ process (where the write boundary still holds if the check is skipped), and an e
 location are each refused before anything is created. The positive controls show the guard is not simply refusing
 everything, so a pass of MAC-032 still means something.
 
-Everything but the real-location group runs against an injected home (``shared.paths.downloads_dir`` patched to a fake
+Everything but the real-location group runs against an injected home (``act.core.paths.downloads_dir`` patched to a fake
 ``Downloads`` in ``tmp_path``) and the test's own settings file, so the real Downloads folder is never a target. The
 real-location group computes the real default from the real home only to refuse it, and looks at it with
 ``os.path.lexists`` and nothing else. Around every test, writes into the real Downloads and default output folders and
@@ -32,8 +32,8 @@ import pytest
 import output_guard
 import write_tripwire
 from output_guard import UnsafeOutputBase, real_output_locations_refused, require_isolated_output_base
-from shared import config, output_paths, paths
-from shared import settings as app_settings
+from act.core import config, output_paths, paths
+from act.core import settings as app_settings
 
 pytestmark = pytest.mark.usefixtures("production_writes_refused")
 

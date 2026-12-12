@@ -24,8 +24,8 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared import book_workspace
-from shared.book_workspace import (
+from act.core import book_workspace
+from act.core.book_workspace import (
     RUN_ID_KIND,
     BookContractError,
     BookDisposition,
@@ -46,7 +46,7 @@ from shared.book_workspace import (
     replace_workspace_from_import,
     set_shared_metadata,
 )
-from shared.importing import (
+from act.core.importing.importing import (
     IdFactory,
     ImportedFile,
     ImportedFileSnapshot,
@@ -56,7 +56,7 @@ from shared.importing import (
     SupportedType,
     SupportedTypeCatalog,
 )
-from shared.job_control import RunSnapshot, is_frozen_options
+from act.core.jobs import RunSnapshot, is_frozen_options
 
 from test_book_grouping import scanned
 from test_importing import make_config
@@ -340,7 +340,7 @@ def test_the_snapshot_id_does_not_encode_the_book_identity():
 
 
 def test_the_run_kind_cannot_be_confused_with_a_book_kind():
-    from shared.book_workspace import BOOK_ID_KIND
+    from act.core.book_workspace import BOOK_ID_KIND
     assert RUN_ID_KIND != BOOK_ID_KIND
 
 
@@ -447,7 +447,7 @@ def test_a_caller_owned_mutable_payload_cannot_reach_the_run():
 
 def test_a_live_object_in_configuration_was_already_refused_upstream():
     """Plan 6 neither widens nor weakens what ``freeze_options`` accepts."""
-    from shared.book_workspace import BookConfigurationError
+    from act.core.book_workspace import BookConfigurationError
     with pytest.raises(BookConfigurationError):
         book("A", handler=lambda: None)
 

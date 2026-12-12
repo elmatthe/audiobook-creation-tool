@@ -40,7 +40,7 @@ from pathlib import Path
 
 import pytest
 
-from tts import voice_registry as vr
+from act.features.tts import voices as vr
 from source_probe import application_python_files  # noqa: E402
 
 #: The maintainer's exact strings, in the maintainer's exact order. ASCII
@@ -260,11 +260,11 @@ def test_no_persisted_setting_stores_a_voice_by_label():
     a voice, and the allowlist of keys the app understands has no entry for one.
     Should that ever change, this fails first.
     """
-    from shared import config
+    from act.core import config
 
     assert not any("voice" in key.lower() for key in config.USER_STATE_SETTINGS)
 
-    scripts = Path(vr.__file__).resolve().parents[1]
+    scripts = Path(vr.__file__).resolve().parents[3]
     setters: list[str] = []
     for path in application_python_files(scripts):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -283,7 +283,7 @@ def test_no_persisted_setting_stores_a_voice_by_label():
 
 def test_the_panel_starts_on_the_default_voice_rather_than_a_stored_one():
     """Confirms the same fact from the panel's side, without building a window."""
-    source = (Path(vr.__file__).resolve().parent / "epub2tts_gui.py").read_text(
+    source = (Path(vr.__file__).resolve().parent / "panel.py").read_text(
         encoding="utf-8")
     # v0.7.0 P02A: the start label is the default voice's *current* label, asked of the registry by stable key
     assert "self.selected_voice_label = tk.StringVar(value=default_voice_label())" in source
@@ -293,7 +293,7 @@ def test_the_panel_starts_on_the_default_voice_rather_than_a_stored_one():
 # --------------------------------------------------------------------------- #
 # 8. v0.7.0 P02A — stable identities and the fixed reference recordings (one per engine since v0.8.0)
 # --------------------------------------------------------------------------- #
-UPLOADS = Path(__file__).resolve().parents[2] / "files" / "Cloned-Voice-Uploads"
+UPLOADS = Path(__file__).resolve().parents[2] / "src/act/resources/voices"
 
 #: Plan Revision 2, Appendix A, as changed by the owner's 2026-11-13 decision: stable reference id and the OmniVoice voice
 #: of that reference id (its own recording and SHA-256 are pinned in test_clone_references.py). Nothing here may follow a
@@ -317,7 +317,7 @@ SHIPPED_KEYS = [(b, v) for b, v in zip(BACKENDS, VOICE_IDS)] + OMNIVOICE_KEYS
 
 def reference_bindings() -> list[tuple]:
     """Everything that binds a cloned voice to its recording, as the engine itself resolves it today."""
-    from tts import omnivoice_runtime as ov
+    from act.features.tts.engines.omnivoice import runtime as ov
 
     rows = []
     for _ref, omni_id in REFERENCES:
@@ -341,7 +341,7 @@ def test_the_20_stable_identities_are_exactly_the_shipped_roster():
 
 
 def test_the_recordings_are_fixed_by_explicit_tables_not_by_labels():
-    from tts import omnivoice_runtime as ov
+    from act.features.tts.engines.omnivoice import runtime as ov
 
     omni = {ref: f"OmniVoice - {ref.replace('-', ' ')}.wav" for ref, _o in REFERENCES}
     assert vr.REFERENCE_FOLDERS == {"omnivoice": "OmniVoice"}
@@ -352,7 +352,7 @@ def test_the_recordings_are_fixed_by_explicit_tables_not_by_labels():
     # the tracked files are exactly these (their bytes are pinned in test_clone_references.py)
     for removed in ("Qwen3", "Chatterbox"):  # v0.9.0 P01-C and P01-D: the removed engines' recordings are gone
         assert not list((UPLOADS / removed).glob("*.wav")), removed
-    assert sorted(p.name for p in (UPLOADS / "OmniVoice").glob("*.wav")) == sorted(omni.values())
+    assert sorted(p.name for p in (UPLOADS / "omnivoice").glob("*.wav")) == sorted(omni.values())
     assert not list(UPLOADS.glob("*.wav")), "nothing loose at the folder's root"
     for backend, voice_id in (("qwen3", "qwen3-aiden"), ("qwen3", "qwen3-female-1"), ("kokoro", "af_heart"),
                               ("edge", "en-US-AriaNeural"), ("qwen3", "chatterbox-female-1"),
@@ -364,7 +364,7 @@ def test_the_recordings_are_fixed_by_explicit_tables_not_by_labels():
 
 def test_no_production_module_derives_a_file_name_or_engine_from_a_label():
     """The pre-P02A ``f"{entry.display_label}.wav"`` derivation, and fixed engine copies of labels, are gone for good."""
-    scripts = Path(vr.__file__).resolve().parents[1]
+    scripts = Path(vr.__file__).resolve().parents[3]
     offenders = []
     for path in application_python_files(scripts):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -406,7 +406,7 @@ def test_the_interleaved_order_really_interleaves_every_engine():
 
 @pytest.mark.parametrize("name", PERMUTATIONS)
 def test_numbered_labels_in_any_order_keep_every_identity_reference_and_engine_label(monkeypatch, name):
-    from tts import omnivoice_runtime as ov
+    from act.features.tts.engines.omnivoice import runtime as ov
 
     order = PERMUTATIONS[name]
     shipped = list(vr.VOICES)

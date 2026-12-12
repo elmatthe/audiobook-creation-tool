@@ -38,13 +38,13 @@ from tkinter import ttk
 
 import pytest
 
-from shared import appearance
-from shared import engine_env
-from shared import kokoro_env
-from shared import ui_theme
-from shared.job_control import JobState
+from act.ui import appearance
+from act.runtime.env import engine_env
+from act.runtime.env import kokoro_env
+from act.ui import theme as ui_theme
+from act.core.jobs import JobState
 
-from tts import epub2tts_gui as panel_module
+from act.features.tts import panel as panel_module
 
 from test_tts_importing import (  # noqa: F401 - fixtures are used by name
     PANEL_SOURCE,
@@ -154,7 +154,7 @@ def test_every_toned_caption_takes_a_palette_role(make_panel, tk_root):
 def test_every_tts_button_takes_its_approved_outline_role(make_panel, tk_root):
     """Appendix A, TTS Audiobook: all 14 controls, in Light and Dark (v0.8.1 Checkpoint B; the two Qwen3 controls were
     removed in v0.9.0 P01-C)."""
-    from shared.job_control import JobAction
+    from act.core.jobs import JobAction
     for value in (appearance.LIGHT, appearance.DARK):
         bundle = _bundle(tk_root, value)
         panel = make_panel(appearance_bundle=bundle)
@@ -392,7 +392,7 @@ SHELL_GEOMETRIES = [MINIMUM, ui_theme.DEFAULT_GEOMETRY, "1920x1009"]
 @pytest.fixture
 def fake_settings(monkeypatch):
     """In-memory launcher/appearance storage: no test touches settings.json."""
-    import launcher
+    import act.app.launcher as launcher
 
     store: dict = {}
 
@@ -412,7 +412,7 @@ def fake_settings(monkeypatch):
 
 
 def _fresh_shell(root, geometry):
-    import launcher
+    import act.app.launcher as launcher
 
     root.deiconify()
     app = launcher.LauncherApp(root)

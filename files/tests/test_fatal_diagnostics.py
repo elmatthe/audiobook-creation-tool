@@ -29,11 +29,11 @@ from pathlib import Path
 
 import pytest
 
-from shared import logging_setup
+from act.core import logging_setup
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-LAUNCHER = REPO_ROOT / "scripts" / "launcher.py"
-MODULE = REPO_ROOT / "scripts" / "shared" / "logging_setup.py"
+LAUNCHER = REPO_ROOT / "src" / "act" / "app" / "launcher.py"
+MODULE = REPO_ROOT / "src" / "act" / "core" / "logging_setup.py"
 
 
 class FakeFaulthandler:
@@ -289,12 +289,12 @@ def test_requirements_are_untouched_by_this_diagnostic():
 
 
 def test_the_launcher_still_registers_exactly_six_tools():
-    launcher = importlib.import_module("launcher")
+    launcher = importlib.import_module("act.app.launcher")
     assert len(launcher.TOOLS) == 6
 
 
 def test_the_version_did_not_move():
-    from shared import version
+    from act.core import version
 
     # v0.8.2 Phase 7 release-candidate identity (v0.8.1 is the published release).
     # This pins the application version without asserting publication.
@@ -306,7 +306,7 @@ def test_the_version_did_not_move():
 # temperatures and colon pause, removed with that engine)
 # --------------------------------------------------------------------------- #
 def test_the_approved_voices_are_still_registered():
-    registry = importlib.import_module("tts.voice_registry")
+    registry = importlib.import_module("act.features.tts.voices")
     # the six Chatterbox rows (v0.6.1) left in v0.9.0 P01-D, as the eight Qwen3 rows (v0.6.7 CP6) did in P01-C; the
     # six OmniVoice rows (v0.8.0) are last
     assert not [v for v in registry.VOICES if v.backend == "chatterbox"]
@@ -317,9 +317,9 @@ def test_the_approved_voices_are_still_registered():
 def test_the_diagnostic_touched_no_engine_module():
     """The whole change is logging plus one launcher line — prove the engine
     modules contain no faulthandler wiring that could have crept in."""
-    for name in ("tts/kokoro_synth.py",
-                 "tts/epub2tts_gui.py"):
-        source = (REPO_ROOT / "scripts" / name).read_text(
+    for name in ("act/features/tts/engines/kokoro.py",
+                 "act/features/tts/panel.py"):
+        source = (REPO_ROOT / "src" / name).read_text(
             encoding="utf-8")
         assert "faulthandler" not in source
 

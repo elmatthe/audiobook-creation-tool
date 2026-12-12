@@ -24,12 +24,12 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from shared.cancellation import ConversionCancelled
-from tts import omnivoice_runtime as ov
-from tts import omnivoice_synth as osy
-from tts import runtime_support
-from tts.speech import pipeline
-from tts.speech.pipeline import OFF, SETTING_V1, build_snapshot
+from act.core.cancellation import ConversionCancelled
+from act.features.tts.engines.omnivoice import runtime as ov
+from act.features.tts.engines.omnivoice import synth as osy
+from act.runtime import support as runtime_support
+from act.features.tts.speech import pipeline
+from act.features.tts.speech.pipeline import OFF, SETTING_V1, build_snapshot
 
 #: A macOS simulation runs code that takes a real ``fcntl`` lock; Windows has no such module, and faking one would hide the
 #: lock the test is about (Checkpoint D). These run for real on a Mac; the Windows gate names the skip in its policy.
@@ -197,7 +197,7 @@ def test_the_worker_is_conditioned_on_the_voices_own_whole_recording_and_its_own
     assert job["reference"] == {"wav": str(ov.reference_path(voice)), "wav_sha256": voice.reference_sha256,
                                 "frames": 320414, "sample_rate": 44100, "max_frames": 10 * 44100}
     assert job["_reference_sha256"] == voice.reference_sha256, "the worker read exactly the approved bytes"
-    assert Path(job["reference"]["wav"]).parent.name == "OmniVoice", "never another engine's recording"
+    assert Path(job["reference"]["wav"]).parent.name == "omnivoice", "never another engine's recording"
     assert "excerpt" not in job and not any("excerpt" in line for line in fake.logs), "no second crop, no copy"
     assert job["ref_text"] == spec.text == ("Vice Chancellor Cloud Legan Barth, his direct superior, the Lord "
                                             "Chancellor Marquess Joric Reclentos")
@@ -323,7 +323,7 @@ def test_the_v1_chunks_map_back_to_the_decoded_source_in_order(monkeypatch, fake
 
 
 def test_the_chunk_ceiling_is_the_omnivoice_profiles_and_never_crosses_a_paragraph():
-    from tts.speech import profiles
+    from act.features.tts.speech import profiles
 
     assert profiles.PROFILES["omnivoice"].max_chunk_chars == osy.OMNIVOICE_MAX_CHUNK_CHARS == 300
     long = " ".join(f"Sentence number {i} keeps the narration moving along steadily." for i in range(40))
@@ -703,7 +703,7 @@ STACK_LAUNCHER = r'''
 import os, runpy, sys
 STACK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stack")
 sys.path.insert(0, STACK)
-sys.argv[0] = os.path.join(STACK, "omnivoice_worker.py")
+sys.argv[0] = WORKER_PATH
 runpy.run_path(sys.argv[0], run_name="__main__")
 '''
 OFFLINE = {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
@@ -725,16 +725,15 @@ NETWORK_AT_IMPORT = {"at": "torch", "kind": "network"}
 
 def stack_worker(folder: Path) -> Path:
     """A byte-for-byte copy of the REAL worker beside the stand-in stack; returns the launcher to start it with."""
-    from tts import omnivoice_worker
+    from act.features.tts.engines.omnivoice import worker as omnivoice_worker
 
     stack = folder / "stack"
     stack.mkdir(parents=True, exist_ok=True)
-    (stack / "omnivoice_worker.py").write_bytes(Path(omnivoice_worker.__file__).read_bytes())
     for name, source in (("torch", FAKE_TORCH), ("omnivoice", FAKE_OMNIVOICE)):
         (stack / name).mkdir(exist_ok=True)
         (stack / name / "__init__.py").write_text(source, encoding="utf-8")
     launcher = folder / "launch_worker.py"
-    launcher.write_text(STACK_LAUNCHER, encoding="utf-8")
+    launcher.write_text(f"WORKER_PATH = {omnivoice_worker.__file__!r}\n" + STACK_LAUNCHER, encoding="utf-8")
     return launcher
 
 
@@ -814,7 +813,7 @@ def test_on_a_mac_a_model_that_lands_anywhere_but_where_it_was_asked_is_refused_
     """macOS P4B, no silent fallback: the worker's placement guard (pure; the same check runs after every Mac load).
     The backbone must be entirely on the asked device in the asked dtype; the audio tokenizer stays on the CPU under MPS
     (where upstream places it) and is on the CPU on the CPU."""
-    from tts import omnivoice_worker as w
+    from act.features.tts.engines.omnivoice import worker as w
 
     class Param:
         def __init__(self, device, dtype="torch.float32"):
@@ -916,7 +915,7 @@ def test_the_installer_s_proof_classifies_its_imports_with_the_same_rule(tmp_pat
     """R1, the probe side: the installer's proof (``run_probe``) uses the same ``import_failure`` as a conversion, so
     running out of memory or the network guard no longer condemns a freshly built engine, while a library Windows will
     not load still does."""
-    from tts import omnivoice_setup as ovs
+    from act.features.tts.engines.omnivoice import setup as ovs
 
     code, events = run_stack_worker(tmp_path, plan, probe=True)
     (event,) = events
@@ -976,7 +975,7 @@ def test_a_busy_engine_is_refused_not_waited_for(fake):
 
 
 def test_the_worker_refuses_a_job_that_could_reach_the_network_or_load_whisper(tmp_path):
-    from tts import omnivoice_worker as w
+    from act.features.tts.engines.omnivoice import worker as w
 
     model = tmp_path / "model"
     (model / "audio_tokenizer").mkdir(parents=True)
@@ -1021,7 +1020,7 @@ def test_the_worker_refuses_a_job_that_could_reach_the_network_or_load_whisper(t
 
 
 def test_the_worker_reads_the_reference_once_proves_its_bytes_and_keeps_its_own_rate(tmp_path):
-    from tts import omnivoice_worker as w
+    from act.features.tts.engines.omnivoice import worker as w
 
     path = tmp_path / "r.wav"
     samples = (np.sin(np.arange(4410) / 7.0) * 12000).astype("<i2")
@@ -1042,7 +1041,7 @@ def test_the_worker_reads_the_reference_once_proves_its_bytes_and_keeps_its_own_
 
 
 def test_a_cached_prompt_is_loaded_only_when_it_is_this_apps_own_for_exactly_this_identity(tmp_path):
-    from tts import omnivoice_worker as w
+    from act.features.tts.engines.omnivoice import worker as w
 
     class Prompt:
         def __init__(self, ref_text):
@@ -1070,8 +1069,8 @@ def test_a_cached_prompt_is_loaded_only_when_it_is_this_apps_own_for_exactly_thi
 # The panel's route: the snapshot only when on, publication never over an existing file
 # --------------------------------------------------------------------------- #
 def test_the_panel_routes_omnivoice_through_publication_and_refuses_to_clobber(tmp_path, monkeypatch):
-    from tts import epub2tts_gui as gui
-    from tts import publication
+    from act.features.tts import panel as gui
+    from act.features.tts import publication
 
     calls: list[dict] = []
 
@@ -1096,7 +1095,7 @@ def test_the_panel_routes_omnivoice_through_publication_and_refuses_to_clobber(t
 
 
 def test_the_panel_asks_the_omnivoice_seam_and_never_crashes_on_it(monkeypatch):
-    from tts import epub2tts_gui as gui
+    from act.features.tts import panel as gui
 
     monkeypatch.setattr(ov, "voice_availability", lambda voice_id: (False, f"why {voice_id}"))
     assert gui.omnivoice_status("omnivoice-male-4") == (False, "why omnivoice-male-4")
@@ -1113,8 +1112,8 @@ def test_the_panel_asks_the_omnivoice_seam_and_never_crashes_on_it(monkeypatch):
 # v0.8.0 Phase 4: the manual-listening sample helper's OmniVoice route
 # --------------------------------------------------------------------------- #
 def test_the_sample_helper_narrates_an_omnivoice_voice_through_the_production_path_with_v1(tmp_path, monkeypatch):
-    from tts import generate_voice_samples as gvs
-    from tts.voice_registry import VOICES
+    from scripts.tts import generate_voice_samples as gvs
+    from act.features.tts.voices import VOICES
 
     voice = next(v for v in VOICES if v.voice_id == "omnivoice-female-2")
     calls: list = []
@@ -1140,8 +1139,8 @@ def test_the_sample_helper_narrates_an_omnivoice_voice_through_the_production_pa
 
 
 def test_the_sample_helper_removes_its_source_text_when_the_engine_fails(tmp_path, monkeypatch):
-    from tts import generate_voice_samples as gvs
-    from tts.voice_registry import VOICES
+    from scripts.tts import generate_voice_samples as gvs
+    from act.features.tts.voices import VOICES
 
     voice = next(v for v in VOICES if v.voice_id == "omnivoice-male-4")
 
@@ -1233,7 +1232,7 @@ def test_the_real_worker_says_where_an_empty_waveform_happened_and_what_the_gpu_
 
 
 def test_a_diagnostic_that_cannot_be_measured_never_replaces_the_failure():
-    from tts import omnivoice_worker as w
+    from act.features.tts.engines.omnivoice import worker as w
 
     class Broken:
         class cuda:
@@ -1248,7 +1247,7 @@ def test_a_diagnostic_that_cannot_be_measured_never_replaces_the_failure():
 # v0.8.1 Checkpoint C1: a chunk with nothing to say whose rendering was all silence is a pause
 # --------------------------------------------------------------------------- #
 def test_only_a_letter_or_a_digit_in_any_script_is_something_to_say():
-    from tts import omnivoice_worker as w
+    from act.features.tts.engines.omnivoice import worker as w
 
     for text in ("...", "......", ".......", "\ufffd", "\u2014", '"..."', "?!", "* * *", " "):
         assert not w.speakable(text), ascii(text)
@@ -1258,7 +1257,7 @@ def test_only_a_letter_or_a_digit_in_any_script_is_something_to_say():
 
 
 def test_the_pause_is_the_edge_padding_omnivoice_puts_around_every_rendering():
-    from tts import omnivoice_worker as w
+    from act.features.tts.engines.omnivoice import worker as w
 
     assert w.pause_samples(osy.GENERATION, 24000) == 4800, "0.1 s each side, as released"
     assert w.pause_samples({**osy.GENERATION, "pad_duration": 0.0}, 24000) == 1, "never an empty chunk"
@@ -1402,7 +1401,7 @@ def test_a_job_gives_each_chunk_with_words_its_further_seeds_and_a_chunk_with_no
 
 
 def test_a_job_whose_further_seeds_are_not_whole_numbers_is_refused(tmp_path):
-    from tts import omnivoice_worker as w
+    from act.features.tts.engines.omnivoice import worker as w
 
     job = synth_job(tmp_path)
     job["chunks"] = [{"index": 0, "text": "Hello.", "seed": 1, "retry_seeds": [2, 3]}]

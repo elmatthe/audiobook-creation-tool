@@ -47,14 +47,15 @@ import ast
 from pathlib import Path
 
 import pytest
+from source_probe import pre_move_id
 
 # Imported outright rather than through ``importorskip``: Plan 5 is fail-loud.
 import tkinter as tk
 
-from shared import job_control as jc
-from shared.import_coordination import OutcomeStatus
+from act.core import jobs as jc
+from act.core.importing.import_coordination import OutcomeStatus
 
-from m4b.converter import m4b_converter
+from act.features.m4b_converter import panel as m4b_converter
 
 from test_import_coordination import RecordingThreads  # noqa: E402
 from test_importing import make_config  # noqa: E402
@@ -74,7 +75,7 @@ from test_m4b_retry import work  # noqa: E402
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-PANEL_SOURCE = REPO_ROOT / "scripts" / "m4b" / "converter" / "m4b_converter.py"
+PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "panel.py"
 
 
 # --------------------------------------------------------------------------- #
@@ -730,11 +731,11 @@ def test_the_two_adoption_tuples_disagree_about_the_converter_on_purpose():
     from test_plan3_boundaries import ADOPTED
     from test_preferences_maintenance_ui import UNCONVERTED_PANELS
 
-    assert "m4b/converter/m4b_converter.py" in ADOPTED
-    assert "m4b/converter/m4b_converter.py" in UNCONVERTED_PANELS
+    assert "act/features/m4b_converter/panel.py" in ADOPTED
+    assert "act/features/m4b_converter/panel.py" in UNCONVERTED_PANELS
     assert set(UNCONVERTED_PANELS) == {
-        "artwork/cover_resizer.py", "m4b/converter/m4b_converter.py",
-        "tts/epub2tts_gui.py",
+        "act/features/cover_image/panel.py", "act/features/m4b_converter/panel.py",
+        "act/features/tts/panel.py",
     }
 
 
@@ -754,35 +755,38 @@ def test_the_converter_local_modules_that_adopted_are_exactly_these():
     # ``m4b_metadata_plan`` (Phase 8), ``m4b_metadata_batch`` (Phase 9) and
     # the ``m4b_metadata_editor`` panel (Phase 10) share the prefix but are
     # the Maker's / Editor's, not the Converter's; they are named here so the
-    # Converter set stays exact.
-    converter_local = {name for name in ADOPTED if name.startswith(("m4b/", "artwork/m4b_"))}
+    # Converter set stays exact. (P04-B/C: selected by each module's pre-move path, the tree these prefixes describe.)
+    converter_local = {name for name in ADOPTED if pre_move_id(name).startswith(("m4b/", "artwork/m4b_"))}
     assert converter_local == {
-        "m4b/converter/m4b_converter.py",
-        "m4b/converter/m4b_destinations.py",
-        "m4b/converter/m4b_plan.py",
-        "m4b/maker/m4b_maker_workflow.py",
-        "m4b/maker/m4b_maker_plan.py",
-        "m4b/maker/m4b_maker_batch.py",
-        "artwork/m4b_artwork_ui.py",
-        "m4b/maker/m4b_maker.py",
-        "m4b/metadata/m4b_metadata_workflow.py",
-        "m4b/metadata/m4b_metadata_plan.py",
-        "m4b/metadata/m4b_metadata_batch.py",
-        "m4b/metadata/m4b_metadata_editor.py",
+        "act/features/m4b_converter/panel.py",
+        "act/features/m4b_converter/destinations.py",
+        "act/features/m4b_converter/plan.py",
+        "act/features/m4b_maker/workflow.py",
+        "act/features/m4b_maker/plan.py",
+        "act/features/m4b_maker/batch.py",
+        "act/ui/artwork_picker.py",
+        "act/features/m4b_maker/panel.py",
+        "act/features/m4b_metadata/workflow.py",
+        "act/features/m4b_metadata/plan.py",
+        "act/features/m4b_metadata/batch.py",
+        "act/features/m4b_metadata/panel.py",
     }
 
 
 @pytest.mark.parametrize("relative", [
-    "m4b/m4b_execution.py", "m4b/m4b_numbering.py", "m4b/m4b_probe.py",
-    "m4b/m4b_commands.py", "m4b/converter/m4b_metadata.py", "m4b/m4b_chapters.py",
-])
+    "act/media/m4b/execution.py", "act/core/numbering.py", "act/media/m4b/probe.py",
+    "act/media/m4b/commands.py", "act/features/m4b_converter/metadata.py", "act/media/m4b/chapters.py",
+], ids=pre_move_id)
 def test_the_pure_converter_modules_import_nothing_shared_and_no_tk(relative):
     """The pure layer stays pure: no Tk, no job control, no importer.
 
     These are the modules the Converter can test without a window, and that
     property is worth a guard rather than a habit.
+
+    P04-B/C removed the ``m4b/m4b_numbering.py`` re-export; the allocator it re-exported is ``act/core/numbering.py``
+    (the panel's ``m4b_numbering``), so that is the module held to this boundary now.
     """
-    source = REPO_ROOT / "scripts" / relative
+    source = REPO_ROOT / "src" / relative
     tree = ast.parse(source.read_text(encoding="utf-8"))
     imported: set[str] = set()
     for node in ast.walk(tree):
@@ -791,6 +795,6 @@ def test_the_pure_converter_modules_import_nothing_shared_and_no_tk(relative):
         elif isinstance(node, ast.ImportFrom) and node.module:
             imported.add(node.module)
 
-    for banned in ("tkinter", "shared.job_control", "shared.job_ui",
-                   "shared.importing", "shared.import_coordination"):
+    for banned in ("tkinter", "act.core.jobs", "act.ui.job_ui",
+                   "act.core.importing.importing", "act.core.importing.import_coordination"):
         assert banned not in imported, (relative, banned)

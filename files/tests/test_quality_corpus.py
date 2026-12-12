@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import json
 
-from tts import quality_corpus as qc
-from tts.batch_convert import CHUNK_TARGET
-from tts.omnivoice_synth import OMNIVOICE_MAX_CHUNK_CHARS
+from scripts.tts import quality_corpus as qc
+from act.features.tts.edge.batch_convert import CHUNK_TARGET
+from act.features.tts.engines.omnivoice.synth import OMNIVOICE_MAX_CHUNK_CHARS
 
 
 def test_difficult_short_covers_every_false_boundary_case():
@@ -89,7 +89,7 @@ def test_all_items_have_unique_names():
 
 
 def test_manifest_writer_produces_valid_jsonl_and_markdown(tmp_path):
-    from tts import generate_voice_samples as gvs
+    from scripts.tts import generate_voice_samples as gvs
 
     rows = [
         gvs.QualitySample(

@@ -22,9 +22,9 @@ from pathlib import Path
 import pytest
 from mutagen.id3 import ID3, TALB, TIT2, TPE1, TPE2
 
-from shared import ffmpeg_utils
-from shared.job_control import JobState
-from mp3 import mp3_workflow as wf
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core.jobs import JobState
+from act.features.mp3 import workflow as wf
 
 from test_mp3_orchestration import settle  # noqa: E402
 from test_mp3_tool_ui import (  # noqa: E402,F401  (fixtures are collected by name)
@@ -229,7 +229,7 @@ def test_a_cancelled_import_dialog_changes_no_value(make_panel, tmp_path):
 
 def test_first_population_fills_only_fields_the_book_has_no_value_for():
     """The model rule on its own: key presence, never ``value == ''``."""
-    from shared.importing import IdFactory
+    from act.core.importing.importing import IdFactory
 
     space = wf.new_workspace(id_factory=IdFactory("t-"))
     space = wf.set_book_field(space, "album", "").workspace

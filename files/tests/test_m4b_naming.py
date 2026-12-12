@@ -23,11 +23,29 @@ from pathlib import Path
 
 import pytest
 
-from m4b import m4b_naming
-from m4b.m4b_naming import flatten_title, segment_filename
-from shared import output_paths
+from act.media.m4b import naming as m4b_naming
+from act.media.m4b.naming import flatten_title, segment_filename
+from act.core import output_paths
+
+from source_probe import SRC, legacy_import_roots
 
 MODULE_PATH = Path(m4b_naming.__file__)
+PANEL_PATH = SRC / "act" / "features" / "m4b_converter" / "panel.py"
+
+
+def imported_modules(path: Path) -> set[str]:
+    """Every module an import statement in ``path`` names: ``from a.b import c`` counts as ``a.b`` and ``a.b.c``.
+
+    P04-B/C: ``m4b_naming`` / ``m4b_chapters`` named every import of those modules in the source text; the moved
+    modules are imported as ``from act.media.m4b import naming``, which those tokens do not match."""
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module)
+            names |= {f"{node.module}.{alias.name}" for alias in node.names}
+    return names
 
 #: The real title from the planning evidence. 43 of this fixture's 44 chapter
 #: titles contain slashes, which is how the defect was found.
@@ -237,7 +255,7 @@ def test_order_numbers_restart_per_item():
 
 def test_the_seam_calls_the_shared_sanitiser():
     source = MODULE_PATH.read_text(encoding="utf-8")
-    assert "from shared.output_paths import sanitize_component" in source
+    assert "from act.core.output_paths import sanitize_component" in source
     assert source.count("sanitize_component(") >= 2, "body and whole-name passes"
 
 
@@ -282,6 +300,7 @@ def test_the_shared_sanitiser_itself_is_unchanged_by_this_phase():
     shared_source = Path(output_paths.__file__).read_text(encoding="utf-8")
     for name in ("flatten_title", "segment_filename", "m4b_naming", "chapter"):
         assert name not in shared_source, name
+    assert "act.media.m4b.naming" not in imported_modules(Path(output_paths.__file__))
 
 
 def test_both_sanitiser_passes_are_kept():
@@ -298,13 +317,13 @@ def test_both_sanitiser_passes_are_kept():
 
 
 def _imported_roots() -> set[str]:
+    """Pre-move top-level names (P04-B/C): the ``act.core.output_paths`` sanitiser still reads as ``shared``."""
     tree = ast.parse(MODULE_PATH.read_text(encoding="utf-8"), filename=str(MODULE_PATH))
     roots: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            roots.update(a.name.split(".")[0] for a in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            roots.add(node.module.split(".")[0])
+        if isinstance(node, ast.Import) or (
+                isinstance(node, ast.ImportFrom) and node.module and node.level == 0):
+            roots |= legacy_import_roots(node)
     return roots
 
 
@@ -322,7 +341,9 @@ def test_the_naming_seam_is_pure():
 
 
 def test_the_naming_seam_is_converter_local():
+    # A location: ``scripts/m4b/`` (not ``scripts/shared/``) before P04-B/C, the M4B media package now.
     assert MODULE_PATH.parent.name == "m4b"
+    assert MODULE_PATH.resolve().parent == (SRC / "act" / "media" / "m4b").resolve()
 
 
 def test_no_phase_five_or_later_vocabulary_exists_here():
@@ -345,7 +366,7 @@ def test_chapter_span_gained_no_filename_or_destination():
     """Phase 3's spans stay raw geometry; naming is a separate scalar function."""
     import dataclasses
 
-    from m4b.m4b_chapters import ChapterSpan
+    from act.media.m4b.chapters import ChapterSpan
 
     fields = {f.name for f in dataclasses.fields(ChapterSpan)}
     assert fields == {"order", "source_index", "start", "end", "title"}
@@ -356,7 +377,7 @@ def test_chapter_span_gained_no_filename_or_destination():
 def test_a_span_title_can_be_named_without_touching_the_span():
     import copy
 
-    from m4b.m4b_chapters import ChapterProbe, ProbeStatus, SourceChapter, plan_timeline
+    from act.media.m4b.chapters import ChapterProbe, ProbeStatus, SourceChapter, plan_timeline
 
     probe = ChapterProbe(ProbeStatus.OK, 100.0, (
         SourceChapter(0, 0.0, REAL_SLASH_TITLE),
@@ -380,6 +401,8 @@ def test_the_converter_panel_still_delegates_this_layer():
     owns no chapter logic of its own" rather than "nothing has adopted this
     yet".
     """
-    source = (MODULE_PATH.parent / "converter" / "m4b_converter.py").read_text(encoding="utf-8")
+    source = PANEL_PATH.read_text(encoding="utf-8")
     for name in ("m4b_naming", "segment_filename", "flatten_title", "m4b_chapters"):
         assert name not in source, name
+    for module in ("act.media.m4b.naming", "act.media.m4b.chapters"):
+        assert module not in imported_modules(PANEL_PATH), module

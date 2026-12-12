@@ -3,7 +3,7 @@
 They replace ``Qwen3Stub``, ``panel_kwargs`` and ``select`` from the deleted ``test_qwen3_gui.py``: the invariants those
 tests pinned (output names from frozen labels, a retry keeps its frozen label after a rename, each engine asks only its
 own availability seam, a clone never reaches another engine's twin) are now driven through a retained local engine,
-OmniVoice, through its ``omnivoice_status`` seam and a stub ``tts.omnivoice_synth`` module at ``sys.modules``.
+OmniVoice, through its ``omnivoice_status`` seam and a stub ``act.features.tts.engines.omnivoice.synth`` module at ``sys.modules``.
 
 **No synthesis ever runs**: nothing here touches a model, a GPU, the network or an engine environment.
 """
@@ -14,11 +14,11 @@ import sys
 import types
 from pathlib import Path
 
-from shared.cancellation import ConversionCancelled
+from act.core.cancellation import ConversionCancelled
 
 
 class OmniVoiceStub:
-    """Stands in for ``tts.omnivoice_synth`` and answers the OmniVoice availability seam from a dictionary.
+    """Stands in for ``act.features.tts.engines.omnivoice.synth`` and answers the OmniVoice availability seam from a dictionary.
 
     ``failing`` makes every source whose name contains it fail (a retryable item failure); ``cancel_at_chunk`` makes
     the engine behave like one that observed a Cancel at a chunk boundary (it calls it, leaves a partial file, raises).
@@ -52,9 +52,9 @@ class OmniVoiceStub:
         Path(output_mp3_path).write_bytes(b"audio")
 
     def install(self, monkeypatch):
-        module = types.ModuleType("tts.omnivoice_synth")
+        module = types.ModuleType("act.features.tts.engines.omnivoice.synth")
         module.omnivoice_file_to_mp3 = self.omnivoice_file_to_mp3
-        monkeypatch.setitem(sys.modules, "tts.omnivoice_synth", module)
+        monkeypatch.setitem(sys.modules, "act.features.tts.engines.omnivoice.synth", module)
         return self
 
 

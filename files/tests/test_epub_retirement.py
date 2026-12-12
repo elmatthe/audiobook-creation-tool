@@ -31,12 +31,19 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from source_probe import pre_move_id
 from source_probe import production_python_files  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-UNIVERSAL = REPO_ROOT / "scripts"
-TTS = UNIVERSAL / "tts"
-SHARED = UNIVERSAL / "shared"
+UNIVERSAL = REPO_ROOT / "src"
+TTS = UNIVERSAL / "act/features/tts"
+DEV_TTS_SOURCES = {REPO_ROOT / "scripts/tts" / name for name in ("generate_voice_samples.py", "quality_corpus.py")}
+
+
+def guarded_source(relative):
+    return (REPO_ROOT / "scripts" if relative.startswith("tts/") else UNIVERSAL) / relative
+
+SHARED = REPO_ROOT / "scripts/shared"
 FILES = REPO_ROOT / "files"
 ARCHIVE = FILES / "Archives" / "archived-code" / "epub-tts"
 #: Every uv project the app installs from (v0.8.2 Phase 6 retired scripts/requirements.txt and its hash locks).
@@ -46,18 +53,18 @@ README = REPO_ROOT / "README.md"
 #: Every production file Phase 5 touched or had to reason about. The guards below
 #: run over exactly these; nothing outside ``scripts/`` is ever scanned for the word.
 PRODUCTION_TTS_SOURCES = (
-    "tts/engines/__init__.py",
-    "tts/engines/registry.py",
-    "tts/epub2tts_gui.py",
-    "tts/epub2tts_edge/epub2tts_edge.py",
-    "tts/epub2tts_edge/runner.py",
-    "tts/epub2tts_edge/__init__.py",
-    "tts/__init__.py",
-    "tts/batch_convert.py",
-    "tts/edge_failures.py",
-    "tts/pdf_extractor.py",
-    "tts/kokoro_synth.py",
-    "tts/voice_registry.py",
+    "act/features/tts/engines/__init__.py",
+    "act/runtime/engines.py",
+    "act/features/tts/panel.py",
+    "act/features/tts/edge/epub2tts_edge.py",
+    "act/features/tts/edge/runner.py",
+    "act/features/tts/edge/__init__.py",
+    "act/features/tts/__init__.py",
+    "act/features/tts/edge/batch_convert.py",
+    "act/features/tts/edge/edge_failures.py",
+    "act/features/tts/pdf_extractor.py",
+    "act/features/tts/engines/kokoro.py",
+    "act/features/tts/voices.py",
     "tts/generate_voice_samples.py",
     # v0.6.1 Plan 4 Phase 8 added tts/chatterbox_synth.py here: listing a new engine
     # module puts it in scope for every EPUB-retirement guard below, which is the
@@ -69,62 +76,62 @@ PRODUCTION_TTS_SOURCES = (
     # v0.6.7 CP6 added the Qwen3-TTS engine's modules here (qwen3_runtime, qwen3_synth, qwen3_worker); v0.9.0 P01-C
     # removed that engine, so they left this list with their files.
     # Added by v0.8.0 Phase 2: the OmniVoice engine (runtime facts, synthesis, the venv-side worker). Same reasoning as above.
-    "tts/omnivoice_runtime.py",
-    "tts/omnivoice_synth.py",
-    "tts/omnivoice_worker.py",
+    "act/features/tts/engines/omnivoice/runtime.py",
+    "act/features/tts/engines/omnivoice/synth.py",
+    "act/features/tts/engines/omnivoice/worker.py",
     # Added by the v0.8.0 Phase 2 correction: the 18 engine-specific clone references' authority. Same reasoning as above.
-    "tts/clone_references.py",
+    "act/features/tts/engines/clone_references.py",
     # Added by the v0.7.1 R2 remediation: what supervises every FFmpeg on the Edge routes. Same reasoning as above.
-    "tts/ffmpeg_watch.py",
+    "act/features/tts/audio/ffmpeg_watch.py",
     # Added by v0.7.2 Phase 1: how one Edge request answers to Cancel. Same reasoning as above.
-    "tts/edge_requests.py",
+    "act/features/tts/edge/edge_requests.py",
     # tts/work_area.py (v0.7.2 Phase 6B, ACT72-009) moved to shared/ in v0.7.2 Phase 6: the M4B Maker stages in it too, and a tool
     # package may not import tts. This list is exactly the modules in tts/, so it left with the file.
-    "tts/speech/__init__.py",
-    "tts/speech/document.py",
-    "tts/speech/classes.py",
-    "tts/speech/glossary.py",
-    "tts/speech/integrity.py",
-    "tts/speech/normalize.py",
-    "tts/speech/numbers_en.py",
-    "tts/speech/pipeline.py",
-    "tts/speech/profiles.py",
-    "tts/speech/report.py",
+    "act/features/tts/speech/__init__.py",
+    "act/features/tts/speech/document.py",
+    "act/features/tts/speech/classes.py",
+    "act/features/tts/speech/glossary.py",
+    "act/features/tts/speech/integrity.py",
+    "act/features/tts/speech/normalize.py",
+    "act/features/tts/speech/numbers_en.py",
+    "act/features/tts/speech/pipeline.py",
+    "act/features/tts/speech/profiles.py",
+    "act/features/tts/speech/report.py",
     # tts/qwen3_process.py moved to shared/process_containment.py in v0.9.0 P01-B (engine-neutral containment), so it left
     # this list with the file.
     # (qwen3_setup, qwen3_install_ui, qwen3_clone_setup, qwen3_clone_setup_ui: removed with the engine in v0.9.0 P01-C.)
     # Added by v0.7.0 P01B: the shared final-tail policy every local engine's final encode applies.
-    "tts/audio_tail.py",
+    "act/features/tts/audio/audio_tail.py",
     # Added by v0.7.0 P02B: the one TTS output filename policy every route names its file through.
-    "tts/output_names.py",
+    "act/features/tts/output_names.py",
     # Added by v0.7.1: how many files one run converts at once (queue, engine, Edge service, processors, memory).
-    "tts/worker_limits.py",
+    "act/features/tts/worker_limits.py",
     # Added by v0.7.1: how a finished Edge narration reaches its final name, on every Edge route.
-    "tts/publication.py",
+    "act/features/tts/publication.py",
     # Added by v0.7.1: assembling a narration on disk when it does not fit in memory, to the same bytes.
-    "tts/disk_assembly.py",
+    "act/features/tts/audio/disk_assembly.py",
     # Added by v0.7.0 P05B Stage 1: the optional-voice planner and setup worker (both shipped by P05A without being
     # listed here, which already failed this allow-list check) and the operation lifecycle the worker answers through.
-    "tts/optional_setup.py",
-    "tts/optional_setup_worker.py",
-    "tts/optional_setup_lifecycle.py",
-    "tts/optional_setup_acquire.py",
-    "tts/optional_setup_health.py",
-    "tts/model_assets.py",
+    "act/runtime/setup/planner.py",
+    "act/runtime/setup/worker.py",
+    "act/runtime/setup/lifecycle.py",
+    "act/runtime/setup/acquire.py",
+    "act/runtime/setup/health.py",
+    "act/runtime/setup/model_assets.py",
     # (v0.8.2 Phase 6 retired the v0.7.0 P05B v3 sealed-package seam's modules that M3 had added here.)
     # v0.7.0 release installer.
     # (qwen3_wheels: removed with the engine in v0.9.0 P01-C.)
-    "tts/voice_install.py",
+    "act/features/tts/voice_install.py",
     # v0.8.0 Phase 3: OmniVoice's part of the optional installer (install, adopt, repair, proof, receipt).
-    "tts/omnivoice_setup.py",
+    "act/features/tts/engines/omnivoice/setup.py",
     # v0.8.x P2 (macOS): the preemptible local-engine worker, its parent side and its child. Same reasoning as above.
-    "tts/local_engine_host.py",
-    "tts/local_engine_worker.py",
+    "act/features/tts/engines/local_host.py",
+    "act/features/tts/engines/local_worker.py",
     # v0.9.0 P01-B: the engine-neutral parts of the qwen3_* modules (runtime support, setup and download support, and
     # the local-engine synthesis planner, assembly and publication).
-    "tts/runtime_support.py",
-    "tts/setup_support.py",
-    "tts/local_synthesis.py",
+    "act/runtime/support.py",
+    "act/runtime/setup/downloads.py",
+    "act/features/tts/engines/local_synthesis.py",
 )
 
 #: The EPUB-exclusive functions Phase 5 removed from production. Every one of them
@@ -165,7 +172,7 @@ RETAINED_PINS = {
 
 
 def source(relative: str) -> str:
-    return (UNIVERSAL / relative).read_text(encoding="utf-8")
+    return guarded_source(relative).read_text(encoding="utf-8")
 
 
 def parse(relative: str) -> ast.Module:
@@ -235,9 +242,9 @@ def requirement_names() -> dict[str, str]:
 
 def test_the_runner_accepts_exactly_pdf_and_txt():
     """The suffix gate of ``run_conversion_job`` and the ``_convert`` it runs under supervision is the single dispatch authority."""
-    from tts.epub2tts_edge.runner import run_conversion_job  # noqa: F401
+    from act.features.tts.edge.runner import run_conversion_job  # noqa: F401
 
-    tree = parse("tts/epub2tts_edge/runner.py")
+    tree = parse("act/features/tts/edge/runner.py")
     functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
     job, convert = functions["run_conversion_job"], functions["_convert"]
     assert any(
@@ -255,7 +262,7 @@ def test_the_runner_accepts_exactly_pdf_and_txt():
 
 def test_the_runner_refuses_an_epub_by_direct_internal_call(tmp_path):
     """Not through the UI, and not by reaching past it either."""
-    from tts.epub2tts_edge.runner import run_conversion_job
+    from act.features.tts.edge.runner import run_conversion_job
 
     book = tmp_path / "novel.epub"
     book.write_bytes(b"PK\x03\x04not-really-an-epub")
@@ -267,7 +274,7 @@ def test_the_runner_refuses_an_epub_by_direct_internal_call(tmp_path):
 def test_the_runner_grew_no_epub_parameter():
     import inspect
 
-    from tts.epub2tts_edge.runner import run_conversion_job
+    from act.features.tts.edge.runner import run_conversion_job
 
     parameters = inspect.signature(run_conversion_job).parameters
     assert not [name for name in parameters if "epub" in name.lower()], parameters
@@ -275,7 +282,7 @@ def test_the_runner_grew_no_epub_parameter():
 
 def test_the_batch_traversal_still_yields_pdf_and_txt_occurrences_only():
     """52B's folder-batching clause is untouched by retirement."""
-    tree = parse("tts/batch_convert.py")
+    tree = parse("act/features/tts/edge/batch_convert.py")
     suffixes = {
         value
         for value in string_constants(tree)
@@ -287,7 +294,7 @@ def test_the_batch_traversal_still_yields_pdf_and_txt_occurrences_only():
 
 def test_the_kokoro_folder_loop_filters_to_pdf_and_txt_only():
     """The panel's inline Kokoro traversal mirrors ``run_batch_convert`` exactly."""
-    tree = parse("tts/epub2tts_gui.py")
+    tree = parse("act/features/tts/panel.py")
     for node in ast.walk(tree):
         if isinstance(node, ast.Tuple):
             values = string_constants(node)
@@ -305,7 +312,7 @@ def test_the_kokoro_folder_loop_filters_to_pdf_and_txt_only():
 EPUB_EXTENSION = re.compile(r"\.epub(?![A-Za-z0-9_])", re.IGNORECASE)
 
 
-@pytest.mark.parametrize("relative", PRODUCTION_TTS_SOURCES)
+@pytest.mark.parametrize("relative", PRODUCTION_TTS_SOURCES, ids=pre_move_id)
 def test_no_production_tts_module_names_the_epub_extension(relative):
     """Every executable string literal, in every production TTS module, by AST.
 
@@ -324,14 +331,14 @@ def test_no_production_tts_module_names_the_epub_extension(relative):
         assert not EPUB_EXTENSION.search(node.value), (relative, node.value)
 
 
-@pytest.mark.parametrize("relative", PRODUCTION_TTS_SOURCES)
+@pytest.mark.parametrize("relative", PRODUCTION_TTS_SOURCES, ids=pre_move_id)
 def test_no_production_tts_module_imports_an_epub_parser(relative):
     assert not (imported_roots(parse(relative)) & set(REMOVED_IMPORT_NAMES)), relative
 
 
 @pytest.mark.parametrize("name", RETIRED_FUNCTIONS)
 def test_the_retired_functions_are_gone_from_the_engine(name):
-    assert name not in defined_functions(parse("tts/epub2tts_edge/epub2tts_edge.py"))
+    assert name not in defined_functions(parse("act/features/tts/edge/epub2tts_edge.py"))
 
 
 @pytest.mark.parametrize("name", RETIRED_FUNCTIONS)
@@ -373,8 +380,8 @@ def test_the_engine_module_can_still_be_imported_without_the_removed_packages():
             k for k in sys.modules if k.startswith("tts.epub2tts_edge") or k == "tts"
         ]:
             del sys.modules[loaded]
-        import tts.epub2tts_edge.epub2tts_edge as engine
-        import tts.epub2tts_edge.runner as runner
+        import act.features.tts.edge.epub2tts_edge as engine
+        import act.features.tts.edge.runner as runner
 
         assert callable(engine.read_book)
         assert callable(runner.run_conversion_job)
@@ -387,7 +394,7 @@ def test_the_engine_module_can_still_be_imported_without_the_removed_packages():
 
 
 def test_the_panel_keeps_no_epub_mode_variable():
-    tree = parse("tts/epub2tts_gui.py")
+    tree = parse("act/features/tts/panel.py")
     names = {
         node.id
         for node in ast.walk(tree)
@@ -398,7 +405,7 @@ def test_the_panel_keeps_no_epub_mode_variable():
 
 def test_the_file_dialog_offers_pdf_and_txt_only():
     """The ``filetypes`` list a user actually sees, read off the AST."""
-    tree = parse("tts/epub2tts_gui.py")
+    tree = parse("act/features/tts/panel.py")
     patterns = [
         value
         for value in string_constants(tree)
@@ -412,7 +419,7 @@ def test_the_file_dialog_offers_pdf_and_txt_only():
 
 def test_a_stale_persisted_input_path_cannot_revive_epub_dispatch(tmp_path):
     """Even handed an ``.epub`` path directly, the dispatch layer refuses it."""
-    from tts.epub2tts_edge.runner import run_conversion_job
+    from act.features.tts.edge.runner import run_conversion_job
 
     stale = tmp_path / "from-last-version.EPUB"
     stale.write_text("stale", encoding="utf-8")
@@ -421,7 +428,7 @@ def test_a_stale_persisted_input_path_cannot_revive_epub_dispatch(tmp_path):
 
 
 def test_a_retry_of_an_epub_path_is_refused_the_same_way(tmp_path):
-    from tts.epub2tts_edge.runner import run_conversion_job
+    from act.features.tts.edge.runner import run_conversion_job
 
     book = tmp_path / "retry.epub"
     book.write_text("x", encoding="utf-8")
@@ -438,7 +445,7 @@ def test_a_retry_of_an_epub_path_is_refused_the_same_way(tmp_path):
 def test_the_launcher_description_no_longer_advertises_epub():
     from importlib import reload
 
-    import launcher
+    import act.app.launcher as launcher
 
     reload(launcher)
     spec = next(tool for tool in launcher.TOOLS if tool.key == "tts")
@@ -449,7 +456,7 @@ def test_the_launcher_description_no_longer_advertises_epub():
 def test_the_launcher_still_registers_exactly_six_tools():
     from importlib import reload
 
-    import launcher
+    import act.app.launcher as launcher
 
     reload(launcher)
     assert len(launcher.TOOLS) == 6
@@ -460,7 +467,7 @@ def test_the_launcher_still_registers_exactly_six_tools():
 
 def test_no_visible_panel_label_mentions_epub():
     """Every user-visible ``text=`` keyword in the panel, by AST."""
-    tree = parse("tts/epub2tts_gui.py")
+    tree = parse("act/features/tts/panel.py")
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -472,7 +479,7 @@ def test_no_visible_panel_label_mentions_epub():
 
 
 def test_the_command_line_help_no_longer_offers_an_epub_flag():
-    tree = parse("tts/epub2tts_edge/epub2tts_edge.py")
+    tree = parse("act/features/tts/edge/epub2tts_edge.py")
     main = next(
         node
         for node in ast.walk(tree)
@@ -489,7 +496,7 @@ def test_the_command_line_help_no_longer_offers_an_epub_flag():
 
 def test_a_txt_source_still_reaches_the_edge_engine_unchanged(tmp_path, monkeypatch):
     """The `.txt` path: copied verbatim into the work directory, then synthesised."""
-    from tts.epub2tts_edge import runner
+    from act.features.tts.edge import runner
 
     seen: dict[str, object] = {}
 
@@ -533,7 +540,7 @@ def test_a_pdf_source_still_goes_through_the_extractor_and_heading_injection(
     import sys
     import types
 
-    from tts.epub2tts_edge import runner
+    from act.features.tts.edge import runner
 
     extracted: list[str] = []
     handed_to_get_book: list[str] = []
@@ -543,9 +550,9 @@ def test_a_pdf_source_still_goes_through_the_extractor_and_heading_injection(
         Path(target).write_text("Chapter One\n\nBody text.\n", encoding="utf-8")
         return target
 
-    stub = types.ModuleType("tts.pdf_extractor")
+    stub = types.ModuleType("act.features.tts.pdf_extractor")
     stub.pdf_to_txt = fake_pdf_to_txt  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "tts.pdf_extractor", stub)
+    monkeypatch.setitem(sys.modules, "act.features.tts.pdf_extractor", stub)
 
     def fake_get_book(work_txt):
         handed_to_get_book.append(Path(work_txt).read_text(encoding="utf-8"))
@@ -581,7 +588,7 @@ def test_a_pdf_source_still_goes_through_the_extractor_and_heading_injection(
 
 def test_the_kokoro_engine_module_is_untouched_by_retirement():
     """`kokoro_synth.py` is shared, not EPUB code — it must be byte-stable here."""
-    tree = parse("tts/kokoro_synth.py")
+    tree = parse("act/features/tts/engines/kokoro.py")
     assert not (imported_roots(tree) & set(REMOVED_IMPORT_NAMES))
     for value in string_constants(tree):
         assert ".epub" not in value.lower(), value
@@ -593,7 +600,7 @@ def test_the_kokoro_engine_module_is_untouched_by_retirement():
 
 
 def test_every_edge_timing_constant_keeps_its_approved_value():
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     assert engine.DEFAULT_SPEAKER == "en-US-SteffanNeural"
     assert engine.DEFAULT_SENTENCE_PAUSE_MS == 800
@@ -609,7 +616,7 @@ def test_every_edge_timing_constant_keeps_its_approved_value():
 
 
 def test_every_batch_retry_constant_keeps_its_approved_value():
-    from tts import batch_convert
+    from act.features.tts.edge import batch_convert
 
     assert batch_convert.PDF_MAX_RETRIES == 2
     assert batch_convert.CHUNK_MAX_RETRIES == 5
@@ -623,7 +630,7 @@ def test_the_edge_and_kokoro_voices_and_the_default_label_are_unchanged():
     rows are counted here only to prove nothing else appeared beside them (the
     Chatterbox rows Phase 10 appended were removed in v0.9.0 P01-D).
     """
-    from tts import voice_registry as vr
+    from act.features.tts import voices as vr
 
     assert len(vr.VOICES) == 20  # v0.8.0 appended six OmniVoice rows; v0.9.0 P01-C/P01-D removed the Qwen3/Chatterbox rows
     assert vr.DEFAULT_VOICE_LABEL == vr.display_labels()[0]
@@ -637,7 +644,7 @@ def test_the_edge_and_kokoro_voices_and_the_default_label_are_unchanged():
 
 
 def test_the_shared_edge_synthesis_surface_survived_intact():
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     for name in (
         "read_book", "run_edgespeak", "intra_sentence_chunks", "trim_silence_segment",
@@ -655,7 +662,7 @@ def test_the_shared_edge_synthesis_surface_survived_intact():
 
 def _tts_reservers_and_starters():
     """(functions that call ``reserve_run_directory``, functions that name ``prepare_run``) in the TTS panel module."""
-    tree = ast.parse(source("tts/epub2tts_gui.py"))
+    tree = ast.parse(source("act/features/tts/panel.py"))
     reservers, starters = set(), set()
     for node in ast.walk(tree):
         if not isinstance(node, ast.FunctionDef):
@@ -671,7 +678,7 @@ def _tts_reservers_and_starters():
 def test_the_panel_still_validates_before_it_reserves_a_run_directory():
     # v0.8.2 Checkpoint 4: the reservation is made by the preparation worker's body, ``prepare_run``, which only
     # ``_start_frozen`` starts, and ``run_job`` reaches ``_start_frozen`` only after its validation.
-    body = source("tts/epub2tts_gui.py").split("def run_job", 1)[1]
+    body = source("act/features/tts/panel.py").split("def run_job", 1)[1]
     assert body.index('messagebox.showwarning("Missing input"') < body.index("self._start_frozen(")
     reservers, starters = _tts_reservers_and_starters()
     assert reservers == {"prepare_run"} and starters == {"_start_frozen"}
@@ -689,7 +696,7 @@ def test_building_the_panel_reserves_nothing():
 
 
 def test_the_archive_lives_outside_the_production_scripts_tree():
-    assert REPO_ROOT / "scripts" not in ARCHIVE.parents
+    assert REPO_ROOT / "src" not in ARCHIVE.parents
     assert ARCHIVE.is_relative_to(FILES)
 
 
@@ -744,7 +751,7 @@ def test_the_archive_is_not_importable_through_production():
 
 
 def test_the_release_packager_can_never_reach_the_archive():
-    from shared import release
+    from scripts.shared import release
 
     # v0.8.2 Phase 4: the base project and its lock ship at the root (uv syncs from them); nothing else was added.
     assert release.ROOT_FILES == ("README.md", "config.toml", "LICENSE")
@@ -758,8 +765,8 @@ def test_the_release_packager_can_never_reach_the_archive():
 
 def test_no_archived_path_appears_in_the_built_release_file_list(tmp_path):
     """Check the committed release selection, including a tracked copy of the retired layout."""
-    from shared import release
-    from test_release_packaging import fake_repo, git
+    from scripts.shared import release
+    from test_release_packaging import LEGACY_COMMIT, fake_repo, git
 
     root = fake_repo(tmp_path / "repo")
     retired = f"{ARCHIVE.relative_to(REPO_ROOT).as_posix()}/epub2tts.py"
@@ -771,7 +778,7 @@ def test_no_archived_path_appears_in_the_built_release_file_list(tmp_path):
     assert git(root, "ls-files", "--", retired).strip() == retired
 
     for repo in (REPO_ROOT, root):
-        selection = release.select(repo, release.resolve_commit(repo))
+        selection = release.select(repo, LEGACY_COMMIT if repo == REPO_ROOT else release.resolve_commit(repo))
         for members in selection.members.values():
             names = {member.name for member in members}
             assert "scripts/launcher.py" in names
@@ -811,7 +818,7 @@ def test_the_readme_capability_text_is_pdf_and_txt_only():
 
 
 def test_the_engine_module_still_credits_upstream_in_its_generated_metadata():
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
     import inspect
 
     body = inspect.getsource(engine.generate_metadata)
@@ -849,14 +856,14 @@ def test_a_removed_dependency_has_no_active_test_consumer(import_name):
 
 @pytest.mark.parametrize("import_name", REMOVED_IMPORT_NAMES)
 def test_bootstrap_no_longer_requires_a_removed_dependency(import_name):
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     assert import_name not in bootstrap.REQUIRED_IMPORTS
     assert import_name not in bootstrap._PIP_NAME
 
 
 def test_bootstrap_still_requires_every_surviving_package():
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     # "chatterbox" joined the list in v0.6.1 Plan 4 Phase 8 and left it in v0.8.2 Phase 5D (its packages moved to
     # .venv-engines/chatterbox until v0.9.0 P01-D removed the engine), replaced by the two it used to prove that the
@@ -922,7 +929,10 @@ def test_the_production_guard_list_covers_every_production_tts_module():
         for path in sorted(TTS.rglob("*.py"))
         if "__pycache__" not in path.parts
     }
-    assert on_disk == set(PRODUCTION_TTS_SOURCES), on_disk ^ set(PRODUCTION_TTS_SOURCES)
+    assert {path for path in on_disk - set(PRODUCTION_TTS_SOURCES) if not path.endswith("/__init__.py")} == set()
+    assert all(guarded_source(path).is_file() for path in PRODUCTION_TTS_SOURCES)
+    assert {"act/features/tts/panel.py", "act/features/tts/engines/omnivoice/worker.py",
+            "act/runtime/setup/worker.py"} <= set(PRODUCTION_TTS_SOURCES)
 
 
 def test_every_guarded_path_is_production_source_and_nothing_else():
@@ -933,9 +943,9 @@ def test_every_guarded_path_is_production_source_and_nothing_else():
     contain the word legitimately; none is scanned as production source.
     """
     for relative in PRODUCTION_TTS_SOURCES:
-        target = UNIVERSAL / relative
+        target = guarded_source(relative)
         assert target.is_file(), relative
-        assert target.is_relative_to(REPO_ROOT / "scripts"), relative
+        assert target.is_relative_to(UNIVERSAL) or target in DEV_TTS_SOURCES, relative
         assert not target.is_relative_to(FILES), relative
     for excluded in (
         REPO_ROOT / "md-instructions" / "Changelog.md",
@@ -943,7 +953,7 @@ def test_every_guarded_path_is_production_source_and_nothing_else():
         FILES / "release-history",
     ):
         assert excluded.exists(), excluded
-        assert not str(excluded).startswith(str(REPO_ROOT / "scripts")), excluded
+        assert not str(excluded).startswith(str(REPO_ROOT / "src")), excluded
 
 
 def test_the_historical_record_still_contains_the_retired_word():
@@ -956,12 +966,12 @@ def test_the_historical_record_still_contains_the_retired_word():
 
 def test_the_surviving_package_names_are_a_documented_compatibility_boundary():
     """Phase 5 chose not to rename (drop §4.4). The choice must be written down."""
-    assert (TTS / "epub2tts_edge" / "epub2tts_edge.py").is_file()
-    assert (TTS / "epub2tts_gui.py").is_file()
+    assert (TTS / "edge/epub2tts_edge.py").is_file()
+    assert (TTS / "panel.py").is_file()
     # v0.8.2 Phase 2 (DOC-1): the Decisions record is the permanent document plus its per-era archive files.
     record = [REPO_ROOT / "md-instructions" / "Decisions.md",
               *sorted((REPO_ROOT / "files" / "documentation-history" / "decisions").glob("*.md"))]
     decisions = "\n".join(path.read_text(encoding="utf-8") for path in record)
     assert "compatibility boundary" in decisions.lower()
-    header = source("tts/epub2tts_gui.py")[:2000]
+    header = source("act/features/tts/panel.py")[:2000]
     assert "PDF" in header and "TXT" in header

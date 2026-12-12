@@ -37,18 +37,19 @@ from pathlib import Path
 
 import pytest
 
-from shared import book_workspace, metadata
-from shared import subprocess_utils as sp
-from shared.book_workspace import BookDisposition
-from shared.cancellation import ConversionCancelled
-from shared.importing import IdFactory, ImportedFileSnapshot, Revision
-from shared.job_control import JobEventKind, JobState
+from act.core import book_workspace
+from act.media import metadata
+from act.runtime.process import subprocess_utils as sp
+from act.core.book_workspace import BookDisposition
+from act.core.cancellation import ConversionCancelled
+from act.core.importing.importing import IdFactory, ImportedFileSnapshot, Revision
+from act.core.jobs import JobEventKind, JobState
 
-from m4b.metadata import m4b_metadata_batch as batch
-from m4b.metadata import m4b_metadata_editor as editor
-from m4b.metadata import m4b_metadata_workflow as wf
-from m4b.metadata.m4b_metadata_plan import EditorAction, EditorRunOptions
-from m4b.metadata.m4b_metadata_workflow import ObservationStore
+from act.features.m4b_metadata import batch
+from act.features.m4b_metadata import panel as editor
+from act.features.m4b_metadata import workflow as wf
+from act.features.m4b_metadata.plan import EditorAction, EditorRunOptions
+from act.features.m4b_metadata.workflow import ObservationStore
 
 import source_probe
 import test_m4b_metadata_processing as tp
@@ -392,7 +393,7 @@ class Events:
 
 
 def _reserver(tmp_path: Path):
-    from shared import output_paths
+    from act.core import output_paths
 
     counter = {"n": 0}
 
@@ -714,7 +715,7 @@ def _function(tree: ast.Module, name: str) -> ast.FunctionDef:
 
 
 def test_each_remux_step_goes_through_the_supervisor_and_nothing_else():
-    tree = source_probe.module("shared/metadata.py")
+    tree = source_probe.module("act/media/metadata.py")
     step = _function(tree, "_run_chapter_remux_step")
     via_sp = {node.func.attr for node in ast.walk(step) if isinstance(node, ast.Call)
               and isinstance(node.func, ast.Attribute) and ast.unparse(node.func.value) == "sp"}
@@ -726,7 +727,7 @@ def test_each_remux_step_goes_through_the_supervisor_and_nothing_else():
 
 
 def test_the_editor_worker_body_hands_the_remux_the_non_blocking_cancel_check():
-    tree = source_probe.module("m4b/metadata/m4b_metadata_batch.py")
+    tree = source_probe.module("act/features/m4b_metadata/batch.py")
     attempt = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "Attempt")
     body = _function(attempt, "run")
     blocks = [node for node in ast.walk(body) if isinstance(node, ast.With)

@@ -16,16 +16,16 @@ from pathlib import Path
 
 import pytest
 
-from shared import config as shared_config
-from shared import job_control
-from tts import local_synthesis
-from tts import omnivoice_synth as ovs
-from tts.speech import classes, document, pipeline, profiles
-from tts.speech.document import (HEADING_PARAGRAPH_STRUCTURE, LOCAL_ENGINE_STRUCTURE, RAW_STRUCTURE, parse_structure,
+from act.core import config as shared_config
+from act.core import jobs as job_control
+from act.features.tts.engines import local_synthesis
+from act.features.tts.engines.omnivoice import synth as ovs
+from act.features.tts.speech import classes, document, pipeline, profiles
+from act.features.tts.speech.document import (HEADING_PARAGRAPH_STRUCTURE, LOCAL_ENGINE_STRUCTURE, RAW_STRUCTURE, parse_structure,
                                  structure_segments)
-from tts.speech.glossary import ENGINE_IDS
-from tts.speech.integrity import IntegrityError
-from tts.speech.pipeline import OFF, SETTING_V1, SpeechPrepSnapshot, build_snapshot, prepare
+from act.features.tts.speech.glossary import ENGINE_IDS
+from act.features.tts.speech.integrity import IntegrityError
+from act.features.tts.speech.pipeline import OFF, SETTING_V1, SpeechPrepSnapshot, build_snapshot, prepare
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CORPUS_DIR = Path(__file__).resolve().parent / "golden" / "speech" / "corpus"
@@ -361,8 +361,8 @@ def test_mutation_a0_detects_v1_with_cells_expanded(characterization, monkeypatc
 def test_the_configuration_key_is_validated_and_defaults_to_v1_since_a5(tmp_path):
     assert shared_config.SPEECH_PREP_VALUES == pipeline.SETTINGS
     root = tmp_path / "repo"
-    (root / "scripts").mkdir(parents=True)
-    (root / "scripts" / "launcher.py").write_text("", encoding="utf-8")
+    (root / "src" / "act").mkdir(parents=True)
+    (root / "src" / "act" / "__main__.py").write_text("", encoding="utf-8")
 
     def load(toml: str):
         path = root / "config.toml"
@@ -379,7 +379,7 @@ def test_the_configuration_key_is_validated_and_defaults_to_v1_since_a5(tmp_path
 
 
 def test_the_panel_freezes_the_snapshot_and_hands_it_on_only_when_on(tmp_path):
-    from tts import epub2tts_gui as gui
+    from act.features.tts import panel as gui
 
     base = dict(speaker="s", backend="kokoro", voice_id="v", label="Voice", rate="+0%", resume=False, overwrite=False, bitrate="128k",
                 workers=1, kokoro_speed=1.0, end_pause=1, paragraph_pause=1, pause_kw={})
@@ -401,9 +401,9 @@ def test_the_panel_freezes_the_snapshot_and_hands_it_on_only_when_on(tmp_path):
 def test_local_engine_helpers_pass_the_snapshot_only_when_on(helper, engine_name, tmp_path, monkeypatch):
     import importlib
 
-    from tts import epub2tts_gui as gui
+    from act.features.tts import panel as gui
 
-    module = {"kokoro_file_to_mp3": "tts.kokoro_synth", "omnivoice_file_to_mp3": "tts.omnivoice_synth"}[engine_name]
+    module = {"kokoro_file_to_mp3": "act.features.tts.engines.kokoro", "omnivoice_file_to_mp3": "act.features.tts.engines.omnivoice.synth"}[engine_name]
     seen: list[dict] = []
 
     def engine(text_path, output_path, **kwargs):
@@ -423,7 +423,7 @@ def test_local_engine_helpers_pass_the_snapshot_only_when_on(helper, engine_name
 
 
 def test_edge_direct_get_book_prepares_the_body_and_keeps_its_metadata(tmp_path):
-    from tts.epub2tts_edge import epub2tts_edge as edge
+    from act.features.tts.edge import epub2tts_edge as edge
 
     path = tmp_path / "b.txt"
     path.write_text("Title: Book 5\nAuthor: Agent 99\n\n# Chapter 5\n\nIt cost $5.\n", encoding="utf-8")
@@ -435,7 +435,7 @@ def test_edge_direct_get_book_prepares_the_body_and_keeps_its_metadata(tmp_path)
 
 
 def test_the_edge_runner_hands_the_snapshot_to_get_book_only_when_given(tmp_path, monkeypatch):
-    from tts.epub2tts_edge import runner
+    from act.features.tts.edge import runner
 
     seen: list[tuple] = []
 
@@ -455,7 +455,7 @@ def test_the_edge_runner_hands_the_snapshot_to_get_book_only_when_given(tmp_path
 
 
 def test_edge_folder_prepares_the_text_handed_to_its_splitter(tmp_path, monkeypatch):
-    from tts import batch_convert as bc
+    from act.features.tts.edge import batch_convert as bc
 
     sent: list[str] = []
     monkeypatch.setattr(bc, "synthesize_chunk_mp3", lambda chunk, path, voice, rate: sent.append(chunk) or Path(path).write_bytes(b""))
@@ -499,15 +499,15 @@ def test_engine_modules_hold_no_normalization_rules():
     """Rule code lives only in tts/speech (convergence rule, Plan 01B 4.6): engines import ``prepare`` and nothing else."""
     import ast
 
-    tts_dir = Path(local_synthesis.__file__).parent
-    for name in ("kokoro_synth.py", "omnivoice_synth.py", "local_synthesis.py",
-                 "batch_convert.py",
-                 "epub2tts_edge/epub2tts_edge.py", "epub2tts_gui.py"):
+    tts_dir = Path(local_synthesis.__file__).parents[1]
+    for name in ("engines/kokoro.py", "engines/omnivoice/synth.py", "engines/local_synthesis.py",
+                 "edge/batch_convert.py",
+                 "edge/epub2tts_edge.py", "panel.py"):
         tree = ast.parse((tts_dir / name).read_text(encoding="utf-8"))
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module == "tts.speech":
+            if isinstance(node, ast.ImportFrom) and node.module == "act.features.tts.speech":
                 assert {a.name for a in node.names} <= {"pipeline"}, (name, [a.name for a in node.names])
-            elif isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("tts.speech"):
-                assert node.module in ("tts.speech.document", "tts.speech.pipeline", "tts.speech.profiles"), (name, node.module)
+            elif isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("act.features.tts.speech"):
+                assert node.module in ("act.features.tts.speech.document", "act.features.tts.speech.pipeline", "act.features.tts.speech.profiles"), (name, node.module)
             if isinstance(node, ast.Import):
-                assert not any(a.name.startswith("tts.speech.") and a.name not in ("tts.speech.pipeline",) for a in node.names)
+                assert not any(a.name.startswith("act.features.tts.speech.") and a.name not in ("act.features.tts.speech.pipeline",) for a in node.names)

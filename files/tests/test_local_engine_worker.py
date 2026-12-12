@@ -39,9 +39,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from shared import child_ownership
-from shared.cancellation import ConversionCancelled
-from tts import local_engine_host as hosts
+from act.runtime.process import ownership as child_ownership
+from act.core.cancellation import ConversionCancelled
+from act.features.tts.engines import local_host as hosts
 
 NATIVE_P2 = "native macOS only (P2): the local-engine worker, POSIX containment and real Kokoro"
 POSIX = pytest.mark.skipif(not child_ownership.supported(), reason=NATIVE_P2)
@@ -57,7 +57,7 @@ def stub(monkeypatch, tmp_path):
     made: list[hosts.WorkerHost] = []
     record = tmp_path / "requests.jsonl"
 
-    import tts.kokoro_synth as ks
+    import act.features.tts.engines.kokoro as ks
 
     # v0.8.2 Phase 5C: these hosts run the stand-in on this interpreter, never the Kokoro environment's.
     monkeypatch.setattr(ks, "_kokoro_python", lambda: None)
@@ -107,8 +107,8 @@ def test_the_worker_serves_kokoro_alone_on_every_platform():
     its own, so the host serves Kokoro on every platform (5D did the same for Chatterbox Turbo, removed in v0.9.0 P01-D).
     v0.9.0 P01-E removed the per-platform ``isolation_enabled``/``WORKER_EVERYWHERE`` answer no caller asked: the
     engines served are the registry's ``local_host`` engines, and Kokoro's synthesis always goes through the host."""
-    from tts import kokoro_synth
-    from tts.engines import registry
+    from act.features.tts.engines import kokoro as kokoro_synth
+    from act.runtime import engines as registry
 
     assert hosts.ENGINE_NAMES == {"kokoro": "Kokoro"} == registry.TABLES.local_host_names
     assert not hasattr(hosts, "isolation_enabled") and not hasattr(hosts, "WORKER_EVERYWHERE")
@@ -121,7 +121,7 @@ def test_kokoro_never_loads_in_the_apps_process_and_asks_for_its_environments_in
     and the chunk goes to it with the released pipeline arguments."""
     import types
 
-    import tts.kokoro_synth as ks
+    import act.features.tts.engines.kokoro as ks
 
     monkeypatch.setattr(hosts.sys, "platform", "win32")
     monkeypatch.setattr(ks, "_kokoro_python", lambda: "C:/copy/.venv-engines/kokoro/Scripts/python.exe")
@@ -154,9 +154,9 @@ def test_kokoro_never_loads_in_the_apps_process_and_asks_for_its_environments_in
 
 
 def test_without_its_environment_kokoro_refuses_before_starting_anything(monkeypatch, tmp_path):
-    import tts.kokoro_synth as ks
-    from shared import kokoro_env
-    from tts import model_assets
+    import act.features.tts.engines.kokoro as ks
+    from act.runtime.env import kokoro_env
+    from act.runtime.setup import model_assets
 
     monkeypatch.setattr(ks, "_repo_root", lambda: tmp_path)
     monkeypatch.setattr(hosts, "host_for", lambda *a, **k: pytest.fail("a worker was asked for"))
@@ -270,8 +270,8 @@ def test_a_worker_that_stops_answering_is_stopped_at_its_bound(stub):
 
 @POSIX
 def test_a_missing_model_is_refused_as_assets_unavailable_not_a_pipeline_failure(stub, monkeypatch, tmp_path):
-    import tts.kokoro_synth as ks
-    from tts import model_assets
+    import act.features.tts.engines.kokoro as ks
+    from act.runtime.setup import model_assets
 
     host = stub("assets")
     monkeypatch.setattr(hosts, "_HOST", host)
@@ -389,7 +389,7 @@ SOURCE = ("Title: Parity\n\nChapter 1\n\nDr. Smith paid $3.50 on 12/03/2024 at 5
 
 
 def _run_route(monkeypatch, tmp_path, *, worker: bool, speech_prep, stub_factory=None) -> dict:
-    import tts.kokoro_synth as ks
+    import act.features.tts.engines.kokoro as ks
 
     texts: list[str] = []
     logged: list[str] = []
@@ -428,7 +428,7 @@ def _run_route(monkeypatch, tmp_path, *, worker: bool, speech_prep, stub_factory
 def test_the_parent_flow_is_identical_on_both_routes(monkeypatch, tmp_path, stub, speech_prep):
     """Speech preparation once in the parent, the same chunks in the same order with the same settings, the same
     pauses, the same assembled PCM: only where the model call runs differs."""
-    from tts.speech.pipeline import build_snapshot
+    from act.features.tts.speech.pipeline import build_snapshot
 
     prep = build_snapshot(speech_prep, user_dir=None)
     assert prep.enabled is (speech_prep == "v1")
@@ -446,10 +446,10 @@ def test_the_parent_flow_is_identical_on_both_routes(monkeypatch, tmp_path, stub
 def test_speech_preparation_v1_and_off_reach_the_worker_as_the_parent_prepared_them(monkeypatch, tmp_path, stub):
     """The worker is handed exactly ``split_into_chunks(prepare(...))`` of the parent, for ``v1`` and for ``off``; the
     worker never prepares text itself (one pipeline, in the parent: plan 13 item 5)."""
-    import tts.kokoro_synth as ks
-    from tts.speech.document import read_source_text
-    from tts.speech.pipeline import build_snapshot, prepare
-    from tts.speech.profiles import KOKORO
+    import act.features.tts.engines.kokoro as ks
+    from act.features.tts.speech.document import read_source_text
+    from act.features.tts.speech.pipeline import build_snapshot, prepare
+    from act.features.tts.speech.profiles import KOKORO
 
     sent: dict = {}
     for mode in ("v1", "off"):
@@ -584,7 +584,7 @@ def test_windows_cancel_mid_chunk_ends_the_workers_whole_job_within_the_bound_an
 @WINDOWS
 def test_windows_after_a_cancel_the_lock_is_released_and_the_next_request_starts_a_new_worker(stub, tmp_path,
                                                                                             monkeypatch):
-    from shared import engine_lease, kokoro_env
+    from act.runtime.env import leases as engine_lease, kokoro_env
 
     lock = engine_lease.FileLock(kokoro_env.engine_lock_path(tmp_path))
     host = stub("ok", seconds=30.0, root=tmp_path)
@@ -611,7 +611,7 @@ LOCK_ROUTE = pytest.mark.skipif(sys.platform != "win32" and not child_ownership.
 
 
 def _refusal_bound_s() -> float:
-    from shared import engine_lease
+    from act.runtime.env import leases as engine_lease
 
     return engine_lease.RUNTIME_LOCK_WAIT_S + 10.0  # its brief wait for a predecessor's lock, plus an interpreter start
 
@@ -636,7 +636,7 @@ def test_a_second_worker_is_refused_while_the_first_holds_the_lock_and_runs_once
 
 @LOCK_ROUTE
 def test_a_worker_is_refused_while_its_environment_is_being_changed(stub, tmp_path):
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     change = kokoro_env.hold_runtime_lock(tmp_path)  # what a build or the spaCy model's install holds
     try:
@@ -651,7 +651,7 @@ def test_a_worker_is_refused_while_its_environment_is_being_changed(stub, tmp_pa
 
 @LOCK_ROUTE
 def test_a_build_is_refused_while_a_worker_uses_the_environment(stub, tmp_path, monkeypatch):
-    from shared import engine_env, kokoro_env
+    from act.runtime.env import engine_env, kokoro_env
 
     monkeypatch.setattr(kokoro_env, "uv_problem", lambda root: "")
     monkeypatch.setattr(engine_env, "check", lambda root, key: None)
@@ -666,7 +666,7 @@ def test_a_build_is_refused_while_a_worker_uses_the_environment(stub, tmp_path, 
 
 @LOCK_ROUTE
 def test_a_lock_that_cannot_be_checked_is_reported_never_ignored(stub, tmp_path):
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     kokoro_env.engine_lock_path(tmp_path).mkdir(parents=True)  # a folder where the lock file belongs: it cannot open
     host = stub("ok", root=tmp_path)
@@ -676,7 +676,7 @@ def test_a_lock_that_cannot_be_checked_is_reported_never_ignored(stub, tmp_path)
 
 
 def test_kokoro_reports_a_refused_worker_as_it_is_never_as_a_damaged_engine(monkeypatch):
-    import tts.kokoro_synth as ks
+    import act.features.tts.engines.kokoro as ks
 
     class Busy:
         def load(self, request, cancel_check=None):
@@ -691,7 +691,7 @@ def test_kokoro_reports_a_refused_worker_as_it_is_never_as_a_damaged_engine(monk
 
 @WINDOWS
 def test_windows_a_cancelled_file_publishes_no_audio(stub, monkeypatch, tmp_path):
-    import tts.kokoro_synth as ks
+    import act.features.tts.engines.kokoro as ks
 
     host = stub("ok", seconds=30.0)
     monkeypatch.setattr(hosts, "_HOST", host)
@@ -838,7 +838,7 @@ def test_9a_02_baseline_rows_neither_remove_the_folder_nor_report_the_worker_end
         kernel.wait_result = {102: ks.WAIT_TIMEOUT}
     host, proc, logs = windows_end(kernel)
     retired = host._reap_quietly()
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     assert retired.group != child_ownership.GROUP_ENDED and retired.problem()
     assert windows_end.folder.is_dir(), "never removed without proof that every process of the worker has ended"
@@ -858,7 +858,7 @@ def test_a_confirmed_retirement_removes_only_the_workers_own_folder_and_says_so(
     kernel = ks.StandInKernel(members)
     host, proc, logs = windows_end(kernel)
     retired = host._reap_quietly()
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     assert retired.group == child_ownership.GROUP_ENDED and retired.problem() is None and retired.returncode == 1
     assert not windows_end.folder.exists() and (windows_end.bystander / "keep.txt").is_file()
@@ -974,7 +974,7 @@ def test_a_repeated_end_keeps_the_workers_own_answer_and_ends_its_job_once(windo
 def test_the_espeak_fallback_link_stays_in_the_apps_temp_folder_not_the_workers(stub, system_temp):
     """The installation's own eSpeak fallback link (``act-espeak-ng-<tag>``, v0.8.2 Phases 6-7) is where it always was:
     in the temp folder of the app's own account, never inside a worker's folder that goes when the worker does."""
-    from shared import espeak_data
+    from act.runtime.assets import espeak_data
 
     host = stub("ok", tempcopy=True)
     loaded = host.load({"lang_code": "a"})
@@ -985,7 +985,7 @@ def test_the_espeak_fallback_link_stays_in_the_apps_temp_folder_not_the_workers(
 def test_the_apps_orderly_end_gives_a_warm_worker_its_own_exit_and_removes_its_folder(stub, system_temp, monkeypatch):
     """Closing the app with a warm worker: the launcher's teardown releases it (an exit request, then its end) before
     the containment's shutdown would signal it, so nothing of the worker is left in the temp folder."""
-    import launcher
+    import act.app.launcher as launcher
 
     host = stub("ok", tempcopy=True)
     folder = Path(host.load({"lang_code": "a"})["tempdir"]).parent

@@ -30,13 +30,13 @@ from pathlib import Path
 
 import pytest
 
-from shared import child_ownership
-from shared.cancellation import ConversionCancelled
-from shared.job_control import JobController
+from act.runtime.process import ownership as child_ownership
+from act.core.cancellation import ConversionCancelled
+from act.core.jobs import JobController
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="POSIX containment is the Mac's")
 
-SCRIPTS = Path(child_ownership.__file__).resolve().parents[1]
+SCRIPTS = Path(child_ownership.__file__).resolve().parents[3]  # src: act/runtime/process/ownership.py (P04-B/C)
 
 
 def _wait_for(predicate, seconds=10.0, step=0.01) -> bool:
@@ -518,7 +518,7 @@ def test_a_missing_program_creates_nothing(owner, monkeypatch):
 OWNER_SCRIPT = r'''
 import os, signal, subprocess, sys, time
 sys.path.insert(0, sys.argv[1])
-from shared import child_ownership
+from act.runtime.process import ownership as child_ownership
 mode, work = sys.argv[2], sys.argv[3]
 owner = child_ownership.Owner()
 if mode == "class-a-stopped":

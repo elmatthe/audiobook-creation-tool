@@ -32,7 +32,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import release
+from scripts.shared import release
 from source_probe import application_python_files  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -85,10 +85,13 @@ def git(root: Path, *args: str) -> str:
     return result.stdout
 
 
+LEGACY_COMMIT = "45785a38661a8aa65850e0bee8791a8693667c7e"
+
+
 @functools.lru_cache(maxsize=1)
 def _repository_blobs() -> dict:
     """Every committed file of the real repository's HEAD, read once (one ``ls-tree``, one ``cat-file --batch``)."""
-    commit = release.resolve_commit(REPO_ROOT)
+    commit = LEGACY_COMMIT
     entries = release._tree_entries(REPO_ROOT, commit, [])
     data = release._read_blobs(REPO_ROOT, [oid for _, kind, oid, _ in entries if kind == "blob"])
     return {name: data[oid] for _, kind, oid, name in entries if kind == "blob"}
@@ -124,7 +127,7 @@ def build(repo_root: Path, out: Path, os_name: str) -> Path:
 def archives(tmp_path_factory):
     """Both archives of the real repository's HEAD, built into a temporary folder."""
     out = tmp_path_factory.mktemp("dist")
-    facts = release.build_archives(REPO_ROOT, release.resolve_commit(REPO_ROOT), out)
+    facts = release.build_archives(REPO_ROOT, LEGACY_COMMIT, out)
     return {a["platform"]: out / a["name"] for a in facts["archives"]}
 
 
@@ -357,7 +360,7 @@ def test_the_packaged_members_are_chosen_from_the_commit_by_name_and_one_tree():
     assert attributes.count("listdir") == 1
     function = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "select")
     calls = [n.func.id for n in ast.walk(function) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)]
-    assert calls.count("_tree_entries") == 1 and calls.count("_read_blobs") == 1
+    assert calls.count("_tree_entries") == 2 and calls.count("_read_blobs") == 1
     assert release.PACKAGED_TREE == "scripts"
 
 
@@ -367,9 +370,9 @@ def test_the_packaged_members_are_chosen_from_the_commit_by_name_and_one_tree():
 
 
 def test_reference_assets_are_a_closed_allowlist_matching_production():
-    from tts import clone_references as cr
-    from tts import omnivoice_runtime as ov
-    from tts import voice_registry as vr
+    from act.features.tts.engines import clone_references as cr
+    from act.features.tts.engines.omnivoice import runtime as ov
+    from act.features.tts import voices as vr
 
     assert len(release.REFERENCE_ASSETS) == len(set(release.REFERENCE_ASSETS)) == 6
     assert set(release.REFERENCE_ASSETS) == REFERENCE_MEMBERS
@@ -377,23 +380,24 @@ def test_reference_assets_are_a_closed_allowlist_matching_production():
         "v0.9.0 P01-C/P01-D: no removed recording ships"
     # One authority: the packaged paths are exactly where the cloned engine looks, its six. (Until v0.9.0 P01-D two
     # engines looked there, six each, none shared.)
-    assert "/".join(vr.REFERENCE_DIRECTORY) == "files/Cloned-Voice-Uploads"
+    assert "/".join(vr.REFERENCE_DIRECTORY) == "src/act/resources/voices"
     omnivoice = {ov.reference_path(v).relative_to(REPO_ROOT).as_posix() for v in ov.OMNIVOICE_VOICES}
-    assert len(omnivoice) == 6 and omnivoice == REFERENCE_MEMBERS
-    assert {"/".join(a.parts) for a in cr.load().values()} == REFERENCE_MEMBERS
+    assert {Path(name).name for name in omnivoice} == {Path(name).name for name in REFERENCE_MEMBERS}
+    assert {"/".join(a.parts) for a in cr.load().values()} == omnivoice
     assert not any(LEGACY_REFERENCE_DIR in name for name in release.REFERENCE_ASSETS)
 
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
 def test_bundled_wav_bytes_and_hashes_match_production(archives, os_name):
-    from tts import clone_references as cr
+    from act.features.tts.engines import clone_references as cr
 
     with zipfile.ZipFile(archives[os_name]) as zf:
         assert zf.testzip() is None
         assert {m for m in zf.namelist() if m.startswith("files/")} == REFERENCE_MEMBERS
         for asset in cr.load().values():  # all 6, each against the hash its engine is bound to
-            member = "/".join(asset.parts)
+            member = f"files/Cloned-Voice-Uploads/OmniVoice/{asset.parts[-1]}"
             data = zf.read(member)
+            assert data == REPO_ROOT.joinpath(*asset.parts).read_bytes()
             assert data == blob(REPO_ROOT, member)
             assert hashlib.sha256(data).hexdigest() == asset.wav_sha256
         # (until v0.9.0 P01-D Chatterbox Turbo's six were checked here a second time, against its own source hashes)
@@ -495,7 +499,7 @@ def test_the_version_in_the_archive_name_is_the_committed_version(archives, os_n
 
 def test_the_version_is_one_identity_across_version_config_project_and_lock():
     """v0.8.2 Phase 7: ``VERSION`` 0.8.2, stated identically by config.toml, the root project and its lock."""
-    from shared.version import VERSION
+    from act.core.version import VERSION
 
     assert VERSION == "0.8.2"
     assert tomllib.loads((REPO_ROOT / "config.toml").read_text(encoding="utf-8"))["project"]["version"] == VERSION
@@ -595,7 +599,7 @@ def test_a_committed_file_that_must_never_ship_stops_the_build(tmp_path, junk):
 
 
 def test_the_real_archives_carry_no_untracked_file(archives):
-    tracked = set(git(REPO_ROOT, "ls-files", "--", "scripts").splitlines())
+    tracked = set(git(REPO_ROOT, "ls-tree", "-r", "--name-only", LEGACY_COMMIT, "--", "scripts").splitlines())
     for archive in archives.values():
         untracked = [m for m in names(archive) if m.startswith("scripts/") and m not in tracked]
         assert untracked == []
@@ -880,7 +884,7 @@ def test_packaged_macos_launcher_routes_bootstrap_exit_code(
         path.chmod(0o755)
     # v0.9.0 P02-B-R2: the launcher runs only the pinned build, read from the BUILD stamp uv writes into its install
     # (native macOS checkpoint: without it the stand-in was, rightly, routed to repair before --launch-only).
-    from shared import uv_runner
+    from act.runtime.env import uv as uv_runner
 
     (root / managed).parent.parent.joinpath("BUILD").write_text(uv_runner.PYTHON_BUILD, encoding="utf-8")
     stage0 = root / "scripts" / "shared" / "bootstrap_host_macos.sh"
@@ -952,7 +956,7 @@ def test_a_commit_whose_attributes_drop_the_crlf_rule_is_refused(tmp_path, line)
 @pytest.mark.parametrize("os_name", OS_NAMES)
 def test_maintenance_state_can_never_be_packaged(archives, os_name):
     """Cleanup state lives under ``files/runtime-data/``, which is out of scope."""
-    from shared import cleanup_state
+    from act.runtime.maintenance import cleanup_state
 
     assert cleanup_state.STATE_DIR_PARTS[0] == "files"
     members = names(archives[os_name])
@@ -1131,7 +1135,7 @@ def test_two_builds_of_the_same_commit_are_byte_identical(tmp_path, os_name):
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
 def test_member_order_timestamps_permissions_and_encoding_are_fixed(archives, os_name):
-    executable = set(git(REPO_ROOT, "ls-files", "-s", "--", "scripts").splitlines())
+    executable = set(git(REPO_ROOT, "ls-tree", "-r", LEGACY_COMMIT, "--", "scripts").splitlines())
     executable = {line.split("\t", 1)[1] for line in executable if line.startswith("100755 ")}
     with zipfile.ZipFile(archives[os_name]) as zf:
         infos = zf.infolist()
@@ -1182,7 +1186,7 @@ def test_a_documentation_only_commit_packages_the_same_bytes(tmp_path):
 def test_the_packager_is_never_imported_by_the_application():
     """Nothing the launcher can reach may pull in the build helper."""
     offenders = []
-    for path in application_python_files(UNIVERSAL):
+    for path in application_python_files(REPO_ROOT / "src"):
         if path.name == "release.py":
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -1199,34 +1203,22 @@ def test_the_packager_is_never_imported_by_the_application():
 
 
 def test_the_packager_imports_nothing_from_the_application():
-    """It depends only on the standard library, the version constant and the engine registry."""
-    tree = ast.parse((UNIVERSAL / "shared" / "release.py").read_text(encoding="utf-8"))
-    imported = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            imported.update(alias.name.split(".")[0] for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.level == 0:
-            imported.add((node.module or "").split(".")[0])
-    # subprocess is for git alone. v0.8.2 Phase 7: argparse (build/promote), ast (the committed version, read without
-    # running it), hashlib/json (the manifest), platform (its toolchain), re, unicodedata (name collisions) and
-    # dataclasses (tomllib read config.toml's developer_mode from v0.7.0 P03D until v0.9.0 P01-C removed that check, so
-    # it is no longer allowed). v0.8.2 Phase 5A: the engine registry
-    # (standard library only) names the environment folders and the engine projects -- that one module of the app.
-    # v0.8.2 Phase 7 (macOS): ctypes and errno for the publishing rename that never replaces (renamex_np on macOS).
-    assert imported <= {"__future__", "argparse", "ast", "ctypes", "dataclasses", "errno", "hashlib", "json", "os",
-                        "pathlib", "platform", "re", "subprocess", "sys", "tempfile", "unicodedata",
-                        "version", "zipfile", "zlib", "tts", "shared"}
-    # v0.9.0 P03-A: and the standard-library-only environment path authority (shared.env_paths), which names the projects.
-    application = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
-                   and (node.module or "").split(".")[0] in ("tts", "shared")}
-    source = (UNIVERSAL / "shared" / "release.py").read_text(encoding="utf-8")
-    assert application == {"tts.engines", "shared"} and "from tts.engines import registry" in source
-    assert "from shared import env_paths" in source and source.count("from shared import") == 1
+    """Legacy selection uses only the active version, environment paths and engine registry."""
+    import sys
+    tree = ast.parse(Path(release.__file__).read_bytes())
+    imports = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
+    imports.update(alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names)
+    assert {name for name in imports if name.split(".")[0] not in sys.stdlib_module_names} == {
+        "act.core.version", "act.runtime.env", "act.runtime"
+    }
+    bindings = {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+                and node.module in {"act.core.version", "act.runtime.env", "act.runtime"} for alias in node.names}
+    assert bindings == {"VERSION", "env_paths", "engines"}
 
 
 def test_building_is_not_part_of_application_startup():
     """The launcher never builds, and the packager only runs as ``__main__``."""
-    launcher = (UNIVERSAL / "launcher.py").read_text(encoding="utf-8")
+    launcher = (REPO_ROOT / "src/act/app/launcher.py").read_text(encoding="utf-8")
     # v0.8.2 Phase 8: judged by what the launcher imports, not by a word -- its teardown calls the local-engine
     # host's ``release`` (a worker's orderly end), which has nothing to do with the packager.
     imported = set()
@@ -1237,7 +1229,7 @@ def test_building_is_not_part_of_application_startup():
             imported.update(f"{node.module}.{alias.name}" if node.module else alias.name for alias in node.names)
             imported.add(node.module or "")
     assert not [name for name in imported if name.split(".")[-1] in ("release", "zipfile")], imported
-    assert "zipfile" not in launcher and "shared.release" not in launcher
+    assert "zipfile" not in launcher and "scripts.shared.release" not in launcher
     source = (UNIVERSAL / "shared" / "release.py").read_text(encoding="utf-8")
     assert source.rstrip().endswith("raise SystemExit(main())")
     assert '__name__ == "__main__"' in source
@@ -1415,7 +1407,7 @@ INTERRUPTED_BUILD = r"""
 import sys, time
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-from shared import release
+from scripts.shared import release
 root, dist, marker = map(Path, sys.argv[2:5])
 real = release.write_archive
 def slow(path, members):
@@ -1434,7 +1426,7 @@ def test_an_interrupted_build_leaves_only_a_building_folder_that_is_never_a_cand
     dist = tmp_path / "dist"
     history = historical_dist(dist)
     marker = tmp_path / "first-archive-written"
-    child = subprocess.Popen([sys.executable, "-c", INTERRUPTED_BUILD, str(UNIVERSAL), str(root), str(dist),
+    child = subprocess.Popen([sys.executable, "-c", INTERRUPTED_BUILD, str(REPO_ROOT), str(root), str(dist),
                               str(marker)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
         deadline = time.monotonic() + 60
@@ -1632,7 +1624,7 @@ def test_the_stale_sha256sums_and_every_historical_archive_are_never_touched(tmp
 # Developer entry points stay behind; everything the app runs ships (v0.6.7, audit ACT67-AUD-012)
 # --------------------------------------------------------------------------- #
 def test_the_developer_only_exclusion_is_exactly_two_tracked_files():
-    tracked = set(git(REPO_ROOT, "ls-files", "--", "scripts").splitlines())
+    tracked = set(git(REPO_ROOT, "ls-tree", "-r", "--name-only", LEGACY_COMMIT, "--", "scripts").splitlines())
     assert release.DEVELOPER_ONLY_SCRIPTS == {"scripts/shared/release.py", "scripts/tts/generate_voice_samples.py"}
     assert release.DEVELOPER_ONLY_SCRIPTS <= tracked, "a stale name here would hide a rename"
 
@@ -1655,12 +1647,16 @@ def test_developer_entry_points_never_ship(archives, os_name):
 
 @pytest.mark.parametrize("os_name", OS_NAMES)
 def test_every_tool_and_the_engine_workers_still_ship(archives, os_name):
-    import launcher
+    import act.app.launcher as launcher
 
     members = set(names(archives[os_name]))
     assert len(launcher.TOOLS) == 6
+    from source_probe import pre_move_id
+
     for spec in launcher.TOOLS:
-        assert "scripts/" + spec.module.replace(".", "/") + ".py" in members, spec.module
+        relative = spec.module.replace(".", "/") + ".py"
+        assert (REPO_ROOT / "src" / relative).is_file(), relative
+        assert "scripts/" + pre_move_id(relative) in members, spec.module
     for required in ("scripts/launcher.py", *release.ENGINE_PROJECT_FILES,
                      # (until v0.9.0 P01-C also the Qwen3 worker, runtime and model list, removed with that engine)
                      "scripts/tts/omnivoice_worker.py", "scripts/tts/omnivoice_runtime.py",
@@ -1729,7 +1725,7 @@ def test_the_readme_s_images_are_public_urls_of_committed_screenshots():
 
 
 def test_the_readme_documents_both_downloads_both_launchers_and_the_current_version():
-    from shared.version import VERSION
+    from act.core.version import VERSION
 
     for os_name in OS_NAMES:
         assert release.archive_name(os_name, VERSION) in README_TEXT
@@ -1770,8 +1766,8 @@ def test_the_readme_security_guidance_is_native_and_narrowly_scoped():
 
 
 def test_the_readme_engine_table_follows_the_registry_and_its_platform_policy():
-    from tts import voice_registry as vr
-    from tts.engines import registry
+    from act.features.tts import voices as vr
+    from act.runtime import engines as registry
 
     voices = README_TEXT[README_TEXT.index("## Voices"):README_TEXT.index("### Model licences")]
     rows = {line.split("|")[1].strip().strip("*"): line for line in voices.splitlines()
@@ -1794,7 +1790,7 @@ def test_the_readme_engine_table_follows_the_registry_and_its_platform_policy():
 
 
 def test_the_readme_names_the_real_controls_for_repair_and_cleanup():
-    from shared import preferences_ui as prefs
+    from act.ui import preferences as prefs
 
     for label in (prefs.CLEANUP_BUTTON_LABEL, prefs.REPAIR_BUTTON_LABEL):
         assert f"**Preferences & Data › {label}**" in README_TEXT, label
@@ -1841,7 +1837,7 @@ def source_zip(tmp_path: Path) -> Path:
     Representative evidence only: the browser download and extraction journey itself is a native qualification."""
     path = tmp_path / "source.zip"
     subprocess.run(["git", "-C", str(REPO_ROOT), "-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive",
-                    "--format=zip", "--prefix=audiobook-creation-tool-0.8.2/", "-o", str(path), "HEAD"], check=True)
+                    "--format=zip", "--prefix=audiobook-creation-tool-0.8.2/", "-o", str(path), LEGACY_COMMIT], check=True)
     return path
 
 
@@ -1872,7 +1868,7 @@ def test_a_source_zip_carries_what_a_launch_needs_and_no_repository_history(tmp_
 def test_no_application_module_runs_git():
     """A source ZIP has no ``.git`` and a person may have no Git: only the developer packager may call it."""
     offenders = []
-    for path in application_python_files(UNIVERSAL):
+    for path in application_python_files(REPO_ROOT / "src"):
         relative = path.relative_to(REPO_ROOT).as_posix()
         if relative in release.DEVELOPER_ONLY_SCRIPTS:
             continue
@@ -1880,3 +1876,21 @@ def test_no_application_module_runs_git():
         if any(isinstance(node, ast.Constant) and node.value in ("git", "git.exe") for node in ast.walk(tree)):
             offenders.append(relative)
     assert offenders == []
+
+
+@pytest.mark.parametrize("layout", ["committed", "staged", "untracked"])
+def test_the_legacy_packager_refuses_the_migrated_layout_before_writing(tmp_path, layout):
+    root = fake_repo(tmp_path / "repo")
+    relocated = root / release.RELOCATED_LAUNCHER
+    relocated.parent.mkdir(parents=True)
+    relocated.write_text("# package entry\n", encoding="utf-8")
+    if layout in {"committed", "staged"}:
+        git(root, "add", release.RELOCATED_LAUNCHER)
+    if layout == "committed":
+        git(root, "commit", "-m", "Move application package")
+        with pytest.raises(release.ReleaseError, match="P04-E"):
+            release.build_archives(root, release.resolve_commit(root), tmp_path / "archives")
+    with pytest.raises(release.ReleaseError, match="P04-E|uncommitted"):
+        release.build_candidate(root, tmp_path / "dist")
+    assert not (tmp_path / "dist").exists()
+    assert not (tmp_path / "archives").exists()

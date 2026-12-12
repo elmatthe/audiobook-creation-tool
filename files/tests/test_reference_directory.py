@@ -23,11 +23,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from source_probe import application_python_files  # noqa: E402
-from tts import omnivoice_runtime as ov  # noqa: E402
-from tts import runtime_support
-from tts import voice_registry as vr  # noqa: E402
+from act.features.tts.engines.omnivoice import runtime as ov  # noqa: E402
+from act.runtime import support as runtime_support
+from act.features.tts import voices as vr  # noqa: E402
 
-CANONICAL = ("files", "Cloned-Voice-Uploads")
+CANONICAL = ("src", "act", "resources", "voices")
 LEGACY = ("files", "Chatterbox-Voice-Uploads")
 VOICES = ("Female 1", "Female 2", "Male 1", "Male 2", "Male 3", "Male 4")
 
@@ -73,9 +73,9 @@ def test_the_registry_names_the_canonical_folder_and_one_folder_per_cloned_engin
 
 @pytest.mark.parametrize("folder, voice_id, name, sha", ROWS, ids=IDS)
 def test_each_engine_resolves_its_own_canonical_recording_with_the_approved_hash(folder, voice_id, name, sha):
-    expected = REPO_ROOT.joinpath(*CANONICAL, folder, name)
+    expected = REPO_ROOT.joinpath(*CANONICAL, folder.lower(), name)
     assert resolve(folder, voice_id) == expected
-    assert vr.reference_recording_parts(BACKEND_OF[folder], voice_id) == (*CANONICAL, folder, name)
+    assert vr.reference_recording_parts(BACKEND_OF[folder], voice_id) == (*CANONICAL, folder.lower(), name)
     assert _sha(expected) == sha
     assert status(folder, voice_id) == (True, "ok")
 
@@ -91,9 +91,9 @@ def test_the_canonical_folder_holds_exactly_the_omnivoice_folder_and_its_6_wavs(
     """Tracked content only: a removed engine's folder may survive in an owner's copy (ignored), never in the tree."""
     root = REPO_ROOT.joinpath(*CANONICAL)
     tracked = [p for p in root.iterdir() if p.name not in RETIRED_FOLDERS]
-    assert sorted(p.name for p in tracked) == ["OmniVoice"], "nothing loose"
-    found = sorted(p.relative_to(root).as_posix() for p in (root / "OmniVoice").rglob("*.wav"))
-    assert found == sorted(f"{folder}/{name}" for folder, _v, name, _s in ROWS)
+    assert sorted(p.name for p in tracked) == ["omnivoice"], "nothing loose"
+    found = sorted(p.relative_to(root).as_posix() for p in (root / "omnivoice").rglob("*.wav"))
+    assert found == sorted(f"{folder.lower()}/{name}" for folder, _v, name, _s in ROWS)
     assert len({_sha(root / f) for f in found}) == 6
 
 
@@ -120,7 +120,7 @@ def fake_root(tmp_path, monkeypatch):
 
 
 def _real(row) -> bytes:
-    return REPO_ROOT.joinpath(*CANONICAL, row[0], row[2]).read_bytes()
+    return REPO_ROOT.joinpath(*CANONICAL, row[0].lower(), row[2]).read_bytes()
 
 
 def _plant(root: Path, where, data_for) -> None:
@@ -132,7 +132,7 @@ def _plant(root: Path, where, data_for) -> None:
 
 
 def canonical(row):
-    return (*CANONICAL, row[0], row[2])
+    return (*CANONICAL, row[0].lower(), row[2])
 
 
 def legacy(row):
@@ -170,7 +170,7 @@ def test_another_voices_recording_is_never_accepted_in_place_of_its_own(fake_roo
     folder, voice_id, name, _sha256 = row
     other = ROWS[(ROWS.index(row) + 1) % len(ROWS)]
     _plant(fake_root, canonical, _real)
-    fake_root.joinpath(*CANONICAL, folder, name).write_bytes(_real(other))
+    fake_root.joinpath(*CANONICAL, folder.lower(), name).write_bytes(_real(other))
     ok, reason = status(folder, voice_id)
     assert not ok and "does not match" in reason
 
@@ -184,18 +184,18 @@ def test_the_canonical_copy_resolves_and_no_other_location_is_opened(fake_root, 
     real_open = builtins.open
     monkeypatch.setattr(builtins, "open", lambda f, *a, **k: (opened.append(str(f)), real_open(f, *a, **k))[1])
     folder, voice_id, name, _sha256 = row
-    assert resolve(folder, voice_id) == fake_root.joinpath(*CANONICAL, folder, name)
+    assert resolve(folder, voice_id) == fake_root.joinpath(*CANONICAL, folder.lower(), name)
     assert status(folder, voice_id) == (True, "ok")
     monkeypatch.setattr(builtins, "open", real_open)
     recordings = [p for p in opened if p.endswith(".wav")]
-    assert recordings and all(Path(p) == fake_root.joinpath(*CANONICAL, folder, name) for p in recordings)
+    assert recordings and all(Path(p) == fake_root.joinpath(*CANONICAL, folder.lower(), name) for p in recordings)
 
 
 def test_an_arbitrary_extra_upload_is_never_discovered(fake_root):
     _plant(fake_root, canonical, _real)
     root = fake_root.joinpath(*CANONICAL)
-    (root / "OmniVoice" / "OmniVoice - Female 1 (copy).wav").write_bytes(_real(ROWS[0]))
-    (root / "OmniVoice" / "Female-1.mp3").write_bytes(b"mp3")
+    (root / "omnivoice" / "OmniVoice - Female 1 (copy).wav").write_bytes(_real(ROWS[0]))
+    (root / "omnivoice" / "Female-1.mp3").write_bytes(b"mp3")
     for retired in RETIRED_FOLDERS:  # leftover folders of the removed engines (v0.9.0 P01-C, P01-D): never looked in
         (root / retired).mkdir()
         (root / retired / f"{retired} - Female 1.wav").write_bytes(_real(ROWS[0]))
@@ -231,10 +231,11 @@ def test_no_application_code_names_the_pre_v070_folder():
 
 
 def test_only_the_registry_and_the_packager_name_the_canonical_folder():
-    """Every engine reads ``voice_registry``'s tables; the packager keeps its own literal closed allowlist."""
-    naming = {p.relative_to(REPO_ROOT).as_posix() for p in application_python_files()
-              if any("Cloned-Voice-Uploads" in s for s in _code_strings(p))}
-    registry_literal = {p.relative_to(REPO_ROOT).as_posix() for p in application_python_files()
-                        if "Cloned-Voice-Uploads" in _code_strings(p)}
-    assert naming == {"scripts/shared/release.py", "scripts/tts/voice_registry.py"}
-    assert registry_literal == {"scripts/tts/voice_registry.py"}
+    """The production registry owns the current path and the legacy builder owns its historical allowlist."""
+    from scripts.shared import release
+
+    assert vr.REFERENCE_DIRECTORY == CANONICAL
+    assert all(Path(asset).parent.as_posix() == "files/Cloned-Voice-Uploads/OmniVoice"
+               for asset in release.REFERENCE_ASSETS)
+    assert not [p for p in application_python_files()
+                if any("Cloned-Voice-Uploads" in s for s in _code_strings(p))]

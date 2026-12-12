@@ -14,10 +14,10 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import output_paths  # noqa: E402
-from shared.job_control import JobState  # noqa: E402
+from act.core import output_paths  # noqa: E402
+from act.core.jobs import JobState  # noqa: E402
 
-from mp3 import mp3_plan, mp3_processing, mp3_tool  # noqa: E402
+from act.features.mp3 import plan as mp3_plan, processing as mp3_processing, panel as mp3_tool  # noqa: E402
 
 from test_import_coordination import RecordingThreads  # noqa: E402
 import test_import_coordination as tic  # noqa: E402
@@ -223,7 +223,7 @@ def test_artwork_has_its_own_history_shared_by_shared_and_book_artwork(make_pane
     """The confirmed v0.8.0 defect: the artwork dialog opened at the import folder. Now artwork remembers its own
     folder (mp3_tool.cover_dir), Shared and Book artwork share it, and neither history moves the other."""
     from PIL import Image
-    from shared import settings as app_settings
+    from act.core import settings as app_settings
 
     app_settings.use_path(tmp_path / "runtime-data" / "settings.json")
     try:

@@ -32,20 +32,20 @@ from pathlib import Path
 
 import pytest
 
-from shared import engine_env
-from shared import optional_setup_client as client
-from shared import optional_setup_protocol as proto
-from shared import venv_layout
-from tts import model_assets as assets
-from tts import omnivoice_runtime as ov
-from tts import omnivoice_setup as ovs
-from tts import omnivoice_worker as ow
-from tts import optional_setup as osu
-from tts import optional_setup_acquire as osa
-from tts import optional_setup_health as osh
-from tts import runtime_support
-from tts import setup_support
-from tts import voice_install
+from act.runtime.env import engine_env
+from act.runtime.setup import client
+from act.runtime.setup import protocol as proto
+from act.runtime.env import venv_layout
+from act.runtime.setup import model_assets as assets
+from act.features.tts.engines.omnivoice import runtime as ov
+from act.features.tts.engines.omnivoice import setup as ovs
+from act.features.tts.engines.omnivoice import worker as ow
+from act.runtime.setup import planner as osu
+from act.runtime.setup import acquire as osa
+from act.runtime.setup import health as osh
+from act.runtime import support as runtime_support
+from act.runtime.setup import downloads as setup_support
+from act.features.tts import voice_install
 from test_optional_tts_setup import (SESSION, K, component, fig, install_kokoro, probes_are_explicit,  # noqa: F401
                                      run_main, sandbox, tiny_assets, tripwire, unit, world)
 from engine_test_support import make_uv_engine, record_engine
@@ -392,7 +392,7 @@ def test_exactly_five_components_the_four_earlier_unchanged_and_omnivoice_last_a
     assert proto.OMNIVOICE == ov.COMPONENT == voice_install.component_for("omnivoice", "omnivoice-male-1")
     assert proto.LABELS[OV] == "OmniVoice — Six Cloned Voices"
     assert proto.WIZARD_DEFAULTS == {"kokoro": True, "omnivoice": False}
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     assert bootstrap.OPTIONAL_CHOICES == bootstrap.optional_choices_for(sys.platform)
     windows = bootstrap.optional_choices_for("win32")
@@ -827,7 +827,7 @@ def test_a_wrong_model_download_is_never_installed_or_recorded(omni):
 
 
 def test_an_omnivoice_only_consent_changes_nothing_of_any_other_component(omni):
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     # (until v0.9.0 P01-D Chatterbox Turbo's environment and model were checked untouched here too)
     others = {kokoro_env.python(omni.root): kokoro_env.python(omni.root).read_bytes()}
@@ -1162,7 +1162,7 @@ def _pump(widget, condition, what: str) -> None:
 
 
 def test_the_review_shows_the_terms_and_reading_them_is_never_a_consent(omni, tk_root):
-    from shared.optional_setup_panel import OptionalSetupPanel
+    from act.ui.setup_panel import OptionalSetupPanel
 
     data = omni.plan()
     installs, opened, outcome = [], [], []
@@ -1206,8 +1206,8 @@ def test_every_setup_panel_button_takes_its_approved_outline_role(omni, tk_root,
     theme, takes its role; without one it stays generic (v0.8.1 Checkpoint B)."""
     import threading
     import button_role_inventory as roles
-    from shared import appearance
-    from shared.optional_setup_panel import OptionalSetupPanel
+    from act.ui import appearance
+    from act.ui.setup_panel import OptionalSetupPanel
 
     monkeypatch.setattr(ov, "detect_gpu", lambda: runtime_support.GpuInfo("RTX Test", 12000))
     bundle = appearance.build_bundle(tk.ttk.Style(tk_root), appearance.DARK, platform="win32", root=tk_root)
@@ -1297,7 +1297,7 @@ def test_every_setup_panel_button_takes_its_approved_outline_role(omni, tk_root,
 
 def test_the_first_run_window_shows_five_choices_omnivoice_last_unchecked_and_fits(
         monkeypatch, tk_root, setup_log, native_theme):
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     seen: dict = {}
 

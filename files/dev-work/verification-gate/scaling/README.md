@@ -1,7 +1,7 @@
 # m4b-scaling qualification
 
 The M4B Converter's split route at scale (v0.7.2 Phase 7B, ACT72-012): the one-decode continuous route
-(`scripts/m4b/m4b_continuous.py`) against the frozen budgets and the pinned production outputs. It is a qualification
+(`src/act/media/m4b/continuous.py`) against the frozen budgets and the pinned production outputs. It is a qualification
 scenario: it never runs in a routine mode, takes about three hours of machine time, and should run in a quiet session.
 
 ```text

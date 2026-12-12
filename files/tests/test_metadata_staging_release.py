@@ -16,10 +16,10 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared.job_control import JobAction, JobState  # noqa: E402
+from act.core.jobs import JobAction, JobState  # noqa: E402
 
-from m4b.metadata import m4b_metadata_batch as batch  # noqa: E402
-from m4b.metadata import m4b_metadata_processing as proc  # noqa: E402
+from act.features.m4b_metadata import batch  # noqa: E402
+from act.features.m4b_metadata import processing as proc  # noqa: E402
 
 from test_m4b_maker_ui import (  # noqa: E402,F401 - v0.8.2: the M4B panels' preparation helpers
     ParkedProcessing,
@@ -62,10 +62,11 @@ def refuse_publication(monkeypatch, refuse) -> None:
 def refuse_numbering_of(monkeypatch, staged: Path) -> None:
     """Refuse only the batch's own Series Part write on *staged*; the engine's tag writes go through."""
     real = batch.metadata.write_m4b_tags
+    runner = Path(batch.__file__).resolve()
 
     def write(path, tags, *args, **kwargs):
         caller = sys._getframe(1).f_code.co_filename
-        if Path(path) == staged and Path(caller).name == "m4b_metadata_batch.py":
+        if Path(path) == staged and Path(caller).resolve() == runner:
             raise OSError("the tag could not be written")
         return real(path, tags, *args, **kwargs)
 
@@ -196,7 +197,7 @@ def test_dropping_the_run_removes_the_kept_candidate(action, make_panel, contain
 def test_a_book_a_cancel_stopped_part_way_reads_cancelled_and_one_never_reached_not_attempted(
         make_panel, container, tmp_path, monkeypatch, output_base):
     """v0.7.2 Phase 6, ACT72-004, as in the Maker and the MP3 Tool."""
-    from m4b.metadata import m4b_metadata_editor as editor
+    from act.features.m4b_metadata import panel as editor
 
     root = library(container, tmp_path / "Library")
     panel = make_panel()

@@ -29,16 +29,19 @@ from tkinter import ttk  # noqa: E402
 
 import tk_gate  # noqa: E402
 
-from shared import appearance, book_workspace, ffmpeg_utils, job_ui, metadata, output_paths, ui_theme  # noqa: E402
-from shared import subprocess_utils as sp  # noqa: E402
-from shared.book_workspace import BookDisposition, has_meaningful_work  # noqa: E402
-from shared.book_workspace_ui import BookNavigator, SharedMetadataSurface  # noqa: E402
-from shared.job_control import JobState  # noqa: E402
-from shared.job_ui import MainThreadError  # noqa: E402
+from act.ui import appearance, job_ui, theme as ui_theme
+from act.core import book_workspace, output_paths
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.media import metadata  # noqa: E402
+from act.runtime.process import subprocess_utils as sp  # noqa: E402
+from act.core.book_workspace import BookDisposition, has_meaningful_work  # noqa: E402
+from act.ui.book_workspace_ui import BookNavigator, SharedMetadataSurface  # noqa: E402
+from act.core.jobs import JobState  # noqa: E402
+from act.ui.job_ui import MainThreadError  # noqa: E402
 
-from artwork import m4b_artwork_ui
-from m4b.maker import m4b_maker, m4b_maker_batch as batch  # noqa: E402
-from m4b.maker import m4b_maker_plan as mp, m4b_maker_workflow as wf  # noqa: E402
+from act.ui import artwork_picker as m4b_artwork_ui
+from act.features.m4b_maker import panel as m4b_maker, batch  # noqa: E402
+from act.features.m4b_maker import plan as mp, workflow as wf  # noqa: E402
 
 from test_button_roles import assert_aqua_button_layout  # noqa: E402
 from test_import_coordination import RecordingThreads  # noqa: E402
@@ -46,8 +49,8 @@ from test_import_traversal import touch  # noqa: E402
 from test_importing import make_config  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "m4b" / "maker" / "m4b_maker.py"
+SRC = REPO_ROOT / "src"
+MODULE = SRC / "act" / "features" / "m4b_maker" / "panel.py"
 
 windows_only = pytest.mark.skipif(
     sys.platform != "win32", reason="the ACT design system only applies on win32")
@@ -411,7 +414,7 @@ def test_auto_number_disables_the_manual_series_part_control(make_panel, tmp_pat
 
 
 def test_the_custom_destination_toggle_is_off_hidden_and_never_persisted(make_panel, tmp_path):
-    from shared import settings as app_settings
+    from act.core import settings as app_settings
 
     panel = make_panel()
     assert panel.chk_custom_dest.cget("text") == m4b_maker.CUSTOM_DEST_LABEL
@@ -569,7 +572,7 @@ def test_one_failed_book_does_not_stop_the_next_and_statuses_come_from_the_resul
         m4b_maker.STATUS_COMPLETED, m4b_maker.STATUS_FAILED, m4b_maker.STATUS_COMPLETED]
     assert [d for _i, d in result.dispositions] == [
         BookDisposition.SUCCEEDED, BookDisposition.FAILED, BookDisposition.SUCCEEDED]
-    from shared.job_control import JobAction
+    from act.core.jobs import JobAction
 
     assert panel.jobs.controls.availability()[JobAction.RETRY_FAILED] is True
 
@@ -887,15 +890,15 @@ def test_the_panel_composes_the_four_layers_and_defines_no_business_rule():
         elif isinstance(node, ast.ImportFrom):
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
-    for required in ("shared.book_workspace", "shared.book_workspace_ui", "shared.job_ui",
-                     "shared.job_control", "shared.import_coordination", "shared.importing",
-                     "m4b.maker.m4b_maker_workflow", "m4b.maker.m4b_maker_plan",
-                     "m4b.maker.m4b_maker_batch", "artwork.m4b_artwork_ui"):
+    for required in ("act.core.book_workspace", "act.ui.book_workspace_ui", "act.ui.job_ui",
+                     "act.core.jobs", "act.core.importing.import_coordination", "act.core.importing.importing",
+                     "act.features.m4b_maker.workflow", "act.features.m4b_maker.plan",
+                     "act.features.m4b_maker.batch", "act.ui.artwork_picker"):
         assert required in modules, required
-    for banned in ("wave", "json", "shared.ffmpeg_utils",
-                   "shared.metadata", "mutagen", "mp3.mp3_workflow",
-                   "mp3.mp3_plan", "mp3.mp3_processing", "mp3.mp3_tool",
-                   "m4b.metadata.m4b_metadata_editor"):
+    for banned in ("wave", "json", "act.media.ffmpeg.utils",
+                   "act.media.metadata", "mutagen", "act.features.mp3.workflow",
+                   "act.features.mp3.plan", "act.features.mp3.processing", "act.features.mp3.panel",
+                   "act.features.m4b_metadata.panel"):
         assert banned not in modules, banned
     declared = {node.name for node in ast.walk(tree)
                 if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
@@ -924,7 +927,7 @@ def test_the_panel_composes_the_four_layers_and_defines_no_business_rule():
 
 
 def test_the_public_surface_the_launcher_expects_is_intact(tk_root):
-    from shared import paths
+    from act.core import paths
 
     assert callable(m4b_maker.build_ui) and callable(m4b_maker.main)
     assert m4b_maker.TOOL_KEY == "m4b_maker" and m4b_maker.SLUG == paths.TOOL_SLUGS["m4b_maker"]

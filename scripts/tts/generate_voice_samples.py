@@ -31,12 +31,16 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
-_SCRIPTS_ROOT = Path(__file__).resolve().parent.parent
-if str(_SCRIPTS_ROOT) not in sys.path:
-    sys.path.insert(0, str(_SCRIPTS_ROOT))
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_SOURCE_ROOT = _REPO_ROOT / "src"
+if str(_SOURCE_ROOT) not in sys.path:
+    sys.path.insert(0, str(_SOURCE_ROOT))
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(1, str(_REPO_ROOT))
 
-from shared import ffmpeg_utils, paths  # noqa: E402
-from tts.voice_registry import VOICES, require_voice  # noqa: E402
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core import paths  # noqa: E402
+from act.features.tts.voices import VOICES, require_voice  # noqa: E402
 
 SAMPLE_TEXT = (
     "The quick brown fox jumps over the lazy dog. "
@@ -95,7 +99,7 @@ def _synthesize_for_voice(v, text: str, dest: Path, log: Callable[[str], None] =
     unknown or retired identity is refused before anything is imported."""
     require_voice(v.backend, v.voice_id)
     if v.backend == "kokoro":
-        from tts.kokoro_synth import synthesize_text_to_mp3
+        from act.features.tts.engines.kokoro import synthesize_text_to_mp3
 
         synthesize_text_to_mp3(text, str(dest), voice_id=v.voice_id)
     elif v.backend == "omnivoice":
@@ -122,7 +126,7 @@ def omnivoice_speech_prep():
     """The production default ``v1`` snapshot, built the way the panel builds it at Create (the bundled mode table and
     glossary plus the person's own glossary and mode files, if any). v0.8.0 Phase 4: an OmniVoice listening sample must
     hear the prepared text, never the raw ``off`` text the other sample routes still pass (plan section 2)."""
-    from tts.speech.pipeline import SETTING_V1, build_snapshot
+    from act.features.tts.speech.pipeline import SETTING_V1, build_snapshot
 
     return build_snapshot(SETTING_V1, user_dir=paths.RESOURCES_DIR / "speech")
 
@@ -136,7 +140,7 @@ def _synthesize_omnivoice(v, text: str, dest: Path, log: Callable[[str], None] =
     never the system temp folder) and removed afterwards. ``seams`` passes further keyword arguments to the entry point
     (``cancel_check``, or the ``encoder`` seam) so a QA harness can observe or cancel a run without changing it.
     """
-    from tts.omnivoice_synth import omnivoice_file_to_mp3
+    from act.features.tts.engines.omnivoice.synth import omnivoice_file_to_mp3
 
     dest = Path(dest)
     preset = v.timing_preset
@@ -285,10 +289,10 @@ def _capture_edge_path_evidence(
     2026-07-19), so it doubles as that historical reference."""
     import tempfile
 
-    from tts import batch_convert
-    from tts import output_names
-    from tts import quality_corpus as qc
-    from tts.epub2tts_edge import runner as edge_runner
+    from act.features.tts.edge import batch_convert
+    from act.features.tts import output_names
+    from scripts.tts import quality_corpus as qc
+    from act.features.tts.edge import runner as edge_runner
 
     item = qc.STRUCTURAL_STRESS_KOKORO_EDGE
     edge_dir = out_root / "edge_path_comparison"
@@ -354,8 +358,8 @@ def run_quality_suite(patterns: list[str], log: Callable[[str], None] = print) -
     voices, and matched Edge direct/folder/raw-chunk evidence. Produces
     evidence and stops — no production change, no subjective judgment (P1,
     P6, P12)."""
-    from tts import batch_convert
-    from tts import quality_corpus as qc
+    from act.features.tts.edge import batch_convert
+    from scripts.tts import quality_corpus as qc
 
     # A local engine's default logging may print a unicode arrow; a
     # non-UTF-8 Windows console (cp1252) raises UnicodeEncodeError on it
@@ -499,7 +503,7 @@ def final_items_for(voice_id: str) -> tuple:
     """Plan Section 9's workload: every final voice reads the short difficult
     text and the moderate sustained passage; the representative voice of each
     backend also reads the longer stress passage."""
-    from tts import quality_corpus as qc
+    from scripts.tts import quality_corpus as qc
 
     items = (qc.DIFFICULT_SHORT, qc.SUSTAINED_NARRATION)
     if voice_id in FINAL_STRESS_VOICE_IDS:
@@ -518,9 +522,9 @@ def _file_sha256(path: Path) -> str:
 
 
 def protected_reference_state() -> dict[str, dict]:
-    """Every bundled clone reference recording (``tts.clone_references``: OmniVoice's six since v0.9.0 P01-D, which
+    """Every bundled clone reference recording (``act.features.tts.engines.clone_references``: OmniVoice's six since v0.9.0 P01-D, which
     removed Chatterbox Turbo's): where it is, its approved hash, and its hash and mtime right now."""
-    from tts import clone_references
+    from act.features.tts.engines import clone_references
 
     state: dict[str, dict] = {}
     for (_backend, voice_id), asset in sorted(clone_references.load().items()):
@@ -681,7 +685,7 @@ def _run_voice_through_production(v, sources: list[Path], log: Callable[[str], N
     calls an engine directly."""
     import tkinter as tk
 
-    from tts import epub2tts_gui as panel_module
+    from act.features.tts import panel as panel_module
 
     chosen = tuple(str(p) for p in sources)
     root = tk.Tk()
@@ -740,8 +744,8 @@ def run_final_acceptance(patterns: list[str], log: Callable[[str], None] = print
     """Phase 8: final listening evidence for every selected production voice,
     through the fully integrated production path, then mechanical validation.
     Returns the artifact rows and any protected-reference problems."""
-    from shared import output_paths
-    from tts import quality_corpus as qc
+    from act.core import output_paths
+    from scripts.tts import quality_corpus as qc
 
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):

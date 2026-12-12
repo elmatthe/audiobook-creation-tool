@@ -1,13 +1,13 @@
 """Standalone launcher tests are contained, whatever the import order (v0.6.7 closure review, ACT67-CLR-004).
 
 ``test_launcher_smoke.py`` builds the real ``LauncherApp``, which starts the application logger, and the logger prunes old
-session logs down to ``logging.max_sessions``. The suite redirects ``shared.paths.LOGS_DIR`` to scratch, but used to do so
-only if ``shared.paths`` had already been imported by something else -- true in a full run, false when the file runs on
+session logs down to ``logging.max_sessions``. The suite redirects ``act.core.paths.LOGS_DIR`` to scratch, but used to do so
+only if ``act.core.paths`` had already been imported by something else -- true in a full run, false when the file runs on
 its own. Run alone, startup then pruned the developer's REAL logs (and the first smoke test rewrote the real settings).
 
 Proving that against the real checkout would repeat the damage, so everything here happens in a DISPOSABLE checkout: a
-copy of ``scripts/`` plus the three test files, seeded with synthetic logs and settings, run by a fresh interpreter in
-which ``shared.paths`` has not been imported. Nothing here reads or writes the real ``files/runtime-data``.
+copy of ``src/act/`` plus the three test files, seeded with synthetic logs and settings, run by a fresh interpreter in
+which ``act.core.paths`` has not been imported. Nothing here reads or writes the real ``files/runtime-data``.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ SETTINGS_BYTES = b'{"last_tool": "mp3_tool", "marker": "synthetic-settings-do-no
 # A fresh interpreter, with the precondition the audit named stated and checked before pytest starts.
 CHILD = (
     "import sys\n"
-    "assert 'shared.paths' not in sys.modules and 'shared.logging_setup' not in sys.modules\n"
+    "assert 'act.core.paths' not in sys.modules and 'act.core.logging_setup' not in sys.modules\n"
     "import pytest\n"
     "sys.exit(pytest.main(sys.argv[1:]))\n"
 )
@@ -59,7 +59,7 @@ def _snapshot(folder: Path) -> dict[str, tuple[int, int, str]]:
 def _disposable_checkout(root: Path, *, settings: bytes | None) -> Path:
     """A throwaway repo root holding the application code, the launcher test, and seeded synthetic runtime data."""
     copy = root / "checkout"
-    shutil.copytree(REPO_ROOT / "scripts", copy / "scripts", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shutil.copytree(REPO_ROOT / "src", copy / "src", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     for name in ("config.toml", "pytest.ini"):
         shutil.copy2(REPO_ROOT / name, copy / name)
     (copy / "files" / "tests").mkdir(parents=True)
@@ -127,10 +127,10 @@ def test_the_standalone_run_builds_all_six_panels(tmp_path):
 # --------------------------------------------------------------------------- #
 # What the redirect cannot reach, a guard has to see
 # --------------------------------------------------------------------------- #
-#: Each writes the disposable checkout's "real" runtime data in a way the session's redirect of ``shared.paths`` cannot stop: by a
+#: Each writes the disposable checkout's "real" runtime data in a way the session's redirect of ``act.core.paths`` cannot stop: by a
 #: literal path, from a child interpreter (the redirect is per process), and during import, before any fixture has run.
 _ROOTS = "from pathlib import Path\nimport subprocess, sys\nCHECKOUT = Path(__file__).resolve().parents[2]\n"
-_CHILD_SETTINGS = ("import sys; sys.path.insert(0, sys.argv[1]); from shared import settings; "
+_CHILD_SETTINGS = ("import sys; sys.path.insert(0, sys.argv[1]); from act.core import settings; "
                    "assert settings.set('from_a_child', True)")
 _CHILD_FILE = "import pathlib, sys; pathlib.Path(sys.argv[1]).write_text('from a child', encoding='utf-8')"
 _WRITERS = {
@@ -139,14 +139,14 @@ _WRITERS = {
         "def test_it():\n    (CHECKOUT / 'files/runtime-data/settings.json').write_text('{}', encoding='utf-8')\n"),
     "settings-by-a-child": (
         "the real settings file",
-        f"def test_it():\n    subprocess.run([sys.executable, '-c', {_CHILD_SETTINGS!r}, str(CHECKOUT / 'scripts')], check=True)\n"),
+        f"def test_it():\n    subprocess.run([sys.executable, '-c', {_CHILD_SETTINGS!r}, str(CHECKOUT / 'src')], check=True)\n"),
     "other-runtime-data-by-a-child": (
         "the real runtime data",
         f"def test_it():\n    subprocess.run([sys.executable, '-c', {_CHILD_FILE!r}, "
         "str(CHECKOUT / 'files/runtime-data/marker.json')], check=True)\n"),
     "settings-during-import": (
         "the real runtime data",
-        "sys.path.insert(0, str(CHECKOUT / 'scripts'))\nfrom shared import settings\nassert settings.set('at_import', True)\n\n"
+        "sys.path.insert(0, str(CHECKOUT / 'src'))\nfrom act.core import settings\nassert settings.set('at_import', True)\n\n"
         "def test_it():\n    pass\n"),
 }
 

@@ -13,7 +13,7 @@ resolved srsly 2.5.4, Smart App Control refused its ``_epoch`` extension, every 
 * missing model weights are reported, never downloaded, and are not a broken install;
 * a real synthesis that cannot load the pipeline forgets the recorded success.
 
-v0.8.2 Phase 5C: the Kokoro engine has its own environment (``.venv-engines/kokoro``, ``shared.kokoro_env``); the
+v0.8.2 Phase 5C: the Kokoro engine has its own environment (``.venv-engines/kokoro``, ``act.runtime.env.kokoro_env``); the
 proof runs in its interpreter, its record lives in that environment and is bound to the Kokoro lock, and a repair is
 an offline ``kokoro_env.build`` of that environment (stood in for here: nothing is installed).
 
@@ -31,7 +31,8 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap, kokoro_env
+from act.runtime.bootstrap import bootstrap
+from act.runtime.env import kokoro_env
 
 from engine_test_support import record_engine
 from conftest import stand_in_for_setups_python_children  # noqa: E402  (v0.8.x P5-C: setup's child seam)
@@ -324,7 +325,7 @@ def test_the_real_proof_passes_on_the_qualified_environment():
     assert set(facts) == {"english_model", "weights"}
     # v0.8.2 Phase 6: the weights fact is the app's own verified store's answer (it once read the Hugging Face refs/
     # layout, which that store does not keep, and said "not installed" of installed weights)
-    from tts import model_assets
+    from act.runtime.setup import model_assets
 
     states = model_assets.assess(model_assets.kokoro_set(), model_assets.KOKORO_MODEL_NAMES)
     assert facts["weights"] is all(state == model_assets.READY for state, _detail in states.values())
@@ -334,7 +335,7 @@ def test_the_real_proof_passes_on_the_qualified_environment():
 # A real synthesis failure forgets the recorded success
 # --------------------------------------------------------------------------- #
 def test_a_pipeline_that_cannot_load_forgets_the_recorded_proof(tmp_path, monkeypatch):
-    from tts import kokoro_synth
+    from act.features.tts.engines import kokoro as kokoro_synth
 
     assert kokoro_synth.KOKORO_PROOF_NAME == bootstrap.KOKORO_PROOF_NAME
     record = tmp_path / kokoro_synth.KOKORO_PROOF_NAME
@@ -353,7 +354,7 @@ def test_a_pipeline_that_cannot_load_forgets_the_recorded_proof(tmp_path, monkey
 
 
 def test_a_pipeline_that_loads_keeps_the_record(tmp_path, monkeypatch):
-    from tts import kokoro_synth
+    from act.features.tts.engines import kokoro as kokoro_synth
 
     record = tmp_path / kokoro_synth.KOKORO_PROOF_NAME
     record.write_text("{}", encoding="utf-8")

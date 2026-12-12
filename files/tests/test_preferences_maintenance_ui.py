@@ -33,8 +33,10 @@ import button_role_inventory as roles
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from shared import config, maintenance, preferences_ui, ui_theme  # noqa: E402
-from shared import settings as app_settings  # noqa: E402
+from act.core import config
+from act.runtime.maintenance import maintenance
+from act.ui import preferences as preferences_ui, theme as ui_theme  # noqa: E402
+from act.core import settings as app_settings  # noqa: E402
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -54,8 +56,8 @@ GENERIC_STYLES = (
 #: three since v0.6.4 Phase 6 converted the M4B Maker: both now name the
 #: design system deliberately, like the M4B Metadata Editor.
 UNCONVERTED_PANELS = (
-    "artwork/cover_resizer.py", "m4b/converter/m4b_converter.py",
-    "tts/epub2tts_gui.py",
+    "act/features/cover_image/panel.py", "act/features/m4b_converter/panel.py",
+    "act/features/tts/panel.py",
 )
 
 VENV_BYTES = 500
@@ -182,14 +184,14 @@ def rows(dialog):
 
 
 def _compact(root, value):
-    from shared import appearance
+    from act.ui import appearance
     return appearance.build_bundle(ttk.Style(root), value, platform="win32", root=root)
 
 
 def test_every_preferences_and_cleanup_button_takes_its_approved_outline_role(fresh_root, tmp_path):
     """Appendix A, Preferences & Data (6) and the Cleanup dialogs (4), in Light and Dark
     (v0.8.1 Checkpoint B)."""
-    from shared import appearance
+    from act.ui import appearance
     for value in (appearance.LIGHT, appearance.DARK):
         bundle = _compact(fresh_root, value)
         prefs = preferences_ui.PreferencesDialog(fresh_root, bundle, repo_root=fake_root(tmp_path))
@@ -635,7 +637,7 @@ def test_the_production_handoff_is_the_coordinator_start(fresh_root, tmp_path):
     The handoff still cannot delete: it persists a request and starts a separate
     process, and this dialog closes only if that process acknowledges.
     """
-    from shared import cleanup_state
+    from act.runtime.maintenance import cleanup_state
 
     dialog = make_cleanup(fresh_root, fake_root(tmp_path))
     assert dialog._start_cleanup == dialog._default_start_cleanup
@@ -843,7 +845,7 @@ def test_building_the_cleanup_dialogs_leaves_generic_styles_untouched(
 
 def test_the_three_unconverted_panels_still_carry_no_act_style():
     for relative in UNCONVERTED_PANELS:
-        source = (REPO_ROOT / "scripts" / relative).read_text(
+        source = (REPO_ROOT / "src" / relative).read_text(
             encoding="utf-8"
         )
         assert "ACT." not in source, relative
@@ -994,7 +996,7 @@ def test_the_dialog_never_closes_the_application():
 
 
 def test_the_launcher_still_carries_no_cleanup_behaviour():
-    source = (REPO_ROOT / "scripts" / "launcher.py").read_text(
+    source = (REPO_ROOT / "src" / "act" / "app" / "launcher.py").read_text(
         encoding="utf-8"
     )
     tree = ast.parse(source)
@@ -1007,7 +1009,7 @@ def test_the_launcher_still_carries_no_cleanup_behaviour():
 
 
 def test_bootstrap_and_the_root_launchers_are_untouched_by_phase_six():
-    bootstrap = (REPO_ROOT / "scripts" / "shared" / "bootstrap.py").read_text(
+    bootstrap = (REPO_ROOT / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py").read_text(
         encoding="utf-8"
     )
     for phase_seven in ("cleanup_request", "CleanupRequest", "maintenance",
@@ -1060,7 +1062,7 @@ def test_existing_preferences_behaviour_is_unchanged(fresh_root, tmp_path):
 
 
 def test_the_application_version_is_still_unchanged():
-    from shared.version import VERSION
+    from act.core.version import VERSION
 
     # v0.8.2 Phase 7 release-candidate identity (v0.8.1 is the published release).
     # This pins the application version without asserting publication.

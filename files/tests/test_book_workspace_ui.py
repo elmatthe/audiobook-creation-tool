@@ -42,8 +42,9 @@ from tkinter import ttk  # noqa: E402
 
 import tk_gate  # noqa: E402
 
-from shared import book_workspace, book_workspace_ui, job_ui, ui_theme  # noqa: E402
-from shared.book_workspace import (  # noqa: E402
+from act.core import book_workspace
+from act.ui import book_workspace_ui, job_ui, theme as ui_theme  # noqa: E402
+from act.core.book_workspace import (  # noqa: E402
     BookJob,
     SharedMetadata,
     WorkspaceSnapshot,
@@ -57,20 +58,20 @@ from shared.book_workspace import (  # noqa: E402
     replace_book,
     set_shared_metadata,
 )
-from shared.book_workspace_ui import (  # noqa: E402
+from act.ui.book_workspace_ui import (  # noqa: E402
     BookNavigator,
     BookWorkspaceUiError,
     SharedMetadataSurface,
 )
-from shared.importing import (  # noqa: E402
+from act.core.importing.importing import (  # noqa: E402
     IdFactory,
     ImportedFile,
     ImportedFileSnapshot,
     ImportRoot,
     Revision,
 )
-from shared.job_control import ControlKind, JobState  # noqa: E402
-from shared.job_ui import LockGroup, MainThreadError  # noqa: E402
+from act.core.jobs import ControlKind, JobState  # noqa: E402
+from act.ui.job_ui import LockGroup, MainThreadError  # noqa: E402
 
 
 # --------------------------------------------------------------------------- #
@@ -1177,8 +1178,8 @@ def test_the_adapter_reaches_no_disk_process_or_network():
         elif isinstance(node, ast.ImportFrom):
             modules.add(node.module or "")
     for banned in ("os", "os.path", "pathlib", "subprocess", "shutil", "socket",
-                   "urllib", "http", "requests", "shared.output_paths",
-                   "shared.paths"):
+                   "urllib", "http", "requests", "act.core.output_paths",
+                   "act.core.paths"):
         assert banned not in modules, banned
 
     attribute_calls = {ast.unparse(node.func) for node in ast.walk(tree)
@@ -1253,7 +1254,7 @@ def test_book_workspace_itself_stays_tk_free():
             elif isinstance(node, ast.ImportFrom):
                 modules.add(node.module or "")
         assert not any(entry.split(".")[0] == "tkinter" for entry in modules), module
-        assert "shared.book_workspace_ui" not in modules, module
+        assert "act.ui.book_workspace_ui" not in modules, module
 
 
 # --------------------------------------------------------------------------- #

@@ -421,7 +421,7 @@ def test_the_reset_clears_a_leaked_minsize_floor(real_root):
 
 def test_the_reset_restores_the_native_ttk_theme(real_root):
     """v0.6.5 Phase 8: ``ttk.Style.theme_use`` is interpreter-wide, not
-    per-widget, so a module that calls ``shared.ui_theme.apply_theme(root,
+    per-widget, so a module that calls ``act.ui.theme.apply_theme(root,
     style, platform="win32")`` to render the Windows bundle for comparison on
     this Mac -- an established convention across the M4B/MP3/launcher UI
     suites -- leaves the *real* theme switched to ``clam`` (there is no

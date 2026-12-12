@@ -32,13 +32,14 @@ from tkinter import ttk  # noqa: E402
 
 import tk_gate  # noqa: E402
 
-from shared import book_workspace, job_ui, ui_theme  # noqa: E402
-from shared.book_workspace import SharedMetadata, has_meaningful_work  # noqa: E402
-from shared.book_workspace_ui import BookNavigator, SharedMetadataSurface  # noqa: E402
-from shared.job_control import JobState  # noqa: E402
-from shared.job_ui import MainThreadError  # noqa: E402
+from act.core import book_workspace
+from act.ui import job_ui, theme as ui_theme  # noqa: E402
+from act.core.book_workspace import SharedMetadata, has_meaningful_work  # noqa: E402
+from act.ui.book_workspace_ui import BookNavigator, SharedMetadataSurface  # noqa: E402
+from act.core.jobs import JobState  # noqa: E402
+from act.ui.job_ui import MainThreadError  # noqa: E402
 
-from mp3 import mp3_tool, mp3_workflow as wf  # noqa: E402
+from act.features.mp3 import panel as mp3_tool, workflow as wf  # noqa: E402
 
 from test_button_roles import assert_aqua_button_layout  # noqa: E402
 from test_import_coordination import RecordingThreads  # noqa: E402
@@ -46,8 +47,8 @@ from test_import_traversal import touch  # noqa: E402
 from test_importing import make_config  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-PANEL_SOURCE = UNIVERSAL / "mp3" / "mp3_tool.py"
+UNIVERSAL = REPO_ROOT / "src"
+PANEL_SOURCE = UNIVERSAL / "act/features/mp3/panel.py"
 
 AQUA_THEME = {
     "mode": "aqua",
@@ -87,7 +88,7 @@ def windows_theme(tk_root):
     ``apply_theme(platform="win32")`` selects the Windows *presentation*
     without rewriting ``sys.platform``. The hardening and orchestration suites
     run real FFmpeg through panels built on this fixture, and a host-wide
-    ``sys.platform = "win32"`` made ``shared.subprocess_utils`` reach for
+    ``sys.platform = "win32"`` made ``act.runtime.process.subprocess_utils`` reach for
     ``subprocess.STARTUPINFO`` on macOS — 31 failures that had nothing to do
     with the panel. The real subprocess layer now sees the real host.
     """
@@ -326,8 +327,8 @@ def test_no_whole_tool_scrollbar_only_local_ones(make_panel):
 
 def test_the_panel_owns_no_second_import_or_workspace_system(make_panel):
     panel = make_panel()
-    from shared.import_coordination import ImportCoordinator
-    from shared.importing import ImportedFileManager
+    from act.core.importing.import_coordination import ImportCoordinator
+    from act.core.importing.importing import ImportedFileManager
 
     assert isinstance(panel._coordinator, ImportCoordinator)
     assert isinstance(panel._manager, ImportedFileManager)
@@ -501,7 +502,7 @@ def test_shared_artwork_overrides_the_book_artwork_without_destroying_it(make_pa
 
 
 def test_the_artwork_chooser_filter_comes_from_the_shared_capability(make_panel):
-    from shared import image_capabilities
+    from act.media import image_capabilities
 
     panel = make_panel()
     filetypes = panel.artwork_filetypes()
@@ -572,7 +573,7 @@ def test_the_shared_artwork_preview_survives_beneath_the_override(make_panel, tm
 
 def test_a_heic_selection_previews_and_stores_the_source_path(make_panel, tmp_path):
     from PIL import Image
-    from shared import image_capabilities
+    from act.media import image_capabilities
 
     capability = image_capabilities.heif_capability()
     if not (capability.decode and capability.encode):
@@ -590,7 +591,7 @@ def test_a_heic_selection_previews_and_stores_the_source_path(make_panel, tmp_pa
 
 
 def test_the_panel_delegates_artwork_to_the_service(make_panel):
-    from artwork import mp3_artwork
+    from act.media.artwork import mp3 as mp3_artwork
 
     panel = make_panel()
     assert panel.artwork_filetypes() == mp3_artwork.artwork_filetypes()
@@ -865,7 +866,7 @@ def test_the_track_list_carries_the_ordered_list_keyboard_contract(
         make_panel, keyboard_root, tmp_path):
     """v0.6.6 Phase 2 §4: Ctrl+A, Delete/BackSpace, Alt+Up/Down on this bespoke list.
 
-    ``track_list`` is a plain ``Listbox``, not a ``shared.job_ui.ImportedFileList``,
+    ``track_list`` is a plain ``Listbox``, not a ``act.ui.job_ui.ImportedFileList``,
     so the shared keyboard contract only reaches it because the panel calls
     ``job_ui.bind_list_shortcuts`` directly — this proves that wiring, on the real
     dense-tool widget, the way the plan's Phase 2 manual gate expects.
@@ -949,7 +950,7 @@ def conversion_workers(panel) -> list:
 
 def reservations_under(tmp_path, monkeypatch):
     """The real ``RunReservation`` shape, kept inside ``tmp_path``; counts calls."""
-    from shared import output_paths
+    from act.core import output_paths
 
     made: list[output_paths.RunReservation] = []
 
@@ -1195,7 +1196,7 @@ def test_a_worker_thread_is_refused_before_a_widget_is_touched(make_panel):
 def test_windows_styles_are_compact_namespaced_and_aqua_stays_native(tk_root, make_panel):
     """v0.6.6 Phase 6: every widget is on the shared compact system, never on
     ``ACT.*`` and never on a generic style; an aqua bundle stays native."""
-    from shared import appearance
+    from act.ui import appearance
 
     bundle = appearance.build_bundle(ttk.Style(tk_root), appearance.LIGHT,
                                      platform="win32", root=tk_root)

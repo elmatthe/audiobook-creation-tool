@@ -5,7 +5,7 @@ the frozen label; an unavailable voice is reported with the engine's own sentenc
 reserved when installing cannot help (no NVIDIA GPU, a changed recording); otherwise (v0.8.0 Phase 3) the existing
 Install & Continue offers the ``omnivoice`` component, and only an installed-and-rechecked voice starts the frozen run,
 once. Cancel and the file-boundary run loop are the ones every local engine uses. **No synthesis runs**:
-``tts.omnivoice_synth`` is a stub, and the review dialog is a stand-in (nothing is planned, downloaded or installed).
+``act.features.tts.engines.omnivoice.synth`` is a stub, and the review dialog is a stand-in (nothing is planned, downloaded or installed).
 """
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from tts import epub2tts_gui as panel_module  # noqa: E402
-from tts import voice_registry as vr  # noqa: E402
+from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import voices as vr  # noqa: E402
 
 from test_tts_importing import (  # noqa: E402,F401
     _Stubs,
@@ -42,7 +42,7 @@ def omni(monkeypatch):
 
 def offers(log: list):
     def installable(backend, voice_id, reason):
-        from tts import voice_install
+        from act.features.tts import voice_install
 
         component = voice_install.installable(backend, voice_id, reason)
         log.append((backend, component))
@@ -54,7 +54,7 @@ def offers(log: list):
 def test_the_six_voices_are_in_the_dropdown_after_every_earlier_voice(make_panel, omni, monkeypatch, platform, count):
     """Both platforms list the same 20 voices (Windows listed 26 until v0.9.0 P01-D removed the six Chatterbox Turbo
     voices; a Mac, P4C, already offered 20). The six OmniVoice voices come last on both."""
-    from shared import engine_policy
+    from act.runtime import engine_policy
 
     monkeypatch.setattr(engine_policy, "current_platform", lambda: platform)
     panel = make_panel(omnivoice_status=omni.status)
@@ -104,7 +104,7 @@ def test_an_unavailable_voice_installing_cannot_help_is_refused_at_start_without
     own sentence is shown and nothing is offered, frozen or reserved (v0.8.0 Phase 3: never a useless install)."""
     from tkinter import messagebox
 
-    from tts import omnivoice_runtime as ov
+    from act.features.tts.engines.omnivoice import runtime as ov
 
     omni = OmniVoiceStub(available={"omnivoice-male-3": (False, ov.NO_GPU_MESSAGE)}).install(monkeypatch)
     monkeypatch.setattr(ov, "detect_gpu", lambda: None)
@@ -149,7 +149,7 @@ def _install_offer(monkeypatch, *, outcome: dict, make_available: bool):
     """A stand-in review dialog: records the offer and, like the real one, makes the voice available only by
     'installing' it. The real ``voice_install.installable`` decides the offer (installing would help: a GPU is present,
     the engine is not ready)."""
-    from tts import omnivoice_runtime as ov
+    from act.features.tts.engines.omnivoice import runtime as ov
 
     omni = OmniVoiceStub(available={"omnivoice-female-2": (False, ov.UNCHECKED_MESSAGE)}).install(monkeypatch)
     monkeypatch.setattr(ov, "install_would_help", lambda voice_id=None: True)
@@ -168,7 +168,7 @@ def test_a_skipped_omnivoice_voice_offers_install_and_continue_and_starts_the_fr
         make_panel, output_base, tmp_path, stubs, monkeypatch):
     from tkinter import messagebox
 
-    from tts import omnivoice_runtime as ov
+    from act.features.tts.engines.omnivoice import runtime as ov
 
     omni, offered, dialog = _install_offer(monkeypatch, outcome={"state": "installed", "verified": ["omnivoice"]},
                                            make_available=True)
@@ -256,21 +256,21 @@ def test_startup_imports_load_no_local_engine_module_or_torch():
     import subprocess
     import sys
 
-    scripts = Path(panel_module.__file__).resolve().parents[1]
-    probe = ("import sys; sys.path.insert(0, %r); import launcher, tts.epub2tts_gui, tts.kokoro_synth; "
+    scripts = Path(panel_module.__file__).resolve().parents[3]
+    probe = ("import sys; sys.path.insert(0, %r); import act.app.launcher, act.features.tts.panel, act.features.tts.engines.kokoro; "
              "print(sorted(m for m in sys.modules if m.split('.')[0] in ('torch', 'omnivoice', 'kokoro') "
-             "or m in ('tts.omnivoice_synth', 'tts.omnivoice_runtime', 'tts.omnivoice_worker')))" % str(scripts))
+             "or m in ('act.features.tts.engines.omnivoice.synth', 'act.features.tts.engines.omnivoice.runtime', 'act.features.tts.engines.omnivoice.worker')))" % str(scripts))
     result = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"
 
 
 def test_an_unimportable_engine_is_reported_rather_than_raised(make_panel, monkeypatch):
-    """The real seam, with no ``tts.omnivoice_runtime`` importable at all: a status with a reason, never a crash."""
+    """The real seam, with no ``act.features.tts.engines.omnivoice.runtime`` importable at all: a status with a reason, never a crash."""
     panel = make_panel(omnivoice_status=panel_module.omnivoice_status,
                        installable=lambda backend, voice_id, reason: None)
     with pytest.MonkeyPatch.context() as mp:
-        mp.setitem(__import__("sys").modules, "tts.omnivoice_runtime", None)
+        mp.setitem(__import__("sys").modules, "act.features.tts.engines.omnivoice.runtime", None)
         select(panel, "OmniVoice - Female 1")
     assert panel._voice_available is False
     assert "not available on this computer" in panel.voice_status_var.get()
@@ -284,9 +284,9 @@ def test_a_run_is_refused_when_the_engine_itself_cannot_be_checked(make_panel, o
     import types
     from tkinter import messagebox
 
-    module = types.ModuleType("tts.omnivoice_runtime")
+    module = types.ModuleType("act.features.tts.engines.omnivoice.runtime")
     module.voice_availability = lambda _v: (_ for _ in ()).throw(ModuleNotFoundError("No module named 'torch'"))
-    monkeypatch.setitem(sys.modules, "tts.omnivoice_runtime", module)
+    monkeypatch.setitem(sys.modules, "act.features.tts.engines.omnivoice.runtime", module)
     monkeypatch.setattr(messagebox, "showwarning", lambda *a, **k: None)
     monkeypatch.setattr(panel_module.output_paths, "reserve_run_directory",
                         lambda *a, **k: pytest.fail("a refused run reserved a directory"))
@@ -336,8 +336,8 @@ def test_the_panel_imports_only_its_seams_from_the_local_engines():
     names = {(node.module, alias.name) for node in ast.walk(panel_tree()) if isinstance(node, ast.ImportFrom)
              and any(engine in (node.module or "") for engine in ("omnivoice", "kokoro"))
              for alias in node.names}
-    assert names == {("tts.omnivoice_runtime", "voice_availability"), ("tts.omnivoice_synth", "omnivoice_file_to_mp3"),
-                     ("tts.kokoro_synth", "kokoro_file_to_mp3")}, names
+    assert names == {("act.features.tts.engines.omnivoice.runtime", "voice_availability"), ("act.features.tts.engines.omnivoice.synth", "omnivoice_file_to_mp3"),
+                     ("act.features.tts.engines.kokoro", "kokoro_file_to_mp3")}, names
 
 
 def test_the_panel_asks_the_engine_and_reimplements_none_of_its_checks():

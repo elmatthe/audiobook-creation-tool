@@ -24,10 +24,11 @@ from pathlib import Path
 
 import pytest
 
-from shared import cancellation, import_coordination, job_control
-from shared.cancellation import ConversionCancelled, is_cancelled, raise_if_cancelled
-from shared.import_coordination import ImportCancellation
-from shared.job_control import (
+from act.core import cancellation, jobs as job_control
+from act.core.importing import import_coordination
+from act.core.cancellation import ConversionCancelled, is_cancelled, raise_if_cancelled
+from act.core.importing.import_coordination import ImportCancellation
+from act.core.jobs import (
     INPUT_LOCKED_STATES,
     LEGAL_TRANSITIONS,
     MAX_FAILURE_DETAIL,
@@ -43,7 +44,7 @@ from shared.job_control import (
 #: never used to *create* a race, only to refuse to wait forever for one.
 WAIT = 5.0
 
-SHARED = Path(__file__).resolve().parent.parent.parent / "scripts" / "shared"
+SHARED = Path(__file__).resolve().parent.parent.parent / "src" / "act" / "core"
 
 
 # --------------------------------------------------------------------------- #
@@ -393,7 +394,7 @@ def test_the_controller_never_bypasses_the_frozen_transition_table(current, prop
 
 def test_only_one_method_in_the_module_assigns_the_state():
     """Structural: an illegal change cannot reach the attribute by a side door."""
-    tree = ast.parse((SHARED / "job_control.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SHARED / "jobs.py").read_text(encoding="utf-8"))
     assigning: set[str] = set()
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -1323,7 +1324,7 @@ def test_the_two_cancellations_are_different_kinds_of_thing():
 
 
 def test_the_controller_neither_sleeps_nor_spins():
-    text = (SHARED / "job_control.py").read_text(encoding="utf-8")
+    text = (SHARED / "jobs.py").read_text(encoding="utf-8")
     for forbidden in ("time.sleep", "sleep(", "busy", "while True: pass"):
         assert forbidden not in text, forbidden
     assert "self._condition.wait()" in text, "the pause is a real condition wait"
@@ -1331,7 +1332,7 @@ def test_the_controller_neither_sleeps_nor_spins():
 
 
 def test_the_controller_starts_no_thread_and_owns_no_queue():
-    tree = ast.parse((SHARED / "job_control.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SHARED / "jobs.py").read_text(encoding="utf-8"))
     constructed = {
         node.func.attr for node in ast.walk(tree)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)

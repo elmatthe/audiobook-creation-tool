@@ -19,8 +19,8 @@ from types import MappingProxyType
 
 import pytest
 
-from shared import job_control
-from shared.importing import (
+from act.core import jobs as job_control
+from act.core.importing.importing import (
     IdFactory,
     ImportedFile,
     ImportedFileManager,
@@ -34,7 +34,7 @@ from shared.importing import (
     SupportedType,
     SupportedTypeCatalog,
 )
-from shared.job_control import (
+from act.core.jobs import (
     INPUT_LOCKED_STATES,
     LOCK_MATRIX,
     TERMINAL_STATES,
@@ -59,7 +59,7 @@ from shared.job_control import (
 
 from test_importing import make_config
 
-SHARED = Path(__file__).resolve().parent.parent.parent / "scripts" / "shared"
+SHARED = Path(__file__).resolve().parent.parent.parent / "src" / "act" / "core"
 
 
 # --------------------------------------------------------------------------- #
@@ -92,7 +92,7 @@ def occurrence(
 
 
 def files_snapshot(count: int = 3, *, revision: int = 1) -> ImportedFileSnapshot:
-    from shared.importing import Revision
+    from act.core.importing.importing import Revision
 
     return ImportedFileSnapshot(
         revision=Revision(revision),
@@ -293,7 +293,7 @@ def test_a_later_configuration_cannot_reach_an_accepted_run(monkeypatch):
     """The captured config is the only one the run and its retry will ever read."""
     run = snapshot(threshold=1000)
     monkeypatch.setattr(
-        "shared.config.get_effective",
+        "act.core.config.get_effective",
         lambda: (_ for _ in ()).throw(AssertionError("a run never re-reads config")),
     )
     result = RunResult.settle(run, log(failure("occ-000001")))
@@ -312,7 +312,7 @@ def test_two_runs_are_distinct_even_from_identical_inputs():
 
 
 def test_deliberate_duplicate_occurrences_survive_as_separate_items():
-    from shared.importing import Revision
+    from act.core.importing.importing import Revision
 
     same = occurrence(1, identity="file:1:1")
     twin = ImportedFile(
@@ -332,7 +332,7 @@ def test_deliberate_duplicate_occurrences_survive_as_separate_items():
 
 
 def test_unicode_and_awkward_names_survive_capture():
-    from shared.importing import Revision
+    from act.core.importing.importing import Revision
 
     root = ImportRoot("root-0", Path("C:/Böcker") if Path("C:/").is_absolute()
                       else Path("/Böcker"), 0)
@@ -455,7 +455,7 @@ def test_the_run_controls_are_available_exactly_where_they_mean_something():
 
 def test_pause_resume_and_cancel_agree_with_the_frozen_transition_table():
     """An action is never offered for a move the Phase 5 controller would refuse."""
-    from shared.job_control import LEGAL_TRANSITIONS
+    from act.core.jobs import LEGAL_TRANSITIONS
 
     for state in JobState:
         if is_available(JobAction.PAUSE, state):
@@ -745,7 +745,7 @@ def test_settling_never_touches_a_controller():
 
 def test_the_result_module_never_calls_the_controller_to_fail():
     """Structural: nothing in the Phase 6 section reaches for the Phase 5 object."""
-    tree = ast.parse((SHARED / "job_control.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SHARED / "jobs.py").read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if not isinstance(node, ast.ClassDef) or node.name not in (
                 "RunResult", "ItemOutcome"):
@@ -799,7 +799,7 @@ def test_a_retry_preserves_the_original_relative_order():
 
 
 def test_a_retry_keeps_deliberate_duplicates_as_separate_occurrences():
-    from shared.importing import Revision
+    from act.core.importing.importing import Revision
 
     first = occurrence(1, identity="file:1:1")
     twin = ImportedFile(
@@ -915,7 +915,7 @@ def test_a_retry_ignores_every_later_change_to_live_state(monkeypatch):
     # Everything the user could plausibly change afterwards.
     manager.clear()
     monkeypatch.setattr(
-        "shared.config.get_effective",
+        "act.core.config.get_effective",
         lambda: (_ for _ in ()).throw(AssertionError("a retry never re-reads config")),
     )
 
@@ -967,28 +967,28 @@ def test_the_phase_six_contracts_reserve_no_output_and_touch_no_disk(tmp_path):
 
 def test_the_module_still_imports_no_tk_and_no_output_or_subprocess_service():
     """Checked as imports, not substrings: the prose may name a boundary it keeps."""
-    tree = ast.parse((SHARED / "job_control.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SHARED / "jobs.py").read_text(encoding="utf-8"))
     imported: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             imported |= {alias.name for alias in node.names}
         elif isinstance(node, ast.ImportFrom):
             imported.add(node.module or "")
-    for forbidden in ("tkinter", "subprocess", "shared.output_paths",
-                      "shared.import_coordination", "shared.maintenance",
-                      "shared.logging_setup", "shared.subprocess_utils"):
+    for forbidden in ("tkinter", "subprocess", "act.core.output_paths",
+                      "act.core.importing.import_coordination", "act.runtime.maintenance.maintenance",
+                      "act.core.logging_setup", "act.runtime.process.subprocess_utils"):
         assert not any(
             entry == forbidden or entry.startswith(forbidden + ".")
             for entry in imported), (forbidden, sorted(imported))
 
-    text = (SHARED / "job_control.py").read_text(encoding="utf-8")
+    text = (SHARED / "jobs.py").read_text(encoding="utf-8")
     for widgetry in ("ttk.", "StringVar", "BooleanVar", ".after("):
         assert widgetry not in text, widgetry
 
 
 def test_phase_one_and_five_vocabulary_is_reused_rather_than_restated():
     """The lock matrix derives from the frozen set; it does not copy it."""
-    text = (SHARED / "job_control.py").read_text(encoding="utf-8")
+    text = (SHARED / "jobs.py").read_text(encoding="utf-8")
     assert "INPUT_LOCKED_STATES if kind in _LOCKED_KINDS else frozenset()" in text
     assert set(LOCK_MATRIX[ControlKind.IMPORTED_INPUT]) == set(INPUT_LOCKED_STATES)
 

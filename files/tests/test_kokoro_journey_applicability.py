@@ -3,8 +3,8 @@
 Before Revision 50 the journey's applicability probe looked for the ``kokoro`` package in the gate's own interpreter. Since Phase 5C
 Kokoro lives in the candidate's managed ``.venv-engines/kokoro``, so a correctly built candidate read NOT APPLICABLE (which the darwin
 judge rightly turns into FAIL) and a gate interpreter that happened to hold ``kokoro`` would have read applicable. The probe now asks the
-candidate's own production readiness questions -- ``shared.kokoro_env.assess`` (its own location, no link, this copy's uv on the managed
-Python, a current receipt), ``tts.model_assets.assess`` of the pinned model and the Heart voice (size and SHA-256), spaCy's English model in
+candidate's own production readiness questions -- ``act.runtime.env.kokoro_env.assess`` (its own location, no link, this copy's uv on the managed
+Python, a current receipt), ``act.runtime.setup.model_assets.assess`` of the pinned model and the Heart voice (size and SHA-256), spaCy's English model in
 that environment (metadata only) -- from an isolated child that imports nothing else. These tests hold:
 
   * a bare candidate, Kokoro only in the base ``.venv``, Kokoro only in the gate's interpreter, a foreign or relocated environment and a
@@ -57,15 +57,14 @@ def _tree(root: Path) -> dict:
 def candidate(tmp_path):
     """A candidate-shaped copy holding the real production modules the probe reads (``scripts/shared``, ``scripts/tts``)."""
     root = tmp_path / "cand"
-    for package in ("shared", "tts"):
-        shutil.copytree(REPO_ROOT / "scripts" / package, root / "scripts" / package, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(REPO_ROOT / "src" / "act", root / "src" / "act", ignore=shutil.ignore_patterns("__pycache__"))
     (root / "files").mkdir()
     return root
 
 
 def _ready(copy: Path, **changes) -> dict:
     """What the child reports for a candidate whose managed environment and pinned files are ready."""
-    facts = {"root": str(copy), "modules": [str(copy / "scripts" / "shared" / "kokoro_env.py"), str(copy / "scripts" / "tts" / "model_assets.py")],
+    facts = {"root": str(copy), "modules": [str(copy / "src" / "act" / "runtime" / "env" / "kokoro_env.py"), str(copy / "src" / "act" / "runtime" / "setup" / "model_assets.py")],
              "env": ["ready", ""], "files": {name: ["ready", ""] for name in NAMES}, "spacy": ["ready", ""], "imported": []}
     facts.update(changes)
     return facts
@@ -116,7 +115,7 @@ def test_kokoro_only_in_the_app_base_environment_or_the_gate_interpreter_is_neve
 
 
 def test_a_foreign_relocated_or_unvouched_environment_is_not_ready(candidate, tmp_path):
-    from shared import uv_runner
+    from act.runtime.env import uv as uv_runner
 
     env = candidate / "env" / ".venv-engines" / "kokoro"
     env.mkdir(parents=True)
@@ -186,7 +185,7 @@ def test_anything_short_of_a_whole_verified_candidate_is_not_applicable(candidat
 
 
 def test_modules_read_from_another_copy_are_refused(candidate, tmp_path):
-    facts = _ready(candidate, modules=[str(tmp_path / "primary" / "scripts" / "shared" / "kokoro_env.py")])
+    facts = _ready(candidate, modules=[str(tmp_path / "primary" / "src" / "act" / "runtime" / "env" / "kokoro_env.py")])
     applicable, why = tts.kokoro_judgement(facts, candidate)
     assert not applicable and "came from another copy" in why
 
@@ -205,9 +204,9 @@ def test_an_unanswerable_probe_is_not_applicable_with_its_reason(candidate):
 def test_the_probe_asks_production_readiness_only_and_never_touches_the_engine():
     source = tts._KOKORO_PROBE
     imports = sorted(line.strip() for line in source.splitlines() if line.strip().startswith(("import ", "from ")))
-    assert imports == ["from pathlib import Path", "from shared import kokoro_env",
-                       "from tts import model_assets as assets, runtime_support as rs", "import json, sys"], imports
-    # (v0.9.0 P01-B: the app folder is asked of tts.runtime_support, which replaced qwen3_runtime's repo_root)
+    assert imports == ["from act.runtime import support as rs", "from act.runtime.env import kokoro_env",
+                       "from act.runtime.setup import model_assets as assets", "from pathlib import Path", "import json, sys"], imports
+    # (v0.9.0 P01-B: the app folder is asked of act.runtime.support, which replaced qwen3_runtime's repo_root)
     for forbidden in ("KPipeline", "torch", "build(", "acquire", "record_verified", "download", "synth", "subprocess"):
         assert forbidden not in source, forbidden
     caller = inspect.getsource(tts.kokoro_facts)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from m4b.converter.m4b_converter import sanitize_filename
+from act.features.m4b_converter.panel import sanitize_filename
 
 
 def test_sanitize_filename_behaviour():

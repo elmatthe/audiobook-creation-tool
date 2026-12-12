@@ -76,7 +76,7 @@ def _app_root() -> Path:
 
 
 APP_ROOT = _app_root()
-sys.path.insert(0, str(APP_ROOT / "scripts"))
+sys.path.insert(0, str(APP_ROOT / "src"))
 sys.path.insert(0, str(HERE))
 
 
@@ -87,7 +87,8 @@ def _load_config() -> dict:
 def _use_the_copy(config: dict) -> None:
     """A disposable copy is its own installation: its settings, logs and data stay where the application itself keeps them, inside it.
     Refuses unless the application really is the copy's, so nothing can be aimed at this checkout by a wrong path."""
-    from shared import ffmpeg_health, paths
+    from act.media.ffmpeg import health as ffmpeg_health
+    from act.core import paths
 
     if Path(paths.REPO_ROOT).resolve() != APP_ROOT.resolve() or APP_ROOT.resolve() == REPO_ROOT.resolve():
         raise SystemExit(f"refused: the application under test is {paths.REPO_ROOT}, not the disposable copy {APP_ROOT}")
@@ -104,7 +105,8 @@ def _isolate(config: dict) -> None:
     if config.get("app_root"):
         _use_the_copy(config)
         return
-    from shared import ffmpeg_health, paths
+    from act.media.ffmpeg import health as ffmpeg_health
+    from act.core import paths
 
     runtime = Path(config["runtime_dir"])
     runtime.mkdir(parents=True, exist_ok=True)
@@ -169,7 +171,7 @@ def _install_replay(config: dict) -> None:
 
 
 def _record_reveals(log: Path) -> None:
-    from shared import subprocess_utils
+    from act.runtime.process import subprocess_utils
 
     def record(path) -> None:
         with open(log, "a", encoding="utf-8") as sink:
@@ -260,7 +262,7 @@ def _force_worker_collection(root_gone: threading.Event, done: threading.Event, 
 def _slow_scans(seconds: float) -> None:
     """Each folder scan waits ``seconds`` at every Cancel checkpoint it reaches (v0.7.2 Phase 6, ACT72-056). Installed before the
     launcher builds a panel, so every coordinator it makes takes this scanner as its default."""
-    from shared import import_coordination
+    from act.core.importing import import_coordination
 
     real = import_coordination.scan_roots
 
@@ -299,7 +301,7 @@ def main() -> int:
     if config.get("slow_scan_seconds"):
         _slow_scans(float(config["slow_scan_seconds"]))
 
-    import launcher
+    import act.app.launcher as launcher
     from channel import Channel
 
     if config.get("real_model_cache"):
@@ -341,7 +343,8 @@ def main() -> int:
     # main() has returned, so nothing on the main thread still holds the closed window.
     if force:
         # These two lists happen to hold the closed root as well. Empty them, so what is tested is the application's own holder alone.
-        from shared import appearance, output_paths
+        from act.ui import appearance
+        from act.core import output_paths
 
         output_paths.forget_destination_hints()
         appearance._listeners.clear()

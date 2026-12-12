@@ -202,17 +202,17 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
   `C:\ACT-Dev` (D-1) until 2026-12-02; it now runs in the canonical HOME-PC checkout (`AGENTS.md` §10), which has the dev
   profile. The admission control directory was never initialized on HOME-PC and the mechanism is retired (P01-A).
 - **Tool places (v0.9.0 P03-B).** The app's pinned uv, managed CPython and package cache moved to `env/uv`,
-  `env/python` and `env/cache` (`scripts/shared/env_paths.py`). The HOME-PC checkout has none of them yet (P03-D builds
+  `env/python` and `env/cache` (`src/act/runtime/env/env_paths.py` since P04-B/C). The HOME-PC checkout has none of them yet (P03-D builds
   them with consent): until then the `deps` check reports the pinned uv missing there, and its `.venv` below still runs
   on the earlier place, which the app no longer uses.
 - **Environment places (v0.9.0 P03-C).** The app's environments are `env/.venv` and `env/.venv-engines/<engine>`
-  (`scripts/shared/env_paths.py`). The HOME-PC checkout has neither until P03-D builds them with consent; the
+  (`src/act/runtime/env/env_paths.py`). The HOME-PC checkout has neither until P03-D builds them with consent; the
   pre-existing developer environment at the top (`.venv`, below) is used only as the test interpreter, never by the app
   (which no longer looks at it). The session guard watches `env/` (one level), the new environments' markers and stamps
   and, once per session, `env/python` (its own standard library's first-import bytecode excused, nothing else); a test
   that takes the real checkout's environment lease fails. Switching the developer interpreter to `env/` is P03-D's.
 - **Development environment (v0.8.2 Phase 4).** The checkout's `.venv` is uv's, built on the managed CPython 3.12.15 in
-  `files/runtime-data/uv/python` (the place before v0.9.0 P03-B) with the **dev** profile: `python scripts/shared/bootstrap.py --profile dev` records the
+  `files/runtime-data/uv/python` (the place before v0.9.0 P03-B) with the **dev** profile: `python src/act/runtime/bootstrap/__main__.py --profile dev` (`scripts/shared/bootstrap.py` before P04-B/C) records the
   choice (it is never inferred from pytest) and every later sync keeps it. The gate's one pytest pin is the `dev` dependency
   group of the base `env/pyproject.toml` (`verify.py` `_pinned_pytest`, the interpreter preflight). Since v0.8.2 Phase 5C the
   `deps` check holds every uv project (the root and each registered engine's under `scripts/tts/engines/`) to exact pins and

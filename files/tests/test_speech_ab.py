@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "dev-tools"))
 
 import speech_ab as ab  # noqa: E402
 
-from tts.speech import classes  # noqa: E402
+from act.features.tts.speech import classes  # noqa: E402
 
 PLAN = ab.build_plan()
 
@@ -51,7 +51,7 @@ def test_each_pair_differs_only_in_its_own_class_and_proves_its_source():
 
 
 def test_a_side_is_todays_text_and_b_side_is_the_engine_route_with_one_cell_expanded():
-    from tts.speech.pipeline import prepare
+    from act.features.tts.speech.pipeline import prepare
 
     for pair in PLAN["pairs"]:
         today = prepare(pair["source"], None, pair["route"])
@@ -269,7 +269,7 @@ def test_the_real_ordered_folder_is_complete_and_identical_to_its_sources():
 
 
 def test_the_g2_passage_covers_every_class_and_keeps_its_ambiguous_examples():
-    from tts.speech.normalize import normalize
+    from act.features.tts.speech.normalize import normalize
 
     result = normalize(ab.G2_PASSAGE)
     assert {e.cls for e in result.edits} >= set(ab.SNIPPETS)

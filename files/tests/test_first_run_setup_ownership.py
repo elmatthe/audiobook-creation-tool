@@ -13,7 +13,7 @@ calls ``bootstrap.settle_optional_setup()`` once the window is gone: every run e
 the orderly end runs.
 
 Real, disposable processes: a stand-in worker (the real one cannot be made to block in pip) starts its "pip" exactly as
-the real worker starts pip and the engine probes -- ``tts.setup_support.run_command`` -> ``process_containment.spawn`` -- under
+the real worker starts pip and the engine probes -- ``act.runtime.setup.downloads.run_command`` -> ``process_containment.spawn`` -- under
 the real window, panel, client, ``WorkerRun`` and ``child_ownership``, in a disposable copy of the app with its own base
 Python and ``.venv``. Each process records its own pid and kernel start time; a process is "gone" only when that pid no
 longer has that start time. Nothing is found by name or by a scan, and whatever a failing test leaves is ended by the
@@ -36,10 +36,12 @@ from pathlib import Path
 import pytest
 
 import routine_effects
-from shared import bootstrap, child_ownership, env_paths
-from shared import optional_setup_client as client
-from shared import optional_setup_protocol as proto
-from shared import subprocess_utils
+from act.runtime.bootstrap import bootstrap
+from act.runtime.process import ownership as child_ownership
+from act.runtime.env import env_paths
+from act.runtime.setup import client
+from act.runtime.setup import protocol as proto
+from act.runtime.process import subprocess_utils
 
 #: v0.8.2 Phase 1A-1: this test maps the real first-run setup window and force-quits it (helpers/effects.py).
 ACT_EFFECTS = {"test_force_quitting_the_first_run_window_ends_its_worker_pip_and_helper": ("native-desktop",)}
@@ -74,9 +76,9 @@ pytestmark = pytest.mark.usefixtures("fresh_containment_owner", "setup_log")
 CHILD = r"""
 import json, os, subprocess, sys, threading, time
 from pathlib import Path
-from shared import child_ownership as co
+from act.runtime.process import ownership as co
 ev, name = Path(sys.argv[1]), sys.argv[2]
-HELPER = ("import json, os, sys, time; from pathlib import Path; from shared import child_ownership as co; "
+HELPER = ("import json, os, sys, time; from pathlib import Path; from act.runtime.process import ownership as co; "
           "ev, name = Path(sys.argv[1]), sys.argv[2]; "
           "d = {'pid': os.getpid(), 'start': co.process_start_time(os.getpid()), 'pgid': os.getpgrp(), "
           "'sid': os.getsid(0)}; (ev / (name + '.json.new')).write_text(json.dumps(d)); "
@@ -103,10 +105,10 @@ while True:
 STANDIN = r"""
 import json, os, subprocess, sys, threading, time
 from pathlib import Path
-from shared import child_ownership as co
-from shared import optional_setup_protocol as proto
-from shared import process_containment
-from tts import setup_support
+from act.runtime.process import ownership as co
+from act.runtime.setup import protocol as proto
+from act.runtime.process import job as process_containment
+from act.runtime.setup import downloads as setup_support
 ev, behaviours, request_path, result_path = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4])
 CHILD = (ev / "child.py").read_text()
 request = json.loads(request_path.read_text())
@@ -134,7 +136,7 @@ while not (ev / (tag + "-probe.json")).exists() and time.monotonic() < deadline:
 if how == "complete":
     rid = request["request_id"]
     if tag == proto.ACTION_PLAN:
-        from tts import optional_setup  # a real plan: the engine proved, its files missing -> Install is offered
+        from act.runtime.setup import planner as optional_setup  # a real plan: the engine proved, its files missing -> Install is offered
         facts = optional_setup.Facts(health={c: True for c in request["components"]},
                                      package_version={"spacy": "3.8.16"}.get)
         result = proto.make_result(rid, proto.SUCCEEDED, plan=optional_setup.plan_to_json(
@@ -155,9 +157,8 @@ def app_copy(tmp_path_factory):
     if os.name == "nt":
         pytest.skip("POSIX first-run ownership (Windows ends its Job Object)")
     root = tmp_path_factory.mktemp("first-run-copy")
-    for package in ("shared", "tts"):
-        shutil.copytree(REPO / "scripts" / package, root / "scripts" / package,
-                        ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(REPO / "src" / "act", root / "src" / "act",
+                    ignore=shutil.ignore_patterns("__pycache__"))
     (root / "files").mkdir()
     make_venv(own_base_python(root), env_paths.base_env(root))
     return root
@@ -190,13 +191,13 @@ def _detached_lifelines():
 
 
 def start_detached(python, root: Path, args: list, **kwargs) -> subprocess.Popen:
-    """``python -I <root>/scripts/shared/child_entry.py *args`` leading a session of its own, on this process's
+    """``python -I <root>/src/act/runtime/process/entry.py *args`` leading a session of its own, on this process's
     lifeline (see ``_LIFELINES``). *args* is what ``python -I`` would be given (``-c <code> ...``)."""
     read, write = os.pipe()  # neither end is inherited by anything else this process starts
     env = dict(kwargs.pop("env", None) or os.environ)
     env[child_ownership.LIFELINE_ENV] = str(read)  # the variable child_entry.py reads and pops
     try:
-        proc = subprocess.Popen([str(python), "-I", str(Path(root) / "scripts" / "shared" / "child_entry.py"), *args],
+        proc = subprocess.Popen([str(python), "-I", str(Path(root) / "src" / "act" / "runtime" / "process" / "entry.py"), *args],
                                 start_new_session=True, pass_fds=(read,), env=env, **kwargs)
     except BaseException:
         os.close(write)
@@ -225,7 +226,7 @@ def launch_with(ev: Path, behaviours: str):
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")}
         result = Path(path).with_name(proto.RESULT_NAME)
         return proto.LaunchSpec((str(proto.main_console_python(root)), "-c", STANDIN, str(ev), behaviours, str(path),
-                                 str(result)), Path(root) / "scripts", env, Path(path), result)
+                                 str(result)), Path(root) / "src", env, Path(path), result)
     return launch
 
 
@@ -298,7 +299,7 @@ def _function(tree: ast.AST, name: str) -> ast.FunctionDef:
 
 
 def test_the_window_owns_its_workers_before_the_first_check_and_settles_them_once_it_is_gone():
-    source = (REPO / "scripts" / "shared" / "bootstrap.py").read_text(encoding="utf-8")
+    source = (REPO / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     phase = ast.get_source_segment(source, _function(_function(tree, "run_with_gui"), "optional_phase"))
     assert phase.index("own_optional_setup()") < phase.index("OptionalSetupPanel(") < phase.index("panel.start()")
@@ -342,7 +343,7 @@ def test_windows_first_run_window_takes_no_new_ownership(monkeypatch):
 def test_the_app_windows_own_ownership_path_is_unchanged():
     """Install & Continue in the app window keeps its owner: the window makes itself one before Tk starts and ends it
     after the main loop. The first-run window's settle is not the app's."""
-    source = (REPO / "scripts" / "launcher.py").read_text(encoding="utf-8")
+    source = (REPO / "src" / "act" / "app" / "launcher.py").read_text(encoding="utf-8")
     main = ast.get_source_segment(source, _function(ast.parse(source), "main"))
     assert main.index("sp.enable_containment(") < main.index("tk.Tk()") < main.index("root.mainloop()") \
         < main.index("sp.shutdown_containment()")
@@ -669,8 +670,10 @@ DRIVER = r"""
 import json, os, signal, sys, threading, time
 from pathlib import Path
 copy, ev, behaviours, case = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
-sys.path.insert(0, str(copy / "scripts"))
-from shared import bootstrap, child_ownership, optional_setup_client as client, optional_setup_protocol as proto
+sys.path.insert(0, str(copy / "src"))
+from act.runtime.bootstrap import bootstrap
+from act.runtime.process import ownership as child_ownership
+from act.runtime.setup import client, protocol as proto
 STANDIN = (ev / "standin.py").read_text()
 
 def note(name, data):
@@ -680,7 +683,7 @@ def launch(root, path, session, **kw):
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")}
     result = Path(path).with_name(proto.RESULT_NAME)
     return proto.LaunchSpec((str(proto.main_console_python(root)), "-c", STANDIN, str(ev), behaviours, str(path),
-                             str(result)), Path(root) / "scripts", env, Path(path), result)
+                             str(result)), Path(root) / "src", env, Path(path), result)
 
 proto.worker_launch = launch
 assert bootstrap.own_optional_setup() is not None
@@ -817,17 +820,18 @@ WINDOW_DRIVER = r"""
 import os, sys, time
 from pathlib import Path
 copy, ev, behaviours = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
-sys.path.insert(0, str(copy / "scripts"))
+sys.path.insert(0, str(copy / "src"))
 import tkinter as tk
 from tkinter import ttk
-from shared import bootstrap, optional_setup_protocol as proto
+from act.runtime.bootstrap import bootstrap
+from act.runtime.setup import protocol as proto
 STANDIN = (ev / "standin.py").read_text()
 
 def launch(root, path, session, **kw):
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")}
     result = Path(path).with_name(proto.RESULT_NAME)
     return proto.LaunchSpec((str(proto.main_console_python(root)), "-c", STANDIN, str(ev), behaviours, str(path),
-                             str(result)), Path(root) / "scripts", env, Path(path), result)
+                             str(result)), Path(root) / "src", env, Path(path), result)
 
 proto.worker_launch = launch
 bootstrap.run_setup = lambda on_progress, log: (True, "Setup complete.")

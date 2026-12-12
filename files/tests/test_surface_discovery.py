@@ -95,11 +95,11 @@ def test_a_new_dialog_and_a_new_binding_are_reported(tmp_path):
 
 def test_an_unmapped_control_added_to_a_real_panel_is_caught(tmp_path):
     """The real Cover Image panel, copied, with one button added inside a real method: discovery against the real index names it."""
-    real = REPO_ROOT / "scripts" / "artwork" / "cover_resizer.py"
-    copy = tmp_path / "scripts" / "artwork" / "cover_resizer.py"
+    real = REPO_ROOT / "src" / "act" / "features" / "cover_image" / "panel.py"
+    copy = tmp_path / "src" / "act" / "features" / "cover_image" / "panel.py"
     copy.parent.mkdir(parents=True)
     shutil.copyfile(real, copy)
-    index = {key: value for key, value in _coverage()["surfaces"]["static"].items() if "scripts/artwork/cover_resizer.py::" in key}
+    index = {key: value for key, value in _coverage()["surfaces"]["static"].items() if "src/act/features/cover_image/panel.py::" in key}
     clean = sd.discover(tmp_path, [copy])
     assert sd.compare_static(index, clean) == [], "the no-change control: the real file against the real index"
     text = copy.read_text(encoding="utf-8")

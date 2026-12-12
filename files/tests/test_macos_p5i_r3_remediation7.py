@@ -18,10 +18,10 @@ from unittest.mock import patch
 
 import pytest
 
-from shared import child_guardian as cg
-from shared import child_ownership as co
-from shared import subprocess_utils as sp
-from shared.job_control import JobController
+from act.runtime.process import guardian as cg
+from act.runtime.process import ownership as co
+from act.runtime.process import subprocess_utils as sp
+from act.core.jobs import JobController
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="POSIX containment is the Mac's")
 

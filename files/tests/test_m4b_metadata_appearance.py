@@ -38,15 +38,16 @@ import pytest
 
 import button_role_inventory as roles
 
-# ``shared.paths`` must be imported at collection: the session-scoped log
+# ``act.core.paths`` must be imported at collection: the session-scoped log
 # sandbox in ``conftest.py`` redirects only modules already imported, and the
 # real launcher built below logs through it.
-from shared import appearance, paths, ui_theme  # noqa: F401
-from shared.job_control import JobState
+from act.ui import appearance, theme as ui_theme
+from act.core import paths  # noqa: F401
+from act.core.jobs import JobState
 
-from artwork import m4b_artwork_ui
-from m4b.metadata import m4b_metadata_editor as editor
-from m4b.metadata import m4b_metadata_workflow as wf
+from act.ui import artwork_picker as m4b_artwork_ui
+from act.features.m4b_metadata import panel as editor
+from act.features.m4b_metadata import workflow as wf
 
 from test_m4b_maker_ui import (  # noqa: E402,F401 - v0.8.2: the M4B panels' preparation helpers
     ParkedProcessing,
@@ -158,7 +159,7 @@ def test_the_four_sections_are_the_family_b_hierarchy(make_panel):
 def test_every_metadata_button_takes_its_approved_outline_role(make_panel, tk_root):
     """Appendix A, M4B Metadata: all 20 controls, in Light and Dark; Previous and Next
     Book are blue (v0.8.1 Checkpoint B)."""
-    from shared.job_control import JobAction
+    from act.core.jobs import JobAction
     for value in (appearance.LIGHT, appearance.DARK):
         bundle = _bundle(tk_root, value)
         panel = make_panel(appearance_bundle=bundle)
@@ -474,7 +475,7 @@ SHELL_GEOMETRIES = {MINIMUM: "tight", ui_theme.DEFAULT_GEOMETRY: "tight",
 @pytest.fixture
 def fake_settings(monkeypatch):
     """In-memory launcher/appearance storage: no test touches settings.json."""
-    import launcher
+    import act.app.launcher as launcher
 
     store: dict = {}
 
@@ -494,7 +495,7 @@ def fake_settings(monkeypatch):
 
 
 def _fresh_shell(root, geometry):
-    import launcher
+    import act.app.launcher as launcher
 
     root.deiconify()
     app = launcher.LauncherApp(root)
@@ -840,9 +841,9 @@ def test_the_panel_still_composes_the_editor_layers_only():
             modules |= {alias.name for alias in node.names}
         elif isinstance(node, ast.ImportFrom):
             modules.add(node.module or "")
-    assert "shared.metadata" not in modules and "mutagen" not in modules
-    assert "m4b.metadata.m4b_metadata_processing" not in modules
+    assert "act.media.metadata" not in modules and "mutagen" not in modules
+    assert "act.features.m4b_metadata.processing" not in modules
     # The preserve-by-default rules stay the model's.
-    assert wf.page_values.__module__ == "m4b.metadata.m4b_metadata_workflow"
+    assert wf.page_values.__module__ == "act.features.m4b_metadata.workflow"
     for owned in ("edit_intent", "page_values", "chapter_edits"):
         assert f"def {owned}" not in source

@@ -293,8 +293,8 @@ def child_main(config_path: str) -> int:
     tempfile.tempdir = config["temp"]
     sys.path.insert(0, config["scripts"])
 
-    from tts.epub2tts_edge import epub2tts_edge as edge
-    from tts.epub2tts_edge import runner
+    from act.features.tts.edge import epub2tts_edge as edge
+    from act.features.tts.edge import runner
 
     prepare = config.get("prepare")  # a negative control only: [module file, argument]; its apply() plants one defect here
     if prepare:

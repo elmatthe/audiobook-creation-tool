@@ -11,10 +11,10 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import config as shared_config  # noqa: E402
-from shared.job_control import JobState  # noqa: E402
-from tts import epub2tts_gui as panel_module  # noqa: E402
-from tts.speech import pipeline  # noqa: E402
+from act.core import config as shared_config  # noqa: E402
+from act.core.jobs import JobState  # noqa: E402
+from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts.speech import pipeline  # noqa: E402
 
 from test_tts_importing import make_config, make_panel, output_base, stubs, tk_root  # noqa: E402,F401
 from test_tts_jobs import direct_panel, failing_stubs, run_attempt  # noqa: E402,F401

@@ -86,17 +86,13 @@ SCRIPTS_DIR = SHARED_DIR.parent             # <repo>/scripts
 REPO_ROOT = SCRIPTS_DIR.parent
 DIST_DIR = REPO_ROOT / "dist"
 
-# The checkout's own version, used only as the default of ``release_tag``; a build names its archives after the
-# committed ``version.py`` of the commit it packages.
-sys.path.insert(0, str(SHARED_DIR))
-from version import VERSION  # noqa: E402
+SOURCE_ROOT = REPO_ROOT / "src"
+if str(SOURCE_ROOT) not in sys.path:
+    sys.path.insert(0, str(SOURCE_ROOT))
 
-# v0.8.2 Phase 5A: the engine registry (standard library only) names every engine environment folder and every engine's
-# own dependency project, so neither list is kept here as a copy.
-if str(SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(1, str(SCRIPTS_DIR))
-from shared import env_paths  # noqa: E402
-from tts.engines import registry as _engines  # noqa: E402
+from act.core.version import VERSION  # noqa: E402
+from act.runtime.env import env_paths  # noqa: E402
+from act.runtime import engines as _engines  # noqa: E402
 
 # v0.8.1: one shared source again, so the ordinary build makes both archives.
 RELEASE_OS_NAMES = ("Windows", "MacOS")
@@ -133,6 +129,8 @@ REFERENCE_ASSETS = (
 
 # The only tree walked, and the only one Git is asked about besides the named files.
 PACKAGED_TREE = "scripts"
+RELOCATED_LAUNCHER = "src/act/app/launcher.py"
+RELOCATED_LAYOUT = "Release builds for the relocated ACT source require the P04-E packager."
 VERSION_FILE = "scripts/shared/version.py"
 # The committed attributes whose checkout form the packager reproduces (see the module docstring).
 ATTRIBUTES_FILE = ".gitattributes"
@@ -273,9 +271,13 @@ def _read_blobs(repo_root: Path, oids) -> dict[str, bytes]:
 
 def uncommitted_changes(repo_root: Path) -> list[str]:
     """Packaged paths whose working tree or index differs from HEAD (untracked files are never packaged)."""
-    scope = [PACKAGED_TREE, ATTRIBUTES_FILE, *ROOT_FILES, *PROJECT_FILES, *ENTRY_FILES.values(), *REFERENCE_ASSETS]
+    scope = [PACKAGED_TREE, "src/act", ATTRIBUTES_FILE, *ROOT_FILES, *PROJECT_FILES, *ENTRY_FILES.values(), *REFERENCE_ASSETS]
     status = _git(repo_root, "status", "--porcelain=v1", "-z", "--untracked-files=no", "--", *scope)
-    return [entry[3:].decode("utf-8", "replace") for entry in status.split(b"\0") if len(entry) > 3]
+    changed = [entry[3:].decode("utf-8", "replace") for entry in status.split(b"\0") if len(entry) > 3]
+    untracked_entry = _git(repo_root, "ls-files", "--others", "--exclude-standard", "--", RELOCATED_LAUNCHER)
+    if untracked_entry:
+        changed.append(RELOCATED_LAUNCHER)
+    return changed
 
 
 def untracked_under_scripts(repo_root: Path) -> list[str]:
@@ -381,6 +383,8 @@ class Selection:
 
 def select(repo_root: Path, commit: str, os_names=None) -> Selection:
     """Every member of each archive, read from *commit*, checked before anything is written."""
+    if _tree_entries(repo_root, commit, [RELOCATED_LAUNCHER]):
+        raise ReleaseError(RELOCATED_LAYOUT)
     os_names = list(os_names or RELEASE_OS_NAMES)
     named = [*ROOT_FILES, *BASE_PROJECT_FILES, *(ENTRY_FILES[n] for n in os_names), *REFERENCE_ASSETS, VERSION_FILE,
              ATTRIBUTES_FILE]

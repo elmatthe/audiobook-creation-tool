@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from tkinter import ttk
 
-from shared import appearance
+from act.ui import appearance
 
 _LIST = [  # the shared imported-file list and import status (TTS, Converter, Cover)
     ("Add Files…", "E"), ("Add Folder…", "E"), ("Move Up", "E"),

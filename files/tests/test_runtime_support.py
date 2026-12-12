@@ -1,4 +1,4 @@
-"""v0.9.0 P01-B — the engine-neutral runtime support every local engine shares (``tts.runtime_support``).
+"""v0.9.0 P01-B — the engine-neutral runtime support every local engine shares (``act.runtime.support``).
 
 Moved here, unchanged in what they assert, from ``test_qwen3_runtime.py`` (and one from ``test_qwen3_setup.py``) when
 the code they test left ``tts/qwen3_runtime.py``: the operating-system file lock (``FileLock``), the machine-wide
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from tts import runtime_support
+from act.runtime import support as runtime_support
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="the guard is a Windows named mutex")
 
@@ -127,13 +127,13 @@ def test_gpu_detection_asks_the_driver_once_and_treats_a_failure_as_no_gpu(no_gp
         returncode = 9
         stdout = ""
 
-    monkeypatch.setattr("shared.subprocess_utils.run", lambda *a, **k: Boom())
+    monkeypatch.setattr("act.runtime.process.subprocess_utils.run", lambda *a, **k: Boom())
     assert runtime_support._query_nvidia_smi() is None
 
     def missing(*a, **k):
         raise FileNotFoundError("nvidia-smi")
 
-    monkeypatch.setattr("shared.subprocess_utils.run", missing)
+    monkeypatch.setattr("act.runtime.process.subprocess_utils.run", missing)
     assert runtime_support._query_nvidia_smi() is None
 
 
@@ -142,7 +142,7 @@ def test_nvidia_smi_output_is_parsed(monkeypatch):
         returncode = 0
         stdout = "NVIDIA GeForce RTX 5070, 12227\n"
 
-    monkeypatch.setattr("shared.subprocess_utils.run", lambda *a, **k: Ok())
+    monkeypatch.setattr("act.runtime.process.subprocess_utils.run", lambda *a, **k: Ok())
     assert runtime_support._query_nvidia_smi() == runtime_support.GpuInfo("NVIDIA GeForce RTX 5070", 12227)
 
 
@@ -153,7 +153,7 @@ HOLDER = r"""
 import sys, time
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-from tts import runtime_support
+from act.runtime import support as runtime_support
 lock = runtime_support.FileLock(Path(sys.argv[2]))
 assert lock.acquire()
 print("held", flush=True)
@@ -171,12 +171,12 @@ def hold_in_another_process(path: Path):
     the Job Object branch and failed at ``ctypes.WinDLL`` before any lock was held. The lock itself is not answered: the
     holder takes this host's real lock in its own process, and the caller's refusal and the lock's release after the
     holder is killed are decided by the operating system."""
-    from shared import process_containment
+    from act.runtime.process import job as process_containment
 
     import subprocess
 
     with _as_this_host_contains_processes():
-        proc = process_containment.spawn([sys.executable, "-c", HOLDER, str(Path(runtime_support.__file__).resolve().parents[1]),
+        proc = process_containment.spawn([sys.executable, "-c", HOLDER, str(Path(runtime_support.__file__).resolve().parents[2]),
                                           str(path)], stdout=subprocess.PIPE, text=True)
     assert proc.stdout.readline().strip() == "held"
     return proc
@@ -196,7 +196,7 @@ def stop_holder(proc, path: Path | None = None) -> None:
     instant can race it. The tests' own assertions still decide whether the lock really became free."""
     import time
 
-    from shared import process_containment
+    from act.runtime.process import job as process_containment
 
     with _as_this_host_contains_processes():  # ended by the containment that started it (hold_in_another_process)
         process_containment.kill_tree(proc)

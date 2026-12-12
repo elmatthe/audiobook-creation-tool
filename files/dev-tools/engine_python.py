@@ -5,7 +5,7 @@ Phase 5D until v0.9.0 P01-D); the app's ``.venv`` no longer carries it. A develo
 packages in-process calls :func:`run_under` first. Where the package is importable it returns ``None`` and the step
 runs in this process; under the root ``.venv`` it runs the same command line again with the engine's interpreter and
 returns that exit code; and when the engine is not installed it says so and returns 2 (where this platform does not
-offer the engine at all, ``shared.engine_policy`` says that instead of asking for an install). Engine environments
+offer the engine at all, ``act.runtime.engine_policy`` says that instead of asking for an install). Engine environments
 import the app's own ``scripts`` modules (their workers run them), so a tool needs nothing else.
 """
 
@@ -24,14 +24,14 @@ def run_under(key: str, module: str, *, root: Path = REPO_ROOT, argv: Optional[l
     """``None`` when *module* imports here; otherwise the exit code of this command run by engine *key*'s interpreter."""
     if importlib.util.find_spec(module) is not None:
         return None
-    scripts = str(root / "scripts")
+    scripts = str(root / "src")
     if scripts not in sys.path:
         sys.path.insert(0, scripts)
-    from shared import engine_env
+    from act.runtime.env import engine_env
 
     python = engine_env.env_python(root, key)
     if not python.is_file():
-        from shared import engine_policy
+        from act.runtime import engine_policy
 
         if not engine_policy.is_offered(key):
             print(f"{module} is not importable by {sys.executable}: {engine_policy.not_offered_message(key)}",

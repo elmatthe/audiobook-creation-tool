@@ -18,13 +18,13 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared.book_workspace import SharedMetadata, set_shared_metadata
-from shared.importing import (
+from act.core.book_workspace import SharedMetadata, set_shared_metadata
+from act.core.importing.importing import (
     IdFactory, ImportRoot, ImportedFile, ImportedFileSnapshot, Revision,
 )
 
-from m4b.metadata import m4b_metadata_workflow as wf
-from m4b.metadata.m4b_metadata_workflow import ObservationStore
+from act.features.m4b_metadata import workflow as wf
+from act.features.m4b_metadata.workflow import ObservationStore
 
 _IDS = IdFactory("eds-")
 

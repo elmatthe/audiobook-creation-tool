@@ -26,7 +26,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 from gate_locator import GATE_PATH, load_gate  # noqa: E402
-from source_probe import application_python_files  # noqa: E402
+from source_probe import application_python_files, production_python_files  # noqa: E402
 MD_DIR = REPO_ROOT / "md-instructions"
 
 CANONICAL_DOCS = ("Briefing.md", "Changelog.md", "Decisions.md", "Feature-Map.md", "Handoff.md")
@@ -323,14 +323,14 @@ def test_config_template_toml_is_not_the_projects_config():
     """
     verify = load_verify()
     assert verify.CONFIG_FILE.name == "config.toml"
-    maintenance_module = REPO_ROOT / "scripts" / "shared" / "maintenance.py"
-    for path in application_python_files(REPO_ROOT / "scripts"):
+    maintenance_module = REPO_ROOT / "src" / "act" / "runtime" / "maintenance" / "maintenance.py"
+    for path in production_python_files(REPO_ROOT / "scripts"):  # P04-B/C: scripts/ and src/act
         text = path.read_text(encoding="utf-8")
         if path == maintenance_module:
             continue
         assert "config-template.toml" not in text, path
 
-    from shared import maintenance
+    from act.runtime.maintenance import maintenance
 
     assert "config-template.toml" in maintenance.PROTECTED_RELATIVE
     body = maintenance_module.read_text(encoding="utf-8")
@@ -348,8 +348,8 @@ def test_the_config_gate_fails_an_invalid_committed_file(tmp_path):
     """The runtime tolerates a bad value; the repository gate must not."""
     verify = load_verify()
     root = tmp_path / "repo"
-    (root / "scripts").mkdir(parents=True)
-    (root / "scripts" / "launcher.py").write_text("#\n", encoding="utf-8")
+    (root / "src" / "act").mkdir(parents=True)
+    (root / "src" / "act" / "__main__.py").write_text("#\n", encoding="utf-8")
     bad = root / "config.toml"
     bad.write_text(
         "[project]\n"
@@ -374,8 +374,8 @@ def test_the_config_gate_fails_a_missing_file(tmp_path):
 def test_the_config_gate_fails_on_project_version_drift(tmp_path):
     verify = load_verify()
     root = tmp_path / "repo"
-    (root / "scripts").mkdir(parents=True)
-    (root / "scripts" / "launcher.py").write_text("#\n", encoding="utf-8")
+    (root / "src" / "act").mkdir(parents=True)
+    (root / "src" / "act" / "__main__.py").write_text("#\n", encoding="utf-8")
     drifted = root / "config.toml"
     drifted.write_text('[project]\nversion = "9.9.9"\n', encoding="utf-8")
     _name, ok, detail = verify.check_config(config_file=drifted, repo_root=root)
@@ -398,7 +398,7 @@ def test_the_config_gate_fails_malformed_toml(tmp_path):
 
 
 def test_the_application_version_is_unchanged():
-    from shared.version import VERSION
+    from act.core.version import VERSION
 
     # v0.8.2 Phase 7: the next shared Windows and macOS version after the published v0.8.1, set with config.toml
     # and the root pyproject.toml. This pins application identity; it does not assert publication.
@@ -414,7 +414,7 @@ def test_the_launcher_carries_no_cleanup_behaviour():
     """
     import ast
 
-    source = (REPO_ROOT / "scripts" / "launcher.py").read_text(encoding="utf-8")
+    source = (REPO_ROOT / "src" / "act" / "app" / "launcher.py").read_text(encoding="utf-8")
     assert "Preferences" in source, "Phase 2 owns the Preferences entry point"
 
     tree = ast.parse(source)
@@ -438,7 +438,7 @@ def test_phase_one_added_no_output_run_reservation():
     """
     import ast
 
-    src = REPO_ROOT / "scripts" / "shared" / "config.py"
+    src = REPO_ROOT / "src" / "act" / "core" / "config.py"
     tree = ast.parse(src.read_text(encoding="utf-8"))
     defined = {
         node.name for node in ast.walk(tree)

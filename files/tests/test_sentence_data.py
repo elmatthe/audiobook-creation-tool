@@ -4,7 +4,7 @@ Before: ``ensure_punkt`` ran at the start of *every* narration and, on a profile
 ``nltk.download`` -- about 18 MB from a moving GitHub branch, no hash, no question, into ``%APPDATA%\\nltk_data``. HOME-PC
 had a copy from April, so no qualification run ever reached that path.
 
-Now (``shared.nltk_store``): one verified copy in ``files/runtime-data/nltk_data``, the only folder NLTK searches; a
+Now (``act.runtime.assets.nltk_store``): one verified copy in ``files/runtime-data/nltk_data``, the only folder NLTK searches; a
 pinned archive (commit, size, SHA-256) and pinned English files, re-checked before use; fetched only by first-run setup
 (disclosed in the wizard) or after a Yes at Create; missing or damaged, an actionable refusal -- never a silent download.
 Every test here is offline: archives are generated, openers are fakes, and the suite's own copy is the verified session
@@ -23,11 +23,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from shared import bootstrap, nltk_store
+from act.runtime.bootstrap import bootstrap
+from act.runtime.assets import nltk_store
 from source_probe import application_python_files
-from tts import epub2tts_gui as panel_module
-from tts.epub2tts_edge import epub2tts_edge as engine
-from tts.voice_registry import VOICES
+from act.features.tts import panel as panel_module
+from act.features.tts.edge import epub2tts_edge as engine
+from act.features.tts.voices import VOICES
 
 from test_tts_importing import (  # noqa: F401  (fixtures)
     make_panel,
@@ -38,7 +39,7 @@ from test_tts_importing import (  # noqa: F401  (fixtures)
 from test_tts_jobs import accept, direct_panel, folder_panel  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO_ROOT / "scripts"
+SCRIPTS = REPO_ROOT / "src"
 
 
 # --------------------------------------------------------------------------- #

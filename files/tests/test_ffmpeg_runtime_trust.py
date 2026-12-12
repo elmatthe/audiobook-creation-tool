@@ -31,11 +31,11 @@ from pathlib import Path
 
 import pytest
 
-from shared import ffmpeg_health, ffmpeg_utils
+from act.media.ffmpeg import health as ffmpeg_health, utils as ffmpeg_utils
 from source_probe import application_python_files, production_python_files  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-UNIVERSAL = REPO_ROOT / "scripts"
+UNIVERSAL = REPO_ROOT / "src"
 EXE = ffmpeg_health.EXE
 
 
@@ -347,7 +347,7 @@ def test_pinning_replaces_the_fail_closed_target_everywhere(monkeypatch,
 # D. Consumer gates
 # --------------------------------------------------------------------------- #
 def test_the_mp3_tool_gate_requires_a_proved_pair(monkeypatch, tmp_path):
-    from mp3 import mp3_tool
+    from act.features.mp3 import panel as mp3_tool
 
     directory = install(tmp_path / "found")
     monkeypatch.setenv("PATH", str(directory))
@@ -361,7 +361,7 @@ def test_the_mp3_tool_gate_requires_a_proved_pair(monkeypatch, tmp_path):
 
 def test_the_converter_gates_ask_for_verification():
     """Both gates, on the parsed tree rather than on source text."""
-    source = (UNIVERSAL / "m4b" / "converter" / "m4b_converter.py").read_text(encoding="utf-8")
+    source = (UNIVERSAL / "act/features/m4b_converter/panel.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     asked = {n.func.attr for n in ast.walk(tree)
              if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
@@ -378,15 +378,15 @@ def test_the_mp3_tool_gate_asks_for_verification():
                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
                 and n.func.attr in ("have_ffmpeg", "verified_ffmpeg")}
 
-    assert asked_in("mp3/mp3_processing.py") == {"verified_ffmpeg"}
-    assert asked_in("mp3/mp3_tool.py") == set(), "the panel goes through the gate"
+    assert asked_in("act/features/mp3/processing.py") == {"verified_ffmpeg"}
+    assert asked_in("act/features/mp3/panel.py") == set(), "the panel goes through the gate"
 
 
 def test_no_production_consumer_still_gates_on_have_ffmpeg():
     """``have`` and ``verified`` now mean the same thing, but say what you mean."""
     offenders = []
     for path in production_python_files(UNIVERSAL):
-        if path.name in ("ffmpeg_utils.py", "ffmpeg_health.py"):
+        if path.relative_to(UNIVERSAL.parent).as_posix() in ("src/act/media/ffmpeg/utils.py", "src/act/media/ffmpeg/health.py"):
             continue
         if "have_ffmpeg(" in path.read_text(encoding="utf-8"):
             offenders.append(path.relative_to(UNIVERSAL.parent))
@@ -406,8 +406,9 @@ def test_no_production_module_spawns_a_bare_ffmpeg_name():
     """
     offenders: list[str] = []
     for path in production_python_files(UNIVERSAL):  # both trees while v0.9.0 P04 moves the source into src/act
-        if path.name in ("ffmpeg_utils.py", "ffmpeg_health.py",
-                         "ffmpeg_portable.py"):
+        if path.relative_to(UNIVERSAL.parent).as_posix() in {
+            "src/act/media/ffmpeg/utils.py", "src/act/media/ffmpeg/health.py", "src/act/media/ffmpeg/portable.py",
+        }:
             continue      # the authority itself, and the acquirer it feeds
         if path.name == "epub2tts_edge.py":
             # Vendored upstream code that writes bare-name command lists and
@@ -429,11 +430,11 @@ def test_no_production_module_spawns_a_bare_ffmpeg_name():
 def test_every_ffmpeg_execution_resolves_through_the_shared_helpers():
     """Positive half: the consumers that do run FFmpeg ask the authority."""
     expected = {
-        "m4b/maker/m4b_maker_processing.py", "m4b/m4b_probe.py",
-        "mp3/mp3_processing.py", "m4b/converter/m4b_converter.py",
+        "act/features/m4b_maker/processing.py", "act/media/m4b/probe.py",
+        "act/features/mp3/processing.py", "act/features/m4b_converter/panel.py",
         # tts/chatterbox_synth.py until v0.9.0 P01-D removed it; the local engines' shared publication asks instead.
-        "shared/metadata.py", "tts/local_synthesis.py",
-        "tts/epub2tts_edge/epub2tts_edge.py",
+        "act/media/metadata.py", "act/features/tts/engines/local_synthesis.py",
+        "act/features/tts/edge/epub2tts_edge.py",
     }
     found = set()
     for path in application_python_files(UNIVERSAL):
@@ -537,7 +538,7 @@ def test_the_vendored_edge_runner_rewrites_through_the_authority():
     ``ffmpeg_cmd()`` -- so it inherits the fail-closed contract rather than
     escaping it. If that rewrite is ever removed, this fires.
     """
-    path = UNIVERSAL / "tts" / "epub2tts_edge" / "epub2tts_edge.py"
+    path = UNIVERSAL / "act/features/tts/edge/epub2tts_edge.py"
     tree = ast.parse(path.read_text(encoding="utf-8"))
     runner = next(n for n in ast.walk(tree)
                   if isinstance(n, ast.FunctionDef) and n.name == "_run_ffmpeg")
@@ -556,7 +557,7 @@ def test_the_edge_runner_refuses_when_nothing_is_pinned(monkeypatch, tmp_path):
     """Behavioural companion: the rewrite inherits the refusal."""
     monkeypatch.setenv("PATH", "")
     ffmpeg_utils.refresh()
-    from tts.epub2tts_edge import epub2tts_edge
+    from act.features.tts.edge import epub2tts_edge
 
     with pytest.raises(ffmpeg_utils.FFmpegUnavailable):
         epub2tts_edge._run_ffmpeg(["ffmpeg", "-version"])

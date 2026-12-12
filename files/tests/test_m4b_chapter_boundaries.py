@@ -23,11 +23,11 @@ from pathlib import Path, PurePath
 import numpy as np
 import pytest
 
-from shared import ffmpeg_utils
-from shared.importing import ImportedFile, ImportRoot
-from m4b import m4b_chapters, m4b_commands, m4b_probe
-from m4b.maker import m4b_maker_plan as mp
-from m4b.maker import m4b_maker_processing as proc
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core.importing.importing import ImportedFile, ImportRoot
+from act.media.m4b import chapters as m4b_chapters, commands as m4b_commands, probe as m4b_probe
+from act.features.m4b_maker import plan as mp
+from act.features.m4b_maker import processing as proc
 
 from test_m4b_maker_processing import _IDS, book, build, plan, require_ffmpeg, reserve, sources, workspace  # noqa: F401
 

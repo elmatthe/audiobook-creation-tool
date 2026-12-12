@@ -31,10 +31,10 @@ SHA = "b" * 40
 
 @pytest.fixture(scope="module")
 def copy_world(tmp_path_factory):
-    """A disposable copy of the committed ``scripts/`` in a scratch folder, and what its own code says about it."""
+    """A disposable copy of the tracked ``src/`` in a scratch folder, and what its own code says about it."""
     work = Path(os.path.realpath(tmp_path_factory.mktemp("cdd")))
     copy = work / "copy" / "app"
-    listed = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--", "scripts"], capture_output=True, check=True).stdout
+    listed = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--", "src"], capture_output=True, check=True).stdout
     for name in [item for item in listed.decode("utf-8").split("\0") if item]:
         (copy / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO_ROOT / name, copy / name)
@@ -92,7 +92,7 @@ def test_a_state_folder_inside_a_target_or_outside_the_copy_is_refused(copy_worl
 
 
 def test_a_helper_that_is_not_the_copys_own_is_refused(copy_world):
-    real_helper = str(REPO_ROOT / "scripts" / "shared" / "cleanup_worker.py")
+    real_helper = str(REPO_ROOT / "src" / "act" / "runtime" / "maintenance" / "cleanup_worker.py")
     assert any("cleanup helper" in p for p in judge(copy_world, facts=with_fact(copy_world, coordinator_script=real_helper)))
 
 
@@ -122,10 +122,10 @@ def test_a_link_the_journey_did_not_seed_or_one_into_the_checkout_is_refused(cop
 # --------------------------------------------------------------------------------------------------------------------- #
 BEFORE = {"env/.venv/pyvenv.cfg": "sha256:1", "env/.venv/bin/escape-file-link": "link:/s/sentinel.txt", "files/bin/tool.bin": "sha256:2",
           "files/runtime-data/models/blob": "sha256:3", "files/runtime-data/logs/session_2026-01-01.log": "sha256:4",
-          "files/runtime-data/logs/app_now.log": "sha256:5", "files/keep-me.txt": "sha256:6", "scripts/launcher.py": "sha256:7"}
+          "files/runtime-data/logs/app_now.log": "sha256:5", "files/keep-me.txt": "sha256:6", "src/act/app/launcher.py": "sha256:7"}
 GOOD_AFTER = {"files/bin/": "dir", "files/runtime-data/models/": "dir", "files/runtime-data/logs/session_2026-01-01.log": "sha256:4",
               "files/runtime-data/logs/app_now.log": "sha256:5b", "files/runtime-data/maintenance/cleanup-result.json": "sha256:8",
-              "files/keep-me.txt": "sha256:6", "scripts/launcher.py": "sha256:7"}
+              "files/keep-me.txt": "sha256:6", "src/act/app/launcher.py": "sha256:7"}
 PINNED = ["files/runtime-data/logs/session_2026-01-01.log"]
 
 
@@ -143,7 +143,7 @@ def test_an_incomplete_cleanup_cannot_pass():
 def test_an_unticked_or_protected_entry_changed_or_removed_cannot_pass():
     changed_log = {**GOOD_AFTER, "files/runtime-data/logs/session_2026-01-01.log": "sha256:x"}
     assert any("changed" in p for p in cj.outcome_problems(BEFORE, changed_log, pinned=PINNED))
-    removed_code = {key: value for key, value in GOOD_AFTER.items() if key != "scripts/launcher.py"}
+    removed_code = {key: value for key, value in GOOD_AFTER.items() if key != "src/act/app/launcher.py"}
     assert any("removed" in p for p in cj.outcome_problems(BEFORE, removed_code, pinned=PINNED))
 
 
@@ -154,7 +154,7 @@ def test_something_new_outside_where_the_application_writes_cannot_pass():
 
 
 def test_only_the_engine_leases_own_empty_locks_may_appear_and_they_are_its_names():
-    from shared import engine_lease
+    from act.runtime.env import leases as engine_lease
 
     # v0.9.0 P01-C: the lease takes the common setup.lock and OmniVoice's two; the retired Qwen3 engine's own two locks
     # are no longer its names. v0.9.0 P01-E: setup.lock is in files/runtime-data/locks (engine_lease.setup_lock_dir), so a

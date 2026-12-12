@@ -39,10 +39,11 @@ from pathlib import Path
 
 import pytest
 
-from shared import ffmpeg_utils, metadata
-from shared import subprocess_utils as sp
-from shared.cancellation import ConversionCancelled
-from tts.epub2tts_edge import epub2tts_edge as edge
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.media import metadata
+from act.runtime.process import subprocess_utils as sp
+from act.core.cancellation import ConversionCancelled
+from act.features.tts.edge import epub2tts_edge as edge
 
 import edge_cli_m4b_child as cli
 import source_probe
@@ -61,7 +62,7 @@ from test_m4b_metadata_workflow import _ff, require_ffmpeg
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows console and process identity")
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "src"
 SPEAKER = "en-US-SteffanNeural"
 #: Three chapters of tone (seconds); one title needs FFMETADATA escaping, one is outside cp1252.
 CHAPTERS = (("Opening", 10), ("Middle; a=b", 10), ("終わり", 10))
@@ -488,7 +489,7 @@ def test_the_command_line_saves_a_whole_m4b_and_exits_0(tmp_path, book, sentinel
 
 
 def test_each_m4b_step_runs_supervised_with_its_deadline_inside_the_ctrl_c_scope():
-    tree_ = source_probe.module("tts/epub2tts_edge/epub2tts_edge.py")
+    tree_ = source_probe.module("act/features/tts/edge/epub2tts_edge.py")
     functions = {node.name: node for node in tree_.body if isinstance(node, ast.FunctionDef)}
     runner = functions["_run_ffmpeg"]
     via_sp = {node.func.attr for node in ast.walk(runner) if isinstance(node, ast.Call)

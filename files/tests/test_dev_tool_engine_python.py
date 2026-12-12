@@ -19,7 +19,7 @@ if str(DEV_TOOLS) not in sys.path:
     sys.path.insert(0, str(DEV_TOOLS))
 
 import engine_python  # noqa: E402
-from shared import engine_env  # noqa: E402
+from act.runtime.env import engine_env  # noqa: E402
 
 
 def test_a_module_importable_here_runs_the_step_here():
@@ -47,7 +47,7 @@ def test_where_the_engine_is_not_offered_it_says_so_instead_of_asking_for_an_ins
     """v0.8.2 Phase 6 macOS acceptance: a Mac was told to "install the chatterbox voices first", which it cannot. (The
     engine a platform does not offer is Kokoro here, made so by the stand-in policy, since Chatterbox Turbo was removed
     in v0.9.0 P01-D.)"""
-    from shared import engine_policy
+    from act.runtime import engine_policy
 
     monkeypatch.setattr(engine_policy, "is_offered", lambda engine, platform=None: engine != "kokoro")
     calls = []

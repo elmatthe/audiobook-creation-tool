@@ -273,7 +273,7 @@ def test_a_symbol_that_does_not_exist_is_refused(tmp_path):
 def test_every_real_application_source_file_is_named_and_a_new_one_is_caught():
     coverage = _real()[0]
     paths = inventory.source_paths()
-    assert "scripts/mp3/mp3_tool.py" in paths and "coverage.json" not in paths
+    assert "src/act/features/mp3/panel.py" in paths and "coverage.json" not in paths
     assert model.unmapped_source_problems(coverage, paths) == [], "the no-change control: the real source against the real map"
     problems = model.unmapped_source_problems(coverage, [*paths, "scripts/mp3/a_new_module.py"])
     assert problems == ["scripts/mp3/a_new_module.py: no feature names this source file, so what it does is outside the inventory"]

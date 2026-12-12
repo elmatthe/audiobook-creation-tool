@@ -56,24 +56,24 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import config as shared_config  # noqa: E402
-from shared import image_capabilities as caps  # noqa: E402
-from shared import job_control as jc  # noqa: E402
-from shared import output_paths as op  # noqa: E402
-from shared import settings as app_settings  # noqa: E402
-from shared.cancellation import ConversionCancelled  # noqa: E402
-from shared.import_coordination import (  # noqa: E402
+from act.core import config as shared_config  # noqa: E402
+from act.media import image_capabilities as caps  # noqa: E402
+from act.core import jobs as jc  # noqa: E402
+from act.core import output_paths as op  # noqa: E402
+from act.core import settings as app_settings  # noqa: E402
+from act.core.cancellation import ConversionCancelled  # noqa: E402
+from act.core.importing.import_coordination import (  # noqa: E402
     ImportCancellation,
     ImportCoordinator,
     ImportPhase,
     OutcomeStatus,
 )
-from shared.importing import (  # noqa: E402
+from act.core.importing.importing import (  # noqa: E402
     CommitStatus,
     ImportedFileManager,
     validate_direct_files,
 )
-from shared.job_control import (  # noqa: E402
+from act.core.jobs import (  # noqa: E402
     EventVerdict,
     IllegalJobTransition,
     JobContractError,
@@ -84,8 +84,8 @@ from shared.job_control import (  # noqa: E402
     project_summary,
 )
 
-from artwork import cover_resizer as cr  # noqa: E402
-from tts import epub2tts_gui as tts_module  # noqa: E402
+from act.features.cover_image import panel as cr  # noqa: E402
+from act.features.tts import panel as tts_module  # noqa: E402
 
 from test_import_coordination import (  # noqa: E402
     ControlledScanner,
@@ -140,7 +140,7 @@ def output_base(tmp_path, monkeypatch):
 @pytest.fixture()
 def stubs(monkeypatch):
     """Every TTS engine entry point replaced. Nothing synthesises or downloads."""
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
     monkeypatch.setattr(tts_module, "ensure_punkt", lambda: None)

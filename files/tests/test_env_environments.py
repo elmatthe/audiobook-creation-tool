@@ -29,10 +29,12 @@ import pytest
 
 import conftest
 import ownership_support
-from shared import (bootstrap, cleanup_worker, engine_env, env_paths, kokoro_env, maintenance,
-                    optional_setup_protocol, uv_runner, venv_layout)
-from tts import omnivoice_runtime
-from tts.engines import registry
+from act.runtime.bootstrap import bootstrap
+from act.runtime.maintenance import cleanup_worker, maintenance
+from act.runtime.env import engine_env, env_paths, kokoro_env, uv as uv_runner, venv_layout
+from act.runtime.setup import protocol as optional_setup_protocol
+from act.features.tts.engines.omnivoice import runtime as omnivoice_runtime
+from act.runtime import engines as registry
 
 REPO = Path(__file__).resolve().parents[2]
 BAT = REPO / "Setup_and_Run-audiobook-creation-tool.bat"
@@ -156,9 +158,10 @@ def launcher_copy(tmp_path):
     if sys.platform != "win32":
         pytest.skip("cmd.exe is needed")
     root = tmp_path / "ACT"
-    (root / "scripts" / "shared").mkdir(parents=True)
+    stage0 = root / "src" / "act" / "runtime" / "stage0"  # where the launcher runs stage 0 from (P04-B/C)
+    stage0.mkdir(parents=True)
     (root / BAT.name).write_bytes(BAT.read_bytes())
-    (root / "scripts" / "shared" / "bootstrap_host.ps1").write_text(_STAGE_ZERO_CANCELS, encoding="ascii")
+    (stage0 / "bootstrap_host.ps1").write_text(_STAGE_ZERO_CANCELS, encoding="ascii")
     return root
 
 
@@ -477,7 +480,7 @@ def test_clear_downloaded_data_removes_exactly_env_venv(tmp_path):
     root = tmp_path / "ACT"
     for name in ("config.toml", "README.md", "files/runtime-data/settings.json", "md-instructions/Briefing.md"):
         _write(root.joinpath(*name.split("/")))
-    (root / "scripts" / "shared").mkdir(parents=True)
+    (root / "src" / "act" / "runtime" / "maintenance").mkdir(parents=True)  # the app's source (P04-B/C layout)
     (root / "files" / "tests").mkdir(parents=True)
     _write(root / "env" / ".venv" / "pyvenv.cfg")
     _write(root / "env" / ".venv" / "Lib" / "site-packages" / "thing.py")
@@ -506,7 +509,7 @@ def test_clear_downloaded_data_removes_exactly_env_venv(tmp_path):
 def test_clear_downloaded_data_refuses_env_reached_through_a_link(tmp_path):
     root, foreign = tmp_path / "ACT", tmp_path / "foreign env"
     _write(foreign / ".venv" / "pyvenv.cfg")
-    (root / "scripts").mkdir(parents=True)
+    (root / "src").mkdir(parents=True)
     _link(root / "env", foreign)
     try:
         before = _tree(foreign)

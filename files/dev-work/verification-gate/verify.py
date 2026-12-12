@@ -96,15 +96,15 @@ from helpers import inventory as inventory_tools  # noqa: E402
 if not _on_path:
     sys.path.remove(str(GATE_DIR))
 
-SCRIPTS_DIR = REPO_ROOT / "scripts"
+SOURCE_ROOT = REPO_ROOT / "src"
 # The pytest suite is dev-only and lives under files/tests/ (not shipped).
 TESTS_DIR = REPO_ROOT / "files" / "tests"
 MD_DIR = REPO_ROOT / "md-instructions"
 CHANGELOG = MD_DIR / "Changelog.md"
 BRIEFING = MD_DIR / "Briefing.md"
 CONFIG_FILE = REPO_ROOT / "config.toml"
-# scripts is the application's import root.
-IMPORT_ROOT = SCRIPTS_DIR
+# Application imports resolve from this checkout's src directory.
+IMPORT_ROOT = SOURCE_ROOT
 # Every run owns one new child of this folder (ignored).
 OUTPUTS_ROOT = GATE_DIR / "outputs"
 # A run's disposable scratch (pytest basetemp, TEMP, pytest cache) is one new child of this folder, in the system temp folder
@@ -212,14 +212,14 @@ class PolicyError(ValueError):
 
 
 def uv_projects() -> list[Path]:
-    """The app's base project and every engine's own (``tts.engines.registry`` names them). A synthetic gate fixture
+    """The app's base project and every engine's own (``act.runtime.engines`` names them). A synthetic gate fixture
     carries no engine registry: its base project is its only one."""
-    base = REPO_ROOT / "env"  # shared.env_paths.base_project; spelled here so a synthetic fixture needs no application
-    if not (IMPORT_ROOT / "tts" / "engines" / "registry.py").is_file():
+    base = REPO_ROOT / "env"  # act.runtime.env.env_paths.base_project; spelled here so a synthetic fixture needs no application
+    if not (IMPORT_ROOT / "act" / "runtime" / "engines.py").is_file():
         return [base]
     if str(IMPORT_ROOT) not in sys.path:
         sys.path.insert(0, str(IMPORT_ROOT))
-    from tts.engines import registry
+    from act.runtime import engines as registry
 
     return [base] + [REPO_ROOT.joinpath(*item.project.split("/")) for item in registry.DEFINITIONS if item.project]
 
@@ -279,7 +279,7 @@ def check_requirements(projects: list | None = None) -> tuple[str, bool, str]:
     if routine_context.synthetic_fixture(REPO_ROOT) is not None:  # a test's declared tree: no uv of its own
         return _pass("deps", f"{len(projects)} uv project(s) exactly pinned; uv lock --check NOT RUN "
                              "(a declared synthetic gate fixture)")
-    from shared import uv_runner
+    from act.runtime.env import uv as uv_runner
 
     problem = uv_runner.uv_problem(REPO_ROOT)
     if problem:
@@ -407,8 +407,8 @@ def check_config(
     if str(IMPORT_ROOT) not in sys.path:
         sys.path.insert(0, str(IMPORT_ROOT))
     try:
-        from shared import config as shared_config
-        from shared.version import VERSION
+        from act.core import config as shared_config
+        from act.core.version import VERSION
     except Exception as exc:  # noqa: BLE001 - report, never crash the gate
         return _fail("config", f"could not import the configuration loader: {exc}")
 
@@ -1353,7 +1353,7 @@ class GateRun:
             self.check("import-smoke", "FAIL", f"verification.json quick.import_smoke is not a list of module names: {modules}")
             return
         scratch = self.scratch("i")
-        code = f"import sys; sys.path.insert(0, {str(SCRIPTS_DIR)!r}); " + "; ".join(f"import {name}" for name in modules)
+        code = f"import sys; sys.path.insert(0, {str(SOURCE_ROOT)!r}); " + "; ".join(f"import {name}" for name in modules)
         log = self.directory / "logs" / "import-smoke.log"
         result = self.supervise("preflight", [sys.executable, "-I", "-B", "-c", code], log=log,
                                 env=self.stage_env(scratch / "t"))

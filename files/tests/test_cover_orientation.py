@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageOps
 
-from artwork import cover_resizer as cr
+from act.features.cover_image import panel as cr
 
 ORIENTATION = 0x0112
 RED = (255, 0, 0)
@@ -91,7 +91,7 @@ def test_details_report_the_dimensions_the_user_sees(tmp_path, orientation, show
 
 
 def test_a_heic_is_not_turned_twice(tmp_path):
-    from shared import image_capabilities
+    from act.media import image_capabilities
 
     if not image_capabilities.heif_capability().encode:
         pytest.skip("HEIF cannot be encoded on this machine")

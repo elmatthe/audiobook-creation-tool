@@ -6,7 +6,7 @@ Part of the ACT feature map (`README.md`). Written in v0.7.2 Phase 4 from the so
 
 Cover Image turns a batch of pictures into square audiobook covers. The user imports images (files or folders), picks a target size and either letterboxing (keep the whole picture on a black square) or center crop, chooses where the results go, and presses **Resize Covers**. By default each run writes into its own numbered run folder and never touches the sources; the user can instead save numbered copies beside the sources or, behind a per-run confirmation, replace the originals. The panel is built from the shared importing, job-control and log foundations, with a Cover-only three-view source browser.
 
-Source: `scripts/artwork/cover_resizer.py` (the panel `CoverResizerUI`, the browser `CoverBrowser`, the replacement dialog, the image logic `resize_for_audiobook`, and the standalone `main`), with `scripts/artwork/__init__.py` as the package marker. HEIC/HEIF availability comes from `scripts/shared/image_capabilities.py`; run folders, numbered names and safe replacement come from `scripts/shared/output_paths.py`.
+Source: `src/act/features/cover_image/panel.py` (the panel `CoverResizerUI`, the browser `CoverBrowser`, the replacement dialog, the image logic `resize_for_audiobook`, and the standalone `main`), with `src/act/features/cover_image/__init__.py` as the package marker. HEIC/HEIF availability comes from `src/act/media/image_capabilities.py`; run folders, numbered names and safe replacement come from `src/act/core/output_paths.py`.
 
 ### Open the Cover Image panel and its first-open defaults
 `ACT.COVER.OPEN`

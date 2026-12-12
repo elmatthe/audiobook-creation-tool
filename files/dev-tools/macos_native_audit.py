@@ -86,11 +86,11 @@ SIGNING_EXCEPTIONS = (
 
 
 def _macho():
-    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    sys.path.insert(0, str(REPO_ROOT / "src"))
     try:
-        from shared import macho
+        from act.media.ffmpeg import macho
     finally:
-        sys.path.remove(str(REPO_ROOT / "scripts"))
+        sys.path.remove(str(REPO_ROOT / "src"))
     return macho
 
 

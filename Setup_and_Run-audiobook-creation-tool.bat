@@ -6,7 +6,7 @@ REM  Double-click this file. The FIRST time it runs it installs everything
 REM  (a private Python environment + audio libraries + ffmpeg) using a small
 REM  setup window. EVERY time after that it just opens the app instantly with
 REM  no console window. All the real work lives in:
-REM      scripts\shared\bootstrap.py
+REM      src\act\runtime\bootstrap\__main__.py
 REM
 REM  This file deliberately knows nothing about Python versions, ssl or Tk.
 REM  Deciding whether the environment is healthy is bootstrap's job; all this
@@ -16,10 +16,10 @@ REM ============================================================================
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-set "BOOTSTRAP=scripts\shared\bootstrap.py"
+set "BOOTSTRAP=src\act\runtime\bootstrap\__main__.py"
 set "REPAIR="
 REM The app's own Python: exactly the pinned build's folder (keep in step with
-REM scripts\shared\uv_runner.py and env_paths.py; a test holds them together).
+REM src\act\runtime\env\uv.py and env_paths.py; a test holds them together).
 REM v0.9.0 P03-B: the app's tools live in env\ (env\python, env\uv, env\cache).
 set "APP_PY_HOME=env\python\cpython-3.12.15-windows-x86_64-none"
 set "APP_PY=%APP_PY_HOME%\python.exe"
@@ -122,7 +122,7 @@ echo.
 
 REM ---------------------------------------------------------------------------
 REM  First run, or an environment repair: we need a proven Python outside the venv.
-REM  Stage 0 (scripts\shared\bootstrap_host.ps1) uses the app's OWN pinned uv and
+REM  Stage 0 (src\act\runtime\stage0\bootstrap_host.ps1) uses the app's OWN pinned uv and
 REM  Python in env\uv and env\python, proved by RUNNING it (the pinned build with
 REM  ssl, venv and Tk), or - only after asking - downloads the pinned, hash-verified
 REM  uv and standalone Python archive into that folder and lets uv install the
@@ -146,7 +146,7 @@ REM Windows PowerShell 5.1 must load its own modules: a PowerShell 7 module path
 REM was started in stops some of them loading (Get-FileHash, found 2026-10-31). Without the variable, 5.1 uses its
 REM defaults. Local to this file (setlocal above).
 set "PSModulePath="
-powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\shared\bootstrap_host.ps1" -OutFile "%PYFILE%"
+powershell -NoProfile -ExecutionPolicy Bypass -File "src\act\runtime\stage0\bootstrap_host.ps1" -OutFile "%PYFILE%"
 set "HOSTRC=%errorlevel%"
 if "%HOSTRC%"=="2" (
     echo.
@@ -160,13 +160,13 @@ if "%HOSTRC%"=="0" if exist "%PYFILE%" for /f "usebackq delims=" %%P in ("%PYFIL
 
 REM PowerShell itself could not run (for example, scripts are blocked by an IT
 REM policy): do the same with Windows' own curl.exe, certutil and tar.exe
-REM (scripts\shared\bootstrap_host_fallback.cmd; owner decision D-6). Never a
+REM (src\act\runtime\stage0\bootstrap_host_fallback.cmd; owner decision D-6). Never a
 REM Python that merely happens to be on this computer.
 if defined PYCMD goto havepython
 if "%HOSTRC%"=="3" goto havepython
 if "%HOSTRC%"=="0" goto havepython
 echo PowerShell could not run here; setting the app up with Windows' own tools instead...
-call "scripts\shared\bootstrap_host_fallback.cmd" "%PYFILE%"
+call "src\act\runtime\stage0\bootstrap_host_fallback.cmd" "%PYFILE%"
 set "HOSTRC=%errorlevel%"
 if "%HOSTRC%"=="2" (
     echo.

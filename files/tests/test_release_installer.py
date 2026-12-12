@@ -15,13 +15,13 @@ from pathlib import Path
 
 import pytest
 
-from shared import optional_setup_client as client
-from shared import optional_setup_protocol as proto
-from tts import model_assets as assets
-from tts import optional_setup as osu
-from tts import optional_setup_acquire as osa
-from tts import runtime_support
-from tts import voice_install
+from act.runtime.setup import client
+from act.runtime.setup import protocol as proto
+from act.runtime.setup import model_assets as assets
+from act.runtime.setup import planner as osu
+from act.runtime.setup import acquire as osa
+from act.runtime import support as runtime_support
+from act.features.tts import voice_install
 
 from test_optional_setup_acquisition import (FakePip, acquirer, hub_path, install, no_sleep, server)  # noqa: F401
 from test_optional_tts_setup import (K, OV, SESSION, facts, run_main, sandbox, tiny_assets, world)  # noqa: F401
@@ -203,7 +203,7 @@ def _needs_install_plan(world):
 
 
 def test_the_panel_installs_once_after_one_click_and_never_on_skip(world, tk_root):  # noqa: F811
-    from shared.optional_setup_panel import OptionalSetupPanel
+    from act.ui.setup_panel import OptionalSetupPanel
     plan = _needs_install_plan(world)
     installs, outcomes = [], []
 
@@ -241,13 +241,13 @@ def test_the_panel_installs_once_after_one_click_and_never_on_skip(world, tk_roo
 # Install & Continue in the TTS panel
 # --------------------------------------------------------------------------- #
 def _kokoro_label():
-    from tts import voice_registry as vr
+    from act.features.tts import voices as vr
     return next(v.display_label for v in vr.VOICES if v.backend == "kokoro")
 
 
 def test_install_and_continue_resumes_the_frozen_run_exactly_once(make_panel, output_base, tmp_path,  # noqa: F811
                                                                   monkeypatch):
-    from tts import epub2tts_gui as panel_module
+    from act.features.tts import panel as panel_module
     installed = {"done": False}
     dialogs = []
 
@@ -257,7 +257,7 @@ def test_install_and_continue_resumes_the_frozen_run_exactly_once(make_panel, ou
     def dialog(panel, component, reason):
         dialogs.append(component)
         assert not output_base.exists() or not any(output_base.iterdir())  # nothing reserved before installing
-        from tts import voice_registry as vr
+        from act.features.tts import voices as vr
         panel.selected_voice_label.set(vr.DEFAULT_VOICE_LABEL)  # a later change is never read again
         installed["done"] = True
         return {"state": "installed", "verified": [component]}
@@ -275,7 +275,7 @@ def test_install_and_continue_resumes_the_frozen_run_exactly_once(make_panel, ou
 
 def test_a_skipped_install_abandons_the_run_and_creates_nothing(make_panel, output_base, tmp_path,  # noqa: F811
                                                                monkeypatch):
-    from tts import epub2tts_gui as panel_module
+    from act.features.tts import panel as panel_module
     told = []
     monkeypatch.setattr(panel_module.messagebox, "showinfo", lambda *a, **k: told.append(a))
     panel, _chosen = direct_panel(make_panel, tmp_path, "book.txt",
@@ -295,8 +295,8 @@ def test_every_installer_location_is_inside_the_approved_environment_folders_or_
     """The owner's 2026-10-30 layout, with the approved A1 sibling folder for independent engine environments
     (2026-11-27, v0.8.2 Phase 5A): ``.venv-engines/<engine>``, never another new top-level folder; since v0.9.0 P03-C
     under ``env/``, beside the base environment."""
-    from shared import kokoro_env
-    from tts import omnivoice_runtime as ov
+    from act.runtime.env import kokoro_env
+    from act.features.tts.engines.omnivoice import runtime as ov
 
     root = runtime_support.repo_root()
     # (v0.9.0 P01-C: pinned with the Qwen3 engine's places until it was removed, and with Chatterbox Turbo's until
@@ -314,7 +314,7 @@ def test_every_installer_location_is_inside_the_approved_environment_folders_or_
 # A copy extracted too deep for Windows is refused before anything is installed
 # --------------------------------------------------------------------------- #
 def test_the_install_folder_depth_limit_follows_windows_long_path_support(monkeypatch):
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
     monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
     with_long = bootstrap.WINDOWS_MAX_PATH - bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS
     without = bootstrap.WINDOWS_MAX_PATH - bootstrap.DEEPEST_FILE_CHARS
@@ -333,7 +333,7 @@ def test_the_install_folder_depth_limit_follows_windows_long_path_support(monkey
 
 
 def test_first_run_setup_refuses_a_too_deep_folder_before_touching_anything(monkeypatch, tmp_path):
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
     monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / "env" / ".venv")
     monkeypatch.setattr(bootstrap, "install_path_problem", lambda *a, **k: "too deep")
     monkeypatch.setattr(bootstrap, "_take_engine_lease", lambda *a, **k: pytest.fail("setup went ahead"))
@@ -352,7 +352,7 @@ def test_first_run_setup_refuses_a_too_deep_folder_before_touching_anything(monk
 
 def test_a_source_changed_during_the_install_is_never_narrated_silently(make_panel, output_base, tmp_path,  # noqa: F811
                                                                          monkeypatch):
-    from tts import epub2tts_gui as panel_module
+    from act.features.tts import panel as panel_module
     told = []
     monkeypatch.setattr(panel_module.messagebox, "showinfo", lambda *a, **k: told.append(a))
     state = {"installed": False}
@@ -374,7 +374,7 @@ def test_a_source_changed_during_the_install_is_never_narrated_silently(make_pan
 
 def test_closing_the_panel_during_the_install_abandons_the_run_even_when_the_install_succeeds(
         make_panel, output_base, tmp_path, monkeypatch):  # noqa: F811
-    from tts import epub2tts_gui as panel_module
+    from act.features.tts import panel as panel_module
     for name in ("showinfo", "showwarning", "showerror"):
         monkeypatch.setattr(panel_module.messagebox, name, lambda *a, **k: pytest.fail("a closed panel spoke"))
     state = {"installed": False}
@@ -396,7 +396,7 @@ def test_closing_the_panel_during_the_install_abandons_the_run_even_when_the_ins
 
 def test_a_second_create_while_an_install_is_pending_opens_nothing_and_starts_nothing(
         make_panel, output_base, tmp_path, monkeypatch):  # noqa: F811
-    from tts import epub2tts_gui as panel_module
+    from act.features.tts import panel as panel_module
     dialogs = []
     state = {"installed": False}
 
@@ -427,7 +427,7 @@ BLOCKED = "DLL load failed while importing x: An Application Control policy has 
 
 
 def test_a_health_proof_is_repeated_only_while_windows_is_still_evaluating_new_files():
-    from tts import optional_setup_health as osh
+    from act.runtime.setup import health as osh
     answers = [(False, BLOCKED), (False, BLOCKED), (True, "ok")]
     assert osh.retry_application_control(lambda: answers.pop(0), lambda: False) == (True, "ok") and answers == []
     other = [(False, "ImportError: No module named kokoro"), (True, "ok")]
@@ -444,8 +444,8 @@ def test_the_engine_probe_retries_an_application_control_block_and_nothing_else(
     """(v0.9.0 P01-C: was the Qwen3 engine's probe; OmniVoice's proof follows the same rule.)"""
     import types
 
-    from tts import omnivoice_runtime as ov
-    from tts import omnivoice_setup as ovs
+    from act.features.tts.engines.omnivoice import runtime as ov
+    from act.features.tts.engines.omnivoice import setup as ovs
 
     monkeypatch.setattr(ov, "device_policy", lambda: types.SimpleNamespace(device="cuda"))  # no hardware is asked
     attempts = []

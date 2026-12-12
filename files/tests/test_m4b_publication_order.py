@@ -37,16 +37,16 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import job_control as jc  # noqa: E402
-from shared import output_paths  # noqa: E402
-from shared import subprocess_utils as sp  # noqa: E402
-from shared.cancellation import ConversionCancelled  # noqa: E402
+from act.core import jobs as jc  # noqa: E402
+from act.core import output_paths  # noqa: E402
+from act.runtime.process import subprocess_utils as sp  # noqa: E402
+from act.core.cancellation import ConversionCancelled  # noqa: E402
 
-from m4b import m4b_execution  # noqa: E402
-from m4b.converter import m4b_converter  # noqa: E402
-from m4b.converter.m4b_metadata import MetadataMode  # noqa: E402
-from m4b.converter.m4b_plan import ConversionMode  # noqa: E402
-from m4b.m4b_execution import CommitGate, ProcessResult, SegmentWork, convert_segment  # noqa: E402
+from act.media.m4b import execution as m4b_execution  # noqa: E402
+from act.features.m4b_converter import panel as m4b_converter  # noqa: E402
+from act.features.m4b_converter.metadata import MetadataMode  # noqa: E402
+from act.features.m4b_converter.plan import ConversionMode  # noqa: E402
+from act.media.m4b.execution import CommitGate, ProcessResult, SegmentWork, convert_segment  # noqa: E402
 
 from test_m4b_continuous import _ThreadShim, make_book  # noqa: E402
 from test_m4b_conversion_plan import StubThread, _reservation  # noqa: E402
@@ -55,7 +55,7 @@ from test_m4b_converter_jobs import logger, make_panel, output_base, run_env, tk
 from test_m4b_metadata import require_ffmpeg  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-EXECUTION_SOURCE = REPO_ROOT / "scripts" / "m4b" / "m4b_execution.py"
+EXECUTION_SOURCE = REPO_ROOT / "src" / "act" / "media" / "m4b" / "execution.py"
 
 #: Every wait is bounded, so a defect fails rather than hangs.
 WAIT = 20.0

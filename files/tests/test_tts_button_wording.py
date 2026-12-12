@@ -31,7 +31,7 @@ def _strings(tree: ast.AST) -> list[str]:
 
 def _run_button_label() -> str:
     """The text of the button whose command is ``self.run_job``, read from the panel's source."""
-    for node in ast.walk(module("tts/epub2tts_gui.py")):
+    for node in ast.walk(module("act/features/tts/panel.py")):
         if not (isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "Button"):
             continue
         keywords = {keyword.arg: keyword.value for keyword in node.keywords}

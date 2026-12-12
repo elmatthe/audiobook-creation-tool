@@ -16,11 +16,11 @@ import sys
 import textwrap
 from pathlib import Path
 
-from shared import engine_lease as el
-from shared import venv_layout
+from act.runtime.env import leases as el
+from act.runtime.env import venv_layout
 
-#: The app's ``scripts/`` folder, which a real holder process imports the app from.
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+#: The app's ``src/`` folder, which a real holder process imports the app from.
+SOURCE_ROOT = Path(__file__).resolve().parents[2] / "src"
 
 
 # --------------------------------------------------------------------------- #
@@ -32,7 +32,7 @@ def make_managed_python(root: Path, monkeypatch, platform: str = "win32") -> Pat
 
     Laid out as on *platform*. The default is Windows, which the suites that answer Windows rely on; a test that lets
     the production checks judge the stand-in by the real host passes ``sys.platform`` (v0.9.0 P03-D-R1)."""
-    from shared import uv_runner
+    from act.runtime.env import uv as uv_runner
     home = uv_runner.managed_python_home(root, platform)
     python = uv_runner.managed_python(root, platform)  # python.exe, or bin/python3.12 off Windows
     python.parent.mkdir(parents=True, exist_ok=True)
@@ -68,7 +68,7 @@ def make_uv_engine(env: Path, root: Path, platform: str = "win32") -> Path:
 
     *platform* as for :func:`make_managed_python`: Windows has a launcher file for an interpreter; elsewhere uv's is a
     link to the managed Python, which must be there first."""
-    from shared import uv_runner
+    from act.runtime.env import uv as uv_runner
     python = venv_layout.interpreter(env)
     python.parent.mkdir(parents=True, exist_ok=True)
     if platform == "win32":
@@ -84,7 +84,7 @@ def make_uv_engine(env: Path, root: Path, platform: str = "win32") -> Path:
 def record_engine(root: Path, key: str) -> None:
     """Record the folder at *key*'s place as the one this copy made -- what ``engine_env.new_environment`` records
     (v0.9.0 P02-C: nothing about a folder makes it this copy's own except that record)."""
-    from shared import engine_env, env_ownership
+    from act.runtime.env import engine_env, env_ownership
     folder = engine_env.env_dir(root, key)
     identity = env_ownership.directory_identity(folder, root)
     assert identity is not None, f"{folder} cannot be identified"
@@ -96,7 +96,7 @@ def record_engine(root: Path, key: str) -> None:
 
 def make_own_engine(root: Path, key: str) -> Path:
     """:func:`make_uv_engine` at *key*'s own place, recorded as the one this copy made."""
-    from shared import engine_env
+    from act.runtime.env import engine_env
     env = make_uv_engine(engine_env.env_dir(root, key), root)
     record_engine(root, key)
     return env
@@ -151,7 +151,7 @@ _FREE_PROBE = textwrap.dedent("""
     import json, sys
     from pathlib import Path
     sys.path.insert(0, sys.argv[1])
-    from shared import engine_lease as el
+    from act.runtime.env import leases as el
     out = {}
     for key, path in json.loads(sys.argv[2]):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -165,7 +165,7 @@ _FREE_PROBE = textwrap.dedent("""
 def lease_free(root: Path) -> dict[str, bool]:
     """Which of the lease's locks another process could take right now, as ``{"setup/setup.lock": True, ...}``."""
     pairs = [[list(key), str(path)] for key, path in lease_locks(root).items()]
-    proc = subprocess.run([sys.executable, "-c", _FREE_PROBE, str(SCRIPTS), json.dumps(pairs)], capture_output=True,
+    proc = subprocess.run([sys.executable, "-c", _FREE_PROBE, str(SOURCE_ROOT), json.dumps(pairs)], capture_output=True,
                           text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
@@ -181,11 +181,11 @@ _HOLDER = textwrap.dedent("""
     from pathlib import Path
     sys.path.insert(0, sys.argv[1])
     mode, root = sys.argv[2], Path(sys.argv[3])
-    from shared import engine_lease as el
-    from tts import runtime_support
+    from act.runtime.env import leases as el
+    from act.runtime import support as runtime_support
     runtime_support.repo_root = lambda: root
     if mode == "install":            # an optional install or repair of this copy: the common setup lock
-        from tts import setup_support
+        from act.runtime.setup import downloads as setup_support
         setup_support.InstallLock().acquire()
     elif mode == "lease":            # a repair or cleanup of this copy: the whole environment lease
         el.EnvironmentLease(root).take()
@@ -210,7 +210,7 @@ def held_by_another_process(mode: str, root: Path, *, kill: bool = False):
     """A separate Python process holding a real lock of the copy at *root* (see :data:`HOLDER_MODES`) until the block
     ends: its stdin is closed (a normal end), or with ``kill=True`` the process is killed (the OS drops its locks)."""
     assert mode in HOLDER_MODES, mode
-    proc = subprocess.Popen([sys.executable, "-c", _HOLDER, str(SCRIPTS), mode, str(root)],
+    proc = subprocess.Popen([sys.executable, "-c", _HOLDER, str(SOURCE_ROOT), mode, str(root)],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         line = proc.stdout.readline().strip()

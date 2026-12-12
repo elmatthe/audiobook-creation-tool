@@ -35,10 +35,10 @@ from unittest.mock import patch
 
 import pytest
 
-from shared import child_ownership as co
-from shared import subprocess_utils as sp
-from shared.cancellation import ConversionCancelled
-from shared.job_control import JobController
+from act.runtime.process import ownership as co
+from act.runtime.process import subprocess_utils as sp
+from act.core.cancellation import ConversionCancelled
+from act.core.jobs import JobController
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="POSIX containment is the Mac's")
 
@@ -88,7 +88,7 @@ def _marker_program(folder: Path, marker: Path) -> Path:
 
 
 def _ffmpeg() -> str:
-    from shared import ffmpeg_utils
+    from act.media.ffmpeg import utils as ffmpeg_utils
 
     if not ffmpeg_utils.have_ffmpeg():
         pytest.skip("requires the app's verified FFmpeg")
@@ -197,7 +197,7 @@ def test_control_without_the_take_back_the_late_gate_runs_and_the_run_is_failed_
 # =========================================================================== 2 (BLOCKER)
 
 def test_a_local_engine_worker_that_exits_on_cancel_leaves_no_same_group_helper(owner, tmp_path):
-    from tts import omnivoice_synth as synth
+    from act.features.tts.engines.omnivoice import synth
 
     controller = _controller("r3-local-worker")
     work = tmp_path / "job"
@@ -371,7 +371,7 @@ def test_a_cancelled_run_with_no_click_instant_gets_the_whole_stop_bound(owner):
 
 
 def test_a_packet_scan_that_cannot_be_stopped_returns_inside_the_bound_and_is_never_a_cancellation(owner, tmp_path):
-    from m4b import m4b_continuous as mc
+    from act.media.m4b import continuous as mc
 
     controller = _controller("r3-scan")
     probe = tmp_path / "ffprobe"
@@ -406,7 +406,7 @@ def test_a_packet_scan_that_cannot_be_stopped_returns_inside_the_bound_and_is_ne
 # =========================================================================== 7 (HIGH)
 
 def test_the_guardian_signals_a_leader_once_with_its_identity_read_right_before(monkeypatch):
-    from shared import child_guardian as cg
+    from act.runtime.process import guardian as cg
 
     now = {123: (100, 1)}
     seen = []
@@ -423,7 +423,7 @@ def test_the_guardian_signals_a_leader_once_with_its_identity_read_right_before(
 
 
 def test_the_guardian_hears_an_unregistration_written_before_its_trigger():
-    from shared import child_guardian as cg
+    from act.runtime.process import guardian as cg
 
     read, write = os.pipe()
     try:
@@ -495,7 +495,7 @@ def test_the_converter_asks_containment_before_it_settles_its_one_result():
 
     from source_probe import UNIVERSAL
 
-    tree = ast.parse((UNIVERSAL / "m4b/converter/m4b_converter.py").read_text(encoding="utf-8"))
+    tree = ast.parse((UNIVERSAL / "act/features/m4b_converter/panel.py").read_text(encoding="utf-8"))
     body = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_run_conversion")
     calls = [(n.lineno, getattr(n.func, "attr", getattr(n.func, "id", ""))) for n in ast.walk(body)
              if isinstance(n, ast.Call)]

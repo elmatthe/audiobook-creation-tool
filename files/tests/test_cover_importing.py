@@ -40,12 +40,12 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import image_capabilities as caps  # noqa: E402
-from shared.import_coordination import (  # noqa: E402
+from act.media import image_capabilities as caps  # noqa: E402
+from act.core.importing.import_coordination import (  # noqa: E402
     ImportCoordinator,
     OutcomeStatus,
 )
-from shared.importing import (  # noqa: E402
+from act.core.importing.importing import (  # noqa: E402
     ImportedFile,
     ProblemCategory,
     ScanOutcome,
@@ -53,7 +53,7 @@ from shared.importing import (  # noqa: E402
     scan_roots,
 )
 
-from artwork import cover_resizer  # noqa: E402
+from act.features.cover_image import panel as cover_resizer  # noqa: E402
 
 from test_import_coordination import (  # noqa: E402
     ControlledScanner,
@@ -65,7 +65,7 @@ from test_importing import make_config  # noqa: E402
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-PANEL_SOURCE = REPO_ROOT / "scripts" / "artwork" / "cover_resizer.py"
+PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "cover_image" / "panel.py"
 
 #: Every wait here is bounded so a deadlock fails rather than hangs.
 WAIT = 5.0
@@ -336,7 +336,7 @@ def test_add_files_goes_through_the_shared_direct_file_validation(
     make_panel, tmp_path, monkeypatch
 ):
     """Cover must not grow its own copy of ``validate_direct_files``."""
-    import shared.import_coordination as coordination
+    import act.core.importing.import_coordination as coordination
 
     seen: list[tuple] = []
     real = coordination.validate_direct_files
@@ -486,14 +486,14 @@ def test_the_configured_threshold_is_captured_onto_the_request(make_panel, tmp_p
 
 def test_the_shipped_default_threshold_is_still_one_thousand():
     """The number the next two tests are about, read from the committed file."""
-    from shared import config as shared_config
+    from act.core import config as shared_config
 
     effective = shared_config.get_effective()
     assert effective.importing.large_result_warning_threshold == 1000
 
 
 def test_a_result_over_one_thousand_asks_for_confirmation(make_panel, tmp_path):
-    from shared import config as shared_config
+    from act.core import config as shared_config
 
     root = tmp_path / "Covers"
     root.mkdir()
@@ -513,7 +513,7 @@ def test_a_result_over_one_thousand_asks_for_confirmation(make_panel, tmp_path):
 
 def test_a_result_exactly_at_the_threshold_does_not_ask(make_panel, tmp_path):
     """§6.7: equal to the threshold is not over it."""
-    from shared import config as shared_config
+    from act.core import config as shared_config
 
     root = tmp_path / "Covers"
     root.mkdir()
@@ -663,8 +663,8 @@ def test_a_list_that_changed_under_a_held_transaction_keeps_what_was_there(
 
 def _direct_result(panel, paths):
     """A committed-shaped result for *paths*, through the shared validator."""
-    from shared.import_coordination import validate_direct_files
-    from shared.importing import ImportRoot, RootKind
+    from act.core.importing.import_coordination import validate_direct_files
+    from act.core.importing.importing import ImportRoot, RootKind
 
     root = ImportRoot(root_id="root-late", path=None, order=0,
                       kind=RootKind.DIRECT_FILES)
@@ -972,7 +972,7 @@ def test_every_import_entry_point_is_fenced_to_the_owner_thread(make_panel):
     worker.join(WAIT)
     assert not worker.is_alive()
     assert len(failures) == 3
-    assert all(isinstance(exc, __import__("shared.job_ui", fromlist=["x"]).MainThreadError)
+    assert all(isinstance(exc, __import__("act.ui.job_ui", fromlist=["x"]).MainThreadError)
                for exc in failures)
 
 

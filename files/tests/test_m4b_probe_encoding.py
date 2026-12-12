@@ -25,7 +25,7 @@ text comes back **exactly**, and never merely that no exception was raised.
 
 **The fix.** ``check_output`` is asked for bytes, and the bytes go to
 ``json.loads``, which decodes JSON's own way (UTF-8/16/32, per RFC 4627) with no
-reference to the host locale. ``shared.metadata.read_chapter_titles`` has always
+reference to the host locale. ``act.media.metadata.read_chapter_titles`` has always
 done exactly this; the Converter's probe was the one that did not.
 
 Nothing here needs the private book. The unit payloads carry the real failing
@@ -43,9 +43,9 @@ from pathlib import Path
 
 import pytest
 
-from m4b import m4b_probe
-from m4b.m4b_chapters import ProbeStatus
-from shared import ffmpeg_utils
+from act.media.m4b import probe as m4b_probe
+from act.media.m4b.chapters import ProbeStatus
+from act.media.ffmpeg import utils as ffmpeg_utils
 
 from test_m4b_metadata import require_ffmpeg  # noqa: E402
 
@@ -434,7 +434,7 @@ def test_the_production_probe_reads_a_real_book_with_unicode_titles(unicode_book
 
 def test_a_real_unicode_book_is_usable_rather_than_refused(unicode_book):
     """The user-visible promise: it converts instead of saying it cannot be read."""
-    from m4b.m4b_chapters import ChapterUsability, validate_chapters
+    from act.media.m4b.chapters import ChapterUsability, validate_chapters
 
     found = m4b_probe.probe_source(unicode_book)
     assert validate_chapters(found.probe).usability is ChapterUsability.CHAPTERED

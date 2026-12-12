@@ -24,8 +24,8 @@ from types import MappingProxyType
 
 import pytest
 
-from shared import book_workspace
-from shared.book_workspace import (
+from act.core import book_workspace
+from act.core.book_workspace import (
     BOOK_ID_KIND,
     BookConfigurationError,
     BookContractError,
@@ -52,14 +52,14 @@ from shared.book_workspace import (
     replace_book,
     select_book,
 )
-from shared.importing import (
+from act.core.importing.importing import (
     INITIAL_REVISION,
     IdFactory,
     ImportedFile,
     ImportedFileSnapshot,
     Revision,
 )
-from shared.job_control import is_frozen_options
+from act.core.jobs import is_frozen_options
 
 from test_importing import folder_root
 
@@ -351,7 +351,7 @@ def test_the_refusal_names_the_book_so_a_batch_failure_is_traceable():
 def test_plan6_defines_no_second_deep_freeze():
     """The refusal must come from Plan 3's function, not a copy of it."""
     source = book_workspace.__dict__
-    assert source["freeze_options"].__module__ == "shared.job_control"
+    assert source["freeze_options"].__module__ == "act.core.jobs"
     text = (book_workspace.__file__)
     assert text.endswith("book_workspace.py")
 
@@ -637,7 +637,7 @@ def test_the_predicate_refuses_anything_that_is_not_a_book():
 def test_the_predicate_is_the_only_place_the_question_is_answered():
     """Decision 50A in one place: removal must not grow a second opinion."""
     import inspect
-    from shared import book_workspace as module
+    from act.core import book_workspace as module
     source = inspect.getsource(module.remove_book)
     assert "has_meaningful_work" in source
     # No second inline test of emptiness beside the predicate.
@@ -664,7 +664,7 @@ def test_the_operation_enum_is_not_plan3s_manager_operation():
     and "remove a book from a workspace" apart. A result therefore refuses a
     member of the other enum outright.
     """
-    from shared.importing import ManagerOperation
+    from act.core.importing.importing import ManagerOperation
     assert WorkspaceOperation is not ManagerOperation
     assert not issubclass(WorkspaceOperation, ManagerOperation)
     assert {m.name for m in WorkspaceOperation} != {m.name for m in ManagerOperation}
@@ -840,7 +840,7 @@ def test_duplicate_inserts_immediately_after_its_source_and_selects_it():
 def test_duplicate_obeys_the_central_split_rather_than_restating_it():
     """If a field were added to BookJob, this would have to be classified."""
     import inspect
-    from shared import book_workspace as module
+    from act.core import book_workspace as module
     source = inspect.getsource(module.duplicate_book)
     assert "FIELD_ROLES" in source and "field_role" in source
     assert "ROLE_CONFIGURATION" in source
@@ -1134,7 +1134,7 @@ def test_replace_refuses_anything_that_is_not_a_book():
 
 def test_there_is_no_partial_replacement_primitive():
     """One primitive that swaps a whole value cannot disagree with itself."""
-    from shared import book_workspace as module
+    from act.core import book_workspace as module
     for invented in ("replace_configuration", "replace_files", "replace_metadata",
                      "update_configuration", "set_files"):
         assert not hasattr(module, invented), invented
@@ -1262,13 +1262,13 @@ def test_this_module_holds_no_counter():
     numbering part of the workspace vocabulary, which is exactly what
     shared/numbering.py being its own module says it is not.
     """
-    from shared import book_workspace as module
+    from act.core import book_workspace as module
     for elsewhere in ("SuccessNumbers", "Tentative", "NumberingError",
                       "numbering", "propose", "next_number", "start_number"):
         assert not hasattr(module, elsewhere), elsewhere
 
     # And it is genuinely reachable, so the assertion above is not vacuous.
-    from shared.numbering import SuccessNumbers
+    from act.core.numbering import SuccessNumbers
     assert SuccessNumbers(1).next_number == 1
 
 
@@ -1279,8 +1279,8 @@ def test_this_module_composes_plan3_retry_rather_than_replacing_it():
     composes Plan 3's values by book identity. What must stay absent is a Plan 6
     substitute for either.
     """
-    from shared import book_workspace as module
-    from shared import job_control
+    from act.core import book_workspace as module
+    from act.core import jobs as job_control
 
     assert module.RunResult is job_control.RunResult
     assert module.RetryRequest is job_control.RetryRequest
@@ -1300,7 +1300,7 @@ def test_the_model_carries_no_adapter_vocabulary():
     the adapter was written, and corrected to the adapter's real class name —
     the prototype pinned ``SharedMetadataPanel``, which nothing ever defined.
     """
-    from shared import book_workspace as module
+    from act.core import book_workspace as module
     for later in ("tk", "ttk", "tkinter", "MainThreadGuard", "MainThreadPump",
                   "LockGroup", "style_name", "style_tk_widget", "BookNavigator",
                   "SharedMetadataSurface", "frame", "widget"):

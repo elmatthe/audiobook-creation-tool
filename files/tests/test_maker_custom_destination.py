@@ -19,11 +19,11 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from m4b.maker import m4b_maker as mk  # noqa: E402
-from m4b.maker import m4b_maker_plan as mp  # noqa: E402
-from m4b.maker import m4b_maker_processing as proc  # noqa: E402
-from shared import config, output_paths as op  # noqa: E402
-from shared import settings as app_settings  # noqa: E402
+from act.features.m4b_maker import panel as mk  # noqa: E402
+from act.features.m4b_maker import plan as mp  # noqa: E402
+from act.features.m4b_maker import processing as proc  # noqa: E402
+from act.core import config, output_paths as op  # noqa: E402
+from act.core import settings as app_settings  # noqa: E402
 import tk_gate  # noqa: E402
 from test_m4b_maker_ui import wait_until_prepared  # noqa: E402 - v0.8.2: the preparation helper
 
@@ -49,8 +49,8 @@ def output_base(tmp_path, monkeypatch):
     app_settings.use_path(tmp_path / "runtime-data" / "settings.json")
     base = tmp_path / "OutputBase"
     root = tmp_path / "fakerepo"
-    (root / "scripts").mkdir(parents=True, exist_ok=True)
-    (root / "scripts" / "launcher.py").write_text("#\n", encoding="utf-8")
+    (root / "src" / "act").mkdir(parents=True, exist_ok=True)
+    (root / "src" / "act" / "__main__.py").write_text("#\n", encoding="utf-8")
     (root / "config.toml").write_text(
         "[project]\n"
         f'version = "{config.DEFAULTS["project.version"]}"\n'
@@ -355,7 +355,7 @@ def test_cancellation_cleanup_is_guarded_in_source():
     """
     import ast
 
-    from m4b import m4b_staging
+    from act.media.m4b import staging as m4b_staging
 
     panel = Path(mk.__file__).read_text(encoding="utf-8")
     assert "rmtree" not in panel and "ConversionCancelled" not in panel
@@ -409,7 +409,7 @@ def test_the_maker_is_now_the_multi_book_workspace(fresh_root, output_base):
     """v0.6.4 Phase 6 retired the old "no multi-Book yet" guard: the Maker is
     the second production adopter of the shared workspace, and the Book actions
     are the shared navigator's, not strings this panel spells."""
-    from shared.book_workspace_ui import BookNavigator
+    from act.ui.book_workspace_ui import BookNavigator
 
     ui = mk.build_ui(ttk.Frame(fresh_root))
     try:

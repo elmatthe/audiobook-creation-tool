@@ -1,7 +1,7 @@
 """v0.7.0 release: the production worker installs through the real acquirer -- only after the consent check.
 
 Stage 4B-1 refused every production install request while the v2 acquirer had open consent-scope defects. Those are
-closed in ``tts.optional_setup_acquire`` (byte budget fixed by the consent, engine scope), so an install request
+closed in ``act.runtime.setup.acquire`` (byte budget fixed by the consent, engine scope), so an install request
 without an injected acquirer now reaches ``RealAcquirer`` -- but only once the worker's own fresh plan was proved to
 match the consent and the consent was spent. A forged or altered consent still never reaches it.
 """
@@ -9,10 +9,10 @@ import dataclasses
 
 import pytest
 
-from shared import optional_setup_protocol as proto
-from tts import optional_setup as osu
-from tts import optional_setup_acquire as acquire
-from tts.optional_setup_lifecycle import AcquisitionReport
+from act.runtime.setup import protocol as proto
+from act.runtime.setup import planner as osu
+from act.runtime.setup import acquire
+from act.runtime.setup.lifecycle import AcquisitionReport
 from test_optional_tts_setup import (K, SESSION, facts, run_main, sandbox, tiny_assets, world)  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures('production_writes_refused')

@@ -220,7 +220,7 @@ def child_main(scenario_path: str) -> int:
     scenario = json.loads(Path(scenario_path).read_text(encoding="utf-8"))
     faulthandler.dump_traceback_later(scenario["stacks_after"], exit=False, file=open(scenario["stacks"], "w"))
     code = Path(scenario["code"])
-    sys.path.insert(0, str(code / "scripts"))
+    sys.path.insert(0, str(code / "src"))
     work = Path(scenario["work"])
     scratch = work / "scratch"
     scratch.mkdir(exist_ok=True)
@@ -231,12 +231,13 @@ def child_main(scenario_path: str) -> int:
         Path(scenario["report"]).write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
 
     from pydub import AudioSegment  # noqa: F401
-    from shared import ffmpeg_utils
-    from shared.cancellation import ConversionCancelled
+    from act.media.ffmpeg import utils as ffmpeg_utils
+    from act.core.cancellation import ConversionCancelled
 
     ffmpeg_utils.configure_pydub()
-    from tts import batch_convert, publication, worker_limits as w
-    from tts.epub2tts_edge import epub2tts_edge as engine, runner
+    from act.features.tts.edge import batch_convert
+    from act.features.tts import publication, worker_limits as w
+    from act.features.tts.edge import epub2tts_edge as engine, runner
 
     report["code_file"] = w.__file__
     clip = Path(scenario["clip"])
@@ -276,7 +277,7 @@ def child_main(scenario_path: str) -> int:
     gate = w.ASSEMBLY_GATE
 
     if scenario.get("unsupervised"):  # the negative control: pydub back on the raw subprocess module
-        from tts import ffmpeg_watch
+        from act.features.tts.audio import ffmpeg_watch
 
         ffmpeg_watch.uninstall()
 

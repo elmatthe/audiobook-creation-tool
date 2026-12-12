@@ -1,4 +1,4 @@
-"""v0.9.0 P01-B — the local engines' shared synthesis path (``tts.local_synthesis``): the chunk planner, assembly with
+"""v0.9.0 P01-B — the local engines' shared synthesis path (``act.features.tts.engines.local_synthesis``): the chunk planner, assembly with
 the pause policy, chunk-audio validation, the contained FFmpeg encode, atomic publication and worker-event parsing.
 
 Moved here, unchanged in what they assert, from ``test_qwen3_synth.py`` when the code left ``tts/qwen3_synth.py``
@@ -18,9 +18,9 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from shared import process_containment
-from shared.cancellation import ConversionCancelled
-from tts import local_synthesis
+from act.runtime.process import job as process_containment
+from act.core.cancellation import ConversionCancelled
+from act.features.tts.engines import local_synthesis
 
 #: The ceiling these planner tests were written at (Qwen3's ``QWEN3_MAX_CHUNK_CHARS``); any engine's ceiling uses the same
 #: planner.
@@ -118,7 +118,7 @@ def test_zero_pauses_add_no_samples_and_negative_values_are_treated_as_zero():
 
 def test_assembly_takes_its_pauses_from_the_voice_preset_the_gui_freezes():
     """The GUI passes the voice's paragraph pause as the chunk pause; its end pause is 0 since v0.7.0 Q1."""
-    from tts import voice_registry
+    from act.features.tts import voices as voice_registry
 
     # A cloned voice's preset (Chatterbox Turbo's chatterbox-female-1, the same 700/0 preset, until v0.9.0 P01-D).
     entry = next(v for v in voice_registry.VOICES if v.voice_id == "omnivoice-female-1")

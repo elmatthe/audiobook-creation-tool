@@ -154,7 +154,7 @@ def inside(child: Path, parent: Path) -> bool:
 def neutralize_shell(sp_module, converter_module, os_module, reveals: list) -> None:
     """Make every way the panel opens the file manager only record the request, and prove it, before anything starts.
 
-    ``sp_module`` is ``shared.subprocess_utils`` (whose ``reveal_in_file_manager`` the Converter calls when a run ends),
+    ``sp_module`` is ``act.runtime.process.subprocess_utils`` (whose ``reveal_in_file_manager`` the Converter calls when a run ends),
     ``converter_module`` the Converter, which must reach that same module, and ``os_module`` the ``os`` whose
     ``startfile`` would open a shell window. Raises ``Refused`` (exit 3) if any of them could still open one.
     """
@@ -335,13 +335,13 @@ def main(argv=None) -> int:
     tempfile.tempdir = str(temp)
     code = args.code.resolve()
     sys.path.insert(0, str(code))
-    from shared import paths  # noqa: E402  (first application import: redirect before anything reads it)
+    from act.core import paths  # noqa: E402  (first application import: redirect before anything reads it)
     runtime = out / "runtime-data"
     runtime.mkdir()
     paths.RESOURCES_DIR = runtime
     paths.LOGS_DIR = runtime / "logs"
     paths.SETTINGS_FILE = runtime / "settings.json"
-    from shared import ffmpeg_utils  # noqa: E402
+    from act.media.ffmpeg import utils as ffmpeg_utils  # noqa: E402
     ffmpeg = str(Path(args.ffmpeg).resolve())
     ffprobe = str(Path(ffmpeg).with_name("ffprobe.exe" if ffmpeg.lower().endswith(".exe") else "ffprobe"))
     ffmpeg_utils._executable_pair = lambda: (ffmpeg, ffprobe)
@@ -349,17 +349,17 @@ def main(argv=None) -> int:
     ffmpeg_utils.ffprobe_path.cache_clear()
 
     import tkinter as tk  # noqa: E402
-    from shared import config as shared_config  # noqa: E402
-    from shared import output_paths  # noqa: E402
-    from shared import subprocess_utils as sp  # noqa: E402
-    from m4b import m4b_execution, m4b_probe  # noqa: E402
+    from act.core import config as shared_config  # noqa: E402
+    from act.core import output_paths  # noqa: E402
+    from act.runtime.process import subprocess_utils as sp  # noqa: E402
+    from act.media.m4b import execution as m4b_execution, probe as m4b_probe  # noqa: E402
     try:
-        from m4b import m4b_continuous  # noqa: E402
+        from act.media.m4b import continuous as m4b_continuous  # noqa: E402
     except ImportError:  # the v0.7.1 reference tree (204c33b) has only the seeking route
         m4b_continuous = None
-    from m4b.converter import m4b_converter  # noqa: E402
-    from m4b.converter.m4b_metadata import MetadataMode  # noqa: E402
-    from m4b.converter.m4b_plan import ConversionMode  # noqa: E402
+    from act.features.m4b_converter import panel as m4b_converter  # noqa: E402
+    from act.features.m4b_converter.metadata import MetadataMode  # noqa: E402
+    from act.features.m4b_converter.plan import ConversionMode  # noqa: E402
 
     output_base = out / "output-base"
     output_base.mkdir()

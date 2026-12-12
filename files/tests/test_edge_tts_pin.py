@@ -46,15 +46,15 @@ def test_the_edge_tts_api_act_calls_is_still_there():
 
 
 def test_the_production_callers_use_only_that_api():
-    scripts = SCRIPTS
+    repo = SCRIPTS.parent
     calls = []
-    for relative in ("tts/batch_convert.py", "tts/epub2tts_edge/epub2tts_edge.py", "tts/generate_voice_samples.py"):
-        calls += re.findall(r"edge_tts\.(\w+)", (scripts / relative).read_text(encoding="utf-8"))
+    for relative in ("src/act/features/tts/edge/batch_convert.py", "src/act/features/tts/edge/epub2tts_edge.py", "scripts/tts/generate_voice_samples.py"):
+        calls += re.findall(r"edge_tts\.(\w+)", (repo / relative).read_text(encoding="utf-8"))
     assert set(calls) == {"Communicate"}
 
 
 def test_a_changed_pin_changes_the_fingerprint_an_existing_install_reconciles_against(tmp_path, monkeypatch):
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     project = tmp_path / "pyproject.toml"
     monkeypatch.setattr(bootstrap, "PYPROJECT_FILE", project)
@@ -67,6 +67,6 @@ def test_a_changed_pin_changes_the_fingerprint_an_existing_install_reconciles_ag
 
 
 def test_the_bootstrap_still_proves_edge_tts_imports():
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     assert "edge_tts" in bootstrap.REQUIRED_IMPORTS

@@ -16,11 +16,11 @@ from pathlib import Path
 
 import pytest
 
-from tts.speech import classes, profiles
-from tts.speech.document import HEADING_PARAGRAPH_STRUCTURE
-from tts.speech.glossary import ENGINE_IDS
-from tts.speech.integrity import IntegrityError
-from tts.speech.pipeline import OFF, SETTING_V1, build_snapshot, prepare
+from act.features.tts.speech import classes, profiles
+from act.features.tts.speech.document import HEADING_PARAGRAPH_STRUCTURE
+from act.features.tts.speech.glossary import ENGINE_IDS
+from act.features.tts.speech.integrity import IntegrityError
+from act.features.tts.speech.pipeline import OFF, SETTING_V1, build_snapshot, prepare
 
 CORPUS_DIR = Path(__file__).resolve().parent / "golden" / "speech" / "corpus"
 CORPUS = [dict(json.loads(line), file=path.stem) for path in sorted(CORPUS_DIR.glob("*.jsonl"))
@@ -61,7 +61,7 @@ def test_omnivoice_is_the_third_engine_with_its_own_route_and_a_complete_all_exp
 
 
 def test_the_production_default_is_v1_and_omnivoice_has_no_exception(production):
-    from shared import config
+    from act.core import config
 
     assert config.DEFAULT_SPEECH_PREP == "v1"
     assert production.modes_for(ROUTE) == {cls: "expand" for cls in classes.RULE_CLASSES}
@@ -113,7 +113,7 @@ def test_protected_and_ambiguous_tokens_are_left_for_the_engine(production):
 
 
 def test_headings_metadata_and_a_byte_order_mark_take_the_heading_paragraph_structure(production, tmp_path):
-    from tts.speech.document import read_source_text
+    from act.features.tts.speech.document import read_source_text
 
     source = tmp_path / "book.txt"
     source.write_bytes("Title: The Book\nAuthor: Someone\n# Chapter 5\n\nMr. Yates paid $5.".encode("utf-8-sig"))
@@ -122,7 +122,7 @@ def test_headings_metadata_and_a_byte_order_mark_take_the_heading_paragraph_stru
     assert prepare(raw, production, ROUTE).text == "Chapter five\n\n\nMister Yates paid five dollars."
     assert prepare(raw, OFF, ROUTE).text == "Chapter 5\n\n\nMr. Yates paid $5."
     # The structure Qwen3-TTS had and OmniVoice shares (Qwen3-TTS itself was removed in v0.9.0 P01-C).
-    from tts.speech.document import parse_structure
+    from act.features.tts.speech.document import parse_structure
 
     assert prepare(raw, OFF, ROUTE).text == parse_structure(raw, HEADING_PARAGRAPH_STRUCTURE).text
 
@@ -189,7 +189,7 @@ def test_editing_the_glossary_after_the_run_started_changes_nothing_in_that_run(
 
 
 def test_an_integrity_failure_speaks_the_unchanged_text_and_says_so(monkeypatch, production):
-    from tts.speech import pipeline
+    from act.features.tts.speech import pipeline
 
     def broken(*args, **kwargs):
         raise IntegrityError("simulated")
@@ -204,11 +204,11 @@ def test_the_omnivoice_engine_module_holds_no_normalization_rules():
     """Rule code lives only in tts/speech: the engine imports ``prepare`` and the route name, nothing else of it."""
     import ast
 
-    from tts import omnivoice_synth, omnivoice_worker
+    from act.features.tts.engines.omnivoice import synth as omnivoice_synth, worker as omnivoice_worker
 
     for module in (omnivoice_synth, omnivoice_worker):
         tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
         imported = {(n.module, a.name) for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module
-                    and n.module.startswith("tts.speech") for a in n.names}
-        assert imported <= {("tts.speech.pipeline", "prepare"), ("tts.speech.document", "read_source_text"),
-                            ("tts.speech.profiles", "OMNIVOICE")}, (module.__name__, imported)
+                    and n.module.startswith("act.features.tts.speech") for a in n.names}
+        assert imported <= {("act.features.tts.speech.pipeline", "prepare"), ("act.features.tts.speech.document", "read_source_text"),
+                            ("act.features.tts.speech.profiles", "OMNIVOICE")}, (module.__name__, imported)

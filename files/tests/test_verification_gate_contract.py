@@ -73,14 +73,18 @@ class Tree:
         # because this declaration names the tree inside this session's basetemp; a real runner copied here still refuses
         # itself (its own __main__ check), and the gate starts only this tree's stand-ins.
         declare_fixture(root, {})
-        # The real static gates judge this tree, so they read the real rules and the real pinned files.
-        shutil.copytree(REPO_ROOT / "scripts" / "shared", root / "scripts" / "shared",
+        # The real static gates judge this tree, so they read the real rules and the real pinned files. P04-B/C: what they
+        # import (config's loader and validator, act.core.version, the import smoke's act.core modules) is the package's
+        # core, which scripts/shared held before the move; the tree carries the real package root and core, never stubs.
+        (root / "src" / "act").mkdir(parents=True)
+        shutil.copyfile(REPO_ROOT / "src" / "act" / "__init__.py", root / "src" / "act" / "__init__.py")
+        shutil.copytree(REPO_ROOT / "src" / "act" / "core", root / "src" / "act" / "core",
                         ignore=shutil.ignore_patterns("__pycache__"))
         # v0.8.2 Phase 4: the gate's pytest pin is the base project's dev group (env/pyproject.toml), its lock beside it.
         (root / "env").mkdir()
         for name in ("config.toml", "env/pyproject.toml", "env/uv.lock"):
             shutil.copyfile(REPO_ROOT / name, root / name)
-        self.write("scripts/launcher.py", "# the entry point config.toml names\n")
+        self.write("src/act/__main__.py", "# the entry point config.toml names\n")
         for name in ("Briefing.md", "Decisions.md", "Feature-Map.md", "Handoff.md"):
             self.write(f"md-instructions/{name}", f"# {name}\n\nA real document.\n")
         self.write("md-instructions/Changelog.md", "# Changelog\n\n## [0.0.1] - 2026-01-01\n\nA real entry.\n")
@@ -1200,7 +1204,7 @@ def _stage_child_of(proc: subprocess.Popen, stage: str) -> Identity | None:
     pid cannot yet belong to anyone else."""
     if sys.platform == "win32":
         return None
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     gate_start = child_ownership.process_start_time(proc.pid)
     logs = [run / "logs" / "verify.log" for run in _outputs_of(proc)]
@@ -1229,7 +1233,7 @@ def _end_identified(identity: Identity | None, seconds: float = 15) -> str:
     never the group it is in. Waits, bounded, until the recorded process is gone. Returns what it did."""
     if identity is None:
         return "nothing to end: no POSIX identity"
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     pid, start = identity
     if child_ownership.process_start_time(pid) != start:
@@ -1260,7 +1264,7 @@ def test_ending_what_a_killed_gate_left_signals_only_the_identified_process_and_
     if sys.platform == "win32":
         assert _end_identified(None) == "nothing to end: no POSIX identity"
         return
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     def started(argv, **kwargs) -> subprocess.Popen:
         return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -1399,7 +1403,7 @@ def test_killing_the_gate_kills_its_tree_and_leaves_an_incomplete_run(tree, stag
             assert pid_file.exists(), "the test never started"
             time.sleep(0.2)
             if sys.platform != "win32":
-                from shared import child_ownership
+                from act.runtime.process import ownership as child_ownership
 
                 pid = int(pid_file.read_text(encoding="ascii"))
                 grandchild = (pid, child_ownership.process_start_time(pid))
@@ -1798,7 +1802,7 @@ def test_only_history_and_the_absence_tests_may_name_the_retired_gate_path():
                          "files/dev-work/phase9-remote-review/PHASE9-CODEX-FOCUSED-CLOSURE.md"])
     assert active_callers_of_the_retired_path(history) == []
     for active in ("files/dev-work/phase9-remote-review/probe.py", "files/dev-work/phase9-remote-review/sub/notes.md",
-                   "files/dev-work/verification-gate/verify.py", "scripts/launcher.py", "README.md",
+                   "files/dev-work/verification-gate/verify.py", "src/act/app/launcher.py", "README.md",
                    "files/dev-work/phase9-remote-review.md"):
         assert active_callers_of_the_retired_path(history + "\n" + active) == [active], active
 
@@ -2491,7 +2495,7 @@ def test_a_scenario_that_passes_but_leaves_a_process_behind_fails_the_run_and_sa
 
 def test_a_scenario_that_passes_while_its_source_changes_fails_the_run_and_satisfies_nothing(tree):
     """The tested inputs were not frozen: the PASS describes no one source."""
-    target = tree.root / "scripts" / "launcher.py"
+    target = tree.root / "src" / "act" / "__main__.py"  # the tree's entry point (Tree.__init__), as scripts/launcher.py was
     outcome = _qualification(tree, _verdict("PASS"), 0, before=[["write-path", str(target), "# changed during the run\n"]])
     answers = _answers(tree, outcome)
     assert answers["scenario"] == "PASS" and outcome.check("tree")["status"] == "FAIL", answers
@@ -3315,10 +3319,11 @@ def test_the_converters_own_code_never_shortens_a_file_through_a_handle():
     code; if it ever gains some, this fails and the census has to learn to read it before T5 can be trusted again."""
     import ast  # noqa: PLC0415
 
-    scripts = REPO_ROOT / "scripts"
-    sources = [*sorted((scripts / "m4b").glob("*.py")), *sorted((scripts / "m4b" / "converter").glob("*.py")),
-               scripts / "shared" / "output_paths.py", scripts / "shared" / "subprocess_utils.py"]
-    assert {"m4b_execution.py", "m4b_continuous.py", "m4b_converter.py", "output_paths.py"} <= {path.name for path in sources}
+    scripts = REPO_ROOT / "src"
+    sources = [*sorted((scripts / "act/media/m4b").glob("*.py")),
+               *sorted((scripts / "act/features/m4b_converter").glob("*.py")),
+               scripts / "act/core/output_paths.py", scripts / "act/runtime/process/subprocess_utils.py"]
+    assert {"execution.py", "continuous.py", "panel.py", "output_paths.py"} <= {path.name for path in sources}
     found = []
     for source in sources:
         tree = ast.parse(source.read_text(encoding="utf-8"))

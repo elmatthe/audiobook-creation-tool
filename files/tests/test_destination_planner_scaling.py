@@ -25,8 +25,8 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared import output_paths as op
-from tts import output_names as on
+from act.core import output_paths as op
+from act.features.tts import output_names as on
 
 STEFFAN = "Edge Male - Steffan (en-US)"
 #: Windows without long paths, as the panel would plan on such a machine.
@@ -882,9 +882,9 @@ def test_a_broken_link_or_a_dangling_junction_name_is_planned_as_the_reference_p
 
 def snapshot_for(tmp_path: Path):
     """Real imported occurrences: direct files with one name, one folder root and a second root, as Start sees them."""
-    from shared import importing as imp
+    from act.core.importing import importing as imp
     from test_importing import make_config
-    from tts import epub2tts_gui as gui
+    from act.features.tts import panel as gui
 
     catalog = gui.build_catalog()
     options = imp.ImportOptions.for_catalog(catalog, include_subfolders=True)

@@ -17,10 +17,10 @@ from pathlib import Path
 
 import pytest
 
-from tts.speech import document
-from tts.speech.document import (HEADING_PARAGRAPH_STRUCTURE, LOCAL_ENGINE_STRUCTURE, RAW_STRUCTURE, StructureOptions,
+from act.features.tts.speech import document
+from act.features.tts.speech.document import (HEADING_PARAGRAPH_STRUCTURE, LOCAL_ENGINE_STRUCTURE, RAW_STRUCTURE, StructureOptions,
                                  load_speech_text, parse_structure, read_source_text)
-from tts.speech.pipeline import prepare
+from act.features.tts.speech.pipeline import prepare
 
 SPEECH_DIR = Path(document.__file__).parent
 
@@ -90,7 +90,7 @@ def random_documents(count: int = 300, seed: int = 20260420) -> list[str]:
 
 
 def quality_corpus_texts() -> list[str]:
-    from tts import quality_corpus
+    from scripts.tts import quality_corpus
 
     items = list(quality_corpus.ALL_ITEMS)
     texts = [item.text for item in items]
@@ -198,12 +198,12 @@ def test_blank_lines_and_paragraph_spacing_are_preserved_inside_the_text():
 # --------------------------------------------------------------------------- #
 def test_the_engines_no_longer_carry_a_private_copy_of_the_marker_loop():
     tts_dir = SPEECH_DIR.parent
-    for name in ("kokoro_synth.py", "omnivoice_synth.py", "local_synthesis.py"):
+    for name in ("engines/kokoro.py", "engines/omnivoice/synth.py", "engines/local_synthesis.py"):
         tree = ast.parse((tts_dir / name).read_text(encoding="utf-8"))
         offenders = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
                      and n.func.attr == "startswith" and n.args and isinstance(n.args[0], ast.Constant)
                      and n.args[0].value in ("Title:", "Author:")]
-        assert not offenders, f"{name} re-implements the Title:/Author: rule at {offenders}; use tts.speech.document"
+        assert not offenders, f"{name} re-implements the Title:/Author: rule at {offenders}; use act.features.tts.speech.document"
 
 
 #: The standard-library modules the speech package may use (A1 structure stage + A2 normalizer). Deliberately absent:
@@ -234,7 +234,7 @@ def test_edge_get_book_reads_the_same_lines_through_the_shared_decode(tmp_path):
     """``get_book`` iterates a StringIO of the shared decode where it used to iterate the open file."""
     import io
 
-    from tts.epub2tts_edge import epub2tts_edge as edge
+    from act.features.tts.edge import epub2tts_edge as edge
 
     for index, raw in enumerate(ALL_TEXTS[:120]):
         path = tmp_path / f"d{index}.txt"

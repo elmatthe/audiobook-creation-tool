@@ -19,16 +19,16 @@ from pathlib import Path
 import pytest
 from mutagen.id3 import ID3
 
-from shared import ffmpeg_utils
-from shared import subprocess_utils as sp
-from shared.book_workspace import SharedMetadata
-from shared.importing import ImportOptions
-from shared.job_control import JobState
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.runtime.process import subprocess_utils as sp
+from act.core.book_workspace import SharedMetadata
+from act.core.importing.importing import ImportOptions
+from act.core.jobs import JobState
 
-from mp3 import mp3_plan as mp
-from mp3 import mp3_processing as proc
-from mp3 import mp3_workflow as wf
-from mp3.mp3_processing import ProcessingEvent
+from act.features.mp3 import plan as mp
+from act.features.mp3 import processing as proc
+from act.features.mp3 import workflow as wf
+from act.features.mp3.processing import ProcessingEvent
 
 from test_importing import make_config
 from test_mp3_write_id3 import (  # noqa: F401 - fixtures and helpers shared with Phase 7
@@ -397,7 +397,7 @@ def test_successful_intermediates_are_cleaned_and_the_work_area_goes_when_empty(
 
 
 def test_a_checkpoint_stops_between_stages(sources, reserve):
-    from shared.cancellation import ConversionCancelled
+    from act.core.cancellation import ConversionCancelled
 
     made, entry = one_book(sources, reserve, names=("a.mp3", "b.mp3", "c.mp3"))
     calls = {"n": 0}
@@ -442,7 +442,7 @@ def test_combine_lives_in_the_processing_module_and_reuses_the_helpers():
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
         elif isinstance(node, ast.Import):
             modules |= {alias.name for alias in node.names}
-    for banned in ("tkinter", "threading", "queue", "shared.job_ui", "shared.job_control.JobController"):
+    for banned in ("tkinter", "threading", "queue", "act.ui.job_ui", "act.core.jobs.JobController"):
         assert banned not in modules, banned
 
 

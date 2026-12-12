@@ -26,9 +26,9 @@ Image = pytest.importorskip("PIL.Image")
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from artwork import cover_resizer as cr  # noqa: E402
-from shared import config, output_paths as op  # noqa: E402
-from shared import settings as app_settings  # noqa: E402
+from act.features.cover_image import panel as cr  # noqa: E402
+from act.core import config, output_paths as op  # noqa: E402
+from act.core import settings as app_settings  # noqa: E402
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -58,8 +58,8 @@ def output_base(tmp_path, monkeypatch):
     app_settings.use_path(tmp_path / "runtime-data" / "settings.json")
     base = tmp_path / "OutputBase"
     root = tmp_path / "fakerepo"
-    (root / "scripts").mkdir(parents=True, exist_ok=True)
-    (root / "scripts" / "launcher.py").write_text("#\n", encoding="utf-8")
+    (root / "src" / "act").mkdir(parents=True, exist_ok=True)
+    (root / "src" / "act" / "__main__.py").write_text("#\n", encoding="utf-8")
     (root / "config.toml").write_text(
         "[project]\n"
         f'version = "{config.DEFAULTS["project.version"]}"\n'
@@ -468,7 +468,7 @@ def open_dialog(root, count):
 
 def test_both_replacement_buttons_take_their_approved_red_outline_role(fresh_root):
     """Appendix A, Cover replacement: Confirm replace and Cancel are both red (v0.8.1 Checkpoint B)."""
-    from shared import appearance
+    from act.ui import appearance
     for value in (appearance.LIGHT, appearance.DARK):
         bundle = appearance.build_bundle(ttk.Style(fresh_root), value, platform="win32", root=fresh_root)
         win = cr.build_replacement_dialog(fresh_root, cr.REPLACEMENT_TITLE, cr.replacement_message(2),

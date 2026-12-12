@@ -37,7 +37,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap  # noqa: E402
+from act.runtime.bootstrap import bootstrap  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 BAT = REPO_ROOT / "Setup_and_Run-audiobook-creation-tool.bat"

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from shared.bootstrap import _is_kokoro_compatible
+from act.runtime.bootstrap.bootstrap import _is_kokoro_compatible
 
 
 @pytest.mark.parametrize(

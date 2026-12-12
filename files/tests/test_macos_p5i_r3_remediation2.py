@@ -39,9 +39,9 @@ from unittest.mock import patch
 
 import pytest
 
-from shared import child_ownership as co
-from shared import subprocess_utils as sp
-from shared.job_control import JobController
+from act.runtime.process import ownership as co
+from act.runtime.process import subprocess_utils as sp
+from act.core.jobs import JobController
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="POSIX containment is the Mac's")
 
@@ -102,8 +102,8 @@ def test_tts_settles_failed_after_a_recorded_uncontained_start():
     import queue
 
     import test_macos_p5i_r3_remediation as earlier
-    from shared.job_control import RunResult
-    from tts import epub2tts_gui as gui
+    from act.core.jobs import RunResult
+    from act.features.tts import panel as gui
 
     with setup("tts-fault") as (owner, ctl, work):
         marker = work / "ran"
@@ -131,8 +131,8 @@ def test_tts_settles_failed_after_a_recorded_uncontained_start():
 # --------------------------------------------------------------------------- 2 (BLOCKER)
 
 def test_a_local_engine_worker_whose_group_cannot_be_ended_is_never_reaped_or_settled_clean():
-    from tts import ffmpeg_watch
-    from tts import omnivoice_synth as synth
+    from act.features.tts.audio import ffmpeg_watch
+    from act.features.tts.engines.omnivoice import synth
 
     with setup("local-worker-group") as (owner, ctl, work):
         stub = work / "worker.py"
@@ -171,7 +171,7 @@ def test_a_local_engine_worker_whose_group_cannot_be_ended_is_never_reaped_or_se
 # --------------------------------------------------------------------------- 3 (BLOCKER)
 
 OWNER_SCRIPT = """import os, signal, subprocess, sys, time
-from shared import child_ownership as co
+from act.runtime.process import ownership as co
 owner = co.Owner()
 owner.ensure_guardian()
 mode = sys.argv[1]
@@ -197,7 +197,7 @@ else:  # "escaped": a descendant that leaves its group and session
 
 @pytest.mark.parametrize("mode", ["unannounced", "escaped"])
 def test_the_guardian_ends_every_python_descendant_of_a_dead_owner(tmp_path, mode):
-    scripts = Path(co.__file__).resolve().parents[1]
+    scripts = Path(co.__file__).resolve().parents[3]
     src = tmp_path / "owner.py"
     src.write_text(OWNER_SCRIPT, encoding="utf-8")
     env = dict(os.environ, PYTHONPATH=str(scripts))
@@ -303,8 +303,8 @@ def test_a_grant_whose_go_is_already_written_never_executes_after_the_closing_la
 
 def test_a_maker_run_cancelled_before_its_first_grant_ends_cancelled():
     import test_ffmpeg_cancel as maker_tests
-    from shared import ffmpeg_utils
-    from shared.job_control import JobState
+    from act.media.ffmpeg import utils as ffmpeg_utils
+    from act.core.jobs import JobState
 
     if not ffmpeg_utils.have_ffmpeg():
         pytest.skip("requires the app's verified FFmpeg")
@@ -335,7 +335,7 @@ def test_a_maker_run_cancelled_before_its_first_grant_ends_cancelled():
 # --------------------------------------------------------------------------- 7 (HIGH)
 
 def test_the_converters_contained_stop_follows_the_c2_schedule():
-    from m4b import m4b_execution as ex
+    from act.media.m4b import execution as ex
 
     with setup("converter-bound") as (owner, ctl, work):
         path = program(work, 'trap "" TERM\nprintf ready > "$1"\nexec /bin/sleep 20\n')
@@ -371,7 +371,7 @@ def test_settle_bound_finds_the_click_through_a_wrapping_check():
 # --------------------------------------------------------------------------- 8 (HIGH)
 
 def test_a_contained_decoder_not_confirmed_ended_never_blocks_close_on_its_pipe():
-    from m4b import m4b_continuous as mc
+    from act.media.m4b import continuous as mc
 
     with setup("decoder") as (owner, ctl, work):
         path = program(work, "exec /bin/sleep 20\n")
@@ -469,7 +469,7 @@ def test_a_guardian_started_with_descriptors_above_1024_works():
 # --------------------------------------------------------------------------- 12 (MEDIUM)
 
 def test_the_released_packet_scan_runs_wherever_the_scan_is_not_contained(monkeypatch):
-    from m4b import m4b_continuous as mc
+    from act.media.m4b import continuous as mc
 
     calls = []
     monkeypatch.setattr(mc, "_scan_packets_released", lambda *a, **k: calls.append(k) or "released")

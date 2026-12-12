@@ -18,10 +18,10 @@ from pathlib import Path, PurePath
 import pytest
 from mutagen.id3 import ID3
 
-from shared import ffmpeg_utils
-from shared import subprocess_utils as sp
-from shared.importing import ImportedFile, ImportRoot
-from mp3 import mp3_processing as proc
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.runtime.process import subprocess_utils as sp
+from act.core.importing.importing import ImportedFile, ImportRoot
+from act.features.mp3 import processing as proc
 
 from test_mp3_write_id3 import (  # noqa: F401 - shared fixtures
     _IDS, book, imported, junk_tag, observe, plan, png, reserve, sha, sources, workspace,
@@ -228,7 +228,7 @@ def joined_source(sources, tmp_path, monkeypatch):
     later segment at its first *audio packet*, omitting ID3 and the Info frame.
     No production parser or duration helper builds/measures that oracle.
     """
-    from shared import paths
+    from act.core import paths
     monkeypatch.setattr(paths, "RESOURCES_DIR", tmp_path / "runtime")
     entry = imported(sources, "Book", "Joined.mp3", junk=False)
     segments, playable = [], []

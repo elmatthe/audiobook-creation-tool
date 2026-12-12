@@ -18,11 +18,11 @@ import contextlib
 
 import pytest
 
-import tts.kokoro_synth as ks
-import tts.omnivoice_runtime as ov
-import tts.omnivoice_synth as osy
-from tts.epub2tts_edge import epub2tts_edge as edge
-from tts.epub2tts_edge import runner
+import act.features.tts.engines.kokoro as ks
+import act.features.tts.engines.omnivoice.runtime as ov
+import act.features.tts.engines.omnivoice.synth as osy
+from act.features.tts.edge import epub2tts_edge as edge
+from act.features.tts.edge import runner
 
 NO_CONTENT = "No text content found after parsing source file."
 

@@ -53,16 +53,16 @@ import pytest
 # Imported outright rather than through ``importorskip``: Plan 5 is fail-loud.
 import tkinter as tk
 
-from shared import job_control as jc
-from shared import output_paths
+from act.core import jobs as jc
+from act.core import output_paths
 
-from m4b.converter import m4b_converter
-from m4b import m4b_execution
-from m4b.m4b_chapters import ProbeStatus
-from m4b.m4b_execution import ProcessResult
-from m4b.converter.m4b_metadata import MetadataMode
-from m4b.converter.m4b_plan import ConversionMode
-from m4b.m4b_probe import ArtworkProblem
+from act.features.m4b_converter import panel as m4b_converter
+from act.media.m4b import execution as m4b_execution
+from act.media.m4b.chapters import ProbeStatus
+from act.media.m4b.execution import ProcessResult
+from act.features.m4b_converter.metadata import MetadataMode
+from act.features.m4b_converter.plan import ConversionMode
+from act.media.m4b.probe import ArtworkProblem
 
 from test_import_coordination import RecordingThreads  # noqa: E402
 from test_importing import make_config  # noqa: E402
@@ -80,10 +80,11 @@ from test_m4b_numbering import (  # noqa: E402
     _ThreadShim, track_for, track_of, tracks_written,
 )
 import tk_gate  # noqa: E402
+from source_probe import legacy_import_roots  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-PANEL_SOURCE = REPO_ROOT / "scripts" / "m4b" / "converter" / "m4b_converter.py"
-PLAN_SOURCE = REPO_ROOT / "scripts" / "m4b" / "converter" / "m4b_plan.py"
+PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "panel.py"
+PLAN_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "plan.py"
 
 #: Every wait here is bounded, so a deadlock fails rather than hangs.
 WAIT = 5.0
@@ -323,7 +324,7 @@ def test_a_source_that_was_never_probed_is_also_not_retryable(
     seam — the point being that it produces an ``ItemFailure`` like the others and
     must not acquire a different answer merely by entering another way.
     """
-    from m4b.converter import m4b_plan
+    from act.features.m4b_converter import plan as m4b_plan
     from test_m4b_conversion_plan import direct
 
     entries = direct(book(tmp_path / "src", "A.m4b"))
@@ -338,7 +339,7 @@ def test_a_source_that_was_never_probed_is_also_not_retryable(
 
 def test_the_default_is_the_safe_answer():
     """``ItemFailure`` cannot be constructed retryable by forgetting to say so."""
-    from m4b.converter.m4b_plan import ItemFailure
+    from act.features.m4b_converter.plan import ItemFailure
 
     entry = ItemFailure(occurrence_id="occ-1", source=Path("A.m4b"),
                         reason="probe_failed", message="no")
@@ -1595,19 +1596,20 @@ def test_no_shared_production_module_knows_about_this_phase():
     a Converter attempt is. If a future change moved the merge into shared code,
     this is where that would have to be argued rather than slipped in.
     """
-    shared = REPO_ROOT / "scripts" / "shared"
-    for name in ("job_control.py", "job_ui.py", "output_paths.py", "importing.py",
-                 "subprocess_utils.py", "metadata.py"):
-        tree = ast.parse((shared / name).read_text(encoding="utf-8"))
+    # The pre-move ``scripts/shared`` job_control, job_ui, output_paths, importing, subprocess_utils and metadata.
+    src = REPO_ROOT / "src"
+    for name in ("act/core/jobs.py", "act/ui/job_ui.py", "act/core/output_paths.py",
+                 "act/core/importing/importing.py", "act/runtime/process/subprocess_utils.py",
+                 "act/media/metadata.py"):
+        tree = ast.parse((src / name).read_text(encoding="utf-8"))
         # Structural, not prose: a docstring in ``metadata.py`` legitimately
         # mentions the Converter by name, and a substring guard would fail on
         # that sentence while missing a real import.
+        # Pre-move top-level names (P04-B/C): an ``act.media.m4b`` import still reads as ``m4b``, not as ``act``.
         imported = set()
         for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                imported |= {alias.name.split(".")[0] for alias in node.names}
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                imported.add(node.module.split(".")[0])
+            if isinstance(node, ast.Import) or (isinstance(node, ast.ImportFrom) and node.module):
+                imported |= legacy_import_roots(node)
         assert not imported & {"mp3", "m4b", "artwork"}, name
         for banned in ("merge_attempt", "ConversionPlan", "ItemPlan", "SegmentPlan"):
             assert banned not in named(tree), (name, banned)
@@ -1616,9 +1618,12 @@ def test_no_shared_production_module_knows_about_this_phase():
 
 
 def test_the_executor_and_the_allocator_know_nothing_about_retry():
-    """Phase 11 and Phase 12 are untouched by Phase 13."""
-    for name in ("m4b_execution.py", "m4b_numbering.py"):
-        text = (REPO_ROOT / "scripts" / "m4b" / name).read_text(
+    """Phase 11 and Phase 12 are untouched by Phase 13.
+
+    P04-B/C removed the ``m4b_numbering`` re-export; the allocator it re-exported is ``act/core/numbering.py``.
+    """
+    for name in ("act/media/m4b/execution.py", "act/core/numbering.py"):
+        text = (REPO_ROOT / "src" / name).read_text(
             encoding="utf-8")
         tree = ast.parse(text)
         defined = {node.name for node in ast.walk(tree)
@@ -1629,7 +1634,7 @@ def test_the_executor_and_the_allocator_know_nothing_about_retry():
 
 def test_the_plan_holds_no_attempt_state():
     """A retry re-reads the plan, so nothing about an attempt may live in it."""
-    from m4b.converter.m4b_plan import ConversionPlan, ItemPlan, SegmentPlan
+    from act.features.m4b_converter.plan import ConversionPlan, ItemPlan, SegmentPlan
 
     for kind in (ConversionPlan, ItemPlan, SegmentPlan):
         for field in kind.__dataclass_fields__:

@@ -57,14 +57,12 @@ def relative(files: list[Path], root: Path) -> set[str]:
 # The helper covers every application module and nothing else
 # --------------------------------------------------------------------------- #
 def test_every_tracked_application_module_is_covered_on_the_real_tree():
-    result = subprocess.run(["git", "ls-files", "--", "scripts"], cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8")
-    if result.returncode != 0:
-        pytest.skip("not a git checkout")
-    covered = relative(application_python_files(SCRIPTS), SCRIPTS)
-    tracked = {p.removeprefix("scripts/") for p in result.stdout.split("\n") if p.endswith(".py")}
+    result = subprocess.run(["git", "ls-files", "--", "src/act"], cwd=REPO_ROOT,
+                            capture_output=True, text=True, encoding="utf-8", check=True)
+    covered = relative(application_python_files(REPO_ROOT / "src"), REPO_ROOT)
+    tracked = {path for path in result.stdout.splitlines() if path.endswith(".py")}
     assert tracked <= covered, sorted(tracked - covered)
-    assert "launcher.py" in covered and "tts/omnivoice_worker.py" in covered
-    assert "verify.py" not in tracked, "the verification gate lives in files/dev-work/verification-gate since v0.7.2"
+    assert {"src/act/app/launcher.py", "src/act/features/tts/engines/omnivoice/worker.py"} <= covered
 
 
 def test_an_unregistered_tracked_top_level_folder_of_scripts_fails_until_it_is_registered(monkeypatch):
@@ -277,3 +275,70 @@ def test_no_guard_over_production_modules_still_walks_scripts_with_a_raw_rglob()
     assert found == DELIBERATELY_BROAD, (
         "a production-module guard walks scripts/**/*.py directly; use source_probe.application_python_files "
         f"(or add a justified entry here): {found}")
+
+
+# --------------------------------------------------------------------------- #
+# Pre-move import roots (P04-B/C R3): the layer guards' vocabulary, mapped through the reviewed move list
+# --------------------------------------------------------------------------- #
+#: The package modules P04 created, which had no pre-move file: initializers of new sub-packages and the new entries.
+CREATED_BY_P04 = {
+    "act/__init__.py", "act/__main__.py", "act/app/__init__.py", "act/core/importing/__init__.py",
+    "act/features/__init__.py", "act/features/tts/audio/__init__.py", "act/features/tts/engines/omnivoice/__init__.py",
+    "act/media/__init__.py", "act/media/artwork/__init__.py", "act/media/ffmpeg/__init__.py", "act/resources/__init__.py",
+    "act/runtime/__init__.py", "act/runtime/assets/__init__.py", "act/runtime/bootstrap/__init__.py",
+    "act/runtime/bootstrap/__main__.py", "act/runtime/env/__init__.py", "act/runtime/macos/__init__.py",
+    "act/runtime/maintenance/__init__.py", "act/runtime/process/__init__.py", "act/runtime/setup/__init__.py",
+    "act/ui/__init__.py",
+}
+
+
+def test_a_moved_import_keeps_its_pre_move_root_and_an_unreviewed_one_is_refused():
+    """Positive: each moved module reads as the package it came from, through module and ``from`` imports alike.
+    A package initializer P04 created reads as the one package everything below it came from, so a forbidden-set guard
+    still sees ``from act.media import artwork``. Negative: a mixed package (``act``, ``act.media``) and a name that is
+    no module are returned whole, so no legacy allowlist (``{"shared"}``, ``{"m4b"}``...) can accept them."""
+    legacy_root = source_probe.legacy_root
+    assert legacy_root("act.core.output_paths") == "shared"
+    assert legacy_root("act.runtime.env.uv") == "shared"
+    assert legacy_root("act.features.m4b_maker.panel") == "m4b"
+    assert legacy_root("act.media.m4b.execution") == "m4b"
+    assert legacy_root("act.media.artwork.m4b") == "artwork"
+    assert legacy_root("act.features.cover_image.panel") == "artwork"
+    assert legacy_root("act.features.mp3.plan") == "mp3"
+    assert legacy_root("act.features.tts.voices") == "tts"
+    assert legacy_root("act.app.launcher") == "launcher"
+    assert legacy_root("tkinter.ttk") == "tkinter" and legacy_root("__future__") == "__future__"
+    assert legacy_root("act.runtime.env") == "shared" and legacy_root("act.media.artwork") == "artwork"
+    assert legacy_root("act.features.tts.audio") == "tts"
+    for unreviewed in ("act", "act.media", "act.features", "act.core.not_a_module", "act.features.mp3.plan.Plan"):
+        assert legacy_root(unreviewed) == unreviewed
+    tree = ast.parse("from act.runtime.env import uv\nfrom act.core import output_paths\n"
+                     "from act.core.output_paths import sanitize_filename\nfrom act.features.m4b_maker import panel\n"
+                     "from act.media import NOT_A_MODULE\nfrom act.media import artwork\nfrom . import sibling\n"
+                     "import tkinter\n")
+    assert [source_probe.legacy_import_roots(node) for node in tree.body] == [
+        {"shared"}, {"shared"}, {"shared"}, {"m4b"}, {"act.media"}, {"artwork"}, {""}, {"tkinter"}]
+
+
+def test_a_layer_guard_over_legacy_roots_still_rejects_a_cross_layer_import():
+    """The shape the ported guards take (test_m4b_naming: only ``__future__`` and the shared sanitiser): the real module
+    passes, and the same module given a feature-package import or an unreviewed ``act`` import does not."""
+    def roots(source: str) -> set[str]:
+        return {root for node in ast.walk(ast.parse(source)) for root in source_probe.legacy_import_roots(node)}
+
+    allowed = {"__future__", "shared"}
+    real = (source_probe.SRC / "act" / "media" / "m4b" / "naming.py").read_text(encoding="utf-8")
+    assert roots(real) == allowed
+    assert roots(real + "\nfrom act.features.m4b_maker import panel\n") == allowed | {"m4b"}
+    assert not roots(real + "\nfrom act.features.mp3 import plan\n") <= allowed
+    assert not roots(real + "\nfrom act.media import NOT_A_MODULE\n") <= allowed
+    assert not roots(real + "\nfrom act.media import artwork\n") <= allowed
+    assert not roots(real + "\nimport tkinter\n") <= allowed
+
+
+def test_every_moved_module_has_its_reviewed_pre_move_identity():
+    """:func:`source_probe.legacy_root` is only as sound as MOVED_NODE_PATHS: every package module either maps to the
+    file it was before P04 or is one P04 created. A module added without either is a review this test asks for."""
+    files = {path.relative_to(source_probe.SRC).as_posix() for path in source_probe.package_python_files()}
+    assert files - set(source_probe.MOVED_NODE_PATHS) == CREATED_BY_P04
+    assert set(source_probe.MOVED_NODE_PATHS) <= files, "a mapped module that no longer exists"

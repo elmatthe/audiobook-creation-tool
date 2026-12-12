@@ -1,7 +1,7 @@
 """TTS file-worker concurrency through the real panel (v0.6.5 Phase 6 P14; v0.7.1 Edge multi-file workers).
 
 ``Workers = X`` is a requested *whole-file* concurrency level, never permission to parallelize the chunks inside one
-source file. The run resolves an effective count through ``tts.worker_limits`` (its own pure tests:
+source file. The run resolves an effective count through ``act.features.tts.worker_limits`` (its own pure tests:
 ``test_worker_limits.py``) and logs ``Requested workers: X | Effective workers: Y`` plus the limit that applied.
 
 * **v0.7.1:** directly added Edge files are no longer serialized. ``runner.run_conversion_job`` used to ``os.chdir``
@@ -38,8 +38,8 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from tts import epub2tts_gui as panel_module  # noqa: E402
-from tts import worker_limits  # noqa: E402
+from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import worker_limits  # noqa: E402
 
 from test_tts_importing import (  # noqa: E402,F401
     WAIT,
@@ -248,12 +248,12 @@ def test_kokoro_never_exceeds_one_concurrent_file_even_when_more_are_requested(m
         Path(output_mp3_path).parent.mkdir(parents=True, exist_ok=True)
         Path(output_mp3_path).write_bytes(b"audio")
 
-    module = types.ModuleType("tts.kokoro_synth")
+    module = types.ModuleType("act.features.tts.engines.kokoro")
     module.kokoro_file_to_mp3 = kokoro_file_to_mp3
-    monkeypatch.setitem(sys.modules, "tts.kokoro_synth", module)
+    monkeypatch.setitem(sys.modules, "act.features.tts.engines.kokoro", module)
 
-    from tts import voice_registry as vr
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts import voices as vr
+    from act.features.tts.edge import epub2tts_edge as engine
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
     monkeypatch.setattr(panel_module, "ensure_punkt", lambda: None)
     machine(monkeypatch, cpus=64, available_gb=500, total_gb=512)
@@ -278,7 +278,7 @@ def test_kokoro_never_exceeds_one_concurrent_file_even_when_more_are_requested(m
 
 
 class _GatedOmniVoiceStub:
-    """Stands in for ``tts.omnivoice_synth`` at ``sys.modules``; every call gates. (The gated cloned-engine stub was
+    """Stands in for ``act.features.tts.engines.omnivoice.synth`` at ``sys.modules``; every call gates. (The gated cloned-engine stub was
     Chatterbox Turbo's until v0.9.0 P01-D removed that engine.)"""
 
     def __init__(self):
@@ -296,18 +296,18 @@ class _GatedOmniVoiceStub:
         Path(output_mp3_path).write_bytes(b"audio")
 
     def install(self, monkeypatch):
-        module = types.ModuleType("tts.omnivoice_synth")
+        module = types.ModuleType("act.features.tts.engines.omnivoice.synth")
         module.omnivoice_file_to_mp3 = self.omnivoice_file_to_mp3
-        monkeypatch.setitem(sys.modules, "tts.omnivoice_synth", module)
+        monkeypatch.setitem(sys.modules, "act.features.tts.engines.omnivoice.synth", module)
         return self
 
 
 def test_omnivoice_never_exceeds_one_concurrent_file_even_when_more_are_requested(make_panel, output_base,
                                                                                    tmp_path, monkeypatch):
-    from tts import voice_registry as vr
+    from act.features.tts import voices as vr
 
     stub = _GatedOmniVoiceStub().install(monkeypatch)
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
     monkeypatch.setattr(panel_module, "ensure_punkt", lambda: None)
     machine(monkeypatch, cpus=64, available_gb=500, total_gb=512)
@@ -523,7 +523,7 @@ _CLIP: dict[str, bytes] = {}
 def _clip() -> bytes:
     if "mp3" not in _CLIP:
         from pydub.generators import Sine
-        from shared import ffmpeg_utils
+        from act.media.ffmpeg import utils as ffmpeg_utils
 
         ffmpeg_utils.configure_pydub()
         buf = io.BytesIO()
@@ -578,8 +578,8 @@ class FakeService:
         self._request(str(Path(path).parent), text, path)
 
     def install(self, monkeypatch):
-        from tts import batch_convert
-        from tts.epub2tts_edge import epub2tts_edge as engine
+        from act.features.tts.edge import batch_convert
+        from act.features.tts.edge import epub2tts_edge as engine
 
         monkeypatch.setattr(engine, "run_edgespeak", self.edgespeak)
         monkeypatch.setattr(engine, "_SENTENCE_TOKENIZER", None, raising=False)
@@ -625,7 +625,7 @@ def real_panel(make_panel, direct=(), folders=()):
 
 
 needs_ffmpeg = pytest.mark.skipif(
-    not __import__("shared.ffmpeg_utils", fromlist=["have_ffmpeg"]).have_ffmpeg(),
+    not __import__("act.media.ffmpeg.utils", fromlist=["have_ffmpeg"]).have_ffmpeg(),
     reason="requires a real ffmpeg/ffprobe pair")
 
 
@@ -718,8 +718,8 @@ def test_both_edge_routes_order_every_commit_against_the_runs_own_controller(mak
 
 @pytest.mark.parametrize("backend", ["kokoro", "omnivoice"])  # (and "chatterbox" until v0.9.0 P01-D)
 def test_each_local_engine_orders_its_commit_against_the_runs_own_controller(make_panel, output_base, tmp_path, monkeypatch, backend):
-    from tts import voice_registry as vr
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts import voices as vr
+    from act.features.tts.edge import epub2tts_edge as engine
 
     _LocalEngineStubs(monkeypatch)
     owners = _commit_owners(monkeypatch)
@@ -776,7 +776,8 @@ def test_a_folder_run_leaves_no_empty_working_folder_in_its_output(make_panel, o
 
 def test_a_run_clears_only_what_an_interrupted_run_of_its_own_left(make_panel, output_base, tmp_path, monkeypatch):
     """An unfinished assembly's working WAV can be as large as the narration, in the owner's output folder, for good."""
-    from tts import batch_convert, publication
+    from act.features.tts.edge import batch_convert
+    from act.features.tts import publication
 
     FakeService().install(monkeypatch)
     monkeypatch.setattr(publication, "process_is_alive", lambda pid: False)
@@ -809,7 +810,7 @@ def test_a_run_removes_what_a_killed_run_left_in_the_temp_folder_and_nothing_els
     import json
     import tempfile
 
-    from shared import work_area
+    from act.core import work_area
 
     FakeService().install(monkeypatch)
     temp = tmp_path / "temp"
@@ -876,8 +877,9 @@ def test_running_out_of_memory_on_both_routes_falls_back_and_succeeds_through_th
 
 
 def test_running_out_of_memory_with_nothing_left_to_try_tells_the_person_why(make_panel, output_base, tmp_path, monkeypatch):
-    from tts import batch_convert, disk_assembly
-    from tts.epub2tts_edge import runner
+    from act.features.tts.edge import batch_convert
+    from act.features.tts.audio import disk_assembly
+    from act.features.tts.edge import runner
 
     FakeService().install(monkeypatch)
     out_of_memory = lambda *a, **k: (_ for _ in ()).throw(MemoryError())  # noqa: E731
@@ -904,7 +906,7 @@ def test_running_out_of_memory_with_nothing_left_to_try_tells_the_person_why(mak
 
 @needs_ffmpeg
 def test_a_direct_pdf_and_a_direct_txt_convert_together(make_panel, output_base, tmp_path, monkeypatch):
-    from tts import pdf_extractor
+    from act.features.tts import pdf_extractor
 
     service = FakeService(barrier=threading.Barrier(2)).install(monkeypatch)
     doc = pdf_extractor.fitz.open()
@@ -958,14 +960,14 @@ def test_retry_failed_reruns_only_the_file_that_failed_beside_others(make_panel,
 
 
 def _stage_files(folder: Path) -> list[Path]:
-    from shared import output_paths
+    from act.core import output_paths
 
     return [p for p in folder.rglob("*") if p.name.startswith(output_paths.TEMP_SIBLING_PREFIX)]
 
 
 def _fail_publication_of(monkeypatch, word: str, failure: OSError) -> None:
     """A full disk at the moment *word*'s file gets its final name in the run folder."""
-    from tts import publication
+    from act.features.tts import publication
 
     for name in ("_publish_no_clobber", "_publish_replacing"):
         real = getattr(publication, name)
@@ -1130,8 +1132,8 @@ class _LocalEngineStubs:
         self.calls: list[str] = []
         self.during = during
         self.failing = failing
-        for module_name, entry in (("tts.kokoro_synth", "kokoro_file_to_mp3"),
-                                   ("tts.omnivoice_synth", "omnivoice_file_to_mp3")):
+        for module_name, entry in (("act.features.tts.engines.kokoro", "kokoro_file_to_mp3"),
+                                   ("act.features.tts.engines.omnivoice.synth", "omnivoice_file_to_mp3")):
             module = types.ModuleType(module_name)
             setattr(module, entry, self.engine)
             monkeypatch.setitem(sys.modules, module_name, module)
@@ -1239,7 +1241,7 @@ def test_a_run_whose_assemblies_cannot_overlap_still_synthesises_side_by_side(ma
                                                                               monkeypatch):
     """The second memory layer: when memory allows one assembly at a time, only assembly waits. The barrier proves all
     four files were inside synthesis together; the counter proves no two were assembling at once."""
-    from tts.epub2tts_edge import runner
+    from act.features.tts.edge import runner
 
     machine(monkeypatch)
     # The plan admits all four; the gate then sees real sizes and only 1 GiB usable, so each takes the whole of it.
@@ -1282,7 +1284,7 @@ def test_a_run_with_no_room_to_assemble_in_memory_finishes_every_file_on_disk_si
                                                                                          monkeypatch):
     """Codex HIGH-002B through the real panel: the plan admitted four, the gate sees nothing fits in memory. All four still
     synthesise together (the barrier) and all four finish, with the bytes a roomy machine gives, no memory route touched."""
-    from tts.epub2tts_edge import runner
+    from act.features.tts.edge import runner
 
     words = ("One", "Two", "Three", "Four")
     FakeService().install(monkeypatch)
@@ -1408,7 +1410,7 @@ def pump_until(panel, predicate, seconds: float, message: str) -> float:
 
 def press(panel, action) -> None:
     """The run's own control, as a click invokes it: it must be enabled, and its command is the panel's."""
-    from shared.job_control import JobAction
+    from act.core.jobs import JobAction
 
     button = panel.jobs.controls.buttons[getattr(JobAction, action)]
     assert not button.instate(["disabled"]), f"{action} is not offered at this moment"
@@ -1430,7 +1432,7 @@ def settle_worker(panel, worker: threading.Thread) -> None:
 
 
 def mp3_facts(path: Path) -> tuple[str, float]:
-    from shared import ffmpeg_utils
+    from act.media.ffmpeg import utils as ffmpeg_utils
 
     done = subprocess.run([ffmpeg_utils.ffprobe_cmd(), "-v", "error", "-select_streams", "a:0", "-show_entries",
                            "stream=codec_name:format=duration", "-of", "default=noprint_wrappers=1", str(path)],
@@ -1459,7 +1461,7 @@ class HeldClient:
         self.held = self.in_flight = self.answered_late = self.abandoned = 0
 
     def install(self, monkeypatch):
-        from tts.epub2tts_edge import epub2tts_edge as engine
+        from act.features.tts.edge import epub2tts_edge as engine
 
         service = self
 
@@ -1507,7 +1509,7 @@ class HeldClient:
 def cancel_with_requests_in_flight(make_panel, output_base, tmp_path, monkeypatch) -> dict:
     """Two direct Edge files, two workers; Cancel pressed on the run's own control with both files inside a request. Returns
     what was seen; the assertions are the caller's."""
-    from shared.job_control import JobState
+    from act.core.jobs import JobState
 
     machine(monkeypatch, cpus=8)
     service = HeldClient(delay=0.05).install(monkeypatch)
@@ -1581,8 +1583,8 @@ def test_a_request_opened_while_cancelling_is_seen_even_though_the_run_ends_canc
                                                                                      monkeypatch):
     """The control of E2 (D-90-1-R1): an application that opens one more request while it is cancelling still reaches
     CANCELLED in time, stays silent afterwards and publishes nothing, so only the judgement from the press can see it."""
-    from shared.cancellation import ConversionCancelled
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.core.cancellation import ConversionCancelled
+    from act.features.tts.edge import epub2tts_edge as engine
 
     real = engine.run_edgespeak
     opened: list[int] = []
@@ -1609,7 +1611,7 @@ def test_pause_pressed_mid_file_stops_at_the_file_boundary_and_resume_publishes_
     Pause is pressed on the run's own control while the first file is being narrated. That file finishes and is published,
     the run reaches PAUSED, and the queued file asks nothing of the service while paused. Resume completes the queue and both
     outputs are real MP3s."""
-    from shared.job_control import JobState
+    from act.core.jobs import JobState
 
     service = FakeService(delay=0.05).install(monkeypatch)
     first = long_book(tmp_path / "Loose", "First.txt", "Alpha", 12)
@@ -1736,7 +1738,7 @@ def test_a_blank_line_stays_blank_rather_than_a_bare_file_label():
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("voice", [v for v in __import__("tts.voice_registry", fromlist=["VOICES"]).VOICES
+@pytest.mark.parametrize("voice", [v for v in __import__("act.features.tts.voices", fromlist=["VOICES"]).VOICES
                                    if v.backend == "edge"], ids=lambda v: v.voice_id)
 def test_every_edge_voice_converts_eight_direct_files_at_once(make_panel, output_base, tmp_path, gated_stubs,
                                                               monkeypatch, voice):
@@ -1766,8 +1768,8 @@ def test_a_cancelled_run_whose_ffmpeg_will_not_end_fails_and_is_never_reported_c
     unconfirmed stop into an ordinary Cancel at its retry back-off, and the run settled CANCELLED (one file stopped, no
     failure) while FFmpeg was still running; the worker also waited 30 s, past the 4 s FFmpeg stop budget. Now the file
     fails within ABANDON_WAIT_SECONDS of the kill and the run fails as a whole, not retryable, naming the process."""
-    from shared.job_control import JobAction, JobState, is_available
-    from tts import disk_assembly, ffmpeg_watch
+    from act.core.jobs import JobAction, JobState, is_available
+    from act.features.tts.audio import disk_assembly, ffmpeg_watch
 
     monkeypatch.setattr(worker_limits, "IN_MEMORY_ASSEMBLY", False)
     monkeypatch.setattr(worker_limits, "ASSEMBLY_GATE_MIN_PCM_BYTES", 0)
@@ -1839,7 +1841,7 @@ def test_an_item_that_ignores_cancel_fails_the_run_inside_the_bound_and_is_never
     """v0.8.x P5-I-R3: the run used to wait in ``as_completed`` for ever on an engine that did not stop. Past
     ``ITEM_STOP_S`` from the Cancel click it now stops waiting: the run FAILS naming the file (never CANCELLED, never a
     success), and the pool is not joined."""
-    from shared.job_control import JobState
+    from act.core.jobs import JobState
 
     monkeypatch.setattr(panel_module, "ITEM_STOP_S", 0.5)
     # The bound is the Mac's (the next test pins that Windows keeps waiting); this one pins the bound itself, so it
@@ -1869,7 +1871,7 @@ def test_on_windows_a_cancelled_run_still_waits_for_every_item_as_released(make_
                                                                            gated_stubs, monkeypatch):
     """v0.8.x P5-I-R3 remediation 10: the item-stop bound is the Mac's. With the Windows branch the run waits for the
     file that has not stopped yet, however long, and then ends CANCELLED exactly as before."""
-    from shared.job_control import JobState
+    from act.core.jobs import JobState
 
     monkeypatch.setattr(panel_module, "ITEM_STOP_S", 0.2)
     monkeypatch.setattr(panel_module, "_items_wait_bounded", lambda: False)

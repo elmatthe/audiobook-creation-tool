@@ -37,12 +37,13 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap, ffmpeg_health, ffmpeg_portable, ffmpeg_utils
-from source_probe import application_python_files
+from act.runtime.bootstrap import bootstrap
+from act.media.ffmpeg import health as ffmpeg_health, portable as ffmpeg_portable, utils as ffmpeg_utils
+from source_probe import RETAINED_SCRIPT_SOURCES, application_python_files, pre_move_id
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-UNIVERSAL = REPO_ROOT / "scripts"
-BOOTSTRAP_SRC = (UNIVERSAL / "shared" / "bootstrap.py").read_text(encoding="utf-8")
+UNIVERSAL = REPO_ROOT / "src"
+BOOTSTRAP_SRC = (REPO_ROOT / "src/act/runtime/bootstrap/bootstrap.py").read_text(encoding="utf-8")
 EXE = ffmpeg_health.EXE
 
 
@@ -642,7 +643,7 @@ def launch(monkeypatch, tmp_path, sandbox):
     monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: (True, "ok"))
     # v0.8.2 Phase 5C: the Kokoro engine has its own environment; here it is installed and vouched for, and the app's
     # .venv no longer carries it (never the real copy's state: an update's migration would otherwise act on it).
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     monkeypatch.setattr(kokoro_env, "assess", lambda root: kokoro_env.State(kokoro_env.READY, ""))
     monkeypatch.setattr(bootstrap, "rebuild_kokoro_engine",
@@ -881,7 +882,7 @@ def test_nothing_in_the_windows_launchers_installs_python_on_the_computer():
     """The app's own Python is downloaded into its folder by stage 0; no installer, no WinGet, no machine or user
     registration (test_bootstrap_host.py pins the details)."""
     sources = [(REPO_ROOT / name).read_text(encoding="utf-8", errors="replace")
-               for name in ("Setup_and_Run-audiobook-creation-tool.bat", "scripts/shared/bootstrap_host.ps1")]
+               for name in ("Setup_and_Run-audiobook-creation-tool.bat", "src/act/runtime/stage0/bootstrap_host.ps1")]
     for text in sources:
         assert "winget" not in text.lower()
         assert "InstallAllUsers" not in text and "python.org/ftp" not in text
@@ -899,10 +900,16 @@ def test_no_production_install_asks_for_machine_scope():
 # =========================================================================== #
 # I. No "run it again" loop left in active user-facing text
 # =========================================================================== #
-_ACTIVE_SOURCES = application_python_files(UNIVERSAL)
+def _active_source_id(path):
+    root = UNIVERSAL if path.is_relative_to(UNIVERSAL) else REPO_ROOT / "scripts"
+    return pre_move_id(path.relative_to(root).as_posix())
 
 
-@pytest.mark.parametrize("path", _ACTIVE_SOURCES, ids=lambda p: p.name)
+_ACTIVE_SOURCES = sorted([*application_python_files(UNIVERSAL), *RETAINED_SCRIPT_SOURCES], key=_active_source_id)
+assert (UNIVERSAL / "act/app/launcher.py") in _ACTIVE_SOURCES
+
+
+@pytest.mark.parametrize("path", _ACTIVE_SOURCES, ids=lambda path: Path(_active_source_id(path)).name)
 def test_no_active_source_tells_a_person_to_re_run_the_same_launcher(path):
     """M3's other half: advice that repeats an identical non-repairing path.
 
@@ -966,7 +973,7 @@ def test_a_repaired_pin_is_what_the_runtime_then_executes(
 
 
 def test_ffmpeg_utils_still_provisions_nothing():
-    source = (UNIVERSAL / "shared" / "ffmpeg_utils.py").read_text(encoding="utf-8")
+    source = (UNIVERSAL / "act/media/ffmpeg/utils.py").read_text(encoding="utf-8")
     for needle in ("ffmpeg_portable", "repair_ffmpeg", "_install_ffmpeg",
                    "winget", "brew"):
         assert needle not in source
@@ -1091,7 +1098,7 @@ def test_a_proved_repair_is_still_rechecked_and_launches_quietly(
 # v0.8.2 Phase 5C: the Kokoro engine's own environment at launch, and the update that moves it there
 # --------------------------------------------------------------------------- #
 def _kokoro_state(monkeypatch, state, reason=""):
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     monkeypatch.setattr(kokoro_env, "assess", lambda root: kokoro_env.State(state, reason))
     return kokoro_env

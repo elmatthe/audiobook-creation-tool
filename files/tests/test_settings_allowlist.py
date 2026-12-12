@@ -29,11 +29,11 @@ from pathlib import Path
 
 import pytest
 
-from shared import config as cfg  # noqa: E402
+from act.core import config as cfg  # noqa: E402
 from source_probe import application_python_files  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-UNIVERSAL = REPO_ROOT / "scripts"
+UNIVERSAL = REPO_ROOT / "src"
 
 
 def _module_constants(tree: ast.Module) -> dict[str, str]:
@@ -83,7 +83,7 @@ def test_the_settings_module_describes_what_is_really_saved():
     """v0.7.2 Phase 6, ACT72-043: the docstring said window size and voice / bitrate / timing presets were remembered;
     nothing writes them. Every key production writes is one of the kinds the docstring names, and none is one of the
     kinds it says are not saved."""
-    from shared import settings
+    from act.core import settings
 
     doc = settings.__doc__ or ""
     for named in ("last close", "input folder", "cover", "output location", "Light/Dark",

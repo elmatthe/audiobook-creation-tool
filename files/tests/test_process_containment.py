@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import process_containment
+from act.runtime.process import job as process_containment
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="Job Objects are a Windows mechanism")
 

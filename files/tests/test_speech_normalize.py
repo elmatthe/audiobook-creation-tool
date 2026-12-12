@@ -16,12 +16,12 @@ from pathlib import Path
 
 import pytest
 
-from tts import quality_corpus as qc
-from tts.speech import classes, integrity, numbers_en as num
-from tts.speech.classes import Edit, ProtectedSpan
-from tts.speech.normalize import (EXPAND, GLOSSARY_ONLY, NATIVE, RULESET_VERSION, normalize, resolve_modes,
+from scripts.tts import quality_corpus as qc
+from act.features.tts.speech import classes, integrity, numbers_en as num
+from act.features.tts.speech.classes import Edit, ProtectedSpan
+from act.features.tts.speech.normalize import (EXPAND, GLOSSARY_ONLY, NATIVE, RULESET_VERSION, normalize, resolve_modes,
                                   ruleset_fingerprint)
-from tts.speech.report import details_line, details_lines, summarize
+from act.features.tts.speech.report import details_line, details_lines, summarize
 
 CORPUS_DIR = Path(__file__).resolve().parent / "golden" / "speech" / "corpus"
 CORPUS = [dict(json.loads(line), file=path.stem) for path in sorted(CORPUS_DIR.glob("*.jsonl"))
@@ -66,7 +66,7 @@ def test_unchanged_cases_are_byte_identical_and_produce_no_edit():
 
 def test_approved_passages_are_identical_except_the_difficult_short_text():
     """The preview sentence and the sustained/structural evaluation passages have no trigger (no audio can change)."""
-    from tts import generate_voice_samples as gvs
+    from scripts.tts import generate_voice_samples as gvs
 
     for item in (v for v in vars(qc).values() if isinstance(v, qc.CorpusItem)):
         result = normalize(item.text)

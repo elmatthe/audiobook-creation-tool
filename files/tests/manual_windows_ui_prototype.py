@@ -43,12 +43,12 @@ from pathlib import Path
 from tkinter import ttk
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-SCRIPTS_ROOT = REPO_ROOT / "scripts"
+SCRIPTS_ROOT = REPO_ROOT / "src"
 if str(SCRIPTS_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_ROOT))
 
-from m4b.metadata import m4b_metadata_editor  # noqa: E402
-from shared import ui_theme  # noqa: E402
+from act.features.m4b_metadata import panel as m4b_metadata_editor  # noqa: E402
+from act.ui import theme as ui_theme  # noqa: E402
 
 #: Shown on the specimen sheet itself, so a screenshot of it can never be
 #: mistaken for shipped functionality.
@@ -108,8 +108,8 @@ def _populate(ui) -> None:
     """
     from pathlib import PurePath
 
-    from m4b.metadata import m4b_metadata_workflow as wf
-    from shared.importing import ImportRoot, ImportedFile, ImportedFileSnapshot, Revision
+    from act.features.m4b_metadata import workflow as wf
+    from act.core.importing.importing import ImportRoot, ImportedFile, ImportedFileSnapshot, Revision
 
     folder = Path.home() / "Audiobooks" / "Samples"
     tags_by_path = {folder / name: tags for name, tags in _FAKE_BOOKS}
@@ -143,7 +143,7 @@ def _make_busy(ui) -> None:
     indicator — so what is on screen is the real active-run presentation, not
     a mock of it. No run is started and no file is touched.
     """
-    from shared.job_control import JobState
+    from act.core.jobs import JobState
 
     ui.lock_group.apply(JobState.RUNNING)
     ui.jobs.controls.apply(JobState.RUNNING)
@@ -155,7 +155,7 @@ def _make_busy(ui) -> None:
 
 def _make_idle(ui) -> None:
     """Undo :func:`_make_busy` through the same shared seams."""
-    from shared.job_control import JobState
+    from act.core.jobs import JobState
 
     ui.lock_group.apply(JobState.IDLE)
     ui.jobs.controls.apply(JobState.IDLE)

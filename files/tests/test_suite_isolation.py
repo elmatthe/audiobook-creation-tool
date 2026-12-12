@@ -5,7 +5,7 @@
 three tests drove ``run_setup`` with every install step stubbed but left
 ``bootstrap.VENV_DIR`` pointing at the real checkout, so the stamp written at the
 end of setup landed in the real environment. Separately, ``bootstrap`` opened the
-dated setup log at *import* time, and ``shared.logging_setup`` wrote a real
+dated setup log at *import* time, and ``act.core.logging_setup`` wrote a real
 ``session_*.log`` whenever a test built the launcher.
 
 **Why it mattered.** The stamp write was harmless only because the fingerprint
@@ -33,7 +33,8 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap, paths
+from act.runtime.bootstrap import bootstrap
+from act.core import paths
 
 import conftest
 
@@ -50,7 +51,7 @@ def test_the_guard_watches_the_real_requirements_stamp():
 
 def test_the_guard_watches_the_real_uv_receipt_and_profile_choice_every_test():
     """v0.8.2 Phase 4: the receipt the launch trusts and the profile every sync keeps."""
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     watched = {conftest._GUARDED_PATHS[name] for name in conftest._PER_TEST_GUARDED}
     assert REPO_ROOT / ".venv" / bootstrap.REQUIREMENTS_STATE_NAME in watched
@@ -61,7 +62,7 @@ def test_the_guard_watches_the_real_independent_engine_environments_every_test()
     """v0.8.2 Phase 5A: ``.venv-engines`` (a one-level listing), and OmniVoice's engine marker and receipt. v0.9.0 P01-C:
     the Qwen3 engine an earlier version built there (``.venv-engines/qwen3``) is owner data and stays watched (v0.9.0
     P02-A: named literally, since nothing in the app names that place any more)."""
-    from shared import engine_env
+    from act.runtime.env import engine_env
 
     watched = {conftest._GUARDED_PATHS[name] for name in conftest._PER_TEST_GUARDED}
     assert {REPO_ROOT / ".venv-engines", engine_env.env_dir(REPO_ROOT, "omnivoice") / "pyvenv.cfg",
@@ -248,7 +249,7 @@ def _managed_like(root):
 
 
 def test_the_managed_interpreter_folder_is_the_pinned_one():
-    from shared import uv_runner
+    from act.runtime.env import uv as uv_runner
 
     assert conftest._MANAGED_PYTHON_PARTS == ("uv", "python", uv_runner.pins("win32").python_key)
     assert conftest._MANAGED_MINOR_LINK_PARTS == ("uv", "python", uv_runner.pins("win32").python_minor_key)
@@ -311,7 +312,7 @@ def _managed_like_macos(root):
 
 
 def test_the_macos_managed_interpreter_folder_is_the_pinned_one():
-    from shared import uv_runner
+    from act.runtime.env import uv as uv_runner
 
     assert conftest._MANAGED_PYTHON_PARTS_MACOS == ("uv", "python", uv_runner.pins("darwin").python_key)
     assert conftest._MANAGED_MINOR_LINK_PARTS_MACOS == ("uv", "python", uv_runner.pins("darwin").python_minor_key)
@@ -904,7 +905,7 @@ def test_the_command_building_tests_still_get_a_pinned_pair():
 
 def test_the_runtime_trust_boundary_is_still_pinned_only():
     """Narrowing fixture scope must not have reopened a bare-name fallback."""
-    from shared import ffmpeg_utils as trust
+    from act.media.ffmpeg import utils as trust
 
     source = ast.parse(Path(trust.__file__).read_text(encoding="utf-8"))
     pair = next(node for node in ast.walk(source)
@@ -931,7 +932,7 @@ def _pydub_now() -> dict:
 
 def test_a_sandbox_pair_is_authoritative_while_its_fixture_is_active(pinned_ffmpeg):
     """Ordered first on purpose: it pollutes, the next test proves the cleanup."""
-    from shared import ffmpeg_utils as trust
+    from act.media.ffmpeg import utils as trust
 
     _SANDBOX_SEEN["dir"] = str(Path(pinned_ffmpeg))
     trust.configure_pydub()
@@ -941,7 +942,7 @@ def test_a_sandbox_pair_is_authoritative_while_its_fixture_is_active(pinned_ffmp
 
 def test_no_authority_still_points_into_the_torn_down_sandbox():
     """The whole defect, in one assertion, for both authorities at once."""
-    from shared import ffmpeg_utils as trust
+    from act.media.ffmpeg import utils as trust
 
     sandbox = _SANDBOX_SEEN.get("dir")
     assert sandbox, "the polluting test above must run first"

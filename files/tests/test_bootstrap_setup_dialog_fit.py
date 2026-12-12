@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap  # noqa: E402
+from act.runtime.bootstrap import bootstrap  # noqa: E402
 import tk_gate  # noqa: E402
 
 SRC = Path(bootstrap.__file__).read_text(encoding="utf-8")
@@ -91,7 +91,7 @@ def test_only_kokoro_is_checked_by_default():
 def test_no_first_run_choice_names_or_mentions_a_retired_engine(platform):
     """v0.9.0 P01-C / P01-D: the wizard offers exactly Kokoro (checked) and OmniVoice on Windows and on a Mac; no
     choice, label or description names the retired Qwen3 or Chatterbox Turbo components."""
-    from shared import engine_policy
+    from act.runtime import engine_policy
 
     choices = bootstrap.optional_choices_for(platform)
     expected = ["kokoro", "omnivoice"]

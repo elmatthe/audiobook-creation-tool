@@ -54,13 +54,14 @@ import pytest
 
 import tkinter as tk
 
-from shared import ffmpeg_utils, output_paths
-from shared import job_control as jc
-from shared import subprocess_utils as sp
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core import output_paths
+from act.core import jobs as jc
+from act.runtime.process import subprocess_utils as sp
 
-from m4b.converter import m4b_converter
-from m4b import m4b_execution
-from m4b.m4b_execution import (
+from act.features.m4b_converter import panel as m4b_converter
+from act.media.m4b import execution as m4b_execution
+from act.media.m4b.execution import (
     DRIFT_TOLERANCE,
     ProcessLaunchError,
     ProcessResult,
@@ -74,8 +75,8 @@ from m4b.m4b_execution import (
     run_argv,
     tail_of,
 )
-from m4b.converter.m4b_metadata import AttachedPicture, MetadataMode, SourceTags
-from m4b.converter.m4b_plan import ConversionMode
+from act.features.m4b_converter.metadata import AttachedPicture, MetadataMode, SourceTags
+from act.features.m4b_converter.plan import ConversionMode
 
 from test_import_coordination import RecordingThreads  # noqa: E402
 from test_importing import make_config  # noqa: E402
@@ -98,9 +99,24 @@ from test_m4b_metadata import require_ffmpeg  # noqa: E402
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-UNIVERSAL = REPO_ROOT / "scripts" / "m4b"
-PANEL_SOURCE = UNIVERSAL / "converter" / "m4b_converter.py"
-EXECUTION_SOURCE = UNIVERSAL / "m4b_execution.py"
+UNIVERSAL = REPO_ROOT / "src" / "act"
+PANEL_SOURCE = UNIVERSAL / "features" / "m4b_converter" / "panel.py"
+EXECUTION_SOURCE = UNIVERSAL / "media" / "m4b" / "execution.py"
+
+
+def imported_modules(path: Path) -> set[str]:
+    """Every module an import statement in ``path`` names: ``from a.b import c`` counts as ``a.b`` and ``a.b.c``.
+
+    P04-B/C: a pre-move module name (``job_control``, ``m4b_numbering``) named every import of that module in the
+    source text; the moved module is imported as ``from act.core import jobs``, which no such token matches."""
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module)
+            names |= {f"{node.module}.{alias.name}" for alias in node.names}
+    return names
 
 #: Every wait here is bounded, so a defect fails rather than hangs.
 WAIT = 10.0
@@ -679,7 +695,7 @@ def test_remove_outputs_tolerates_a_file_that_is_already_gone(tmp_path):
 
 def test_prune_empty_folders_removes_only_empty_folders_strictly_inside_the_run(tmp_path):
     """v0.7.2 ACT72-029: the empty folders a failed book's outputs were to live in go; nothing else does."""
-    from m4b.m4b_execution import prune_empty_folders
+    from act.media.m4b.execution import prune_empty_folders
 
     run = tmp_path / "run"
     lone = run / "Series" / "Book" / "01 - One.mp3"            # Series and Book end up empty
@@ -704,7 +720,7 @@ def test_prune_empty_folders_removes_only_empty_folders_strictly_inside_the_run(
 
 @pytest.mark.skipif(os.name != "nt", reason="a directory junction is a Windows link")
 def test_prune_empty_folders_never_removes_or_follows_a_link(tmp_path):
-    from m4b.m4b_execution import prune_empty_folders
+    from act.media.m4b.execution import prune_empty_folders
 
     run = tmp_path / "run"
     run.mkdir()
@@ -1009,7 +1025,7 @@ def test_the_mode_is_restored_after_the_run(make_panel, tmp_path, run_env):
 
 def test_there_is_no_per_item_mode_anywhere():
     """One batch-wide choice (44A): a per-book mode would be two runs in one."""
-    from m4b.converter.m4b_plan import ItemPlan, SegmentPlan
+    from act.features.m4b_converter.plan import ItemPlan, SegmentPlan
     for holder in (ItemPlan, SegmentPlan):
         assert "mode" not in holder.__dataclass_fields__, holder.__name__
     source = PANEL_SOURCE.read_text(encoding="utf-8")
@@ -1030,7 +1046,7 @@ def test_the_mode_reaches_both_the_plan_and_the_executor(
 
 def test_every_required_control_is_reachable_at_the_minimum_window(tk_root):
     """Actual mapped geometry at 920x600 with the mode control in place."""
-    from shared import ui_theme
+    from act.ui import theme as ui_theme
     assert ui_theme.MIN_SIZE == (920, 600)
 
     host = tk.Toplevel(tk_root)
@@ -1431,8 +1447,7 @@ def test_the_default_is_the_non_accusing_wording():
 
 def test_the_execution_layer_reads_the_frozen_truth_and_never_guesses():
     """**Structural.** No re-probe, and no string sniffing for "xhe"."""
-    source = (REPO_ROOT / "scripts" / "m4b"
-              / "m4b_execution.py").read_text(encoding="utf-8")
+    source = EXECUTION_SOURCE.read_text(encoding="utf-8")
     tree = ast.parse(source)
     body = next(node for node in ast.walk(tree)
                 if isinstance(node, ast.FunctionDef) and node.name == "drift_message")
@@ -1629,8 +1644,8 @@ def test_pre_roll_before_the_first_chapter_is_inside_the_first_output(
     very case this is testing. The audio, the duration and the execution are all
     real; only the chapter map is stated directly.
     """
-    from m4b import m4b_probe
-    from m4b.m4b_chapters import ChapterProbe, plan_timeline
+    from act.media.m4b import probe as m4b_probe
+    from act.media.m4b.chapters import ChapterProbe, plan_timeline
 
     found = m4b_probe.probe_source(media["plain"])
     late = ChapterProbe(
@@ -1657,8 +1672,8 @@ def test_pre_roll_before_the_first_chapter_is_inside_the_first_output(
 
 def test_the_tail_after_the_last_chapter_is_inside_the_last_output(media, tmp_path):
     """The final segment ends at the source's own duration, not the last start."""
-    from m4b import m4b_probe
-    from m4b.m4b_chapters import ChapterProbe, plan_timeline
+    from act.media.m4b import probe as m4b_probe
+    from act.media.m4b.chapters import ChapterProbe, plan_timeline
 
     found = m4b_probe.probe_source(media["plain"])
     late = ChapterProbe(
@@ -1745,6 +1760,8 @@ def test_the_execution_module_holds_no_tk_and_no_planning():
                       "planning_groups", "plan_timeline", "segment_filename",
                       "probe_source", "assemble_plan"):
         assert forbidden not in text, forbidden
+    # ``job_control`` is ``act.core.jobs`` since P04-B/C: the token above no longer names every import of it.
+    assert "act.core.jobs" not in imported_modules(EXECUTION_SOURCE)
 
 
 def test_every_child_goes_through_the_shared_subprocess_seam():
@@ -1773,6 +1790,8 @@ def test_success_only_numbering_arrived_and_stayed_out_of_the_executor():
     for absent in ("SuccessNumbers", "m4b_numbering", "auto_number",
                    "start_number", "propose(", "commit("):
         assert absent not in execution, absent
+    # The ``m4b_numbering`` alias module is gone (P04-B/C); the allocator is ``act.core.numbering``.
+    assert "act.core.numbering" not in imported_modules(EXECUTION_SOURCE)
 
 def test_retry_failed_is_wired_to_the_panel_and_to_a_real_result():
     """**A deliberate Phase 13 progression, not a deleted guard.**
@@ -1857,7 +1876,7 @@ def test_a_tagless_chaptered_book_really_produces_id3v23(media, tmp_path):
     _ff("-i", str(media["plain"]), "-i", str(meta), "-map", "0:a",
         "-map_metadata", "1", "-map_chapters", "1", "-c:a", "copy", str(src))
 
-    from m4b import m4b_probe
+    from act.media.m4b import probe as m4b_probe
     rep = m4b_probe.probe_source(src)
     assert rep.tags.title == "" and rep.tags.artist == "", "the fixture must be tagless"
 

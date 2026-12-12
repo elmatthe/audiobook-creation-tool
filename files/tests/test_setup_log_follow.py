@@ -34,7 +34,7 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from shared import bootstrap  # noqa: E402
+from act.runtime.bootstrap import bootstrap  # noqa: E402
 
 import tk_gate  # noqa: E402
 
@@ -289,7 +289,7 @@ def test_the_first_run_window_log_follows_holds_a_reader_and_resumes(monkeypatch
 # The optional-voices step (shown in the first-run window and by Install & Continue)
 # --------------------------------------------------------------------------- #
 def test_the_optional_voices_install_log_follows_holds_a_reader_and_resumes(tk_root, tmp_path):
-    from shared.optional_setup_panel import OptionalSetupPanel
+    from act.ui.setup_panel import OptionalSetupPanel
 
     window = tk.Toplevel(tk_root)
     window.geometry("760x680")

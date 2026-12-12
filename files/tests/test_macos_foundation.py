@@ -23,15 +23,16 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO_ROOT / "scripts"
 PYPROJECT = REPO_ROOT / "env" / "pyproject.toml"
 BASE_LOCK = REPO_ROOT / "env" / "uv.lock"
 LAUNCHER = REPO_ROOT / "Setup_and_Run-audiobook-creation-tool.command"
-STAGE0 = SCRIPTS / "shared" / "bootstrap_host_macos.sh"
+STAGE0 = REPO_ROOT / "src" / "act" / "runtime" / "stage0" / "bootstrap_host_macos.sh"  # P04-B/C: was scripts/shared
 NATIVE_MACOS = "native macOS only (P1A): bash 3.2 stage 0, POSIX process groups, Mach-O and codesign checks"
 native = pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_MACOS)
 
-from shared import bootstrap, engine_env, ffmpeg_health, ffmpeg_portable, macho  # noqa: E402
+from act.runtime.bootstrap import bootstrap
+from act.runtime.env import engine_env
+from act.media.ffmpeg import health as ffmpeg_health, portable as ffmpeg_portable, macho  # noqa: E402
 from ownership_support import make_interpreter, record_environment  # noqa: E402
 
 #: The real macOS own-build route, before conftest's _no_real_provisioning refuses it for every test.
@@ -404,7 +405,7 @@ RIEDL_ZIPS = REPO_ROOT / "files" / "temp" / "bootstrap" / "riedl-9.0.1"
 def test_the_adopted_build_passes_proofs_1_to_7_through_the_production_acquisition(monkeypatch, ffmpeg_sandbox):
     """Real bytes, real codesign (in the guardian's group), real execution; served from the local verified copies.
     No build is passed: production's own default, the adopted pin, is what is acquired."""
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     candidate = ffmpeg_portable.MACOS_FFMPEG_PIN
     owner = child_ownership.Owner()
@@ -444,7 +445,7 @@ def test_a_mac_builds_its_environment_only_on_the_apps_own_python(monkeypatch, t
 
 @native
 def test_app_python_layout_matches_the_coordinators_and_no_path_python_is_a_candidate(monkeypatch):
-    from shared import cleanup_state
+    from act.runtime.maintenance import cleanup_state
 
     assert bootstrap.APP_PYTHON.relative_to(bootstrap.REPO_ROOT).parts == cleanup_state.APP_BASE_PYTHON_PARTS
     assert bootstrap.APP_PYTHON.parts[-2:] == ("bin", "python3.12")
@@ -456,7 +457,7 @@ def test_app_python_layout_matches_the_coordinators_and_no_path_python_is_a_cand
 #  Case-insensitivity is a volume's answer (MAC-015)
 # --------------------------------------------------------------------------- #
 def test_windows_stays_case_blind(monkeypatch):
-    from shared import venv_layout
+    from act.runtime.env import venv_layout
 
     monkeypatch.setattr(venv_layout, "_CASE_INSENSITIVE", True)
     assert venv_layout.case_insensitive("anything") is True
@@ -464,7 +465,9 @@ def test_windows_stays_case_blind(monkeypatch):
 
 @native
 def test_a_case_insensitive_apfs_volume_folds_case_and_the_answer_comes_from_the_volume(tmp_path):
-    from shared import importing, maintenance, venv_layout
+    from act.core.importing import importing
+    from act.runtime.maintenance import maintenance
+    from act.runtime.env import venv_layout
 
     blind = importing.filesystem_is_case_insensitive(tmp_path)
     # venv_layout asks the volume itself (it may not import the importer); the two answers never differ.

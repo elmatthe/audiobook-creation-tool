@@ -1,7 +1,7 @@
 """v0.9.0 P03-B: the app's managed tooling in ``env/`` -- the pinned uv (``env/uv``), the managed CPython
 (``env/python``), uv's package cache (``env/cache/uv``) and ACT's verified interpreter archive (``env/cache/mirror``).
 
-``shared.env_paths`` is the one authority; stage 0 (PowerShell, its CMD fallback, macOS bash) and the two launchers run
+``act.runtime.env.env_paths`` is the one authority; stage 0 (PowerShell, its CMD fallback, macOS bash) and the two launchers run
 before any Python and spell the same places, so they are read here as text and held to it. Also held: what stage 0
 reports as the selected interpreter on each platform, the link refusals before anything is written or run, that the
 package cache never holds the mirror (``uv cache prune`` deletes what it does not know in its own folder), that nothing
@@ -22,10 +22,11 @@ from pathlib import Path, PureWindowsPath
 import pytest
 
 import source_probe
-from shared import env_paths, release, uv_runner
+from act.runtime.env import env_paths, uv as uv_runner
+from scripts.shared import release
 
 REPO = Path(__file__).resolve().parents[2]
-SHARED = REPO / "scripts" / "shared"
+SHARED = REPO / "src/act/runtime/stage0"
 PS1 = (SHARED / "bootstrap_host.ps1").read_text(encoding="ascii").replace("\r\n", "\n")
 CMD = (SHARED / "bootstrap_host_fallback.cmd").read_text(encoding="ascii").replace("\r\n", "\n")
 SH = (SHARED / "bootstrap_host_macos.sh").read_text(encoding="ascii")
@@ -213,7 +214,7 @@ def test_the_windows_launcher_checks_the_same_places_before_either_stage_zero_an
     assert fast == windows(set(ancestors(managed)) | {managed.rsplit("/", 1)[0] + "/BUILD"})
     findpython = BAT.index(":findpython")
     assert BAT.index("call :linkedpart", findpython) < BAT.index("powershell -NoProfile", findpython)
-    assert BAT.index("powershell -NoProfile", findpython) < BAT.index('call "scripts\\shared\\bootstrap_host_fallback.cmd"')
+    assert BAT.index("powershell -NoProfile", findpython) < BAT.index('call "src\\act\\runtime\\stage0\\bootstrap_host_fallback.cmd"')
 
 
 def test_macos_stage_zero_checks_exactly_the_places_it_uses():
@@ -389,7 +390,7 @@ def test_windows_stage_zero_reports_the_interpreter_relative_to_the_app_folder_a
 
 
 def test_macos_stage_zero_reports_the_absolute_interpreter_and_the_launcher_runs_exactly_that():
-    assert 'REPO="$(cd "$SELF_DIR/../.." && pwd -P)" || exit 3' in SH  # absolute, links resolved
+    assert 'REPO="$(cd "$SELF_DIR/../../../.." && pwd -P)" || exit 3' in SH  # absolute, links resolved
     values = _sh_values(SH, "/Users/a/My ACT")
     assert values["PYTHON_BIN"] == "/Users/a/My ACT/" + relative(uv_runner.managed_python(Path("R"), "darwin"))
     assert "printf '%s' \"$PYTHON_BIN\" >\"$OUT_FILE\"" in SH

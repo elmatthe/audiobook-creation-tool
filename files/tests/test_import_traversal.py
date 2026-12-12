@@ -22,8 +22,9 @@ from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 
 import pytest
 
-from shared import importing, maintenance
-from shared.importing import (
+from act.core.importing import importing
+from act.runtime.maintenance import maintenance
+from act.core.importing.importing import (
     IdFactory,
     ImportContractError,
     ImportedFile,
@@ -244,7 +245,7 @@ def test_is_link_answers_false_for_something_it_cannot_read_which_is_why_we_gate
 
 def test_the_scanner_asks_maintenance_and_does_not_reimplement_it():
     source = Path(importing.__file__).read_text(encoding="utf-8")
-    assert "from shared.maintenance import is_link as _is_link" in source
+    assert "from act.runtime.maintenance.maintenance import is_link as _is_link" in source
     assert "FILE_ATTRIBUTE_REPARSE_POINT" not in source, "no second link implementation"
     assert "is_symlink" not in source
 
@@ -433,7 +434,7 @@ def test_the_lexical_fallback_matches_the_volumes_own_case_rule(tmp_path):
 def _volume_folds_case(directory: Path) -> bool | None:
     """Whether *directory* is reachable through a case-flipped spelling of itself.
 
-    Deliberately independent of :func:`shared.importing.filesystem_is_case_insensitive`
+    Deliberately independent of :func:`act.core.importing.importing.filesystem_is_case_insensitive`
     — an expectation computed by the code under test would prove only that the
     code agrees with itself. Read-only: nothing is created.
     """

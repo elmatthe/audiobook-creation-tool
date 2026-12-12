@@ -13,7 +13,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from shared import ffmpeg_utils
+from act.media.ffmpeg import utils as ffmpeg_utils
 
 if not ffmpeg_utils.have_ffmpeg():  # pragma: no cover - environment guard
     pytest.skip("ffmpeg not available for pydub", allow_module_level=True)
@@ -22,7 +22,7 @@ ffmpeg_utils.configure_pydub()
 
 from pydub import AudioSegment  # noqa: E402
 
-import tts.kokoro_synth as ks  # noqa: E402
+import act.features.tts.engines.kokoro as ks  # noqa: E402
 
 # 0.25 s of a steady tone at Kokoro's fixed 24 kHz sample rate, per pipeline call: a real sound, so the final-tail
 # policy has an ending to keep (an all-silent fake would give it nothing to measure).

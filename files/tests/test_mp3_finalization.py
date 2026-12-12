@@ -24,7 +24,7 @@ automated check and had to be caught by an invariant about the file's own
 internal consistency — which is what :func:`_frame_report` asserts here.
 
 The fix is to stop leaving the contract to a default: encode once, explicitly,
-through :func:`shared.ffmpeg_utils.mp3_export_options`, at the bitrate the user
+through :func:`act.media.ffmpeg.utils.mp3_export_options`, at the bitrate the user
 already chose in the panel's existing "MP3 bitrate" control. That control offers
 128k/192k/320k — all comfortably above the 64 kbps threshold — and until now only
 the Edge *direct* path honoured it.
@@ -43,11 +43,12 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from source_probe import pre_move_id
 
-from shared import ffmpeg_utils
+from act.media.ffmpeg import utils as ffmpeg_utils
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-SCRIPTS = REPO_ROOT / "scripts"
+SCRIPTS = REPO_ROOT / "src"
 
 needs_ffmpeg = pytest.mark.skipif(
     not ffmpeg_utils.have_ffmpeg(),
@@ -222,7 +223,7 @@ def test_a_blank_or_missing_bitrate_falls_back_to_the_default():
 
 def test_the_default_matches_the_panels_own_default_choice():
     """The contract must not silently disagree with what the GUI shows the user."""
-    source = (SCRIPTS / "tts" / "epub2tts_gui.py").read_text(encoding="utf-8")
+    source = (SCRIPTS / "act/features/tts/panel.py").read_text(encoding="utf-8")
     assert 'self.bitrate_var = tk.StringVar(value="192k")' in source
     assert ffmpeg_utils.mp3_export_options()["bitrate"] == "192k"
 
@@ -232,8 +233,8 @@ def test_the_default_matches_the_panels_own_default_choice():
 # --------------------------------------------------------------------------- #
 #: Chatterbox Turbo's module (tts/chatterbox_synth.py) was on this list until v0.9.0 P01-D removed that engine; the
 #: retained cloned engine, OmniVoice, makes its one encode in the shared local path (tts/local_synthesis.py).
-ENGINE_SOURCES = ("tts/kokoro_synth.py", "tts/local_synthesis.py",
-                  "tts/batch_convert.py")
+ENGINE_SOURCES = ("act/features/tts/engines/kokoro.py", "act/features/tts/engines/local_synthesis.py",
+                  "act/features/tts/edge/batch_convert.py")
 
 
 def _export_calls(tree: ast.Module) -> list[ast.Call]:
@@ -243,7 +244,7 @@ def _export_calls(tree: ast.Module) -> list[ast.Call]:
             and node.func.attr == "export"]
 
 
-@pytest.mark.parametrize("name", ENGINE_SOURCES)
+@pytest.mark.parametrize("name", ENGINE_SOURCES, ids=pre_move_id)
 def test_no_engine_exports_an_mp3_on_ffmpegs_defaults(name):
     """The regression guard: an ``export(..., format="mp3")`` with no contract."""
     tree = ast.parse((SCRIPTS / name).read_text(encoding="utf-8"))
@@ -259,7 +260,7 @@ def test_no_engine_exports_an_mp3_on_ffmpegs_defaults(name):
             f"{name}:{call.lineno} exports with {sorted(keywords)}")
 
 
-@pytest.mark.parametrize("name", ENGINE_SOURCES)
+@pytest.mark.parametrize("name", ENGINE_SOURCES, ids=pre_move_id)
 def test_every_engine_reaches_the_shared_contract(name):
     source = (SCRIPTS / name).read_text(encoding="utf-8")
     assert "mp3_export_options" in source, (
@@ -270,9 +271,9 @@ def test_every_engine_reaches_the_shared_contract(name):
 # C. One lossy generation
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("name,function", [
-    ("tts/kokoro_synth.py", "kokoro_file_to_mp3"),
-    ("tts/omnivoice_synth.py", "omnivoice_file_to_mp3"),  # Chatterbox Turbo's until v0.9.0 P01-D
-])
+    ("act/features/tts/engines/kokoro.py", "kokoro_file_to_mp3"),
+    ("act/features/tts/engines/omnivoice/synth.py", "omnivoice_file_to_mp3"),  # Chatterbox Turbo's until v0.9.0 P01-D
+], ids=['tts/kokoro_synth.py-kokoro_file_to_mp3', 'tts/omnivoice_synth.py-omnivoice_file_to_mp3'])
 def test_the_local_engines_never_encode_an_intermediate_mp3(name, function):
     """Local engines hold PCM, so a per-chunk MP3 is a pure quality loss.
 
@@ -292,8 +293,8 @@ def test_the_local_engines_never_encode_an_intermediate_mp3(name, function):
         "_to_mp3", ""), f"{function} still names a per-chunk .mp3 artifact"
 
 
-@pytest.mark.parametrize("name", ["tts/kokoro_synth.py", "tts/omnivoice_synth.py",  # Chatterbox's until P01-D
-                                  "tts/local_synthesis.py"])
+@pytest.mark.parametrize("name", ["act/features/tts/engines/kokoro.py", "act/features/tts/engines/omnivoice/synth.py",  # Chatterbox's until P01-D
+                                  "act/features/tts/engines/local_synthesis.py"], ids=pre_move_id)
 def test_the_local_engines_assemble_before_they_encode(name):
     """Exactly one export call survives in each local engine module."""
     tree = ast.parse((SCRIPTS / name).read_text(encoding="utf-8"))
@@ -401,7 +402,7 @@ def test_the_defaulted_export_this_phase_replaced_would_fail_the_invariant(tmp_p
 def kokoro_ready(monkeypatch):
     """The stand-in Kokoro pipeline, rendered in this process (v0.8.2 Phase 5C: the worker's half is the same pipeline
     call). Returns the texts it was asked to render, one per chunk."""
-    import tts.kokoro_synth as ks
+    import act.features.tts.engines.kokoro as ks
 
     generated: list[str] = []
 
@@ -427,7 +428,7 @@ def _text(tmp_path: Path, sentences: int = 200) -> Path:
 
 @needs_ffmpeg
 def test_a_local_engine_honours_the_runs_chosen_bitrate(kokoro_ready, tmp_path):
-    import tts.kokoro_synth as ks
+    import act.features.tts.engines.kokoro as ks
 
     out = tmp_path / "k128.mp3"
     ks.kokoro_file_to_mp3(str(_text(tmp_path)), str(out), "af_heart",
@@ -442,7 +443,7 @@ def test_a_local_engine_still_honours_its_pause_contract(kokoro_ready, tmp_path)
     v0.7.0 P01B (Q1) replaced the old expectation (3.0 s closing pause + a pause after every chunk): the pause now
     separates chunks only, and an explicit end_silence_ms adds nothing.
     """
-    import tts.kokoro_synth as ks
+    import act.features.tts.engines.kokoro as ks
 
     source = _text(tmp_path)
     short, long = tmp_path / "s.mp3", tmp_path / "l.mp3"
@@ -461,8 +462,8 @@ def test_a_local_engine_still_honours_its_pause_contract(kokoro_ready, tmp_path)
 
 @needs_ffmpeg
 def test_a_local_engines_progress_and_cancellation_are_unchanged(kokoro_ready, tmp_path):
-    import tts.kokoro_synth as ks
-    from shared.cancellation import ConversionCancelled
+    import act.features.tts.engines.kokoro as ks
+    from act.core.cancellation import ConversionCancelled
 
     seen: list[tuple[int, int]] = []
     out = tmp_path / "p.mp3"
@@ -481,7 +482,7 @@ def test_a_local_engines_progress_and_cancellation_are_unchanged(kokoro_ready, t
 
 @needs_ffmpeg
 def test_kokoro_output_is_internally_consistent(monkeypatch, tmp_path):
-    import tts.kokoro_synth as ks
+    import act.features.tts.engines.kokoro as ks
 
     class _Pipeline:
         def __call__(self, text, voice=None, speed=1.0, split_pattern=None):
@@ -510,7 +511,7 @@ def test_the_edge_folder_merge_is_internally_consistent(tmp_path):
     from the service as MP3 — but its final contract must still be explicit."""
     from pydub import AudioSegment
 
-    from tts import batch_convert
+    from act.features.tts.edge import batch_convert
 
     ffmpeg_utils.configure_pydub()
     chunks = []
@@ -530,7 +531,7 @@ def test_the_edge_folder_merge_is_internally_consistent(tmp_path):
 def test_the_edge_direct_path_is_left_alone():
     """Measured clean at 160 kbps with a matching header frame — not this phase's
     business, and the plan protects Edge's own timing engine."""
-    source = (SCRIPTS / "tts" / "epub2tts_edge" / "epub2tts_edge.py").read_text(
+    source = (SCRIPTS / "act/features/tts/edge/epub2tts_edge.py").read_text(
         encoding="utf-8")
     assert 'def make_mp3(files, sourcefile, speaker, bitrate="192k")' in source
     assert 'combined.export(outputmp3, format="mp3", bitrate=bitrate)' in source
@@ -538,8 +539,8 @@ def test_the_edge_direct_path_is_left_alone():
 
 # The settled Chatterbox Turbo values were pinned here until v0.9.0 P01-D removed that engine.
 def test_the_version_and_tool_count_are_unchanged():
-    import launcher
-    from shared import version
+    import act.app.launcher as launcher
+    from act.core import version
 
     # v0.8.2 Phase 7 release-candidate identity (v0.8.1 is the published release).
     # This pins the application version without asserting publication.

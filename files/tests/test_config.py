@@ -1,6 +1,6 @@
 """The configuration core: parsing, per-key validation, precedence, diagnostics.
 
-Every test drives ``shared.config.load()`` with injected paths, so nothing here
+Every test drives ``act.core.config.load()`` with injected paths, so nothing here
 reads or writes the maintainer's real ``config.toml``, ``settings.json``,
 Downloads folder, logs, outputs, virtual environment or model cache. The one
 test that touches the committed file only reads it.
@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from shared import config, logging_setup
-from shared.version import VERSION
+from act.core import config, logging_setup
+from act.core.version import VERSION
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -33,7 +33,7 @@ def write_config(directory: Path, body: str) -> Path:
 def fake_repo(tmp_path: Path) -> Path:
     """A minimal repository root containing only the real entry-point file."""
     root = tmp_path / "repo"
-    entry = root / "scripts" / "launcher.py"
+    entry = root / "src" / "act" / "app" / "launcher.py"
     entry.parent.mkdir(parents=True)
     entry.write_text("# stand-in for the launcher\n", encoding="utf-8")
     return root
@@ -44,7 +44,7 @@ VALID_BODY = """
 name = "Audiobook Creation Tool"
 version = "{version}"
 python_min = "3.11"
-entry_point = "scripts/launcher.py"
+entry_point = "src/act/app/launcher.py"
 platforms = ["Windows", "MacOS"]
 
 [output]
@@ -85,7 +85,7 @@ def test_the_committed_root_config_is_valid_with_no_diagnostics():
     assert effective.project.name == "Audiobook Creation Tool"
     assert effective.project.version == VERSION
     assert effective.project.python_min == "3.11"
-    assert effective.project.entry_point == "scripts/launcher.py"
+    assert effective.project.entry_point == "src/act/__main__.py"
     assert effective.project.platforms == ("Windows", "MacOS")  # v0.8.1: one shared source again
     assert effective.logging.max_sessions == 30
     assert effective.importing.large_result_warning_threshold == 1000
@@ -217,7 +217,7 @@ def test_an_invalid_python_min_falls_back(tmp_path, bad):
 )
 def test_an_invalid_entry_point_falls_back(tmp_path, bad):
     body = VALID_BODY.format(version=VERSION).replace(
-        'entry_point = "scripts/launcher.py"', f"entry_point = {bad}"
+        'entry_point = "src/act/app/launcher.py"', f"entry_point = {bad}"
     )
     effective = load_body(tmp_path, body)
     assert effective.project.entry_point == config.DEFAULT_ENTRY_POINT
@@ -285,7 +285,7 @@ def test_the_large_result_threshold_is_validated_now(tmp_path):
 
 def test_the_large_result_threshold_is_only_validated_not_consumed():
     """Plan 3 owns the behaviour. Phase 1 must not have implemented scanning."""
-    text = (REPO_ROOT / "scripts" / "shared" / "config.py").read_text(
+    text = (REPO_ROOT / "src" / "act" / "core" / "config.py").read_text(
         encoding="utf-8"
     )
     for plan3_word in ("def scan", "rglob", "Cancel Import", "recursive_scan"):
@@ -532,7 +532,7 @@ def test_the_snapshot_is_immutable(tmp_path):
 
 
 def test_get_effective_caches_and_reload_rebuilds(tmp_path):
-    from shared import settings as app_settings
+    from act.core import settings as app_settings
 
     app_settings.use_path(tmp_path / "settings.json")
     config.invalidate()
@@ -549,7 +549,7 @@ def test_get_effective_caches_and_reload_rebuilds(tmp_path):
 
 def test_loading_configuration_never_imports_tkinter():
     """The configuration core stays platform-neutral and headless."""
-    text = (REPO_ROOT / "scripts" / "shared" / "config.py").read_text(
+    text = (REPO_ROOT / "src" / "act" / "core" / "config.py").read_text(
         encoding="utf-8"
     )
     assert "tkinter" not in text
@@ -564,7 +564,7 @@ def test_the_config_module_never_imports_logging_setup():
     """
     import ast
 
-    source = (REPO_ROOT / "scripts" / "shared" / "config.py").read_text(
+    source = (REPO_ROOT / "src" / "act" / "core" / "config.py").read_text(
         encoding="utf-8"
     )
     imported: set[str] = set()
@@ -630,10 +630,10 @@ def test_log_retention_falls_back_when_configuration_raises(monkeypatch):
 
 def test_log_retention_falls_back_when_the_config_module_cannot_be_imported(monkeypatch):
     """Logging must start even if the configuration module cannot be imported."""
-    import shared
+    from act import core
 
-    monkeypatch.delattr(shared, "config", raising=False)
-    monkeypatch.setitem(sys.modules, "shared.config", None)
+    monkeypatch.delattr(core, "config", raising=False)
+    monkeypatch.setitem(sys.modules, "act.core.config", None)
     assert logging_setup.configured_max_sessions() == logging_setup.DEFAULT_MAX_SESSIONS
 
 
@@ -666,10 +666,10 @@ def test_the_tracked_config_toml_no_longer_has_a_development_section():
 
 
 def test_the_configuration_loader_never_reads_the_environment():
-    """Moved from test_developer_mode.py (deleted in v0.9.0 P01-C): ``shared.config`` reads no environment variable."""
+    """Moved from test_developer_mode.py (deleted in v0.9.0 P01-C): ``act.core.config`` reads no environment variable."""
     import ast
 
-    tree = ast.parse((REPO_ROOT / "scripts" / "shared" / "config.py").read_text(encoding="utf-8"))
+    tree = ast.parse((REPO_ROOT / "src" / "act" / "core" / "config.py").read_text(encoding="utf-8"))
     found = [n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr in {"environ", "getenv", "environb"}]
     found += [n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id in {"environ", "getenv"}]
     assert found == []

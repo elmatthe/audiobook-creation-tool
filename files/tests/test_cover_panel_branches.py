@@ -13,10 +13,10 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import output_paths  # noqa: E402
-from shared import settings as app_settings  # noqa: E402
+from act.core import output_paths  # noqa: E402
+from act.core import settings as app_settings  # noqa: E402
 
-from artwork import cover_resizer as cr  # noqa: E402
+from act.features.cover_image import panel as cr  # noqa: E402
 
 from test_cover_jobs import (  # noqa: E402,F401  (fixtures are collected by name)
     InlineRunner,

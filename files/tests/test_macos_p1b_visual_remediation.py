@@ -33,8 +33,9 @@ from tkinter import ttk
 import pytest
 
 import tk_gate  # noqa: E402
-from shared import paths  # noqa: E402,F401  (the log sandbox redirects only modules already imported)
-from shared import appearance, job_control, ui_theme  # noqa: E402
+from act.core import paths  # noqa: E402,F401  (the log sandbox redirects only modules already imported)
+from act.ui import appearance, theme as ui_theme
+from act.core import jobs as job_control  # noqa: E402
 
 MINIMUM = "1120x800"
 LARGER = "1440x900"
@@ -58,7 +59,7 @@ def _is_aqua(root) -> bool:
 @pytest.fixture
 def fake_settings(monkeypatch):
     """In-memory settings for the launcher and the appearance store: nothing touches settings.json."""
-    import launcher
+    import act.app.launcher as launcher
 
     store: dict = {}
 
@@ -90,7 +91,7 @@ def shell(fake_settings, tk_root):
     existing = set(tk_root.winfo_children())
 
     def make(geometry: str, tool: str, look: str = "light"):
-        import launcher
+        import act.app.launcher as launcher
 
         fake_settings[appearance.SETTINGS_KEY] = look
         tk_root.deiconify()
@@ -569,7 +570,7 @@ def test_other_shells_keep_their_status_bars(fake_settings, tk_root, monkeypatch
 
     The classic shell is built here without a tool panel: on an Aqua Tk a panel laid out with Aqua metrics inside the
     classic shell never settles (measured), a combination no platform ships. The status bar is what this test is about."""
-    import launcher
+    import act.app.launcher as launcher
 
     real = ui_theme.apply_theme
     monkeypatch.setattr(launcher.ui_theme, "apply_theme", lambda root, style: real(root, style, platform="linux"))

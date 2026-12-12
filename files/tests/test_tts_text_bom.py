@@ -22,10 +22,10 @@ import contextlib
 
 import pytest
 
-import tts.kokoro_synth as ks
-import tts.omnivoice_runtime as ov
-import tts.omnivoice_synth as osy
-from tts.epub2tts_edge import epub2tts_edge as edge
+import act.features.tts.engines.kokoro as ks
+import act.features.tts.engines.omnivoice.runtime as ov
+import act.features.tts.engines.omnivoice.synth as osy
+from act.features.tts.edge import epub2tts_edge as edge
 
 BODY = "Title: My Book\nAuthor: Jane Doe\n\n# Chapter One\n\nIt was a dark night.\n"
 
@@ -105,7 +105,7 @@ def test_omnivoice_skips_the_header_with_or_without_a_bom(source, tmp_path, monk
 # and sent the BOM to Edge as the first character of the first chunk -- and a
 # BOM-only file became one ``"\ufeff"`` chunk instead of "no text".
 
-import tts.batch_convert as bc  # noqa: E402
+import act.features.tts.edge.batch_convert as bc  # noqa: E402
 
 
 def _run_folder_path(monkeypatch, tmp_path, source):

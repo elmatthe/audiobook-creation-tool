@@ -31,13 +31,14 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import ffmpeg_utils, output_paths  # noqa: E402
-from shared import job_control as jc  # noqa: E402
-from shared import subprocess_utils as sp  # noqa: E402
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core import output_paths  # noqa: E402
+from act.core import jobs as jc  # noqa: E402
+from act.runtime.process import subprocess_utils as sp  # noqa: E402
 
-from m4b import m4b_probe, m4b_winaudio  # noqa: E402
-from m4b.converter import m4b_converter  # noqa: E402
-from m4b.converter.m4b_plan import ConversionMode  # noqa: E402
+from act.media.m4b import probe as m4b_probe, winaudio as m4b_winaudio  # noqa: E402
+from act.features.m4b_converter import panel as m4b_converter  # noqa: E402
+from act.features.m4b_converter.plan import ConversionMode  # noqa: E402
 
 from gate_locator import GATE_DIR, REPO_ROOT  # noqa: E402
 from test_import_coordination import RecordingThreads  # noqa: E402

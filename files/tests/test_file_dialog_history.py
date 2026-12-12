@@ -15,15 +15,15 @@ from pathlib import Path
 
 import pytest
 
-from shared import config as cfg
-from shared import preferences_ui
-from shared import settings as app_settings
-from artwork import cover_resizer
-from m4b.converter import m4b_converter
-from m4b.maker import m4b_maker
-from m4b.metadata import m4b_metadata_editor
-from mp3 import mp3_tool
-from tts import epub2tts_gui
+from act.core import config as cfg
+from act.ui import preferences as preferences_ui
+from act.core import settings as app_settings
+from act.features.cover_image import panel as cover_resizer
+from act.features.m4b_converter import panel as m4b_converter
+from act.features.m4b_maker import panel as m4b_maker
+from act.features.m4b_metadata import panel as m4b_metadata_editor
+from act.features.mp3 import panel as mp3_tool
+from act.features.tts import panel as epub2tts_gui
 from test_settings_allowlist import _settings_writes
 
 #: Every remembered dialog folder, by exact key. The seven before v0.8.1 keep their names and values.

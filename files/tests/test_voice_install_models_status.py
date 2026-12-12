@@ -19,8 +19,8 @@ from pathlib import Path
 
 import pytest
 
-from tts import model_assets as assets
-from tts import voice_install
+from act.runtime.setup import model_assets as assets
+from act.features.tts import voice_install
 
 KOKORO_VOICE = "af_heart"
 
@@ -52,7 +52,7 @@ def hub(tmp_path, monkeypatch):
     versions = {"spacy": "3.8.7", assets.SPACY_ENGLISH: assets.SPACY_ENGLISH_VERSION}
     # v0.8.2 Phase 5C: the Kokoro engine's own environment, installed, whose package versions are these (the real state
     # function reads them through it rather than this machine's).
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     monkeypatch.setattr(kokoro_env, "assess", lambda root: kokoro_env.State(kokoro_env.READY, ""))
     monkeypatch.setattr(kokoro_env, "package_version", lambda root, name: versions.get(name))
@@ -118,7 +118,7 @@ def test_a_kokoro_voice_file_of_its_own_is_needed(hub):
 def test_kokoro_without_its_own_environment_says_so_and_offers_the_install(hub, monkeypatch, state):
     """v0.8.2 Phase 5C: without the Kokoro engine's environment (or with one its receipt does not vouch for) the voice
     cannot run however complete its model files are; Install & Continue installs or repairs it."""
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     monkeypatch.setattr(kokoro_env, "assess", lambda root: kokoro_env.State(state, "why"))
     ok, reason = _status("kokoro", KOKORO_VOICE)

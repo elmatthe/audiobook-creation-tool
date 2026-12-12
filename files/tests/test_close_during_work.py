@@ -61,7 +61,7 @@ ACT_EFFECTS = {
 }
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO_ROOT / "scripts"
+SOURCE_ROOT = REPO_ROOT / "src"
 #: How long the instance may take to reach real work, and to exit once closed.
 WORK_BOUND_S = 120.0
 EXIT_BOUND_S = 60.0
@@ -106,8 +106,11 @@ if config.get("lifeline"):
 
     threading.Thread(target=owner_gone, name="owner-lifeline", daemon=True).start()
 
-sys.path.insert(0, config["scripts"])
-from shared import appearance, ffmpeg_health, output_paths, paths, subprocess_utils
+sys.path.insert(0, config["source_root"])
+from act.ui import appearance
+from act.media.ffmpeg import health as ffmpeg_health
+from act.core import output_paths, paths
+from act.runtime.process import subprocess_utils
 
 runtime = work / "runtime"
 (runtime / "logs").mkdir(parents=True)
@@ -133,7 +136,7 @@ for kind in ("showinfo", "showwarning", "showerror", "askyesno", "askokcancel", 
     setattr(messagebox, kind, refused(kind))
 subprocess_utils.reveal_in_file_manager = lambda target: note(phase="reveal", target=str(target))
 
-import launcher
+import act.app.launcher as launcher
 
 if config["arm"] == "stops-bypassed":
     # The control: both of the application's stops of a running FFmpeg are taken away, so the observer must find it. On
@@ -186,7 +189,7 @@ def drive(root, app):
             if not seen["pressed"] and listed():
                 seen["pressed"] = True
                 if tool == "m4b_converter":
-                    from m4b.converter.m4b_plan import ConversionMode
+                    from act.features.m4b_converter.plan import ConversionMode
 
                     panel.var_mode.set(ConversionMode.SPLIT.value)
                     panel.btn_convert.invoke()
@@ -266,7 +269,7 @@ sys.exit(code)
 
 
 def _ffmpeg(*args: str) -> None:
-    from shared import ffmpeg_utils
+    from act.media.ffmpeg import utils as ffmpeg_utils
 
     done = subprocess.run([ffmpeg_utils.ffmpeg_cmd(), "-hide_banner", "-v", "error", "-y", *args], capture_output=True,
                           text=True, timeout=300)
@@ -438,12 +441,12 @@ class Closed:
 def close_during_work(work: Path, tool: str, inputs: list, *, arm: str) -> Closed:
     """Start the disposable application under the observer's job, let it work, close its window, and read the result.
     *arm* is ``plain``, ``forced`` or ``stops-bypassed`` (the control)."""
-    from shared import process_containment
+    from act.runtime.process import job as process_containment
 
     work.mkdir(parents=True, exist_ok=True)
     facts = Closed(tool=tool, arm=arm)
     config = work / "config.json"
-    config.write_text(json.dumps({"work": str(work), "scripts": str(SCRIPTS), "repo": str(REPO_ROOT), "tool": tool,
+    config.write_text(json.dumps({"work": str(work), "source_root": str(SOURCE_ROOT), "repo": str(REPO_ROOT), "tool": tool,
                                   "inputs": inputs, "arm": arm}), encoding="utf-8")
     env = {key: value for key, value in os.environ.items() if key not in ("PYTHONPATH", "PYTHONSTARTUP", "PYTHONHOME")}
     env.update(TEMP=str(work), TMP=str(work), APPDATA=str(work / "appdata"), LOCALAPPDATA=str(work / "localappdata"),
@@ -632,7 +635,7 @@ def test_the_observer_finds_an_owned_process_that_outlived_its_detaching_parent_
     """The observer's own control, routine (no application starts): a parent starts a child detached from its console and
     in a process group of its own, then exits. Nothing that walks the parent's tree or group finds that child any more;
     the observer's job still holds it, identifies it, and its guaranteed cleanup ends it within the bound."""
-    from shared import process_containment
+    from act.runtime.process import job as process_containment
 
     pid_file = tmp_path / "child.pid"
     proc = process_containment.spawn([sys.executable, "-I", "-B", "-c", _ORPHANING_PARENT, str(pid_file)],

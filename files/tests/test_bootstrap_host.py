@@ -1,4 +1,4 @@
-"""Windows stage 0 (``scripts/shared/bootstrap_host.ps1``), its D-6 fallback (``bootstrap_host_fallback.cmd``) and the
+"""Windows stage 0 (``src/act/runtime/stage0/bootstrap_host.ps1``), its D-6 fallback (``bootstrap_host_fallback.cmd``) and the
 launcher's hand-off to them.
 
 A fresh Windows machine may have no Python at all, and ``bootstrap.py`` cannot run without one. Since v0.7.0 the app is
@@ -28,15 +28,15 @@ from pathlib import Path, PureWindowsPath
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "scripts" / "shared" / "bootstrap_host.ps1"
-FALLBACK = REPO_ROOT / "scripts" / "shared" / "bootstrap_host_fallback.cmd"
+SCRIPT = REPO_ROOT / "src" / "act" / "runtime" / "stage0" / "bootstrap_host.ps1"
+FALLBACK = REPO_ROOT / "src" / "act" / "runtime" / "stage0" / "bootstrap_host_fallback.cmd"
 LAUNCHER = REPO_ROOT / "Setup_and_Run-audiobook-creation-tool.bat"
 TEXT = SCRIPT.read_text(encoding="ascii")  # Windows PowerShell 5.1 reads a BOM-less script as ANSI: keep it ASCII
 CMD = FALLBACK.read_text(encoding="ascii")
 LAUNCH = LAUNCHER.read_text(encoding="ascii")
 
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
-from shared import uv_runner  # noqa: E402  (standard library only)
+from act.runtime.env import uv as uv_runner  # noqa: E402  (standard library only)
 
 PINS = uv_runner.WINDOWS
 
@@ -74,7 +74,7 @@ def test_the_python_and_uv_live_only_inside_the_app_folder_and_nothing_is_instal
     assert "$MirrorDir = Join-Path $Repo 'env\\cache\\mirror'" in TEXT
     assert "runtime-data\\uv" not in TEXT and "runtime-data\\uvc" not in TEXT, "never an earlier version's place"
     assert "$Downloads = Join-Path $Repo 'files\\temp\\bootstrap'" in TEXT
-    assert "$DownloadsJson = Join-Path $Repo 'scripts\\shared\\python-downloads.json'" in TEXT
+    assert "$DownloadsJson = Join-Path $PSScriptRoot 'python-downloads.json'" in TEXT
     for text in (TEXT, CMD):
         for forbidden in ("python.org/ftp", "winget", "msiexec", "InstallAllUsers", "PrependPath",
                           "SetEnvironmentVariable", "setx", "RunAs", "-Verb", "HKLM:", "HKCU:", "reg add", "reg.exe",
@@ -139,8 +139,8 @@ def test_uv_installs_the_python_offline_from_the_kept_archive_in_a_scratch_folde
 
 
 def test_the_launcher_hands_first_run_and_repair_to_stage_zero_and_falls_back_only_to_windows_own_tools():
-    assert 'powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\\shared\\bootstrap_host.ps1" -OutFile "%PYFILE%"' in LAUNCH
-    assert 'call "scripts\\shared\\bootstrap_host_fallback.cmd" "%PYFILE%"' in LAUNCH
+    assert 'powershell -NoProfile -ExecutionPolicy Bypass -File "src\\act\\runtime\\stage0\\bootstrap_host.ps1" -OutFile "%PYFILE%"' in LAUNCH
+    assert 'call "src\\act\\runtime\\stage0\\bootstrap_host_fallback.cmd" "%PYFILE%"' in LAUNCH
     assert LAUNCH.count('if "%HOSTRC%"=="2" (') == 2, "a No in either route cancels cleanly"
     assert LAUNCH.count('for /f "usebackq delims=" %%P in ("%PYFILE%") do set "PYCMD=%%P"') == 2
     fallback = LAUNCH[LAUNCH.index('if defined PYCMD goto havepython'):LAUNCH.index(":havepython")]
@@ -179,10 +179,10 @@ def test_the_fallback_uses_only_windows_own_programs_and_says_what_is_missing():
 
 
 def test_stage_zero_ships_and_its_downloads_uv_and_the_python_never_do():
-    from shared import release
+    from scripts.shared import release
 
-    shipped = {"scripts/shared/bootstrap_host.ps1", "scripts/shared/bootstrap_host_fallback.cmd",
-               "scripts/shared/python-downloads.json"}
+    shipped = {"src/act/runtime/stage0/bootstrap_host.ps1", "src/act/runtime/stage0/bootstrap_host_fallback.cmd",
+               "src/act/runtime/stage0/python-downloads.json"}
     downloads = {"files/temp/bootstrap/uv-x86_64-pc-windows-msvc.zip", "env/uv/uv.exe",
                  "env/cache/mirror/20261009/x.tar.gz",
                  "env/python/cpython-3.12.15-windows-x86_64-none/python.exe",
@@ -190,9 +190,13 @@ def test_stage_zero_ships_and_its_downloads_uv_and_the_python_never_do():
                  # what earlier versions kept stays ignored too (v0.9.0 P03-B leaves it where it is)
                  "files/runtime-data/uv/uv.exe", "files/runtime-data/uvc/CACHEDIR.TAG",
                  "files/runtime-data/python/python.exe"}
-    selection = release.select(REPO_ROOT, release.resolve_commit(REPO_ROOT), ["Windows"])
+    from test_release_packaging import LEGACY_COMMIT
+
+    legacy_shipped = {f"scripts/shared/{Path(path).name}" for path in shipped}
+    selection = release.select(REPO_ROOT, LEGACY_COMMIT, ["Windows"])
     names = {member.name for member in selection.members["Windows"]}
-    assert shipped <= names and names.isdisjoint(downloads)
+    assert all((REPO_ROOT / path).is_file() for path in shipped)
+    assert legacy_shipped <= names and names.isdisjoint(downloads)
     for ignored in sorted(downloads):
         assert subprocess.run(["git", "check-ignore", "-q", ignored], cwd=REPO_ROOT).returncode == 0, ignored
 
@@ -204,7 +208,7 @@ def test_stage_zero_hashes_without_a_module_cmdlet_and_the_launcher_clears_an_in
     assert "Get-FileHash" not in TEXT.replace("not Get-FileHash", "")
     assert "[System.Security.Cryptography.SHA256]::Create()" in TEXT
     cleared = LAUNCH.index('set "PSModulePath="')
-    assert cleared < LAUNCH.index('powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\\shared\\bootstrap_host.ps1"')
+    assert cleared < LAUNCH.index('powershell -NoProfile -ExecutionPolicy Bypass -File "src\\act\\runtime\\stage0\\bootstrap_host.ps1"')
     assert LAUNCH.index("setlocal EnableExtensions") < cleared, "local to the launcher, never the user's session"
 
 
@@ -219,16 +223,16 @@ def stage_zero_copy(tmp_path: Path) -> Path:
     """Both scripts in a disposable app folder of their own (with a space and non-ASCII letters in its path), so
     nothing they do can touch this checkout."""
     app = tmp_path / "My Apps" / "Livres \u00e9t\u00e9"
-    (app / "scripts" / "shared").mkdir(parents=True)
+    (app / "src/act/runtime/stage0").mkdir(parents=True)
     (app / "files").mkdir()
-    for source in (SCRIPT, FALLBACK, REPO_ROOT / "scripts" / "shared" / "python-downloads.json"):
-        shutil.copyfile(source, app / "scripts" / "shared" / source.name)
+    for source in (SCRIPT, FALLBACK, REPO_ROOT / "src" / "act" / "runtime" / "stage0" / "python-downloads.json"):
+        shutil.copyfile(source, app / "src/act/runtime/stage0" / source.name)
     return app
 
 
 def run_stage_zero(app: Path, *args: str, env=None) -> subprocess.CompletedProcess:
     return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                           str(app / "scripts" / "shared" / SCRIPT.name), *args],
+                           str(app / "src/act/runtime/stage0" / SCRIPT.name), *args],
                           capture_output=True, text=True, timeout=180, env=env)
 
 
@@ -322,7 +326,7 @@ def test_the_fallback_declines_when_no_one_can_answer_and_downloads_nothing(tmp_
     app = stage_zero_copy(tmp_path)
     before = listing(app)
     out = tmp_path / "selected.txt"
-    result = subprocess.run(["cmd", "/d", "/c", str(app / "scripts" / "shared" / FALLBACK.name), str(out)],
+    result = subprocess.run(["cmd", "/d", "/c", str(app / "src/act/runtime/stage0" / FALLBACK.name), str(out)],
                             capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
     assert result.returncode == 2, result.stdout + result.stderr
     assert "Nothing was downloaded" in result.stdout and not out.exists()

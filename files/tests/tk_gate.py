@@ -103,7 +103,7 @@ def _reset_root(root) -> None:
 
     **The ttk theme is process-wide, interpreter state, not root state.**
     ``ttk.Style.theme_use(...)`` was missing from this reset (found in v0.6.5
-    Phase 8): any module that calls ``shared.ui_theme.apply_theme(root, style,
+    Phase 8): any module that calls ``act.ui.theme.apply_theme(root, style,
     platform="win32")`` to render the Windows bundle for comparison on this Mac
     -- an established, deliberate convention across the M4B/MP3/launcher UI
     suites -- leaves the *real* ttk theme switched to ``clam`` (there is no

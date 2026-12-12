@@ -40,16 +40,16 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap
-from shared import engine_env
-from shared import engine_lease as el
-from shared import optional_setup_protocol as proto
-from shared import venv_layout
-from tts import omnivoice_runtime as ov
-from tts import omnivoice_setup as ovs
-from tts import omnivoice_worker as ow
-from tts import optional_setup as osu
-from tts import runtime_support
+from act.runtime.bootstrap import bootstrap
+from act.runtime.env import engine_env
+from act.runtime.env import leases as el
+from act.runtime.setup import protocol as proto
+from act.runtime.env import venv_layout
+from act.features.tts.engines.omnivoice import runtime as ov
+from act.features.tts.engines.omnivoice import setup as ovs
+from act.features.tts.engines.omnivoice import worker as ow
+from act.runtime.setup import planner as osu
+from act.runtime import support as runtime_support
 from test_omnivoice_setup import (EARLIER_PLACES, ENGINE, MODEL, MODEL_FILES, OV, PINS, WHEEL_BYTES,  # noqa: F401
                                   FakeGuard, FakeRunner, Omni, make_env, omni, write_earlier_receipt)
 from test_omnivoice_synth import DLL_193, NETWORK_AT_IMPORT, PAGING_1455, SAC_4551, run_stack_worker
@@ -64,7 +64,7 @@ from test_venv_recovery import (_Log, _existing_venv, _live_txn, _probe, _protec
 
 pytestmark = pytest.mark.usefixtures("production_writes_refused")
 
-SCRIPTS = Path(bootstrap.SCRIPTS_DIR)
+SCRIPTS = Path(bootstrap.SOURCE_ROOT)
 NESTED = ("engines", "omnivoice")
 QWEN3 = ("engines", "qwen3")
 MODEL_PATHS = [f"/k2-fsa/OmniVoice/resolve/{'c' * 40}/{name}" for name in MODEL_FILES]
@@ -124,7 +124,7 @@ _HOLDER = textwrap.dedent("""
     import sys
     from pathlib import Path
     sys.path.insert(0, sys.argv[1])
-    from shared import engine_lease as el
+    from act.runtime.env import leases as el
     lock = el.FileLock(Path(sys.argv[2]))
     Path(sys.argv[2]).parent.mkdir(parents=True, exist_ok=True)
     assert lock.acquire()
@@ -241,7 +241,7 @@ def test_the_engine_does_not_depend_on_the_app_s_own_environment(omni, problem):
     ("lock", "package lock is missing"), ("uv", "package tool (uv)"), ("python", "package tool (uv)"),
 ])
 def test_without_its_lock_uv_or_managed_python_nothing_is_downloaded_or_built(omni, monkeypatch, missing, words):
-    from shared import uv_runner
+    from act.runtime.env import uv as uv_runner
 
     if missing == "lock":
         (ov.project_dir() / "uv.lock").unlink()
@@ -489,7 +489,7 @@ def test_an_environment_that_is_not_this_copy_s_own_uv_engine_is_broken_whatever
         omni, tmp_path, damage, words):
     """G / U. The receipt stays exactly as it was; the folder (or the Python under it) no longer is what it vouched
     for."""
-    from shared import uv_runner
+    from act.runtime.env import uv as uv_runner
 
     engine = omni.env()
     omni.model()
@@ -572,7 +572,7 @@ def test_the_model_without_the_environment_and_the_environment_without_the_model
 def test_deleting_the_app_s_environment_leaves_the_engine_ready_and_a_deleted_engine_s_receipt_authorises_nothing(omni):
     """Y. ``.venv`` deleted: the engine beside it is not lost (approved A1). The engine deleted: the receipt that survives
     outside it is just a file, and installing builds it again with the model reused."""
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     omni.install()
     # Another engine beside .venv as well (Kokoro's, v0.8.2 Phase 5C; until v0.9.0 P01-C this was Qwen3's, Phase 5A)
@@ -607,7 +607,7 @@ def test_an_omnivoice_only_repair_changes_nothing_of_qwen3_or_of_the_app_s_own_p
     place beside .venv and its state -- which nothing touches (v0.9.0 P02-A retired every migration of them). Until
     v0.9.0 P01-D Chatterbox Turbo's environment was compared as an installed engine; it is now an owner's leftover in
     its old place, which a repair must not touch either.)"""
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     plant(ov.parent_venv_dir(), QWEN3, "qwen3")  # the held child: part of the parent's tree compared below
     leftover_own = omni.root / ".venv-engines" / "qwen3"
@@ -645,8 +645,8 @@ def test_an_omnivoice_only_repair_changes_nothing_of_qwen3_or_of_the_app_s_own_p
 
 
 # =========================================================================== #
-# 5. The parent's repair never replaces an environment holding an earlier version's engines (shared.bootstrap,
-#    shared.engine_lease; v0.9.0 P02-A)
+# 5. The parent's repair never replaces an environment holding an earlier version's engines (act.runtime.bootstrap.bootstrap,
+#    act.runtime.env.leases; v0.9.0 P02-A)
 # =========================================================================== #
 @pytest.mark.parametrize("held", ["both engines", "qwen3 only", "omnivoice only", "an unknown folder", "a stray file"])
 def test_a_repair_never_replaces_an_environment_that_holds_anything_under_engines(env, monkeypatch, held):
@@ -806,7 +806,7 @@ def test_the_lease_is_the_common_setup_lock_then_omnivoice_s_two_all_or_none(tmp
     historical ``files/runtime-data/qwen3`` folder until then), the same file every install lock takes -- then
     OmniVoice's two; the removed Qwen3 engine's own inference and engine locks are never taken or made. (Until P01-C
     this test was named for Qwen3's three locks.)"""
-    from tts import runtime_support
+    from act.runtime import support as runtime_support
 
     root = tmp_path / "copy"
     assert el.SETUP_ORDER == (el.SETUP_LOCK,) and el.setup_lock_dir(root) == root / "files" / "runtime-data" / "locks"
@@ -891,7 +891,7 @@ def test_an_omnivoice_install_and_a_parent_repair_exclude_each_other_in_both_ord
 
 
 def test_the_cleanup_coordinator_holds_the_same_lease_and_names_the_engine_that_is_busy(tmp_path):
-    from shared import cleanup_worker, maintenance
+    from act.runtime.maintenance import cleanup_worker, maintenance
 
     root = tmp_path / "copy"
     (root / "env" / ".venv").mkdir(parents=True)
@@ -913,7 +913,7 @@ def test_the_cleanup_coordinator_holds_the_same_lease_and_names_the_engine_that_
 def isolation(monkeypatch, tmp_path, *, prefix=None, base=None, path=()):
     """The worker's view of itself in ``.venv-engines/omnivoice``, on the managed CPython. Its job names the other
     environments as the installer does (``omnivoice_setup.foreign_environments``): the app's ``.venv`` and Kokoro's."""
-    from shared import uv_runner
+    from act.runtime.env import uv as uv_runner
 
     root = tmp_path / "app"
     environment = root.joinpath(*venv_layout.ENGINE_OMNIVOICE.split("/"))
@@ -973,7 +973,7 @@ def test_the_installer_keeps_apart_from_the_app_s_environment_and_every_other_en
     v0.9.0 P02-A retired the earlier places it also named (Qwen3-TTS's three, OmniVoice's sibling): the worker refuses
     any ``site-packages`` outside its own environment whatever its name, and everything inside ``.venv`` is the app's.
     (Until P02-A this test was named for keeping apart from every historical Qwen3 place.)"""
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     foreign = ovs.foreign_environments()
     assert len(foreign) == 2 and venv_layout.same_path(foreign[0], ov.parent_venv_dir())

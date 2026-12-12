@@ -1,0 +1,84 @@
+{
+ "schema_version": 1,
+ "note": "The 6 bundled clone references, OmniVoice's, each in files/Cloned-Voice-Uploads/<file> (owner decision 2026-11-13; Qwen3-TTS's six were removed with that engine in v0.9.0 P01-C and Chatterbox Turbo's six in P01-D). OmniVoice: new owner-curated recordings used whole; the owner-written text is the clone prompt's reference text.",
+ "entries": [
+  {
+   "backend": "omnivoice",
+   "voice_id": "omnivoice-female-1",
+   "reference_id": "Female-1",
+   "file": "omnivoice/OmniVoice - Female 1.wav",
+   "wav_sha256": "438329e6c39917b55a6833b0a1244c7375bf17a61580c3dc07b6098743d13249",
+   "sample_rate": 44100,
+   "channels": 1,
+   "sample_width_bytes": 2,
+   "frames": 354241,
+   "text": "It had already been several weeks since I'd gone to town. After we came home, Tanya and the rest of the servants were quite cross with me.",
+   "text_sha256": "a08d518bc256bebaa16be69ab673ec454ffc26e8298e6243e5a4e03617b4bd1b"
+  },
+  {
+   "backend": "omnivoice",
+   "voice_id": "omnivoice-female-2",
+   "reference_id": "Female-2",
+   "file": "omnivoice/OmniVoice - Female 2.wav",
+   "wav_sha256": "909a0ea7935385792075771291fd1aa922c22e3a0756fb6210f0b69830141861",
+   "sample_rate": 44100,
+   "channels": 1,
+   "sample_width_bytes": 2,
+   "frames": 320414,
+   "text": "Vice Chancellor Cloud Legan Barth, his direct superior, the Lord Chancellor Marquess Joric Reclentos",
+   "text_sha256": "927d8f7e5825034d8e9a04d009176012b682fb9d3da3c42b5372a3f1918ad13f"
+  },
+  {
+   "backend": "omnivoice",
+   "voice_id": "omnivoice-male-1",
+   "reference_id": "Male-1",
+   "file": "omnivoice/OmniVoice - Male 1.wav",
+   "wav_sha256": "7753385380675913f0b97c5a03ca6d63702dec13c4905d7f014dc45ef7b1ccf7",
+   "sample_rate": 44100,
+   "channels": 1,
+   "sample_width_bytes": 2,
+   "frames": 451022,
+   "text": "Zeth, Sun Sun, Balano, truthless of Shinovar, sat atop the highest tower in the world and contemplated the end of all things.",
+   "text_sha256": "93cb79177664e36fc78babc1ec00a7a00fbb51c7fadd2da647463681f49e69de"
+  },
+  {
+   "backend": "omnivoice",
+   "voice_id": "omnivoice-male-2",
+   "reference_id": "Male-2",
+   "file": "omnivoice/OmniVoice - Male 2.wav",
+   "wav_sha256": "0b2918438b877bbe35ff38d590adca2af00e213219588bbc39ad5505f4c5b678",
+   "sample_rate": 44100,
+   "channels": 1,
+   "sample_width_bytes": 2,
+   "frames": 391826,
+   "text": "This was the Worm's Whiskers, a forest that separated the kingdom of Asura's northern border from the valley known as the Red Worm's Upper Jaw.",
+   "text_sha256": "79d1806d7cf7608f68c614be1661937bba63dae40c36b4829fb4a748d46d0cac"
+  },
+  {
+   "backend": "omnivoice",
+   "voice_id": "omnivoice-male-3",
+   "reference_id": "Male-3",
+   "file": "omnivoice/OmniVoice - Male 3.wav",
+   "wav_sha256": "5dc34276f15cb42b9a3a04dc67c6bc1fba1f3511c979c0ea81bc6751aa885b89",
+   "sample_rate": 44100,
+   "channels": 1,
+   "sample_width_bytes": 2,
+   "frames": 327931,
+   "text": "Klein didn't stand on ceremony and said directly, I wish to borrow the magic wishing lamp for a day.",
+   "text_sha256": "acd64ab91990b19960be28011596368b30f305bc7a08cb9bb9b571e9b598084e"
+  },
+  {
+   "backend": "omnivoice",
+   "voice_id": "omnivoice-male-4",
+   "reference_id": "Male-4",
+   "file": "omnivoice/OmniVoice - Male 4.wav",
+   "wav_sha256": "31d7305ce0257a56599607e575679763c49ce3ecd5541d81c6e6b877002d1d3d",
+   "sample_rate": 44100,
+   "channels": 1,
+   "sample_width_bytes": 2,
+   "frames": 217055,
+   "text": "The voice drifted to me through a haze, distant and ethereal but familiar.",
+   "text_sha256": "89413cea1f002d79de9ff5811abc893296ba53b6379c06d804cfef7209a7f8c7"
+  }
+ ]
+}

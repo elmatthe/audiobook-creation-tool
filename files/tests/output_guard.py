@@ -1,8 +1,8 @@
 """Fail closed on where a test's run publishes: the test's own folder, never the real default output location.
 
-v0.8.x P1B, after MAC-032. ``shared.config`` caches one effective configuration snapshot per process
+v0.8.x P1B, after MAC-032. ``act.core.config`` caches one effective configuration snapshot per process
 (``config.get_effective``), and under the focused gate one pytest process runs many test files. A test that sets its
-own output base through ``shared.settings`` after an earlier test has cached the snapshot is therefore still resolved
+own output base through ``act.core.settings`` after an earlier test has cached the snapshot is therefore still resolved
 against the earlier snapshot, whose base is the default: the user's real ``~/Downloads/Audiobook-Creation-Tool-Outputs``.
 That is how MAC-032's real MP3 Combine published there (2d02485 fixed that one test). ``conftest`` sends the settings
 file and the logs to scratch for the session, but not the default output folder -- the default is exactly what a stale
@@ -19,8 +19,8 @@ Two layers, for any test that runs a real tool:
   write) any write into the real default output folder or the real Downloads folder by anything in the process, on any
   thread, and the block fails afterwards even when the code under test caught the refusal and carried on.
 
-"Real" means what ``shared.config`` and ``shared.paths`` compute when asked, from the home folder this process sees.
-That is also the seam a test injects a stand-in home through (``shared.paths.downloads_dir``). Importable without
+"Real" means what ``act.core.config`` and ``act.core.paths`` compute when asked, from the home folder this process sees.
+That is also the seam a test injects a stand-in home through (``act.core.paths.downloads_dir``). Importable without
 pytest.
 """
 
@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Iterable, Iterator
 
 import write_tripwire
-from shared import config, output_paths, paths
+from act.core import config, output_paths, paths
 
 #: How many recorded attempts a refusal names before it summarises the rest.
 _SHOWN = 5
@@ -48,9 +48,9 @@ def real_default_output_base() -> Path:
 
 
 def real_downloads_dir() -> Path:
-    """The user's Downloads folder as ``shared.paths`` finds it. Computed, never created.
+    """The user's Downloads folder as ``act.core.paths`` finds it. Computed, never created.
 
-    Where there is no Downloads folder ``shared.paths`` falls back to the home folder itself. Refusing all of that
+    Where there is no Downloads folder ``act.core.paths`` falls back to the home folder itself. Refusing all of that
     would refuse every test tree below the home folder (this repository's among them), so the Downloads folder that
     would be there is named instead; the default output folder beside it is guarded on its own.
     """
@@ -101,7 +101,7 @@ def _stale_hint(expected: Path, effective) -> str:
     if not _same(fresh, expected):
         return ""
     return (" -- the process's cached configuration snapshot predates this test's output base; call "
-            "shared.config.invalidate() after setting it, then check again")
+            "act.core.config.invalidate() after setting it, then check again")
 
 
 def require_isolated_output_base(expected: str | os.PathLike[str], *, effective=None) -> Path:

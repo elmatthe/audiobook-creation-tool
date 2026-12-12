@@ -1,7 +1,7 @@
 """v0.8.x P2 -- Kokoro-82M on macOS, for real: the model in the local-engine worker (plan 11.2.1, 11.2.3, 12.B).
 
 These need a Mac where Kokoro is installed in this checkout (the pinned model, its nine voices and spaCy's English
-model, each verified by ``tts.model_assets``). v0.9.0 P02-D: no run executes them today (the skip below is decided at
+model, each verified by ``act.runtime.setup.model_assets``). v0.9.0 P02-D: no run executes them today (the skip below is decided at
 collection; ``ACT_KOKORO_P2_REAL`` grants nothing). Every Cancel here interrupts real inference -- never a sleeping stand-in.
 
 * E-B1 (in the worker): the model loads on the CPU in float32, offline, from the verified files, with the pinned
@@ -50,9 +50,9 @@ ACT_EFFECTS = {"*": ("real-engine",)}
 def _real_engine_boundary():
     routine_effects.require("real-engine", "test_macos_p2_kokoro_real loads the real Kokoro model")
 
-from shared import child_ownership  # noqa: E402
-from shared.cancellation import ConversionCancelled  # noqa: E402
-from tts import local_engine_host as hosts  # noqa: E402
+from act.runtime.process import ownership as child_ownership  # noqa: E402
+from act.core.cancellation import ConversionCancelled  # noqa: E402
+from act.features.tts.engines import local_host as hosts  # noqa: E402
 
 CANCEL_BOUND_S = 2.0      # the local-engine worker's T_stop (11.2.1)
 ACK_BOUND_S = 1.0         # C1 (owner decision 2026-11-20: about one second; was 0.5 s)
@@ -62,7 +62,7 @@ ORDERLY_BOUND_S = 5.0     # KX-3
 
 @pytest.fixture(scope="module", autouse=True)
 def _kokoro_installed():
-    from tts import model_assets
+    from act.runtime.setup import model_assets
 
     kokoro = model_assets.kokoro_set()
     wrong = {name: state for name, (state, _d) in model_assets.assess(kokoro, kokoro.files).items()
@@ -114,8 +114,8 @@ def _measured(case: str, **values) -> None:
 
 def _params(voice: str = "af_heart") -> dict:
     """The panel's frozen Kokoro parameters for ``voice``: its preset's speed and pauses, 192k, v1, no overwrite."""
-    from tts.speech.pipeline import build_snapshot
-    from tts.voice_registry import VOICES
+    from act.features.tts.speech.pipeline import build_snapshot
+    from act.features.tts.voices import VOICES
 
     entry = next(v for v in VOICES if v.voice_id == voice)
     preset = entry.timing_preset
@@ -126,10 +126,10 @@ def _params(voice: str = "af_heart") -> dict:
 
 def _one_full_chunk() -> str:
     """Prose that prepares and chunks to exactly one chunk of at least 2,900 characters (production's ceiling 3,000)."""
-    from tts import kokoro_synth as ks
-    from tts.quality_corpus import LONGER_STRESS
-    from tts.speech.pipeline import build_snapshot, prepare
-    from tts.speech.profiles import KOKORO
+    from act.features.tts.engines import kokoro as ks
+    from scripts.tts.quality_corpus import LONGER_STRESS
+    from act.features.tts.speech.pipeline import build_snapshot, prepare
+    from act.features.tts.speech.profiles import KOKORO
 
     import re
 
@@ -185,15 +185,15 @@ def test_eb1_the_worker_loads_kokoro_on_the_cpu_in_float32_offline_with_the_pinn
 def _texts() -> dict:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dev-tools"))
     import omnivoice_p4_acceptance as p4  # the v0.8.0 tracks A and B, read from the tracked sources verbatim
-    from tts.quality_corpus import SUSTAINED_NARRATION
+    from scripts.tts.quality_corpus import SUSTAINED_NARRATION
 
     return {"A": p4.track_a_source(), "B": p4.track_b_source(p4.track_b_items()), "C": SUSTAINED_NARRATION.text}
 
 
 def test_parity_the_worker_and_the_in_process_pipeline_give_the_same_phonemes_and_seeded_pcm(fresh_host):
-    from tts import kokoro_synth as ks
-    from tts.speech.pipeline import build_snapshot, prepare
-    from tts.speech.profiles import KOKORO
+    from act.features.tts.engines import kokoro as ks
+    from act.features.tts.speech.pipeline import build_snapshot, prepare
+    from act.features.tts.speech.profiles import KOKORO
 
     host = hosts.host_for("kokoro", sample_rate=24000, log=lambda s: None)
     host.load({"lang_code": "a"})
@@ -224,8 +224,8 @@ def test_parity_the_worker_and_the_in_process_pipeline_give_the_same_phonemes_an
 # --------------------------------------------------------------------------- CX-1 and CX-7 (the panel's own per-file route)
 def test_cx1_cancel_mid_inference_of_a_3000_character_chunk_stops_within_2s_and_cx7_the_next_run_cold_loads(
         fresh_host, tmp_path):
-    from shared import work_area
-    from tts import epub2tts_gui as panel_module
+    from act.core import work_area
+    from act.features.tts import panel as panel_module
 
     source = tmp_path / "long.txt"
     source.write_text(_one_full_chunk(), encoding="utf-8")
@@ -291,8 +291,8 @@ def test_cx1_cancel_mid_inference_of_a_3000_character_chunk_stops_within_2s_and_
 # --------------------------------------------------------------------------- CX-8 (the publication window)
 @pytest.mark.parametrize("order", ["cancel-then-rename", "rename-then-cancel"])
 def test_cx8_cancel_in_the_publication_window(fresh_host, tmp_path, monkeypatch, order):
-    from shared import output_paths
-    from tts import epub2tts_gui as panel_module
+    from act.core import output_paths
+    from act.features.tts import panel as panel_module
 
     source = tmp_path / "pub.txt"
     source.write_text("The ferry would not arrive before evening.", encoding="utf-8")
@@ -338,9 +338,9 @@ def tk_root():
 
 @pytest.fixture
 def isolated_outputs(tmp_path, monkeypatch):
-    from shared import config as shared_config
-    from shared import output_paths
-    from shared import settings as app_settings
+    from act.core import config as shared_config
+    from act.core import output_paths
+    from act.core import settings as app_settings
 
     base = tmp_path / "outputs"
     app_settings.use_path(tmp_path / "runtime-data" / "settings.json")
@@ -355,9 +355,9 @@ def isolated_outputs(tmp_path, monkeypatch):
 
 def test_cx6_pause_at_the_file_boundary_then_cancel_while_paused(fresh_host, tk_root, isolated_outputs, tmp_path,
                                                                  monkeypatch):
-    from shared.job_control import JobState
-    from tts import epub2tts_gui as panel_module
-    from tts.voice_registry import VOICES
+    from act.core.jobs import JobState
+    from act.features.tts import panel as panel_module
+    from act.features.tts.voices import VOICES
 
     first, second = tmp_path / "First Story.txt", tmp_path / "Second Story.txt"
     first.write_text(_one_full_chunk(), encoding="utf-8")

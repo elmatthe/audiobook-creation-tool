@@ -1,6 +1,6 @@
 """The importing vocabulary — v0.6.0 Drop 3 (Plan 3), Phase 1.
 
-Every value in ``shared.importing`` is a frozen dataclass validated on
+Every value in ``act.core.importing.importing`` is a frozen dataclass validated on
 construction, so these tests are mostly about what *cannot* be built. Nothing here
 touches a real folder: paths are strings that need not exist, which is itself one
 of the contracts — Phase 1 must be provably filesystem-free, and Phase 2 owns the
@@ -20,8 +20,9 @@ from types import MappingProxyType
 
 import pytest
 
-from shared import config, importing
-from shared.importing import (
+from act.core import config
+from act.core.importing import importing
+from act.core.importing.importing import (
     IdFactory,
     ImportContractError,
     ImportedFile,
@@ -60,7 +61,7 @@ def make_config(threshold: int = 1000) -> config.EffectiveConfig:
             name="Audiobook Creation Tool",
             version="0.5.1",
             python_min="3.11",
-            entry_point="scripts/launcher.py",
+            entry_point="src/act/app/launcher.py",
             platforms=("Windows", "MacOS"),
         ),
         output=config.OutputConfig(base_directory=ROOT_PATH / "out", is_default=True),

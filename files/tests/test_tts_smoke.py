@@ -9,7 +9,7 @@ import pytest
 
 
 def test_voice_registry_shape_and_lookup():
-    from tts import voice_registry as vr
+    from act.features.tts import voices as vr
 
     labels = vr.display_labels()
     assert len(vr.VOICES) == 20, "5 Edge + 9 Kokoro + 6 OmniVoice voices"
@@ -45,7 +45,7 @@ def test_voice_registry_shape_and_lookup():
 
 def test_pdf_to_txt_extracts_text(tmp_path):
     fitz = pytest.importorskip("fitz")
-    from tts.pdf_extractor import pdf_to_txt
+    from act.features.tts.pdf_extractor import pdf_to_txt
 
     pdf = tmp_path / "sample.pdf"
     doc = fitz.open()

@@ -33,14 +33,14 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import config as shared_config  # noqa: E402
-from shared import job_ui  # noqa: E402
-from shared import output_paths as op  # noqa: E402
-from shared.job_control import JobAction, JobState  # noqa: E402
+from act.core import config as shared_config  # noqa: E402
+from act.ui import job_ui  # noqa: E402
+from act.core import output_paths as op  # noqa: E402
+from act.core.jobs import JobAction, JobState  # noqa: E402
 
-from tts import epub2tts_gui as panel_module  # noqa: E402
-from tts import output_names  # noqa: E402
-from tts import voice_registry as vr  # noqa: E402
+from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import output_names  # noqa: E402
+from act.features.tts import voices as vr  # noqa: E402
 
 from test_import_coordination import RealThreads, RecordingThreads  # noqa: E402
 from test_tts_importing import (  # noqa: E402,F401  (fixtures are collected by name)
@@ -788,7 +788,7 @@ def test_a_conversion_worker_that_cannot_start_settles_the_run_as_failed(
 
 
 def test_preferences_changed_after_the_press_do_not_move_the_run(make_panel, tmp_path, stubs, monkeypatch):
-    from shared import settings as app_settings
+    from act.core import settings as app_settings
 
     app_settings.use_path(tmp_path / "runtime-data" / "settings.json")
     shared_config.invalidate()

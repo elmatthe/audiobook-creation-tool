@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import json
 
-from tts import generate_voice_samples as gvs
-from tts import quality_corpus as qc
-from tts.voice_registry import VOICES
+from scripts.tts import generate_voice_samples as gvs
+from scripts.tts import quality_corpus as qc
+from act.features.tts.voices import VOICES
 
 
 def _clean(**overrides) -> dict:

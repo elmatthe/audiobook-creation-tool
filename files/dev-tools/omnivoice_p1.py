@@ -5,12 +5,12 @@ It qualifies, on this computer, what ``files/dev-tools/omnivoice_p1_manifest.jso
 
 * ``plan``        what would be downloaded, from where, to where, and the disk it needs. No network.
 * ``fetch``       after the owner's consent only: every pinned wheel and model file, each accepted only at its exact size
-                  and SHA-256 (``tts.setup_support.download_file``: resumable, bounded, verified) into
+                  and SHA-256 (``act.runtime.setup.downloads.download_file``: resumable, bounded, verified) into
                   ``files/runtime-data/omnivoice/``. Nothing goes to a Hugging Face or pip cache in the user profile.
 * ``create-env``  ``.venv-omnivoice`` from the verified base CPython 3.12 (the one the app's ``.venv`` was built from), then
                   pip installs the hash lock offline, from the verified wheels only. An existing folder there is never
                   repaired, replaced or deleted.
-* ``verify-env``  identity and isolation (``shared.venv_layout.assess_child``), ``pip check``, the installed set equal to
+* ``verify-env``  identity and isolation (``act.runtime.env.venv_layout.assess_child``), ``pip check``, the installed set equal to
                   the lock, and an import/GPU probe in the worker -- no model loaded.
 * ``excerpt``     the first 10.000 s of one canonical reference, as exact decoded frames, into a new file. The original
                   is read only and hashed before and after.
@@ -21,7 +21,7 @@ It qualifies, on this computer, what ``files/dev-tools/omnivoice_p1_manifest.jso
 Run it with the app's own interpreter (``.venv\\Scripts\\python.exe files/dev-tools/omnivoice_p1.py ...``).
 
 Superseded location (owner decision 2026-11-13, unified ``.venv`` layout): the application's OmniVoice engine now lives
-at ``.venv/engines/omnivoice``, built by the production installer (``tts.omnivoice_setup``), and the app never uses,
+at ``.venv/engines/omnivoice``, built by the production installer (``act.features.tts.engines.omnivoice.setup``), and the app never uses,
 adopts or repairs a ``.venv-omnivoice`` beside ``.venv``. This tool is kept unchanged as the Phase 1 qualification
 record: it still names the sibling it qualified, which the app only ever sets aside.
 
@@ -53,11 +53,11 @@ from typing import Callable, Optional
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
-if str(REPO_ROOT / "scripts") not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+if str(REPO_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from shared import venv_layout  # noqa: E402
-from tts import runtime_support
+from act.runtime.env import venv_layout  # noqa: E402
+from act.runtime import support as runtime_support
 
 MANIFEST_PATH = HERE / "omnivoice_p1_manifest.json"
 LOCK_PATH = HERE / "omnivoice_p1_requirements.txt"
@@ -326,7 +326,7 @@ def download_plan(manifest: dict, layout: Layout) -> dict:
 def fetch(manifest: dict, layout: Layout, *, wheels: bool = True, model: bool = True,
           out: Callable[[str], None] = print, opener=None) -> dict:
     """Download every pinned file that is not already exactly here, then record what was verified."""
-    from tts import setup_support  # the app's verified downloader: resumes, refuses a wrong size or hash
+    from act.runtime.setup import downloads as setup_support  # the app's verified downloader: resumes, refuses a wrong size or hash
 
     require_valid_manifest(manifest)
     items: list[tuple[str, str, Path, int, str]] = []
@@ -417,7 +417,7 @@ def child_environment(layout: Layout, scratch: Path, *, base: Optional[dict] = N
     """The environment pip and the worker run in: offline, every cache inside *scratch*, nothing steering it.
 
     Caller settings for Python, pip, proxies and the Hub are dropped; ``PATH`` loses every other Python environment's
-    folders (``tts.runtime_support.scrubbed_path``), so the app's ``.venv`` and the Qwen3 engine cannot leak in.
+    folders (``act.runtime.support.scrubbed_path``), so the app's ``.venv`` and the Qwen3 engine cannot leak in.
     """
     env = dict(os.environ if base is None else base)
     for name in list(env):
@@ -449,11 +449,11 @@ def prepare_scratch(scratch: Path) -> Path:
 
 def run_logged(cmd: list[str], *, env: dict, cwd: Path, log_path: Path, timeout_s: float,
                on_line: Optional[Callable[[str], None]] = None) -> int:
-    """Run *cmd* contained in a Windows Job Object (``shared.process_containment``), every output line to *log_path*.
+    """Run *cmd* contained in a Windows Job Object (``act.runtime.process.job``), every output line to *log_path*.
 
     A run past *timeout_s* has its whole process tree stopped and counts as a failure.
     """
-    from shared import process_containment
+    from act.runtime.process import job as process_containment
 
     log_path.parent.mkdir(parents=True, exist_ok=True)
     proc = process_containment.spawn(cmd, require_job=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -592,7 +592,7 @@ def verify_env(manifest: dict, layout: Layout, evidence: Path, *, out: Callable[
     pins = parse_lock(LOCK_PATH.read_text(encoding="utf-8"))
     difference = lock_difference(installed_distributions(python, env), pins)
     # Smart App Control refuses the first load of each new unsigned native file while it evaluates it, then allows it
-    # (the app's own engine probes retry the same way: tts.omnivoice_setup.APPLICATION_CONTROL_ATTEMPTS). Only that refusal
+    # (the app's own engine probes retry the same way: act.features.tts.engines.omnivoice.setup.APPLICATION_CONTROL_ATTEMPTS). Only that refusal
     # is retried; every attempt's report is kept.
     attempts = []
     for attempt in range(1, APPLICATION_CONTROL_ATTEMPTS + 1):

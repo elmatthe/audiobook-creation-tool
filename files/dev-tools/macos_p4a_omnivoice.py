@@ -16,7 +16,7 @@ exactly what the P4A experiment would use, and nothing is acquired without the o
 * ``plan``            what ``fetch`` would transfer, from which hosts, to which ignored folders, the disk it needs, and the
                       consent token (the manifest's SHA-256). No network.
 * ``fetch``           ONLY with ``--consent <the plan's token>``: every pinned wheel and model file, each accepted only at
-                      its exact size and SHA-256 (``tts.setup_support.download_file``: resumable, bounded, verified), into
+                      its exact size and SHA-256 (``act.runtime.setup.downloads.download_file``: resumable, bounded, verified), into
                       ``files/dev-work/omnivoice-feasibility/``. Nothing goes to a pip or Hugging Face cache.
 
 Everything it writes stays under ``files/dev-work/omnivoice-feasibility/`` (ignored, disposable) except ``derive``'s
@@ -39,13 +39,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path[:0] = [str(REPO / "src"), str(REPO)]
 
-from shared import venv_layout  # noqa: E402
-from tts import runtime_support
+from act.runtime.env import venv_layout  # noqa: E402
+from act.runtime import support as runtime_support
 
 MANIFEST = HERE / "macos_p4a_omnivoice_manifest.json"
-ACT_MANIFEST = REPO / "scripts" / "tts" / "omnivoice_manifest.json"
+ACT_MANIFEST = REPO / "src" / "act" / "features" / "tts" / "engines" / "omnivoice" / "manifest.json"
 #: v0.8.2 Phase 5B moved the package sets out of the model manifest into their own reference file.
 ACT_PACKAGES = REPO / "scripts" / "tts" / "omnivoice_packages.json"
 AREA = REPO / "files" / "dev-work" / "omnivoice-feasibility"
@@ -388,7 +388,7 @@ def cmd_fetch(args) -> int:
         return 2
     manifest = load_manifest()
     items = [i for i in acquisition_items(manifest) if args.only in (None, i[0])]
-    from tts import setup_support  # the app's verified downloader: resumes, refuses a wrong size or hash
+    from act.runtime.setup import downloads as setup_support  # the app's verified downloader: resumes, refuses a wrong size or hash
 
     fetched = kept = 0
     for kind, url, path, size, sha256 in items:

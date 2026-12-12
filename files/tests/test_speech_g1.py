@@ -17,11 +17,11 @@ from pathlib import Path
 
 import pytest
 
-from shared import config as shared_config
-from tts import quality_corpus as qc
-from tts.speech import classes, profiles
-from tts.speech.glossary import ENGINE_IDS
-from tts.speech.pipeline import OFF, SETTING_V1, build_snapshot, prepare
+from act.core import config as shared_config
+from scripts.tts import quality_corpus as qc
+from act.features.tts.speech import classes, profiles
+from act.features.tts.speech.glossary import ENGINE_IDS
+from act.features.tts.speech.pipeline import OFF, SETTING_V1, build_snapshot, prepare
 
 RECORD = json.loads((Path(__file__).resolve().parent / "golden" / "speech" / "g1-verdicts.json").read_text(encoding="utf-8"))
 #: The owner's record is kept whole (v0.9.0): the 15 verdicts for Qwen3-TTS (numbers 31-45, P01-C) and the 15 for
@@ -117,8 +117,8 @@ def test_each_route_changes_exactly_the_approved_classes(route, production):
 
 
 def test_edge_direct_and_edge_folder_each_apply_the_matrix_through_their_own_entry_points(production, tmp_path, monkeypatch):
-    from tts import batch_convert as bc
-    from tts.epub2tts_edge import epub2tts_edge as edge
+    from act.features.tts.edge import batch_convert as bc
+    from act.features.tts.edge import epub2tts_edge as edge
 
     text = "Title: Book 5\n# Chapter 5\n\nMr. Smith paid $5 for 1/2 cup & a 3:1 ratio in 1999."
     source = tmp_path / "book.txt"
@@ -141,7 +141,7 @@ def test_kokoro_keeps_its_own_currency_reading_and_expands_the_rest(production):
 
 
 def test_trigger_free_and_approved_passages_are_unchanged_under_production(production):
-    from tts import generate_voice_samples as gvs
+    from scripts.tts import generate_voice_samples as gvs
 
     for route in profiles.ROUTES:
         for item in (v for v in vars(qc).values() if isinstance(v, qc.CorpusItem) and v.name != "difficult_short"):

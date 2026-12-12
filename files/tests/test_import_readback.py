@@ -12,7 +12,7 @@ Measured at ``1d47024`` on HOME-PC (real mapped panels, real import threads, rea
 
 What this module proves:
 
-- ``shared.source_readback``: each distinct path read once, in order; a reader's failure comes back as the same
+- ``act.core.importing.source_readback``: each distinct path read once, in order; a reader's failure comes back as the same
   exception (so the observation's error text is the one the synchronous path wrote); Cancel stops between files and a
   cancelled readback never finishes; it imports no Tk and writes nothing;
 - both panels: the committed import is read on a worker (never on Tk), the workspace does not change until every
@@ -39,14 +39,15 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import job_ui, source_readback  # noqa: E402
-from shared.book_workspace import SharedMetadata, set_shared_metadata  # noqa: E402
-from shared.importing import ImportedFileManager  # noqa: E402
+from act.ui import job_ui
+from act.core.importing import source_readback  # noqa: E402
+from act.core.book_workspace import SharedMetadata, set_shared_metadata  # noqa: E402
+from act.core.importing.importing import ImportedFileManager  # noqa: E402
 
-from m4b.maker import m4b_maker  # noqa: E402
-from m4b.metadata import m4b_metadata_editor as editor  # noqa: E402
-from m4b.metadata import m4b_metadata_workflow as ewf  # noqa: E402
-from mp3 import mp3_tool, mp3_workflow as mwf  # noqa: E402
+from act.features.m4b_maker import panel as m4b_maker  # noqa: E402
+from act.features.m4b_metadata import panel as editor  # noqa: E402
+from act.features.m4b_metadata import workflow as ewf  # noqa: E402
+from act.features.mp3 import panel as mp3_tool, workflow as mwf  # noqa: E402
 
 import test_job_ui as tju  # noqa: E402
 from test_import_coordination import RealThreads, RecordingThreads  # noqa: E402
@@ -59,7 +60,7 @@ from test_m4b_metadata_editor_ui import output_base  # noqa: E402,F401
 from test_m4b_maker_ui import make_panel as make_maker_panel  # noqa: E402,F401
 from test_m4b_preparation import take_the_suites_thread_start_collection  # noqa: E402
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "src"
 
 
 # --------------------------------------------------------------------------- #
@@ -139,7 +140,7 @@ def heartbeat(root, until, *, limit: float = 30.0) -> float:
 
 
 # --------------------------------------------------------------------------- #
-# shared.source_readback
+# act.core.importing.source_readback
 # --------------------------------------------------------------------------- #
 
 
@@ -228,7 +229,7 @@ def test_a_path_never_handed_over_is_read_on_the_callers_thread_and_counted(tmp_
 
 
 def test_the_readback_module_imports_no_tk_and_writes_nothing():
-    tree = ast.parse((SCRIPTS / "shared" / "source_readback.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SCRIPTS / "act/core/importing/source_readback.py").read_text(encoding="utf-8"))
     modules = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
     modules |= {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     assert not any(name.split(".")[0] in {"tkinter", "subprocess", "shutil"} for name in modules), modules
@@ -585,7 +586,7 @@ def test_book_numbering_is_linear_and_keeps_retired_numbers_retired(panel_class)
 
 def _old_page_values(shared, book, store) -> dict:
     """v0.8.1's page_values, restated from Plan 6's effective_metadata (independent of the code under test)."""
-    from shared.book_workspace import effective_metadata
+    from act.core.book_workspace import effective_metadata
 
     prefill = ewf.prefill_values(store.for_book(book))
     effective = effective_metadata(shared, book)
@@ -650,8 +651,8 @@ def test_labelling_the_editor_selector_builds_no_whole_page_per_book(make_editor
 
 def test_mp3_folder_import_seeds_every_book_in_one_snapshot_equal_to_the_per_book_loop(monkeypatch):
     """Many one-file folders: the seeded workspace is the old replace-per-Book value, revision included."""
-    from shared.book_workspace import replace_book, replace_workspace_from_import
-    from shared.importing import IdFactory
+    from act.core.book_workspace import replace_book, replace_workspace_from_import
+    from act.core.importing.importing import IdFactory
     from test_mp3_workflow import snapshot, track
 
     def reader(path):

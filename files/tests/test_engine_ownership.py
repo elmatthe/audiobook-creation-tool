@@ -18,7 +18,8 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap, engine_env, kokoro_env, uv_runner, venv_layout
+from act.runtime.bootstrap import bootstrap
+from act.runtime.env import engine_env, kokoro_env, uv as uv_runner, venv_layout
 
 SENTINEL = b"somebody else's data -- never changed by the app"
 KEY = kokoro_env.KEY
@@ -320,10 +321,10 @@ def test_an_unknown_folder_that_is_moved_out_of_the_way_by_the_person_lets_kokor
 # --------------------------------------------------------------------------- #
 # OmniVoice: the same policy through its own planner and installer
 # --------------------------------------------------------------------------- #
-from shared import optional_setup_protocol as proto  # noqa: E402
-from tts import omnivoice_runtime as ov  # noqa: E402
-from tts import omnivoice_setup as ovs  # noqa: E402
-from tts import optional_setup as osu  # noqa: E402
+from act.runtime.setup import protocol as proto  # noqa: E402
+from act.features.tts.engines.omnivoice import runtime as ov  # noqa: E402
+from act.features.tts.engines.omnivoice import setup as ovs  # noqa: E402
+from act.runtime.setup import planner as osu  # noqa: E402
 from test_omnivoice_setup import ENGINE, OV, PINS, make_env, omni  # noqa: E402,F401
 from test_optional_tts_setup import component, sandbox, tiny_assets, tripwire, unit, world  # noqa: E402,F401
 

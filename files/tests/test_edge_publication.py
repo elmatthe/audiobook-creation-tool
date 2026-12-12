@@ -1,4 +1,4 @@
-"""v0.7.1 — how a finished Edge narration reaches its final name (``tts.publication``), on every Edge route.
+"""v0.7.1 — how a finished Edge narration reaches its final name (``act.features.tts.publication``), on every Edge route.
 
 The independent review (Codex, HIGH-001) reproduced: direct output staged in the system temp folder and moved with
 ``shutil.move``, which copies straight onto the final name across filesystems (and on Windows also when the name is
@@ -26,12 +26,14 @@ from pydub import AudioSegment
 from pydub.exceptions import CouldntEncodeError
 from pydub.generators import Sine
 
-from shared import ffmpeg_utils, output_paths
-from shared.cancellation import ConversionCancelled
-from tts import batch_convert, edge_failures, output_names, publication, worker_limits
-from tts import epub2tts_gui as panel_module
-from tts.epub2tts_edge import epub2tts_edge as engine
-from tts.epub2tts_edge import runner
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core import output_paths
+from act.core.cancellation import ConversionCancelled
+from act.features.tts.edge import batch_convert, edge_failures
+from act.features.tts import output_names, publication, worker_limits
+from act.features.tts import panel as panel_module
+from act.features.tts.edge import epub2tts_edge as engine
+from act.features.tts.edge import runner
 
 @pytest.fixture(autouse=True)
 def _in_memory_route_as_on_every_platform_but_macos(monkeypatch):
@@ -1287,7 +1289,11 @@ def test_the_gate_is_given_each_narrations_real_size(tmp_path, offline_engine, o
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("module", [runner, batch_convert, panel_module])
+@pytest.mark.parametrize("module", [
+    pytest.param(runner, id="tts.epub2tts_edge.runner"),
+    pytest.param(batch_convert, id="tts.batch_convert"),
+    pytest.param(panel_module, id="tts.epub2tts_gui"),
+])
 def test_no_edge_route_moves_or_copies_a_file_onto_a_final_name_any_more(module):
     import ast
 
@@ -1302,4 +1308,4 @@ def test_the_standalone_engine_command_line_reaches_the_same_contract(monkeypatc
     """``python -m ...epub2tts_edge`` calls ``run_conversion_job``; there is no second way out of the engine."""
     source = Path(engine.__file__).read_text(encoding="utf-8")
     assert "shutil" not in source and "os.replace" not in source and "os.rename" not in source
-    assert "from .runner import run_conversion_job" in source
+    assert "from act.features.tts.edge.runner import run_conversion_job" in source

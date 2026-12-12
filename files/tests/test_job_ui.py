@@ -42,15 +42,15 @@ tk = pytest.importorskip("tkinter")
 from tkinter import font as tkfont  # noqa: E402
 from tkinter import ttk  # noqa: E402
 
-from shared import appearance, job_ui, ui_theme  # noqa: E402
-from shared.import_coordination import (  # noqa: E402
+from act.ui import appearance, job_ui, theme as ui_theme  # noqa: E402
+from act.core.importing.import_coordination import (  # noqa: E402
     ImportCoordinator,
     ImportOutcome,
     ImportPoller,
     OutcomeStatus,
     StartOutcome,
 )
-from shared.importing import (  # noqa: E402
+from act.core.importing.importing import (  # noqa: E402
     IdFactory,
     ImportedFileManager,
     ImportOptions,
@@ -61,7 +61,7 @@ from shared.importing import (  # noqa: E402
     SupportedTypeCatalog,
     validate_direct_files,
 )
-from shared.job_control import (  # noqa: E402
+from act.core.jobs import (  # noqa: E402
     CALCULATING,
     ControlKind,
     EtaEstimator,
@@ -92,7 +92,7 @@ from test_import_coordination import (  # noqa: E402
 from test_import_traversal import snapshot_tree, touch  # noqa: E402
 from test_importing import make_config  # noqa: E402
 import tk_gate  # noqa: E402
-from source_probe import application_python_files  # noqa: E402
+from source_probe import application_python_files, production_python_files  # noqa: E402
 
 #: Every wait in this file is bounded so a deadlock fails rather than hangs. It is
 #: never used to *create* a race.
@@ -147,7 +147,7 @@ def windows_theme(tk_root):
 
 @pytest.fixture
 def compact_theme(tk_root):
-    """The v0.6.6 ``shared.appearance`` compact bundle, forced to Light on win32.
+    """The v0.6.6 ``act.ui.appearance`` compact bundle, forced to Light on win32.
 
     A second, deliberately different bundle *shape* from ``windows_theme`` above —
     ``mode == "compact"`` rather than ``"windows"`` — so a test can prove
@@ -2442,7 +2442,7 @@ def test_the_classic_tk_widgets_also_follow_a_compact_bundle(
     """v0.6.6 Phase 2: the same helper, the other bundle shape.
 
     ``ui_theme.style_tk_widget`` gates on ``mode == "windows"`` and silently no-ops
-    for anything else, including ``shared.appearance``'s compact bundle. This proves
+    for anything else, including ``act.ui.appearance``'s compact bundle. This proves
     ``job_ui.style_tk_widget`` — the dispatching wrapper both components now call —
     routes a compact bundle to ``appearance.style_tk_widget`` instead, so the Activity
     log and the imported-file list are not silently left unstyled under Light/Dark.
@@ -2510,9 +2510,10 @@ HARNESS = Path(__file__).resolve().parent / "manual_plan3_harness.py"
 
 def test_the_harness_exists_in_the_developer_tree_only():
     assert HARNESS.is_file()
-    shipped = Path(__file__).resolve().parent.parent.parent / "scripts"
-    assert not (shipped / "manual_plan3_harness.py").exists()
-    assert not any(path.name == HARNESS.name for path in shipped.rglob("*.py"))
+    repo = Path(__file__).resolve().parent.parent.parent
+    for shipped in (repo / "scripts", repo / "src"):  # P04-B/C: the application moved to src; scripts/ keeps release tools
+        assert not (shipped / "manual_plan3_harness.py").exists()
+        assert not any(path.name == HARNESS.name for path in shipped.rglob("*.py"))
 
 
 def test_the_harness_is_not_collected_as_a_test():
@@ -2538,9 +2539,9 @@ def test_the_harness_starts_no_real_work_and_reaches_no_real_service():
     for forbidden in ("subprocess", "urllib", "socket", "http", "requests",
                       "multiprocessing", "asyncio"):
         assert forbidden not in heads, forbidden
-    for service in ("shared.output_paths", "shared.settings", "shared.maintenance",
-                    "shared.cleanup_worker", "shared.cleanup_state",
-                    "shared.subprocess_utils", "shared.release", "shared.ffmpeg_utils"):
+    for service in ("act.core.output_paths", "act.core.settings", "act.runtime.maintenance.maintenance",
+                    "act.runtime.maintenance.cleanup_worker", "act.runtime.maintenance.cleanup_state",
+                    "act.runtime.process.subprocess_utils", "scripts.shared.release", "act.media.ffmpeg.utils"):
         assert service not in modules, service
 
     called = {
@@ -2579,7 +2580,7 @@ def test_the_harness_writes_only_inside_the_root_it_generated():
 
 def test_the_harness_is_reachable_from_no_production_entry_point():
     universal = Path(__file__).resolve().parent.parent.parent / "scripts"
-    for path in application_python_files(universal):
+    for path in production_python_files(universal):  # both trees while P04 moves the source
         assert "manual_plan3_harness" not in path.read_text(encoding="utf-8"), path
 
 

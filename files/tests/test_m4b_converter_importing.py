@@ -50,13 +50,13 @@ import pytest
 # ``tk_gate``, which is what the fixture below uses.
 import tkinter as tk
 
-from shared.import_coordination import OutcomeStatus  # noqa: E402
-from shared.importing import ImportOptions  # noqa: E402
-from shared.job_control import JobAction  # noqa: E402
+from act.core.importing.import_coordination import OutcomeStatus  # noqa: E402
+from act.core.importing.importing import ImportOptions  # noqa: E402
+from act.core.jobs import JobAction  # noqa: E402
 
-from shared import output_paths  # noqa: E402
+from act.core import output_paths  # noqa: E402
 
-from m4b.converter import m4b_converter  # noqa: E402
+from act.features.m4b_converter import panel as m4b_converter  # noqa: E402
 
 from test_import_coordination import RecordingThreads  # noqa: E402
 from test_import_traversal import touch  # noqa: E402
@@ -69,7 +69,7 @@ from test_m4b_conversion_plan import (  # noqa: E402
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-PANEL_SOURCE = REPO_ROOT / "scripts" / "m4b" / "converter" / "m4b_converter.py"
+PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "panel.py"
 
 
 @pytest.fixture(scope="module")
@@ -130,9 +130,9 @@ def names(panel) -> list[str]:
 
 def test_the_panel_composes_the_shared_foundation(make_panel):
     panel = make_panel()
-    from shared import job_ui
-    from shared.import_coordination import ImportCoordinator
-    from shared.importing import ImportedFileManager
+    from act.ui import job_ui
+    from act.core.importing.import_coordination import ImportCoordinator
+    from act.core.importing.importing import ImportedFileManager
 
     assert isinstance(panel.importer, job_ui.ImportAdapter)
     assert isinstance(panel.manager, ImportedFileManager)
@@ -287,7 +287,7 @@ def test_add_files_records_direct_provenance(make_panel, tmp_path):
     panel = make_panel()
     add_files(panel, *books(tmp_path, "Book.m4b"))
     entry = panel.manager.snapshot().files[0]
-    from shared.importing import RootKind
+    from act.core.importing.importing import RootKind
     assert entry.source_root.kind is RootKind.DIRECT_FILES
     assert entry.source_root.path is None
 
@@ -303,7 +303,7 @@ def test_include_subfolders_never_affects_add_files(make_panel, tmp_path, subfol
 
 def test_the_remembered_input_directory_survives_adoption(make_panel, tmp_path, monkeypatch):
     """The panel's own chooser still reads and writes its setting."""
-    from shared import settings
+    from act.core import settings
     recorded: dict[str, str] = {}
     monkeypatch.setattr(settings, "set", lambda key, value: recorded.update({key: value}))
     monkeypatch.setattr(settings, "get", lambda key, default=None: None)
@@ -791,7 +791,7 @@ def test_every_new_control_is_reachable_at_the_minimum_window(tk_root):
     checked here in its place -- eight controls where there was one. The 16 px
     floor is unchanged.
     """
-    from shared import ui_theme
+    from act.ui import theme as ui_theme
     assert ui_theme.MIN_SIZE == (920, 600)
 
     host = tk.Toplevel(tk_root)

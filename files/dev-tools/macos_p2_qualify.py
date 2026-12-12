@@ -56,8 +56,8 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path.cwd()
-SCRIPTS = ROOT / "scripts"
-sys.path.insert(0, str(SCRIPTS))
+SCRIPTS = ROOT / "src"
+sys.path[:0] = [str(SCRIPTS), str(ROOT)]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 EDGE = ["en-US-SteffanNeural", "en-US-AndrewNeural", "en-US-AriaNeural", "en-US-AvaNeural", "en-US-JennyNeural"]
@@ -96,9 +96,10 @@ def downloads_fingerprint() -> dict:
 def isolate(out: Path) -> Path:
     """The app's settings, logs and runtime data into ``out/runtime``; outputs into ``out/outputs`` (as the gate's
     drivers do). The checkout's proved FFmpeg record is copied in, so the pinned pair is the one used."""
-    from shared import config as shared_config
-    from shared import ffmpeg_health, output_paths, paths
-    from shared import settings as app_settings
+    from act.core import config as shared_config
+    from act.media.ffmpeg import health as ffmpeg_health
+    from act.core import output_paths, paths
+    from act.core import settings as app_settings
 
     runtime, outputs = out / "runtime", out / "outputs"
     (runtime / "logs").mkdir(parents=True, exist_ok=True)
@@ -120,7 +121,7 @@ def isolate(out: Path) -> Path:
 
 def contain():
     """This process becomes a containment owner, as the app window does at start (``launcher``)."""
-    from shared import subprocess_utils
+    from act.runtime.process import subprocess_utils
 
     return subprocess_utils.enable_containment()
 
@@ -156,7 +157,7 @@ def write(path: Path, data) -> None:
 # --------------------------------------------------------------------------- texts
 def texts() -> dict:
     import omnivoice_p4_acceptance as p4  # tracks A and B of v0.8.0, read from the tracked sources verbatim
-    from tts import quality_corpus
+    from scripts.tts import quality_corpus
 
     return {"A": p4.track_a_source(), "B": p4.track_b_source(p4.track_b_items()),
             "C": quality_corpus.SUSTAINED_NARRATION.text}
@@ -166,7 +167,7 @@ def chapter_text(minimum_chars: int | None = 33000) -> tuple[str, dict]:
     """A real book's opening, cut at a paragraph end once it holds ``minimum_chars`` (at Kokoro's measured pace, more
     than 30 minutes): Re:Monster volume 1 through ACT's own PDF extractor. Local only; never committed.
     ``minimum_chars=None``: the whole book (P5's text D)."""
-    from tts.pdf_extractor import pdf_to_txt
+    from act.features.tts.pdf_extractor import pdf_to_txt
 
     source = ROOT / "files" / "test-files" / "Re_Monster - Volume 01.pdf"
     if not source.is_file():
@@ -192,8 +193,8 @@ class PanelRun:
     """One run of the real TTS panel, as the GUI performs it (``generate_voice_samples`` precedent)."""
 
     def __init__(self, root, voice_id: str, sources: list[Path], *, workers: int | None = None):
-        from tts import epub2tts_gui as panel_module
-        from tts.voice_registry import VOICES
+        from act.features.tts import panel as panel_module
+        from act.features.tts.voices import VOICES
 
         self.root = root
         self.voice = next(v for v in VOICES if v.voice_id == voice_id)
@@ -308,7 +309,7 @@ def tk_root(visible: bool = False):
 def host_events(since: float = 0.0) -> list:
     """The current worker host's events seen at or after ``since`` (monotonic). By time, never by index: a new panel
     whose first voice belongs to another engine releases the warm worker, so a run may be served by a new host."""
-    from tts import local_engine_host as hosts
+    from act.features.tts.engines import local_host as hosts
 
     host = hosts.current_host()
     return [] if host is None else [event for event in list(host.history) if event.at >= since]
@@ -316,7 +317,7 @@ def host_events(since: float = 0.0) -> list:
 
 def screen(path: Path, chars: int) -> dict:
     """ACT's automated correctness screen for one produced file (decode, durations, loudness, clipping, silences)."""
-    from tts import generate_voice_samples as gvs
+    from scripts.tts import generate_voice_samples as gvs
 
     measured = gvs.measure_final_artifact(path)
     problems, derived = gvs.judge_final_artifact(measured, chars)
@@ -364,7 +365,8 @@ sys.path.insert(0, sys.argv[1])
 deep_data, use_fix = sys.argv[2], sys.argv[3] == "1"
 import espeakng_loader
 espeakng_loader.get_data_path = lambda: deep_data      # the deep app folder's own copy of the bundled data
-from shared import espeak_data, paths
+from act.runtime.assets import espeak_data
+from act.core import paths
 from pathlib import Path
 paths.RESOURCES_DIR = Path(sys.argv[4])
 root = espeak_data.configure() if use_fix else None
@@ -466,7 +468,7 @@ def cmd_eb1(out: Path) -> dict:
             row.update(json.loads(run.stdout.strip().splitlines()[-1]))
         record["openmp"].append(row)
     # The real worker: what it loads once the model is built and a chunk is spoken (lsof of its mapped files).
-    from tts import local_engine_host as hosts
+    from act.features.tts.engines import local_host as hosts
 
     host = hosts.WorkerHost("kokoro", sample_rate=24000, log=lambda s: None)
     try:
@@ -492,11 +494,11 @@ def cmd_eb2(out: Path) -> dict:
     from importlib import metadata
 
     from kokoro import KPipeline
-    from tts import kokoro_synth as ks
-    from tts.speech.pipeline import build_snapshot, prepare
-    from tts.speech.profiles import KOKORO
+    from act.features.tts.engines import kokoro as ks
+    from act.features.tts.speech.pipeline import build_snapshot, prepare
+    from act.features.tts.speech.profiles import KOKORO
 
-    from shared import espeak_data
+    from act.runtime.assets import espeak_data
 
     snapshot = build_snapshot("v1", user_dir=None)
     espeak_data.configure()
@@ -616,7 +618,7 @@ def cmd_voices(out: Path, pack: Path | None, only: list[str] | None) -> dict:
                 k: {"sha256": sha256_text(v), "chars": len(v)} for k, v in corpus.items()}, "rows": rows})
     finally:
         root.destroy()
-        from tts import local_engine_host as hosts
+        from act.features.tts.engines import local_host as hosts
 
         hosts.release("qualification over")
         if owner is not None:
@@ -657,7 +659,7 @@ def cmd_chapter(out: Path, *, voice: str = "af_heart", whole: bool = False, char
         hidden = hide_application()
         root.update()
     text, identity = chapter_text(None if whole else chars)
-    from tts import local_engine_host as hosts
+    from act.features.tts.engines import local_host as hosts
 
     hosts.release("a cold start for the chapter")
     sampler_stop = threading.Event()
@@ -665,7 +667,7 @@ def cmd_chapter(out: Path, *, voice: str = "af_heart", whole: bool = False, char
     me = os.getpid()
 
     def sample() -> None:  # 1 Hz: the worker's and this process's footprint from outside, swap and thermal state
-        from tts import worker_limits
+        from act.features.tts import worker_limits
 
         while not sampler_stop.is_set():
             host = hosts.current_host()
@@ -742,7 +744,7 @@ class EdgeRecorder:
     """Every request ACT's Edge route makes (``epub2tts_edge.run_save``): when, how long, and how it ended."""
 
     def __init__(self) -> None:
-        from tts.epub2tts_edge import epub2tts_edge as engine
+        from act.features.tts.edge import epub2tts_edge as engine
 
         self.engine = engine
         self.real = engine.run_save
@@ -780,7 +782,7 @@ class EdgeRecorder:
 
 def edge_sources(folder: Path, count: int, chars: int = 600) -> list[Path]:
     """Bounded inputs: ``count`` files of about ``chars`` characters of the quality corpus, each distinct."""
-    from tts import quality_corpus
+    from scripts.tts import quality_corpus
 
     sentences = re.split(r"(?<=[.!?])\s+", quality_corpus.LONGER_STRESS.text.replace("\n\n", " "))
     folder.mkdir(parents=True, exist_ok=True)
@@ -856,7 +858,7 @@ def cmd_edge_load(out: Path) -> dict:
 
 # --------------------------------------------------------------------------- E-A4: Edge Cancel
 def _cancel_and_time(run: PanelRun, *, bound: float = 2.5) -> dict:
-    from shared.job_control import JobState
+    from act.core.jobs import JobState
 
     clicked = time.monotonic()
     run.panel.cancel_job()
@@ -877,7 +879,7 @@ def _cancel_and_time(run: PanelRun, *, bound: float = 2.5) -> dict:
 
 
 def cmd_edge_cancel(out: Path) -> dict:
-    from shared.job_control import JobState
+    from act.core.jobs import JobState
 
     outputs = isolate(out)
     owner = contain()
@@ -904,7 +906,7 @@ def cmd_edge_cancel(out: Path) -> dict:
         finally:
             run.close()
         # 2. Cancel during finalization: pressed the moment a file's publication starts.
-        from tts import publication
+        from act.features.tts import publication
 
         real_publish = publication.publish_file
         pressed = {}

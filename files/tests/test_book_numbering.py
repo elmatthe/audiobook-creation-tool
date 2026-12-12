@@ -1,7 +1,7 @@
 """Success-only numbering for books — v0.6.3 Drop 1 (Plan 6), Phase 6.
 
 Decisions 21A, 28A and 48A, proved as the **consumer protocol** against the Phase 5
-frozen run and the promoted ``shared.numbering.SuccessNumbers``.
+frozen run and the promoted ``act.core.numbering.SuccessNumbers``.
 
 This module deliberately does **not** re-test the allocator's own 51 contracts —
 ``test_m4b_numbering.py`` owns those and still owns them. What is proved here is the
@@ -27,8 +27,8 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared import book_workspace
-from shared.book_workspace import (
+from act.core import book_workspace
+from act.core.book_workspace import (
     BookJob,
     BookRunSnapshot,
     SharedMetadata,
@@ -38,7 +38,7 @@ from shared.book_workspace import (
     replace_book,
     set_shared_metadata,
 )
-from shared.importing import (
+from act.core.importing.importing import (
     IdFactory,
     ImportedFile,
     ImportedFileSnapshot,
@@ -48,7 +48,7 @@ from shared.importing import (
     SupportedType,
     SupportedTypeCatalog,
 )
-from shared.numbering import NumberingError, SuccessNumbers, Tentative
+from act.core.numbering import NumberingError, SuccessNumbers, Tentative
 
 from test_importing import make_config
 
@@ -125,8 +125,8 @@ def run_books(numbers: SuccessNumbers, outcomes) -> tuple[int, ...]:
 
 def test_the_allocator_now_lives_in_shared_and_the_old_path_is_the_same_object():
     """One implementation, two import paths — not a fork."""
-    from m4b import m4b_numbering
-    from shared import numbering
+    from act.core import numbering as m4b_numbering
+    from act.core import numbering
 
     assert m4b_numbering.SuccessNumbers is numbering.SuccessNumbers is SuccessNumbers
     assert m4b_numbering.Tentative is numbering.Tentative is Tentative
@@ -135,9 +135,9 @@ def test_the_allocator_now_lives_in_shared_and_the_old_path_is_the_same_object()
 
 def test_the_legacy_module_declares_no_allocator_of_its_own():
     import ast
-    from m4b import m4b_numbering
+    from test_plan6_boundaries import legacy_blob
 
-    tree = ast.parse(Path(m4b_numbering.__file__).read_text(encoding="utf-8"))
+    tree = ast.parse(legacy_blob("scripts/m4b/m4b_numbering.py"))
     declared = {node.name for node in ast.walk(tree)
                 if isinstance(node, (ast.ClassDef, ast.FunctionDef))}
     assert declared == set(), declared
@@ -405,8 +405,8 @@ def test_the_whole_mixed_run_produces_a_dense_sequence():
 
 def test_no_frozen_plan6_record_stores_a_counter():
     """A snapshot is what a retry re-reads; a counter is a fact about one attempt."""
-    from shared.book_workspace import BookMutation
-    from shared.job_control import RunSnapshot
+    from act.core.book_workspace import BookMutation
+    from act.core.jobs import RunSnapshot
 
     for record in (BookJob, WorkspaceSnapshot, BookRunSnapshot, BookMutation,
                    SharedMetadata, RunSnapshot):

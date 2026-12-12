@@ -45,9 +45,9 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from shared import bootstrap  # noqa: E402
-from shared import long_paths as lp  # noqa: E402
-from tts import omnivoice_runtime as ov  # noqa: E402
+from act.runtime.bootstrap import bootstrap  # noqa: E402
+from act.runtime import long_paths as lp  # noqa: E402
+from act.features.tts.engines.omnivoice import runtime as ov  # noqa: E402
 
 from test_setup_log_follow import (  # noqa: E402,F401  (fixtures are collected by name)
     descendants,
@@ -999,7 +999,10 @@ def test_setup_started_again_runs_this_same_program_with_the_same_arguments_and_
     monkeypatch.setattr(sys, "argv", ["bootstrap.py", "--skip-kokoro-download"])
     assert bootstrap.relaunch_setup() == 7
     (command, options), = calls
-    assert command == [sys.executable, str(Path(bootstrap.__file__).resolve()), "--skip-kokoro-download"]
+    # P04-B/C: the program both launchers start (their BOOTSTRAP) is the bootstrap's entry, not bootstrap.py itself.
+    entry = REPO / "src" / "act" / "runtime" / "bootstrap" / "__main__.py"
+    assert entry.is_file()
+    assert command == [sys.executable, str(entry), "--skip-kokoro-download"]
     assert options == {"cwd": str(bootstrap.REPO_ROOT)}
 
 

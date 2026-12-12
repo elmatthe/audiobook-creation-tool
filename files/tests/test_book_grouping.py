@@ -22,7 +22,7 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared.book_workspace import (
+from act.core.book_workspace import (
     BookContractError,
     BookJob,
     NO_FILES,
@@ -35,7 +35,7 @@ from shared.book_workspace import (
     new_book_id,
     replace_workspace_from_import,
 )
-from shared.importing import (
+from act.core.importing.importing import (
     INITIAL_REVISION,
     IdFactory,
     ImportedFile,
@@ -253,7 +253,7 @@ def test_natural_order_beats_lexical_order_at_every_width():
 
 def test_the_sort_reuses_the_importers_own_key():
     """No second natural-sort implementation: the importer's key, on its own value."""
-    from shared import book_workspace as module
+    from act.core import book_workspace as module
     import inspect
     source = inspect.getsource(module.book_groups)
     assert "natural_key" in source

@@ -5,7 +5,7 @@ disposable P4A environment (``files/dev-work/omnivoice-feasibility/venv``)::
 
     <venv python> -I macos_p4a_omnivoice_worker.py <job.json>
 
-It reads the PRODUCTION job format (``tts.omnivoice_synth.build_job``: the chunks, seeds, generation settings, reference
+It reads the PRODUCTION job format (``act.features.tts.engines.omnivoice.synth.build_job``: the chunks, seeds, generation settings, reference
 and transcript exactly as ACT plans them) with the device and dtype under test, and answers in the production protocol
 (``@@EVENT`` lines: ``loaded``, ``chunk``, then exactly one of ``done``/``failed``/``canceled``), so ACT's own supervisor
 (``omnivoice_synth.run_worker``), chunk reader and assembly run unchanged. What differs from ``tts/omnivoice_worker.py`` is
@@ -36,7 +36,7 @@ import traceback
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-_spec = importlib.util.spec_from_file_location("act_omnivoice_worker", REPO / "scripts" / "tts" / "omnivoice_worker.py")
+_spec = importlib.util.spec_from_file_location("act_omnivoice_worker", REPO / "src" / "act" / "features" / "tts" / "engines" / "omnivoice" / "worker.py")
 ow = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ow)  # stdlib-only at module level
 

@@ -32,7 +32,7 @@ ORDERS = ("cancel-then-rename", "rename-then-cancel")
 
 @pytest.fixture(autouse=True)
 def _ffmpeg():
-    from shared import ffmpeg_utils
+    from act.media.ffmpeg import utils as ffmpeg_utils
 
     if not ffmpeg_utils.have_ffmpeg():
         pytest.fail("the adopted FFmpeg is not pinned in this checkout; set the app up before CX-8")
@@ -53,7 +53,7 @@ class RenameWindow:
     """Wraps the one rename every publish goes through, and presses Cancel on the chosen side of the first one."""
 
     def __init__(self, monkeypatch, cancel, order: str) -> None:
-        from shared import output_paths
+        from act.core import output_paths
 
         self.moves: list[tuple[Path, Path, str]] = []
         self.pressed = False
@@ -96,8 +96,8 @@ def _mp3_two_books(tmp_path: Path, operation: str):
 
 
 def _mp3_engine(made):
-    from mp3 import mp3_plan
-    from mp3 import mp3_processing as proc
+    from act.features.mp3 import plan as mp3_plan
+    from act.features.mp3 import processing as proc
 
     return proc.combine_run if made.operation is mp3_plan.MP3Operation.COMBINE else proc.write_id3_run
 
@@ -107,9 +107,9 @@ def _mp3_engine(made):
 def test_mp3_cancel_at_the_rename_publishes_the_whole_book_reports_it_and_starts_no_other(tmp_path, monkeypatch,
                                                                                            operation, order):
     import test_ffmpeg_cancel as cx
-    from mp3 import mp3_plan
-    from shared.cancellation import ConversionCancelled
-    from shared.job_control import JobController
+    from act.features.mp3 import plan as mp3_plan
+    from act.core.cancellation import ConversionCancelled
+    from act.core.jobs import JobController
 
     made, sources = _mp3_two_books(tmp_path, operation)
     before = cx.hashes(sources)
@@ -136,11 +136,11 @@ def test_mp3_cancel_at_the_rename_publishes_the_whole_book_reports_it_and_starts
 
 def test_mp3_cancel_before_the_last_checkpoint_publishes_nothing(tmp_path, monkeypatch):
     import test_ffmpeg_cancel as cx
-    from mp3 import mp3_plan
-    from mp3 import mp3_processing as proc
-    from shared import output_paths
-    from shared.cancellation import ConversionCancelled
-    from shared.job_control import JobController
+    from act.features.mp3 import plan as mp3_plan
+    from act.features.mp3 import processing as proc
+    from act.core import output_paths
+    from act.core.cancellation import ConversionCancelled
+    from act.core.jobs import JobController
 
     made, sources = _mp3_two_books(tmp_path, "combine")
     before = cx.hashes(sources)
@@ -176,10 +176,10 @@ def test_maker_cancel_at_the_rename_publishes_the_whole_book_reports_it_and_comm
                                                                                               order):
     import test_ffmpeg_cancel as cx
     import test_m4b_maker_batch as mt
-    from m4b.maker import m4b_maker_plan as mkp
-    from m4b.maker import m4b_maker_processing as mproc
-    from shared.book_workspace import BookDisposition
-    from shared.job_control import JobEventKind, JobState
+    from act.features.m4b_maker import plan as mkp
+    from act.features.m4b_maker import processing as mproc
+    from act.core.book_workspace import BookDisposition
+    from act.core.jobs import JobEventKind, JobState
 
     sources = tmp_path / "Sources"
     sources.mkdir()
@@ -209,10 +209,10 @@ def test_maker_cancel_at_the_rename_publishes_the_whole_book_reports_it_and_comm
 
 def test_maker_cancel_before_the_last_checkpoint_publishes_nothing_and_commits_no_number(tmp_path, monkeypatch):
     import test_ffmpeg_cancel as cx
-    from m4b.maker import m4b_maker_processing as mproc
-    from shared import output_paths
-    from shared.book_workspace import BookDisposition
-    from shared.job_control import JobState
+    from act.features.m4b_maker import processing as mproc
+    from act.core import output_paths
+    from act.core.book_workspace import BookDisposition
+    from act.core.jobs import JobState
 
     made, run, sources = cx._maker_run(tmp_path, books=2)
     before = cx.hashes(sources)

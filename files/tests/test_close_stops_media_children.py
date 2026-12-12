@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import subprocess_utils as sp
+from act.runtime.process import subprocess_utils as sp
 import source_probe
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows process identity")
@@ -110,10 +110,10 @@ def test_it_never_raises_when_windows_refuses(monkeypatch):
     assert sp.stop_media_children() == []
 
 
-@pytest.mark.parametrize("module,cls", [("mp3/mp3_tool.py", "MP3ToolUI"), ("m4b/maker/m4b_maker.py", "M4BMakerUI"),
-                                        ("m4b/metadata/m4b_metadata_editor.py", "M4BMetadataEditorUI"),
-                                        ("m4b/converter/m4b_converter.py", "M4BConverterUI"), ("artwork/cover_resizer.py", "CoverResizerUI"),
-                                        ("tts/epub2tts_gui.py", "TtsPanel")])
+@pytest.mark.parametrize("module,cls", [("act/features/mp3/panel.py", "MP3ToolUI"), ("act/features/m4b_maker/panel.py", "M4BMakerUI"),
+                                        ("act/features/m4b_metadata/panel.py", "M4BMetadataEditorUI"),
+                                        ("act/features/m4b_converter/panel.py", "M4BConverterUI"), ("act/features/cover_image/panel.py", "CoverResizerUI"),
+                                        ("act/features/tts/panel.py", "TtsPanel")], ids=['mp3/mp3_tool.py-MP3ToolUI', 'm4b/maker/m4b_maker.py-M4BMakerUI', 'm4b/metadata/m4b_metadata_editor.py-M4BMetadataEditorUI', 'm4b/converter/m4b_converter.py-M4BConverterUI', 'artwork/cover_resizer.py-CoverResizerUI', 'tts/epub2tts_gui.py-TtsPanel'])
 def test_every_tool_panel_reaches_close_when_its_window_is_destroyed(module, cls):
     """A panel without this is the measured failure: root.destroy() never reaches close(), so a running worker is never told to stop."""
     tree = source_probe.module(module)
@@ -125,7 +125,7 @@ def test_every_tool_panel_reaches_close_when_its_window_is_destroyed(module, cls
 
 
 def test_the_launcher_stops_media_children_once_its_main_loop_has_ended():
-    tree = source_probe.module("launcher.py")
+    tree = source_probe.module("act/app/launcher.py")
     main = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "main")
     order = [node.func.attr for node in ast.walk(main) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)]
     assert "mainloop" in order and "stop_media_children" in order

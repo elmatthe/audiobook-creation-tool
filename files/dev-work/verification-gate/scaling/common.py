@@ -21,7 +21,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 GATE_DIR = HERE.parent
 REPO_ROOT = GATE_DIR.parents[2]
-SCRIPTS = REPO_ROOT / "scripts"
+SOURCE_ROOT = REPO_ROOT / "src"
 #: Large generated media, ignored by Git (files/dev-work/* is ignored) and kept between runs so a qualification does not
 #: spend twenty minutes re-encoding twelve hours of noise. Every file in it is verified against the pinned hash on use.
 CACHE = REPO_ROOT / "files" / "dev-work" / "m4b-scaling-cache"
@@ -97,7 +97,7 @@ def bench(run_root: Path, label: str, sources: list[Path], pair: dict, *, route:
 
     *code* is the scripts folder to measure: the repository's own unless a planted-defect control names another."""
     out = run_root / "runs" / label
-    argv = [python or sys.executable, str(HERE / "bench_run.py"), "--code", str(code or SCRIPTS), "--ffmpeg", pair["ffmpeg"],
+    argv = [python or sys.executable, str(HERE / "bench_run.py"), "--code", str(code or SOURCE_ROOT), "--ffmpeg", pair["ffmpeg"],
             "--root", str(run_root), "--out", str(out), "--route", route, "--mode", mode, "--metadata", metadata,
             "--label", label, "--timeout", str(timeout), "--hash-outputs", *map(str, extra)]
     for source in sources:

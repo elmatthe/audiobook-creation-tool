@@ -29,14 +29,15 @@ from tkinter import ttk  # noqa: E402
 
 import tk_gate  # noqa: E402
 
-from shared import book_workspace, ui_theme  # noqa: E402
-from shared.book_workspace import (  # noqa: E402
+from act.core import book_workspace
+from act.ui import theme as ui_theme  # noqa: E402
+from act.core.book_workspace import (  # noqa: E402
     BookJob, IdFactory, SharedMetadata, WorkspaceSnapshot,
 )
-from shared.book_workspace_ui import BookNavigator, BookWorkspaceUiError  # noqa: E402
+from act.ui.book_workspace_ui import BookNavigator, BookWorkspaceUiError  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-ADAPTER = REPO_ROOT / "scripts" / "shared" / "book_workspace_ui.py"
+ADAPTER = REPO_ROOT / "src" / "act" / "ui" / "book_workspace_ui.py"
 
 FIELDS = ("Title",)
 _IDS = IdFactory("na-")

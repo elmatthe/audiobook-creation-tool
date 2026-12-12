@@ -34,9 +34,9 @@ from pathlib import Path
 
 import pytest
 
-from m4b import m4b_commands
-from m4b.converter import m4b_metadata
-from m4b.converter.m4b_metadata import (
+from act.media.m4b import commands as m4b_commands
+from act.features.m4b_converter import metadata as m4b_metadata
+from act.features.m4b_converter.metadata import (
     ArtworkSelectionError,
     AttachedPicture,
     ConversionCommands,
@@ -51,7 +51,10 @@ from m4b.converter.m4b_metadata import (
     whole_book_commands,
     whole_book_tags,
 )
-from shared import ffmpeg_utils, metadata as shared_metadata
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.media import metadata as shared_metadata
+
+from source_probe import legacy_import_roots
 
 MODULE_PATH = Path(m4b_metadata.__file__)
 
@@ -484,10 +487,9 @@ def test_the_shared_mapping_is_consumed_not_reimplemented():
 def test_the_policy_layer_executes_and_probes_nothing():
     imported: set[str] = set()
     for node in ast.walk(tree()):
-        if isinstance(node, ast.Import):
-            imported.update(a.name.split(".")[0] for a in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            imported.add(node.module.split(".")[0])
+        # Pre-move top-level names (P04-B/C): ``act.media.metadata`` reads as ``shared``, ``act.media.m4b`` as ``m4b``.
+        if isinstance(node, ast.Import) or (isinstance(node, ast.ImportFrom) and node.module):
+            imported |= legacy_import_roots(node)
     # ``m4b`` is the sibling ``m4b_commands`` (a relative ``from . import`` until checkpoint B2 made it absolute).
     assert imported <= {"__future__", "collections", "dataclasses", "enum", "shared", "m4b"}
     for banned in ("subprocess", "os", "pathlib", "tkinter", "threading", "shutil"):
@@ -837,7 +839,7 @@ def _chapter_spans(path) -> list[tuple[float, float]]:
 
 def _source_titles(path) -> tuple[str, ...]:
     """The frozen titles a plan would carry, taken from the production probe."""
-    from m4b import m4b_probe
+    from act.media.m4b import probe as m4b_probe
     return tuple(c.title for c in m4b_probe.probe_source(path).probe.chapters)
 
 

@@ -34,10 +34,10 @@ from unittest.mock import patch
 
 import pytest
 
-from shared import child_guardian as cg
-from shared import child_ownership as co
-from shared import subprocess_utils as sp
-from shared.job_control import JobController
+from act.runtime.process import guardian as cg
+from act.runtime.process import ownership as co
+from act.runtime.process import subprocess_utils as sp
+from act.core.jobs import JobController
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="POSIX containment is the Mac's")
 
@@ -134,9 +134,9 @@ def test_the_orderly_end_stays_inside_its_bound_when_removing_the_permit_folder_
 # --------------------------------------------------------------------------- 4
 
 def test_a_cancelled_run_begins_the_local_engine_retirement_itself():
-    from shared.job_control import RunResult
-    from tts import epub2tts_gui as gui
-    from tts import local_engine_host as hosts
+    from act.core.jobs import RunResult
+    from act.features.tts import panel as gui
+    from act.features.tts.engines import local_host as hosts
 
     owner = co.Owner()
     host = hosts.WorkerHost("kokoro", sample_rate=24000,
@@ -169,7 +169,7 @@ def test_a_cancelled_run_begins_the_local_engine_retirement_itself():
 
 
 def test_a_retirement_published_before_it_started_is_waited_for_never_an_error():
-    from tts import local_engine_host as hosts
+    from act.features.tts.engines import local_host as hosts
 
     with patch.object(hosts, "_CANCEL_RETIREMENT", threading.Thread(target=lambda: None)):
         assert hosts.cancel_retirement_pending(0.05) is True
@@ -258,7 +258,7 @@ def test_a_child_stalled_between_fork_and_exec_ends_with_its_owner(tmp_path):
     app = f"""
 import os, signal, sys, threading, time
 from pathlib import Path
-from shared import child_ownership as co
+from act.runtime.process import ownership as co
 owner = co.Owner()
 owner.ensure_guardian()
 def stall():
@@ -268,7 +268,7 @@ threading.Thread(target=lambda: owner.popen_python([sys.executable, '-c', 'impor
                  preexec_fn=stall), daemon=True).start()
 time.sleep(30)
 """
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT / "scripts"), os.environ.get("PYTHONPATH", "")]))
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT / "src"), os.environ.get("PYTHONPATH", "")]))
     with subprocess.Popen([sys.executable, "-B", "-c", app], env=env) as owner_proc:
         pid = start = None
         try:

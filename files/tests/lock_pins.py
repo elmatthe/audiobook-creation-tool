@@ -3,7 +3,7 @@
 Phase 6 retired ``scripts/requirements.txt`` and its two hash locks (and the Qwen3/OmniVoice package lists); a test that
 needs "the version X is pinned at" now reads the locked projects themselves: ``env/pyproject.toml`` (exact ``==``
 pins; pytest in the ``dev`` group) and ``uv.lock`` for the base environment, an engine's ``uv.lock`` (through
-``shared.engine_env.locked_versions``, the dependency graph under one platform's markers) for an engine. Standard
+``act.runtime.env.engine_env.locked_versions``, the dependency graph under one platform's markers) for an engine. Standard
 library only.
 """
 
@@ -51,6 +51,6 @@ def base_lock_versions() -> dict[str, str]:
 
 def engine_versions(key: str, platform: str = "win32") -> dict[str, str]:
     """``{name: version}`` that engine *key*'s ``uv.lock`` installs on *platform*."""
-    from shared import engine_env
+    from act.runtime.env import engine_env
 
     return engine_env.locked_versions(REPO, key, platform)

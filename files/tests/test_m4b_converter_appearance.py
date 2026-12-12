@@ -39,14 +39,14 @@ from unittest import mock
 
 import pytest
 
-from shared import appearance
-from shared import job_control as jc
-from shared import output_paths
-from shared import ui_theme
+from act.ui import appearance
+from act.core import jobs as jc
+from act.core import output_paths
+from act.ui import theme as ui_theme
 
-from m4b.converter import m4b_converter as panel_module
-from m4b.converter.m4b_metadata import MetadataMode
-from m4b.converter.m4b_plan import ConversionMode
+from act.features.m4b_converter import panel as panel_module
+from act.features.m4b_converter.metadata import MetadataMode
+from act.features.m4b_converter.plan import ConversionMode
 
 from test_m4b_converter_importing import add_files, books
 from test_m4b_converter_jobs import (  # noqa: F401 - fixtures are used by name
@@ -183,7 +183,7 @@ def test_no_color_literal_is_passed_to_any_widget_in_the_panel_source():
 
 def test_every_converter_button_takes_its_approved_outline_role(make_panel, tk_root):
     """Appendix A, M4B Converter: all 14 controls, in Light and Dark (v0.8.1 Checkpoint B)."""
-    from shared.job_control import JobAction
+    from act.core.jobs import JobAction
     for value in (appearance.LIGHT, appearance.DARK):
         bundle = _bundle(tk_root, value)
         panel = make_panel(appearance_bundle=bundle)
@@ -435,7 +435,7 @@ SHELL_GEOMETRIES = {MINIMUM: "split", ui_theme.DEFAULT_GEOMETRY: "split",
 @pytest.fixture
 def fake_settings(monkeypatch):
     """In-memory launcher/appearance storage: no test touches settings.json."""
-    import launcher
+    import act.app.launcher as launcher
 
     store: dict = {}
 
@@ -455,7 +455,7 @@ def fake_settings(monkeypatch):
 
 
 def _fresh_shell(root, geometry):
-    import launcher
+    import act.app.launcher as launcher
 
     root.deiconify()
     app = launcher.LauncherApp(root)

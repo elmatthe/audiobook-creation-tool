@@ -21,10 +21,13 @@ from pathlib import Path
 
 import pytest
 
-from tts import voice_registry
+import source_probe
+
+from act.features.tts import voices as voice_registry
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-TTS_DIR = REPO_ROOT / "scripts" / "tts"
+#: The registry module (P04-B/C: moved from scripts/tts/voice_registry.py).
+REGISTRY_SOURCE = REPO_ROOT / "src" / "act" / "features" / "tts" / "voices.py"
 
 # --------------------------------------------------------------------------- #
 # The ten existing rows, asserted by value
@@ -207,7 +210,7 @@ def test_the_six_omnivoice_rows_are_appended_after_every_earlier_row_in_their_ow
 
 def test_the_registry_source_declares_exactly_the_rows_it_should():
     """Belt and braces: an AST check, so a stray or duplicated row cannot creep in."""
-    tree = _tree(TTS_DIR / "voice_registry.py")
+    tree = _tree(REGISTRY_SOURCE)
     rows = [n for n in ast.walk(tree)
             if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "VoiceEntry"]
     assert len(rows) == 20
@@ -232,15 +235,22 @@ def _ignored(relative: str) -> bool:
 def test_original_mp3_is_ignored_and_bundled_wav_is_not(stem):
     """Each of OmniVoice's six WAVs is re-addable by exact name in its folder; everything else is ignored.
 
-    (Git cannot re-include a file inside an ignored folder, so the rules re-include the engine folder and then ignore
-    everything in it again except its six WAVs.)
+    (The rules ignore everything in the engine's resource folder and then re-include its six WAVs by exact name.)
+    P04-B/C moved the bundled recordings to ``src/act/resources/voices/omnivoice/``; their pre-move place under
+    ``files/Cloned-Voice-Uploads/`` is local-only now, like every owner recording there and in the pre-v0.7.0
+    ``files/Chatterbox-Voice-Uploads/`` folder.
     """
     folder, wav = voice_registry.REFERENCE_FOLDERS["omnivoice"], voice_registry.REFERENCE_RECORDINGS[("omnivoice", stem)]
-    assert not _ignored(f"files/Cloned-Voice-Uploads/{folder}/{wav}")
+    bundled = "/".join(voice_registry.reference_recording_parts("omnivoice", f"omnivoice-{stem.lower()}"))
+    assert bundled == f"src/act/resources/voices/{folder.lower()}/{wav}"
+    assert not _ignored(bundled)
+    resources = "/".join((*voice_registry.REFERENCE_DIRECTORY, folder.lower()))
     for local_only in (f"files/Chatterbox-Voice-Uploads/{stem}.mp3", f"files/Cloned-Voice-Uploads/{stem}.mp3",
                        f"files/Chatterbox-Voice-Uploads/{wav}", f"files/Chatterbox-Voice-Uploads/{stem}.wav",
                        f"files/Cloned-Voice-Uploads/{stem}.wav", f"files/Cloned-Voice-Uploads/{wav}",
-                       f"files/Cloned-Voice-Uploads/{folder}/{stem}.mp3", f"files/Cloned-Voice-Uploads/{folder}/{wav}.bak"):
+                       f"files/Cloned-Voice-Uploads/{folder}/{stem}.mp3", f"files/Cloned-Voice-Uploads/{folder}/{wav}.bak",
+                       f"files/Cloned-Voice-Uploads/{folder}/{wav}",
+                       f"{resources}/{stem}.mp3", f"{resources}/{wav}.bak", f"{resources}/{stem}.wav"):
         assert _ignored(local_only), local_only
 
 
@@ -259,7 +269,16 @@ def test_nothing_else_placed_in_the_reference_folder_can_be_staged_by_accident()
                        for voice in ("Female 1", "Female 2", "Male 1", "Male 2", "Male 3", "Male 4")),
                      "files/Cloned-Voice-Uploads/Cloned-Voice-Transcripts-Personally-written-and-owner-approved.md",
                      "files/Cloned-Voice-Uploads/Cloned-Voice-Uploads.zip",
-                     "files/Chatterbox-Voice-Uploads/anything.json"):
+                     # P04-B/C R3: the owner's pre-v0.7.0 recordings stay ignored whole (the migration had dropped
+                     # this rule with the retired engine's folder; restored).
+                     "files/Chatterbox-Voice-Uploads/anything.json",
+                     "files/Chatterbox-Voice-Uploads/Female-1.mp3",
+                     "files/Chatterbox-Voice-Uploads/sub/OmniVoice - Female 1.wav",
+                     # and nothing else can be staged beside the six bundled WAVs in their resource folder
+                     "src/act/resources/voices/omnivoice/Extra.wav",
+                     "src/act/resources/voices/omnivoice/notes.txt",
+                     "src/act/resources/voices/omnivoice/sub/OmniVoice - Female 1.wav",
+                     "src/act/resources/voices/omnivoice/Qwen3 - Female 1.wav"):
         assert _ignored(relative), relative
 
 
@@ -269,20 +288,24 @@ def test_the_runtime_data_tree_holding_derivatives_is_ignored():
 
 
 def test_exactly_the_six_omnivoice_wavs_and_no_runtime_data_are_tracked():
-    tracked = subprocess.run(
-        ["git", "ls-files", "files/Cloned-Voice-Uploads/", "files/Chatterbox-Voice-Uploads/", "files/runtime-data/"],
-        cwd=REPO_ROOT, capture_output=True, text=True, check=True,
-    )
-    expected = {f"files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - {stem}.wav"
+    def tracked(*paths: str) -> set[str]:
+        done = subprocess.run(["git", "ls-files", *paths], cwd=REPO_ROOT, capture_output=True, text=True, check=True)
+        return set(done.stdout.splitlines())
+
+    expected = {f"src/act/resources/voices/omnivoice/OmniVoice - {stem}.wav"
                 for stem in ["Female 1", "Female 2", "Male 1", "Male 2", "Male 3", "Male 4"]}
-    assert set(tracked.stdout.splitlines()) == expected  # and nothing loose, nothing at the pre-v0.7.0 path
+    assert tracked("src/act/resources/voices/") == expected  # and nothing loose beside them
+    # nothing at the pre-move or pre-v0.7.0 places and no runtime data (P04-B/C moved the six out of files/)
+    assert tracked("files/Cloned-Voice-Uploads/", "files/Chatterbox-Voice-Uploads/", "files/runtime-data/") == set()
 
 
 def test_the_registry_imports_no_engine_module():
     """Registration is data: it must not drag an engine or torch in at import time. The engine registry
     (``tts.engines``, standard library only) is the one piece of ``tts`` it may name: BACKENDS is derived from it."""
-    tree = _tree(TTS_DIR / "voice_registry.py")
-    imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
-    imported |= {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-    assert not any((name.startswith("tts.") and name not in ("tts.engines", "tts.engines.registry"))
+    tree = _tree(REGISTRY_SOURCE)
+    # P04-B/C R3: every act.* import reads as the package it came from (source_probe.legacy_root), so "nothing of tts
+    # but the engine registry" still discriminates inside the package.
+    imported = {name for node in ast.walk(tree) for name in source_probe.imported_modules(node)}
+    assert not any(((source_probe.legacy_root(name) == "tts" or name.startswith("act.features.tts"))
+                    and name != "act.runtime.engines")
                    or name.split(".")[0] in {"torch", "kokoro", "omnivoice", "chatterbox"} for name in imported), imported

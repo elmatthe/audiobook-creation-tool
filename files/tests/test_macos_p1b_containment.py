@@ -1,7 +1,7 @@
 """v0.8.x P1B -- the app window as a containment owner (plan section 11.2.2): FFmpeg and ffprobe as class B, the
 optional-setup worker as class A, the POSIX ``stop_media_children``, and the closing latch.
 
-Unit level, in this process, with a real :class:`shared.child_ownership.Owner` and real child processes. The programs
+Unit level, in this process, with a real :class:`act.runtime.process.ownership.Owner` and real child processes. The programs
 are stand-ins named ``ffmpeg`` and ``ffprobe`` (only the name decides how a child is *started*; nothing is ever found
 or ended by name). The process-level tests -- the real launcher killed, crashed, quit and force-closed -- are
 ``test_macos_p1b_gui_containment.py`` (KX-1, KX-2, KX-3, KX-6, KX-7).
@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import child_ownership, subprocess_utils as sp
+from act.runtime.process import ownership as child_ownership, subprocess_utils as sp
 
 NATIVE_P1B = "native macOS only (P1B): Aqua Tk 9 shell, POSIX containment and macOS filesystem checks"
 native = pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_P1B)
@@ -143,7 +143,7 @@ def test_a_contained_run_that_times_out_is_killed_by_identity(owner, bin_dir):
 
 @native
 def test_a_supervised_step_cancelled_is_stopped_reaped_and_forgotten(owner, bin_dir):
-    from shared.cancellation import ConversionCancelled
+    from act.core.cancellation import ConversionCancelled
 
     slow = _program(bin_dir, "ffmpeg", "exec sleep 30")
     asked = {"cancel": False}
@@ -242,11 +242,11 @@ def test_the_shutdown_ends_children_together_within_its_bound(owner, bin_dir):
 # --------------------------------------------------------------------------- #
 @native
 def test_the_setup_worker_route_is_class_a_with_the_lifeline_when_the_app_owns_it(owner, tmp_path):
-    from shared import process_containment
+    from act.runtime.process import job as process_containment
 
     script = tmp_path / "worker.py"
     script.write_text("import os, sys; print(os.getpid(), os.getpgrp(), os.environ.get('ACT_LIFELINE_FD'), "
-                      "any(a.endswith('child_entry.py') for a in sys.orig_argv), flush=True)", encoding="utf-8")
+                      "any(a.endswith('runtime/process/entry.py') for a in sys.orig_argv), flush=True)", encoding="utf-8")
     proc = process_containment.spawn([sys.executable, "-I", str(script)], require_job=True, stdout=subprocess.PIPE, text=True)
     out, _ = proc.communicate(timeout=30)
     pid, group, lifeline, through_entry = out.split()
@@ -258,11 +258,11 @@ def test_the_setup_worker_route_is_class_a_with_the_lifeline_when_the_app_owns_i
 
 @native
 def test_without_an_owner_the_setup_worker_route_is_unchanged(monkeypatch, tmp_path):
-    from shared import process_containment
+    from act.runtime.process import job as process_containment
 
     monkeypatch.setattr(sp, "_owner", None)
     proc = process_containment.spawn([sys.executable, "-c", "import os, sys; print(os.getpgrp(), "
-                                "any(a.endswith('child_entry.py') for a in sys.orig_argv))"], stdout=subprocess.PIPE, text=True)
+                                "any(a.endswith('runtime/process/entry.py') for a in sys.orig_argv))"], stdout=subprocess.PIPE, text=True)
     out, _ = proc.communicate(timeout=30)
     group, through_entry = out.split()
     assert int(group) == proc.pid and through_entry == "False"
@@ -271,7 +271,7 @@ def test_without_an_owner_the_setup_worker_route_is_unchanged(monkeypatch, tmp_p
 @native
 def test_a_setup_worker_refused_while_the_window_closes_is_the_setup_protocols_containment_failure(owner):
     """WorkerRun maps process_containment.ContainmentUnavailable to CONTAINMENT_UNAVAILABLE; the owner's refusal is that."""
-    from shared import process_containment
+    from act.runtime.process import job as process_containment
 
     owner.begin_closing()
     with pytest.raises(process_containment.ContainmentUnavailable, match="closing"):
@@ -281,7 +281,7 @@ def test_a_setup_worker_refused_while_the_window_closes_is_the_setup_protocols_c
 
 @native
 def test_a_program_that_is_not_python_keeps_its_own_group_and_is_never_given_the_entry(owner, bin_dir):
-    from shared import process_containment
+    from act.runtime.process import job as process_containment
 
     tool = _program(bin_dir, "helper", 'echo "$0 $1"')
     proc = process_containment.spawn([str(tool), "arg"], stdout=subprocess.PIPE, text=True)
@@ -298,11 +298,11 @@ def test_a_class_a_child_owns_the_python_children_it_starts(tmp_path):
         script = tmp_path / "inner.py"
         script.write_text(
             "import os, subprocess, sys, threading\n"
-            f"sys.path.insert(0, {str(Path(sp.__file__).resolve().parents[1])!r})\n"
-            "from shared import subprocess_utils\n"
-            "from shared import process_containment\n"
+            f"sys.path.insert(0, {str(Path(sp.__file__).resolve().parents[3])!r})\n"
+            "from act.runtime.process import subprocess_utils\n"
+            "from act.runtime.process import job as process_containment\n"
             "child = process_containment.spawn([sys.executable, '-c', 'import os, sys; "
-            "print(os.getpgrp(), any(a.endswith(\"child_entry.py\") for a in sys.orig_argv))'], "
+            "print(os.getpgrp(), any(a.endswith(\"runtime/process/entry.py\") for a in sys.orig_argv))'], "
             "stdout=subprocess.PIPE, text=True)\n"
             "out, _ = child.communicate(timeout=30)\n"
             "print(child.pid, out.strip(), subprocess_utils.containment_owner() is not None)\n",
@@ -317,7 +317,7 @@ def test_a_class_a_child_owns_the_python_children_it_starts(tmp_path):
 
 @native
 def test_the_tts_encodes_ffmpeg_is_class_b_too(owner, bin_dir):
-    from tts import ffmpeg_watch
+    from act.features.tts.audio import ffmpeg_watch
 
     ffmpeg = _program(bin_dir, "ffmpeg", "exec sleep 30")
     child = ffmpeg_watch.Supervised([str(ffmpeg)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -330,7 +330,7 @@ def test_the_tts_encodes_ffmpeg_is_class_b_too(owner, bin_dir):
 
 
 def test_the_tts_encode_still_makes_the_same_popen_call_on_windows(monkeypatch):
-    from tts import ffmpeg_watch
+    from act.features.tts.audio import ffmpeg_watch
 
     calls = []
 
@@ -362,34 +362,29 @@ _OS_SPAWNS = {"system", "popen", "posix_spawn", "posix_spawnp", "spawnv", "spawn
 KX9_ALLOWED = {
     # v0.8.2 Phase 4/5A: uv's own small runner, for the developer CLI (lock, check-lock, passthrough) and probes; setup
     # and the engine installers run every uv command through their own owned runners (bootstrap._pip, run_command).
-    ("shared/uv_runner.py", "run"): "developer CLI and probes only; setup and installers use their own runners",
+    ("act/runtime/env/uv.py", "run"): "developer CLI and probes only; setup and installers use their own runners",
     # v0.8.x P5-I: class A, class B and the guardian all spawn through the one admitted spawn of the ownership helper.
-    ("shared/child_ownership.py", "_spawn"): "the ownership helper itself (class A, class B and the guardian)",
-    ("shared/child_ownership.py", "_launch_steps"): "v0.8.x P5-I-R3: the ownership helper's permit-gated launch of a "
+    ("act/runtime/process/ownership.py", "_spawn"): "the ownership helper itself (class A, class B and the guardian)",
+    ("act/runtime/process/ownership.py", "_launch_steps"): "v0.8.x P5-I-R3: the ownership helper's permit-gated launch of a "
                                                     "class-B gate (in the guardian's group)",
-    ("shared/child_launch.py", "main"): "v0.8.x P5-I-R3: the launch gate; it executes only the one-time permit its "
+    ("act/runtime/process/launch_gate.py", "main"): "v0.8.x P5-I-R3: the launch gate; it executes only the one-time permit its "
                                         "owner created inside the run's counted start",
-    ("shared/subprocess_utils.py", "run"): "the wrapper: FFmpeg/ffprobe routed to class B when the window owns them",
-    ("shared/subprocess_utils.py", "popen"): "the wrapper: FFmpeg/ffprobe routed to class B when the window owns them",
-    ("shared/subprocess_utils.py", "check_output"): "the wrapper: FFmpeg/ffprobe routed to class B when owned",
-    ("shared/subprocess_utils.py", "_ask_file_manager"): "Windows branch only (os.startfile); macOS `open` is class D",
-    ("shared/bootstrap.py", "relaunch_setup"): "setup side (P1A; test_child_ownership's KX-9 guard)",
-    ("shared/bootstrap.py", "_child_run"): "setup side (P1A; Windows branch, contained on macOS)",
-    ("shared/bootstrap.py", "_run"): "setup side (P1A; Windows branch, contained on macOS)",
-    ("shared/bootstrap.py", "_pip"): "setup side (P1A; Windows branch, contained on macOS)",
-    ("shared/bootstrap.py", "launch_gui"): "class D: the app window started by setup",
-    ("shared/bootstrap.py", "hand_off_launch_only"): "Windows only: --launch-only restarted with a hidden console",
-    ("shared/bootstrap.py", "_open_folder"): "class D: the setup log's folder opened in Finder/Explorer",
-    ("shared/cleanup_state.py", "spawn_coordinator"): "class D: the cleanup coordinator must outlive the window",
-    ("shared/cleanup_state.py", "_probe_is_non_venv"): "a bounded 30 s probe of a candidate Python (cleanup)",
-    ("shared/close_terminal.py", "main"): "class D: closes the launch Terminal window (P1A)",
-    ("shared/long_paths.py", "_spawn_probe"): "Windows only: the long-path probe",
-    ("shared/long_paths.py", "_probe"): "Windows only: the long-path probe",
-    ("shared/release.py", "_git"): "developer packaging; never run by the app",
-    ("shared/release.py", "toolchain"): "developer packaging and qualification evidence: git --version",
-    # (tts/chatterbox_synth.py's build_reference_clip FFmpeg call left with the engine in v0.9.0 P01-D)
-    ("tts/generate_voice_samples.py", "measure_final_artifact"): "TTS sample generation (P2/P3A); developer tool",
-    ("tts/generate_voice_samples.py", "_git_commit_sha"): "TTS sample generation; developer tool",
+    ("act/runtime/process/subprocess_utils.py", "run"): "the wrapper: FFmpeg/ffprobe routed to class B when the window owns them",
+    ("act/runtime/process/subprocess_utils.py", "popen"): "the wrapper: FFmpeg/ffprobe routed to class B when the window owns them",
+    ("act/runtime/process/subprocess_utils.py", "check_output"): "the wrapper: FFmpeg/ffprobe routed to class B when owned",
+    ("act/runtime/process/subprocess_utils.py", "_ask_file_manager"): "Windows branch only (os.startfile); macOS `open` is class D",
+    ("act/runtime/bootstrap/bootstrap.py", "relaunch_setup"): "setup side (P1A; test_child_ownership's KX-9 guard)",
+    ("act/runtime/bootstrap/bootstrap.py", "_child_run"): "setup side (P1A; Windows branch, contained on macOS)",
+    ("act/runtime/bootstrap/bootstrap.py", "_run"): "setup side (P1A; Windows branch, contained on macOS)",
+    ("act/runtime/bootstrap/bootstrap.py", "_pip"): "setup side (P1A; Windows branch, contained on macOS)",
+    ("act/runtime/bootstrap/bootstrap.py", "launch_gui"): "class D: the app window started by setup",
+    ("act/runtime/bootstrap/bootstrap.py", "hand_off_launch_only"): "Windows only: --launch-only restarted with a hidden console",
+    ("act/runtime/bootstrap/bootstrap.py", "_open_folder"): "class D: the setup log's folder opened in Finder/Explorer",
+    ("act/runtime/maintenance/cleanup_state.py", "spawn_coordinator"): "class D: the cleanup coordinator must outlive the window",
+    ("act/runtime/maintenance/cleanup_state.py", "_probe_is_non_venv"): "a bounded 30 s probe of a candidate Python (cleanup)",
+    ("act/runtime/macos/close_terminal.py", "main"): "class D: closes the launch Terminal window (P1A)",
+    ("act/runtime/long_paths.py", "_spawn_probe"): "Windows only: the long-path probe",
+    ("act/runtime/long_paths.py", "_probe"): "Windows only: the long-path probe",
 }
 
 #: Keyword arguments that would make a wrapper start FFmpeg outside the guardian's group.
@@ -451,8 +446,8 @@ def test_kx9_no_media_spawn_in_the_window_or_the_five_tools_bypasses_the_guardia
     from source_probe import UNIVERSAL, application_python_files
 
     wrappers = {"run", "popen", "check_output", "run_supervised"}
-    roots = ("launcher.py", "m4b/", "mp3/", "artwork/", "shared/metadata.py", "shared/ffmpeg_utils.py",
-             "shared/ffmpeg_health.py", "tts/ffmpeg_watch.py")
+    roots = ("act/app/launcher.py", "act/features/", "act/media/m4b/", "act/media/mp3/",
+             "act/media/metadata.py", "act/media/ffmpeg/utils.py", "act/media/ffmpeg/health.py")
     offenders = []
     for path in application_python_files():
         relative = path.relative_to(UNIVERSAL).as_posix()

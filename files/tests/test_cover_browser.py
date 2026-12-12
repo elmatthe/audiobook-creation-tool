@@ -3,7 +3,7 @@
 Decision 17A gives the Cover panel three ways to look at the imported list and
 makes **Details** the default, because thumbnails are slow on a large import and
 so must be opted into. What these tests prove is that all three are
-*projections*: the :class:`~shared.importing.ImportedFileManager` that Phase 2
+*projections*: the :class:`~act.core.importing.importing.ImportedFileManager` that Phase 2
 made the single source of truth stays the single source of truth, and the
 browser owns pixels, a bounded image cache and nothing else.
 
@@ -43,16 +43,16 @@ tk = pytest.importorskip("tkinter")
 
 from PIL import Image  # noqa: E402
 
-from shared import image_capabilities as caps  # noqa: E402
+from act.media import image_capabilities as caps  # noqa: E402
 
-from artwork import cover_resizer  # noqa: E402
+from act.features.cover_image import panel as cover_resizer  # noqa: E402
 
 from test_import_coordination import RecordingThreads  # noqa: E402
 from test_importing import make_config  # noqa: E402
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-PANEL_SOURCE = REPO_ROOT / "scripts" / "artwork" / "cover_resizer.py"
+PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "cover_image" / "panel.py"
 
 WAIT = 5.0
 
@@ -1126,7 +1126,7 @@ def test_every_browser_entry_point_is_fenced_to_the_owner_thread(make_panel, tmp
     worker.join(WAIT)
     assert not worker.is_alive()
     assert len(failures) == 4
-    job_ui = __import__("shared.job_ui", fromlist=["x"])
+    job_ui = __import__("act.ui.job_ui", fromlist=["x"])
     assert all(isinstance(exc, job_ui.MainThreadError) for exc in failures)
 
 

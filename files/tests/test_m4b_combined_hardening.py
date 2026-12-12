@@ -40,19 +40,21 @@ from tkinter import ttk  # noqa: E402
 
 import tk_gate  # noqa: E402
 
-from shared import image_capabilities, metadata, output_paths, ui_theme  # noqa: E402
-from shared.book_workspace import BookDisposition  # noqa: E402
-from shared.book_workspace_ui import BookNavigator  # noqa: E402
-from shared.job_control import JobController, JobEventKind, JobReporter, JobState  # noqa: E402
+from act.media import image_capabilities, metadata
+from act.core import output_paths
+from act.ui import theme as ui_theme  # noqa: E402
+from act.core.book_workspace import BookDisposition  # noqa: E402
+from act.ui.book_workspace_ui import BookNavigator  # noqa: E402
+from act.core.jobs import JobController, JobEventKind, JobReporter, JobState  # noqa: E402
 
-from artwork import m4b_artwork
-from m4b.maker import m4b_maker
-from m4b.metadata import m4b_metadata_editor as editor  # noqa: E402
-from m4b.maker import m4b_maker_batch, m4b_maker_plan, m4b_maker_processing  # noqa: E402
-from m4b.maker import m4b_maker_workflow as maker_wf  # noqa: E402
-from m4b.metadata import m4b_metadata_batch, m4b_metadata_processing  # noqa: E402
-from m4b.metadata import m4b_metadata_workflow as editor_wf  # noqa: E402
-from m4b.metadata.m4b_metadata_plan import EditorAction  # noqa: E402
+from act.media.artwork import m4b as m4b_artwork
+from act.features.m4b_maker import panel as m4b_maker
+from act.features.m4b_metadata import panel as editor  # noqa: E402
+from act.features.m4b_maker import batch as m4b_maker_batch, plan as m4b_maker_plan, processing as m4b_maker_processing  # noqa: E402
+from act.features.m4b_maker import workflow as maker_wf  # noqa: E402
+from act.features.m4b_metadata import batch as m4b_metadata_batch, processing as m4b_metadata_processing  # noqa: E402
+from act.features.m4b_metadata import workflow as editor_wf  # noqa: E402
+from act.features.m4b_metadata.plan import EditorAction  # noqa: E402
 
 from test_m4b_maker_ui import (  # noqa: E402,F401 - v0.8.2: the M4B panels' preparation helpers
     ParkedProcessing,
@@ -291,7 +293,7 @@ def test_both_workflow_models_project_through_the_shared_workspace_not_a_second_
     for module, name in ((maker_wf, "maker"), (editor_wf, "editor")):
         tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
         imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
-                    and node.module == "shared.book_workspace" for alias in node.names}
+                    and node.module == "act.core.book_workspace" for alias in node.names}
         assert shared_ops <= imported, (name, shared_ops - imported)
         declared = {node.name for node in ast.walk(tree)
                     if isinstance(node, (ast.ClassDef, ast.FunctionDef))}
@@ -596,7 +598,7 @@ def test_a_stale_runs_event_is_rejected_by_the_panels_adapter_and_never_rendered
     stale.technical("a line from a run that is not this one")
     stale.stage_changed("book-1", "Book 1 of a stale run")
     panel._pump.tick()
-    from shared.job_control import EventVerdict
+    from act.core.jobs import EventVerdict
 
     verdicts = panel.jobs.last_verdicts
     assert verdicts and all(v is EventVerdict.STALE_RUN for v in verdicts), verdicts

@@ -31,7 +31,7 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared.importing import (
+from act.core.importing.importing import (
     IdFactory,
     ImportedFile,
     ImportRoot,
@@ -39,11 +39,13 @@ from shared.importing import (
     capture_identity,
     planning_groups,
 )
-from shared.output_paths import (DestinationPlanner, UnsafePathError,
+from act.core.output_paths import (DestinationPlanner, UnsafePathError,
                                  sanitize_component)
 
-from m4b.converter import m4b_destinations
-from m4b.converter.m4b_destinations import PlannedOccurrence, plan_outputs
+from act.features.m4b_converter import destinations as m4b_destinations
+from act.features.m4b_converter.destinations import PlannedOccurrence, plan_outputs
+
+from source_probe import legacy_import_roots
 
 MODULE_PATH = Path(m4b_destinations.__file__)
 
@@ -621,12 +623,11 @@ def test_no_phase_nine_or_later_vocabulary_arrived():
 
 
 def test_the_module_is_media_free_and_tk_free():
+    # Pre-move top-level names (P04-B/C): ``act.core.output_paths`` still reads as ``shared``, not as ``act``.
     imported: set[str] = set()
     for node in ast.walk(tree()):
-        if isinstance(node, ast.Import):
-            imported.update(a.name.split(".")[0] for a in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            imported.add(node.module.split(".")[0])
+        if isinstance(node, ast.Import) or (isinstance(node, ast.ImportFrom) and node.module):
+            imported |= legacy_import_roots(node)
     assert imported <= {"__future__", "collections", "dataclasses", "pathlib", "shared"}
     for banned in ("tkinter", "subprocess", "threading", "os"):
         assert banned not in imported, banned
@@ -685,7 +686,7 @@ def test_every_split_occurrence_owns_exactly_one_container_no_one_else_uses(
 
 def test_a_container_name_is_a_fixed_point_of_the_shared_sanitiser(tmp_path, run_root):
     """The planned parent is a name the second sanitising pass cannot change."""
-    from shared.output_paths import sanitize_component
+    from act.core.output_paths import sanitize_component
     entry = occurrence(touch(tmp_path / "src" / "Book.\xa0.m4b"), direct_root())
     planned = split_plan([entry], {entry.occurrence_id: ("01 - A.mp3",)}, run_root)
     folder = planned[0].destinations[0].parent.name

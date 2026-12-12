@@ -35,9 +35,10 @@ import gate_session_probe  # noqa: E402
 NUMBA_TEST_CACHE = cache_sandbox.install()
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-SCRIPTS_ROOT = REPO_ROOT / "scripts"
-if str(SCRIPTS_ROOT) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS_ROOT))
+SOURCE_ROOT = REPO_ROOT / "src"
+for import_root in (REPO_ROOT, SOURCE_ROOT):
+    if str(import_root) not in sys.path:
+        sys.path.insert(0, str(import_root))
 
 
 def _unexpected_effects() -> list[str]:
@@ -102,7 +103,7 @@ def pytest_configure(config):
     """Inside a verification-gate stage, keep the session's own record for the gate to reconcile. Inert otherwise.
 
     The session's guard measures from here: a test module that writes while it is imported has done so before any fixture
-    exists, and the redirect of ``shared.paths`` has not happened yet either. A collect-only run never reaches that guard, so
+    exists, and the redirect of ``act.core.paths`` has not happened yet either. A collect-only run never reaches that guard, so
     it does not pay for the walk.
     """
     gate_session_probe.register(config)
@@ -228,7 +229,7 @@ _GUARDED_PATHS = {
     "the real FFmpeg staging tree": (REPO_ROOT / "files" / "runtime-data"
                                      / "ffmpeg-staging"),
     "the real setup log directory": REPO_ROOT / "files" / "runtime-data" / "logs",
-    # v0.7.2 Phase 2 closeout: the session redirects shared.paths for its own process only, and only once conftest has run. A
+    # v0.7.2 Phase 2 closeout: the session redirects act.core.paths for its own process only, and only once conftest has run. A
     # literal path, a child interpreter or an import-time write goes straight past that, and none of these guards was looking:
     # measured on a disposable checkout, a test that overwrote settings.json either way passed with nothing said.
     "the real settings file": REPO_ROOT / "files" / "runtime-data" / "settings.json",
@@ -585,7 +586,7 @@ def pinned_ffmpeg(monkeypatch, tmp_path):
     fixtures: real files, a real ``establish`` call, a stub runner standing in
     for execution, and every state path inside ``tmp_path``.
     """
-    from shared import ffmpeg_health, ffmpeg_utils
+    from act.media.ffmpeg import health as ffmpeg_health, utils as ffmpeg_utils
 
     resources = tmp_path / "ffmpeg-state"
     resources.mkdir(parents=True, exist_ok=True)
@@ -739,7 +740,7 @@ def _restore_pydub_configuration():
     _pydub_restore(target)
     # The paths pydub holds and the pair ffmpeg_utils would hand out next must
     # agree; refresh() is the supported way to say "resolve again from scratch".
-    from shared import ffmpeg_utils
+    from act.media.ffmpeg import utils as ffmpeg_utils
 
     ffmpeg_utils.refresh()
 
@@ -775,7 +776,7 @@ def _no_real_provisioning(monkeypatch):
 
     monkeypatch.setattr(urllib.request, "urlopen", _refuse_download)
 
-    bootstrap = _already_imported("shared.bootstrap")
+    bootstrap = _already_imported("act.runtime.bootstrap.bootstrap")
     if bootstrap is None:
         return
 
@@ -835,7 +836,7 @@ def _scratch_ownership_record(monkeypatch, _ownership_scratch_root):
     """v0.9.0 P02-B-R2: every test reads and writes a scratch base-environment ownership record of its own, never the
     real one (which would make this copy claim or disown the real ``.venv``). Nothing is created until a test writes
     it; a test that builds a whole app copy points ``bootstrap.OWNERSHIP_FILE`` at that copy itself."""
-    bootstrap = _already_imported("shared.bootstrap")
+    bootstrap = _already_imported("act.runtime.bootstrap.bootstrap")
     if bootstrap is None:
         return
     monkeypatch.setattr(bootstrap, "OWNERSHIP_FILE",
@@ -850,7 +851,7 @@ def _no_real_environment_lease(monkeypatch):
     app folder's (``REPO_ROOT``), and a test that moves only ``VENV_DIR`` would lock the real checkout's files. Those
     files already exist, so no fingerprint above can see it: this refuses it where it happens. (The owner's running app
     of another folder is never affected either way; this keeps the suite off the checkout's own locks.)"""
-    engine_lease = _already_imported("shared.engine_lease")
+    engine_lease = _already_imported("act.runtime.env.leases")
     if engine_lease is None:
         return
     real = engine_lease.EnvironmentLease.__init__
@@ -869,16 +870,16 @@ def _no_real_setup_command(monkeypatch):
     """No test may run a real optional-install command (venv creation, pip, an engine probe).
 
     Every optional installer (Kokoro, OmniVoice, spaCy, the health probes) resolves
-    ``tts.setup_support.run_command`` at
+    ``act.runtime.setup.downloads.run_command`` at
     call time, so replacing it here closes the door for every caller that does not inject its own. A test that exercises
     an installer passes a fake ``runner=``; one that reaches the real one gets a clear failure naming the command instead
     of a multi-gigabyte pip install. (v0.9.0 P01-B moved the runner here from the Qwen3 installer, removed in P01-C.)
     """
     # Imported here rather than looked up: a test that first imports the installer inside its own body would otherwise
-    # keep the real runner. (Unlike shared.bootstrap, importing it has no side effects.)
+    # keep the real runner. (Unlike act.runtime.bootstrap.bootstrap, importing it has no side effects.)
     import importlib
 
-    setup = importlib.import_module("tts.setup_support")
+    setup = importlib.import_module("act.runtime.setup.downloads")
 
     def _refuse(cmd, **kwargs):
         raise AssertionError(
@@ -892,7 +893,7 @@ def _no_real_setup_command(monkeypatch):
 def _no_real_long_path_change(monkeypatch):
     """No test may raise Windows' elevation prompt, write the long-path setting, or run the real long-path probe.
 
-    ``shared.long_paths`` can ask Windows (through its consent prompt) to switch "Enable Win32 long paths" on for the
+    ``act.runtime.long_paths`` can ask Windows (through its consent prompt) to switch "Enable Win32 long paths" on for the
     whole computer. Under test that door is shut where it cannot be argued with: the one function that calls
     ``ShellExecuteExW`` fails loudly, so a test that reaches it without injecting ``run_elevated=`` never shows a
     prompt and can never change this computer's setting. The fresh-process probe -- a real subprocess that writes
@@ -902,11 +903,11 @@ def _no_real_long_path_change(monkeypatch):
     """
     import importlib
 
-    long_paths = importlib.import_module("shared.long_paths")
+    long_paths = importlib.import_module("act.runtime.long_paths")
 
     def _refuse(*args, **kwargs):
         raise AssertionError(
-            "a test reached shared.long_paths._run_elevated: that raises a real Windows elevation prompt and can "
+            "a test reached act.runtime.long_paths._run_elevated: that raises a real Windows elevation prompt and can "
             "change this computer's long-path setting. Pass run_elevated= to long_paths.enable (see test_long_paths.py).")
 
     monkeypatch.setattr(long_paths, "_run_elevated", _refuse)
@@ -928,7 +929,7 @@ def _already_imported(name: str):
     """The module if this session has imported it, else None.
 
     The redirect below must not be what *causes* a module to be imported.
-    Importing ``shared.bootstrap`` reconfigures ``sys.stdout``/``sys.stderr`` to
+    Importing ``act.runtime.bootstrap.bootstrap`` reconfigures ``sys.stdout``/``sys.stderr`` to
     UTF-8 at module scope, which is correct for a real setup run and disruptive
     when triggered from a fixture in the middle of an unrelated test — it broke
     a threading test in ``test_job_ui.py`` that has nothing to do with setup.
@@ -946,7 +947,7 @@ def _sandbox_setup_log(_sandbox_logs_dir):
     file handle for every test that logs, and on Windows those open handles then
     block pytest's temp-directory cleanup at interpreter shutdown.
     """
-    bootstrap = _already_imported("shared.bootstrap")
+    bootstrap = _already_imported("act.runtime.bootstrap.bootstrap")
     if bootstrap is None:
         yield None
         return
@@ -978,15 +979,15 @@ def _isolated_runtime_data(_sandbox_logs_dir, tmp_path_factory):
     against the REAL ``files/runtime-data/logs``, whose retention then deleted the developer's real session logs; the
     first smoke test also rewrote the real ``settings.json``. Here the two modules are imported explicitly instead of
     looked up, so the redirect cannot depend on import or collection order. Both are constants-only modules
-    (``shared.settings`` imports nothing but ``shared.paths``), so importing them disturbs nothing -- unlike
-    ``shared.bootstrap``, see ``_already_imported``.
+    (``act.core.settings`` imports nothing but ``act.core.paths``), so importing them disturbs nothing -- unlike
+    ``act.runtime.bootstrap.bootstrap``, see ``_already_imported``.
 
     Session-scoped fixtures are set up before the first test body, and a test body is the earliest anything here starts
     the logger, so the redirect always comes first. Teardown restores only the two attributes this fixture replaced; the
     scratch folders belong to pytest's own temp tree. A test that calls ``settings.use_path(None)`` falls back to the
     redirected ``paths.SETTINGS_FILE``, never to the real file.
     """
-    from shared import paths, settings
+    from act.core import paths, settings
 
     restore = [(paths, "LOGS_DIR", paths.LOGS_DIR), (paths, "SETTINGS_FILE", paths.SETTINGS_FILE)]
     paths.LOGS_DIR = _sandbox_logs_dir
@@ -1001,11 +1002,11 @@ def _isolated_runtime_data(_sandbox_logs_dir, tmp_path_factory):
 
 
 def _verified_sentence_source():
-    """A folder on this computer holding NLTK's four English ``punkt_tab`` files, each matching ``shared.nltk_store``'s
+    """A folder on this computer holding NLTK's four English ``punkt_tab`` files, each matching ``act.runtime.assets.nltk_store``'s
     pins: the installation's own store, else a copy NLTK put in the profile earlier. Read only. None when there is none."""
     import hashlib as _hashlib
 
-    from shared import nltk_store
+    from act.runtime.assets import nltk_store
 
     candidates = [nltk_store.english_dir(REPO_ROOT)]
     for base in (os.environ.get("APPDATA"), str(Path.home())):
@@ -1026,7 +1027,7 @@ def _verified_sentence_source():
 def _sentence_data_for_tests(tmp_path_factory):
     """v0.7.0: the Edge voices' English sentence data for the whole session, from a verified local copy.
 
-    Production reads only ``files/runtime-data/nltk_data`` (``shared.nltk_store``) and never downloads it silently. The
+    Production reads only ``files/runtime-data/nltk_data`` (``act.runtime.assets.nltk_store``) and never downloads it silently. The
     suite reads a session copy instead, so no test reads or writes the real store and none reaches the network (the
     two modules that used to ``nltk.download`` at import time no longer do). The copy comes from
     :func:`_verified_sentence_source`. Without one, the store stays empty and the app's consent prompt is made to fail
@@ -1036,7 +1037,7 @@ def _sentence_data_for_tests(tmp_path_factory):
 
     import nltk
 
-    from shared import nltk_store
+    from act.runtime.assets import nltk_store
 
     root = tmp_path_factory.mktemp("sentence-data-root")
     source = _verified_sentence_source()
@@ -1051,7 +1052,7 @@ def _sentence_data_for_tests(tmp_path_factory):
 
             def _no_modal(*_args, **_kwargs):
                 raise AssertionError("no verified English sentence data on this computer, so the app asked for it; "
-                                     "install it once with: python scripts/shared/nltk_store.py --install")
+                                     "install it once with: python src/act/runtime/assets/nltk_store.py --install")
 
             patch.setattr(messagebox, "askyesno", _no_modal)
         nltk_store.configure(nltk, root)
@@ -1073,8 +1074,8 @@ def _isolated_setup_log(_isolated_runtime_data, _sandbox_logs_dir, _sandbox_setu
     sandbox logger, so the whole run costs one directory and one file handle.
 
     There are two independent writers of that directory and both are redirected:
-    ``bootstrap`` (``setup_<date>.log``, here) and ``shared.logging_setup`` via
-    ``shared.paths.LOGS_DIR`` (``session_<timestamp>.log``, written whenever a
+    ``bootstrap`` (``setup_<date>.log``, here) and ``act.core.logging_setup`` via
+    ``act.core.paths.LOGS_DIR`` (``session_<timestamp>.log``, written whenever a
     test builds the launcher; redirected by ``_isolated_runtime_data``, which this
     fixture depends on so the order is never left to chance).
 
@@ -1093,7 +1094,7 @@ def _isolated_setup_log(_isolated_runtime_data, _sandbox_logs_dir, _sandbox_setu
     themselves with ``monkeypatch``; a function-scoped patch wins over this and
     is undone normally.
     """
-    bootstrap = _already_imported("shared.bootstrap")
+    bootstrap = _already_imported("act.runtime.bootstrap.bootstrap")
     restore: list[tuple[object, str, object]] = []
 
     if bootstrap is not None:
@@ -1135,7 +1136,7 @@ def _no_real_download_question(monkeypatch):
     (``bootstrap._DOWNLOAD_ALLOWED``, a ``_CONSENT_ASKER`` or a worker thread) or stand in for it."""
     import threading
 
-    bootstrap = sys.modules.get("shared.bootstrap")
+    bootstrap = sys.modules.get("act.runtime.bootstrap.bootstrap")
     real = getattr(bootstrap, "_ask_download_consent", None)
     if real is None:
         yield
@@ -1213,6 +1214,8 @@ PRODUCTION_WRITE_ROOTS = (
     REPO_ROOT / "files" / "dev-work" / "P04B q",
     REPO_ROOT / "files" / "dev-work" / "P04C q",
     REPO_ROOT / "scripts" / "tts" / "data",
+    SOURCE_ROOT / "act" / "resources" / "voices",
+    SOURCE_ROOT / "act" / "features" / "tts" / "engines",
     REPO_ROOT / "config.toml",
 )
 
@@ -1264,7 +1267,8 @@ def stand_in_for_setups_python_children(monkeypatch, fake) -> None:
     process group has been ended), so *fake* stands in there too -- given ``child_ownership.python_argv`` of the
     command, exactly what it received through ``subprocess.run`` before.
     """
-    from shared import bootstrap, child_ownership
+    from act.runtime.bootstrap import bootstrap
+    from act.runtime.process import ownership as child_ownership
 
     monkeypatch.setattr(bootstrap.subprocess, "run", fake)
     monkeypatch.setattr(child_ownership.Owner, "run_python",
@@ -1280,7 +1284,8 @@ def fresh_containment_owner(monkeypatch):
     that drives that window in this process gets a fresh owner here, which is shut down afterwards, and the suite's own
     owner state is put back untouched for the tests that follow.
     """
-    from shared import bootstrap, child_ownership, subprocess_utils
+    from act.runtime.bootstrap import bootstrap
+    from act.runtime.process import ownership as child_ownership, subprocess_utils
 
     monkeypatch.setattr(child_ownership, "_OWNER", None)
     monkeypatch.setattr(subprocess_utils, "_owner", None)

@@ -280,7 +280,7 @@ def body(run: common.Scenario) -> None:
     if run.args.network != "online-edge":
         raise common.Blocked("this scenario sends real requests to Microsoft's speech service and was not given --network online-edge; "
                              "nothing was sent")
-    if not (common.SCRIPTS / "tts" / "epub2tts_gui.py").is_file():
+    if not (common.SOURCE_ROOT / "act/features/tts/panel.py").is_file():
         raise common.Blocked("the application's TTS code is not here")
     identity = run.identity(voice=VOICE)
     run.log(f"identity: HEAD {identity['head']}, code {identity['code_digest'][:12]}")

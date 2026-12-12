@@ -6,6 +6,46 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-B/C migration candidate** — staged as one checkpoint against 45785a3. The application, bootstrap,
+  stage 0, workers and shipped resources live under src/act. Both root launchers use the managed bootstrap entry.
+  The GUI entry is shared with python -m act. Tests stay under files/tests. The legacy packager refuses the relocated
+  tree pending P04-E. All 270 features, existing journeys and qualification scenarios remain mapped.
+  Windows shared run 0782 is the accepted pre-move reference. The batch and developer entries opened and closed the
+  application on HOME-PC, and native close run ebf4 passed all five cases on the original staged tree.
+  R1 ported the isolated macOS setup, cleanup and OmniVoice qualification probe paths, restored the residual scripts
+  to the launch and Plan 3 scans, and reconciled the changed-plan routes for verified relocations. The changed gate
+  still holds suite-wide, budget and native-effect gaps under its routine policy. HOME-MacOS needs an existing private
+  transfer path and native desktop verification of the replacement tree before integration. Independent acceptance is pending.
+  - **R2 (2026-12-11, HOME-PC): BLOCKED.** HOME-MacOS was unreachable (no existing private path); nothing committed,
+    pushed or transferred. Running every owed changed obligation on the R1 tree found 116 failing or erroring nodes in
+    modules R1 had not run: 114 test or fixture ports (T1-T5), one candidate defect (P1: `.gitignore` no longer ignored
+    `files/Chatterbox-Voice-Uploads/`) and one environmental transient (E1: the managed Python's `init.tcl` unreadable once).
+  - **R3 (2026-12-11, HOME-PC only): corrections, not acceptance.** P1 restored: `files/Chatterbox-Voice-Uploads/` is
+    ignored whole again (retiring Chatterbox as an engine did not retire the protection of the owner's historical
+    recordings); `test_voice_roster.py` pins it, and nothing base ignored is tracked or trackable on the R3 rules. The
+    T1-T5 ports were corrected in the 46 inventory modules and in the files a bounded audit found (moved paths, fixture
+    trees, darwin-only launcher fixtures, `GATE.md`'s bootstrap and `env_paths` paths). Import guards now judge an
+    `act.*` import by its reviewed pre-move root (`source_probe.legacy_root`, `legacy_import_roots`); an unreviewed
+    `act.*` name is refused whole, with no blanket exemption; positive and negative controls in
+    `test_application_source_boundary.py`. No expected value was changed to match behaviour; production is unchanged.
+    Collection 16,039 (R1 16,036: three new source-boundary tests; one id renamed, `[m4b/m4b_numbering.py]` to
+    `[shared/numbering.py]`, because the migration removed that re-export); inventory 0 problems (270).
+  - **R3 runs on the staged tree `4b76161a`:** regression of gate, setup, launcher, converter, cover, maker, metadata
+    and mp3 `2026-12-11_224125_regression_b626` FAIL (7,645 passed, 1 failed: R3's own fixture move left one test aiming
+    at the old stub, corrected afterwards; the D-90-6 `e12e` skip); focused remainder `..._231140_focused_8662` FAIL
+    (1,093 passed, 1 failed: E2); `tts` `..._231312_regression_6260` FAIL by the num2words skip only (5,419 passed, 0
+    failed); `shared` `..._233054_regression_56de` **PASS** (4,321 passed). All 116 R2 inventory nodes now pass (one
+    under its renamed id). The final-tree runs (native close, focused, quick, changed) are in the R3 report and their
+    evidence folders; recording them here would change the tree they describe.
+  - **E2 (new, environmental, not corrected):** `test_macos_p5h_r1_assembly.py::test_cancel_while_a_part_is_decoded`
+    fails about one run in ten on HOME-PC, alone or in the gate. The cleanup's delete of the chunk the killed decoder had
+    read meets WinError 32 from a holder outside the process that lets go within 10 ms: no FFmpeg running, none listed
+    by Restart Manager, no garbage collection needed. The cleanup path matches base apart from docstrings and imports;
+    whether it fails at base too is not demonstrated.
+  - **Still owed:** R4 native macOS (32 nodes, the native journeys, macOS continuous conversion); the Windows full-gate
+    heavyweight nodes (`test_root_lifetime` x2, the first-run force-quit, `real_clone_proof`); the num2words and D-90-6
+    decisions. Not committed. **Next action:** STOP for review of R3.
+
 - **v0.9.0 D-90-1-R5 (macOS pre-migration baseline and final closeout) DONE — 2026-12-09, Claude Code on HOME-MacOS,
   branch `0.9.0`. STOP: awaits independent final closeout review of D-90-1; nothing retired; P04-B/C not authorized.**
   Accepted (recorded from the assignment): **D-90-1-R4 QUALIFIED PASS**, including the amendment to R3's evidence policy

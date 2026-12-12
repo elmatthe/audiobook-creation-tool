@@ -17,8 +17,8 @@ regression inventory: [the v0.9.0 plan](../files/plans/ACT-v0.9.0-Architecture-a
 In v0.9.0 P07 this document becomes the feature → source → test navigation map and the detailed maps fold into it.
 
 **v0.9.0 P01-B (2026-12-03): no feature changed; shared code moved.** The engine-neutral parts of the four `qwen3_*`
-modules now live in `scripts/shared/process_containment.py` (it was `tts/qwen3_process.py`), `scripts/tts/runtime_support.py`,
-`scripts/tts/setup_support.py` and `scripts/tts/local_synthesis.py`; OmniVoice, the Kokoro host, the optional setup and Qwen3
+modules now live in `src/act/runtime/process/job.py` (it was `tts/qwen3_process.py`), `src/act/runtime/support.py`,
+`src/act/runtime/setup/downloads.py` and `src/act/features/tts/engines/local_synthesis.py`; OmniVoice, the Kokoro host, the optional setup and Qwen3
 itself call them. Their tests moved with them (`test_process_containment`, `test_runtime_support`, `test_setup_support`,
 `test_local_synthesis`, `test_engine_lease_locks`, `test_venv_layout_nested`), and `coverage.json` maps each moved symbol to
 its new module. The TTS map's engine paragraph names them.
@@ -93,6 +93,8 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P04-B/C:** All 270 features retain their mappings. The production package is `src/act/`, the GUI entry is `src/act/__main__.py`, and both native launchers use `src/act/runtime/bootstrap/__main__.py`. The legacy release and voice sample helpers stay under `scripts/`. The speech quality corpus stays beside the sample helper for tests and developer tools.
+
 **v0.9.0 P04-A (2026-12-08):** one feature added (270): `ACT.LAUNCHER.PROCESS-ENTRY`, the `src/act` package skeleton and
 the script-entry contract every process entry will follow (31 sources under `src/act`, its routine tests in
 `test_process_entry_contract.py`, the source-boundary, layout and routing tests). `ACT.SETUP.CLEAR-DOWNLOADED-DATA.SAFETY`
@@ -136,7 +138,7 @@ sees changed beyond the folder names in setup's messages. P03-B-R1 (2026-12-06):
 the macOS stage-0 export (each uv setting its own assignment; a real bash passes each value to a child process).
 
 **v0.9.0 P03-A (2026-12-06):** no feature added or removed (269). The dependency manifests and locks moved to `env/` and
-`env/projects/<engine>/` (byte for byte) and `scripts/shared/env_paths.py` became the one place that names them; the
+`env/projects/<engine>/` (byte for byte) and `src/act/runtime/env/env_paths.py` became the one place that names them; the
 ACT.SETUP.DEPENDENCY-LOCK feature gained that module and `test_env_paths.py`. No behaviour a person sees changed.
 
 **v0.9.0 P02-D (2026-12-05):** no feature added or removed (269). Installation phase closeout: verification data

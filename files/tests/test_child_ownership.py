@@ -29,12 +29,13 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO_ROOT / "scripts"
-BOOTSTRAP = SCRIPTS / "shared" / "bootstrap.py"
+SOURCE_ROOT = REPO_ROOT / "src"
+BOOTSTRAP = SOURCE_ROOT / "act" / "runtime" / "bootstrap" / "bootstrap.py"
 NATIVE_MACOS = "native macOS only (P1A): bash 3.2 stage 0, POSIX process groups, Mach-O and codesign checks"
 native = pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_MACOS)
 
-from shared import bootstrap, child_ownership  # noqa: E402
+from act.runtime.bootstrap import bootstrap
+from act.runtime.process import ownership as child_ownership  # noqa: E402
 
 
 # --------------------------------------------------------------------------- #
@@ -66,8 +67,9 @@ def _wait_for_line(path: Path, prefix: str, timeout: float = 30) -> list[str]:
 
 DRIVER_HEAD = f"""
 import os, sys, time, types
-sys.path.insert(0, {str(SCRIPTS)!r})
-from shared import bootstrap, child_ownership
+sys.path.insert(0, {str(SOURCE_ROOT)!r})
+from act.runtime.bootstrap import bootstrap
+from act.runtime.process import ownership as child_ownership
 bootstrap.LOG = types.SimpleNamespace(line=lambda *a, **k: None, path=None)
 out = sys.argv[1]
 def note(text):
@@ -192,11 +194,14 @@ def test_kx9_the_only_detached_spawn_is_the_app_window():
 
 def test_no_production_module_forks_without_exec():
     """The lifeline's write end can leak only through fork without exec; the multiprocessing start method stays
-    `spawn` (the macOS default) and nothing in scripts/ changes it or forks."""
-    from source_probe import application_python_files
+    `spawn` (the macOS default) and nothing in the application's source (src/act, and the modules P04-B/C keeps under
+    scripts/) changes it or forks."""
+    from source_probe import RETAINED_SCRIPT_SOURCES, application_python_files
 
     offenders = []
-    for path in application_python_files():
+    sources = [*application_python_files(), *RETAINED_SCRIPT_SOURCES]
+    assert BOOTSTRAP in sources
+    for path in sources:
         text = path.read_text(encoding="utf-8", errors="replace")
         if "set_start_method" in text or "os.fork(" in text or "os.forkpty(" in text:
             offenders.append(str(path.relative_to(REPO_ROOT)))

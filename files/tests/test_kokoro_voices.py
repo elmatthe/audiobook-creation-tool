@@ -42,15 +42,15 @@ from pathlib import Path
 # This file lives at <repo_root>/files/tests/test_kokoro_voices.py.
 _THIS = Path(__file__).resolve()
 REPO_ROOT = _THIS.parent.parent.parent
-SCRIPTS_ROOT = REPO_ROOT / "scripts"   # the import root
+SCRIPTS_ROOT = REPO_ROOT / "src"   # the import root
 if str(SCRIPTS_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_ROOT))
 
 # Import kokoro_synth early: its module-load HF_HOME redirect points the model
 # cache at files/runtime-data/models/huggingface/ before kokoro is ever imported.
-from tts.kokoro_synth import kokoro_file_to_mp3, synthesize_text_to_mp3  # noqa: E402
-from tts.pdf_extractor import pdf_to_txt  # noqa: E402
-from shared import ffmpeg_utils  # noqa: E402
+from act.features.tts.engines.kokoro import kokoro_file_to_mp3, synthesize_text_to_mp3  # noqa: E402
+from act.features.tts.pdf_extractor import pdf_to_txt  # noqa: E402
+from act.media.ffmpeg import utils as ffmpeg_utils  # noqa: E402
 
 # Pin pydub's ffmpeg/ffprobe to the resolved binary (bundled bin/ or PATH) so the
 # MP3 export inside Kokoro synthesis works the same way the launched app does.

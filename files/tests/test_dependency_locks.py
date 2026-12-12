@@ -10,7 +10,7 @@ installed from its lock; the parity they proved is in the history (the parity te
   by a digest of every (name, version, file, SHA-256). Those are the v0.8.1 sets. A re-lock that moved anything fails
   here before it could reach an installer; a deliberate dependency update (the developer workflow in
   ``scripts/tts/README.md``) measures and records the new set in the same reviewed change.
-* **The application's own reader.** ``shared.engine_env.locked_artifacts`` (standard library only: the judgement of an
+* **The application's own reader.** ``act.runtime.env.engine_env.locked_artifacts`` (standard library only: the judgement of an
   earlier engine and the download figures run before any package exists) must read every engine lock exactly as the
   independent walk does, and must refuse what it does not understand.
 * **No off-switch for the gate's lock check** (``deps.uv_lock_check`` retired in Phase 6).
@@ -34,8 +34,8 @@ from packaging import tags
 from packaging.markers import Marker
 from packaging.utils import parse_wheel_filename
 
-from shared import engine_env
-from tts.engines import registry
+from act.runtime.env import engine_env
+from act.runtime import engines as registry
 
 REPO = Path(__file__).resolve().parents[2]
 PLATFORMS = {
@@ -207,8 +207,9 @@ def test_the_first_run_window_states_the_base_download_and_installed_size_of_its
     """v0.8.2 Phase 8 (owner-approved): the welcome text said "about 2.5 GB" for the base long after Phases 5C/5D moved
     every engine out of it. It now reads the planner: the download from this platform's lock, the installed size from
     the one measured figure. Both differ, and the text never falls back to a fixed estimate."""
-    from shared import bootstrap, optional_setup_client as client
-    from tts import optional_setup as osu
+    from act.runtime.bootstrap import bootstrap
+    from act.runtime.setup import client
+    from act.runtime.setup import planner as osu
 
     download = sum(item[3] for item in installed("base", platform).values())
     figures = osu.base_package_figures(platform)
@@ -226,8 +227,9 @@ def test_the_first_run_window_states_the_base_download_and_installed_size_of_its
 
 
 def test_an_unreadable_base_lock_leaves_the_download_out_never_guessed(monkeypatch):
-    from shared import bootstrap, optional_setup_client as client
-    from tts import optional_setup as osu
+    from act.runtime.bootstrap import bootstrap
+    from act.runtime.setup import client
+    from act.runtime.setup import planner as osu
 
     def unreadable(*_args, **_kwargs):
         raise engine_env.LockUnreadable("the base lock could not be read (stand-in)")
@@ -276,7 +278,7 @@ def test_a_marker_or_lock_the_reader_does_not_understand_is_refused_never_guesse
 
 
 def test_the_download_figures_are_the_lock_s_sizes_and_the_few_it_cannot_state():
-    from tts import omnivoice_runtime as ov
+    from act.features.tts.engines.omnivoice import runtime as ov
 
     for key, platform, unsized in (("omnivoice", "win32", ov.UNSIZED_BYTES), ("omnivoice", "darwin", ov.UNSIZED_BYTES)):
         found = installed(key, platform)

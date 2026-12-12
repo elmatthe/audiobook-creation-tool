@@ -28,8 +28,9 @@ from pathlib import Path
 from tkinter import ttk
 
 import pytest
+from source_probe import pre_move_id
 
-from shared import appearance
+from act.ui import appearance
 
 import button_role_inventory as inventory
 from test_launcher_smoke import fake_settings, fresh_root, tk_root  # noqa: F401
@@ -273,7 +274,7 @@ def test_role_buttons_match_the_geometry_of_the_plain_button(tk_root, value):
 def test_application_navigation_stays_normal_and_never_takes_a_role(fresh_root, fake_settings):
     """Appendix A, Application navigation: all 9 controls keep the shell's own nav/ghost
     treatment; none of them is a semantic role."""
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp(fresh_root)
     s = app.theme["styles"]
@@ -362,7 +363,7 @@ def test_aqua_role_buttons_carry_the_role_in_text_and_outline_only(tk_root, valu
         assert style.layout(name)[0][0].startswith(f"CompactAqua.{key[7:]}.button."), key
     # Never configured: ttk resolves the neutral role to the platform's own button.
     assert style.configure(bundle["styles"]["button"]) in (None, {})
-    assert style.layout(bundle["styles"]["button"])[0][0] == "Button.button"
+    assert style.layout(bundle["styles"]["button"]) == style.layout("TButton")
 
 
 @pytest.mark.parametrize("value", [appearance.LIGHT, appearance.DARK])
@@ -455,14 +456,14 @@ def test_aqua_roles_repaint_in_place_on_a_live_light_dark_switch(tk_root):
 #: Windows/Mac surfaces that build ``ttk.Button`` outside the 146-control inventory.
 #: Each stays on its platform/plain style until the maintainer classifies it.
 UNCLASSIFIED_BUTTON_SOURCES = {
-    "launcher.py": "application shell: navigation, toggle, Preferences, log folder (all E)",
-    "shared/bootstrap.py": "first-run wizard's own Begin Setup / Cancel / Close (pre-app, native)",
-    "shared/long_paths.py": "stage-0 long-path prompt (pre-app, native)",
+    "act/app/launcher.py": "application shell: navigation, toggle, Preferences, log folder (all E)",
+    "act/runtime/bootstrap/bootstrap.py": "first-run wizard's own Begin Setup / Cancel / Close (pre-app, native)",
+    "act/runtime/long_paths.py": "stage-0 long-path prompt (pre-app, native)",
 }
 ROLE_HELPERS = {"_action_style", "action_style", "role"}
 #: Style-less buttons in an otherwise classified file (text -> why). Not in Appendix A.
 UNSTYLED_BUTTONS = {
-    "tts/epub2tts_gui.py": {"Cancel": "the English sentence-data download dialog's Cancel"},
+    "act/features/tts/panel.py": {"Cancel": "the English sentence-data download dialog's Cancel"},
 }
 
 
@@ -488,7 +489,7 @@ def test_every_classified_button_takes_its_style_through_a_role_helper():
     offenders = []
     for path in application_python_files():
         relative = path.relative_to(SCRIPTS).as_posix()
-        if relative in UNCLASSIFIED_BUTTON_SOURCES or relative == "shared/ui_theme.py":
+        if relative in UNCLASSIFIED_BUTTON_SOURCES or relative == "act/ui/theme.py":
             continue
         for line, style, text in _button_styles(path):
             if _helper_name(style) not in ROLE_HELPERS                     and not (style is None and text in UNSTYLED_BUTTONS.get(relative, {})):
@@ -498,14 +499,14 @@ def test_every_classified_button_takes_its_style_through_a_role_helper():
 
 def test_no_widget_source_picks_a_button_colour_directly():
     pattern = re.compile(r"button_(?:red|green|yellow|blue)|danger_button|primary_button")
-    allowed = {"shared/appearance.py", "shared/ui_theme.py"}  # ui_theme: the shell's own ACT.* map
+    allowed = {"act/ui/appearance.py", "act/ui/theme.py"}  # ui_theme: the shell's own ACT.* map
     offenders = [p.relative_to(SCRIPTS).as_posix() for p in application_python_files()
                  if p.relative_to(SCRIPTS).as_posix() not in allowed
                  and pattern.search(p.read_text(encoding="utf-8"))]
     assert not offenders, offenders
 
 
-@pytest.mark.parametrize("relative", ["shared/bootstrap.py", "tts/epub2tts_gui.py"])
+@pytest.mark.parametrize("relative", ["act/runtime/bootstrap/bootstrap.py", "act/features/tts/panel.py"], ids=pre_move_id)
 def test_both_hosts_of_the_setup_panel_hand_it_a_theme(relative):
     """The first-run wizard (Light palette: its window is the platform's own) and the TTS
     Install & Continue dialog (the app's live bundle) both pass ``theme=``."""

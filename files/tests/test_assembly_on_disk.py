@@ -36,12 +36,14 @@ from pydub.exceptions import CouldntDecodeError, CouldntEncodeError
 from pydub.generators import Sine
 
 from source_probe import application_python_files
-from shared import ffmpeg_utils
-from shared.cancellation import ConversionCancelled
-from tts import audio_tail, batch_convert, disk_assembly, edge_failures, pdf_extractor, publication
-from tts import worker_limits as wl
-from tts.epub2tts_edge import epub2tts_edge as engine
-from tts.epub2tts_edge import runner
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core.cancellation import ConversionCancelled
+from act.features.tts.audio import audio_tail, disk_assembly
+from act.features.tts.edge import batch_convert, edge_failures
+from act.features.tts import pdf_extractor, publication
+from act.features.tts import worker_limits as wl
+from act.features.tts.edge import epub2tts_edge as engine
+from act.features.tts.edge import runner
 
 @pytest.fixture(autouse=True)
 def _in_memory_route_as_on_every_platform_but_macos(monkeypatch):
@@ -732,7 +734,7 @@ def test_too_little_memory_even_for_the_disk_route_fails_the_file_and_is_not_syn
 def test_cancel_during_assembly_on_disk_stops_it_and_publishes_nothing(tmp_path, offline, no_room, monkeypatch):
     """v0.7.2: past the last checkpoint a narration is still work a Cancel stops, and the disk route is no exception: the
     encoder is killed or the publication refused, and nothing reaches the output folder."""
-    from shared.cancellation import ConversionCancelled
+    from act.core.cancellation import ConversionCancelled
 
     source = write_book(tmp_path / "in")
     pressed = threading.Event()

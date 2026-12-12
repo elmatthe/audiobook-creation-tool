@@ -2,7 +2,7 @@
 
 When a run ended, the M4B Converter asked the operating system to show its output folder from the window's own
 thread. That call waits for Explorer; while Explorer was busy or restarting the whole window stopped (36.9 s measured
-in Phase 7B). ``shared.subprocess_utils.reveal_in_file_manager`` now hands the call to one background thread and
+in Phase 7B). ``act.runtime.process.subprocess_utils.reveal_in_file_manager`` now hands the call to one background thread and
 returns at once.
 
 Two layers:
@@ -30,11 +30,11 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import job_control as jc  # noqa: E402
-from shared import output_paths  # noqa: E402
-from shared import subprocess_utils as sp  # noqa: E402
+from act.core import jobs as jc  # noqa: E402
+from act.core import output_paths  # noqa: E402
+from act.runtime.process import subprocess_utils as sp  # noqa: E402
 
-from m4b.converter import m4b_converter  # noqa: E402
+from act.features.m4b_converter import panel as m4b_converter  # noqa: E402
 
 from test_importing import make_config  # noqa: E402
 from test_m4b_continuous import make_book  # noqa: E402

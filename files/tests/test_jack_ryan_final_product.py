@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import metadata
+from act.media import metadata
 
 _FIXTURE_ENV = "JACK_RYAN_M4B_FOLDER"  # point at the Jack Ryan test folder
 _folder = os.environ.get(_FIXTURE_ENV)

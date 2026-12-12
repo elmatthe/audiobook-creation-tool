@@ -28,14 +28,14 @@ from edge_tts import exceptions as edge_exc
 from multidict import CIMultiDict, CIMultiDictProxy
 from yarl import URL
 
-import tts.batch_convert as bc
-from shared import ffmpeg_utils
-from shared.cancellation import ConversionCancelled
-from shared.importing import ensure_display_safe
-from tts import edge_failures
-from tts.edge_failures import EdgeFailureKind as Kind
-from tts.edge_failures import EdgeServiceError
-from tts.epub2tts_edge import epub2tts_edge as engine
+import act.features.tts.edge.batch_convert as bc
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core.cancellation import ConversionCancelled
+from act.core.importing.importing import ensure_display_safe
+from act.features.tts.edge import edge_failures
+from act.features.tts.edge.edge_failures import EdgeFailureKind as Kind
+from act.features.tts.edge.edge_failures import EdgeServiceError
+from act.features.tts.edge import epub2tts_edge as engine
 
 TOKEN_URL = (
     "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1"
@@ -348,7 +348,7 @@ def test_direct_an_unspeakable_chunk_still_makes_no_request(tmp_path, monkeypatc
 
 def test_direct_a_failure_publishes_no_output_through_the_runner(tmp_path, monkeypatch):
     """The real runner: a refused service ends in a clear error and leaves nothing in the output folder."""
-    from tts.epub2tts_edge import runner
+    from act.features.tts.edge import runner
 
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
     script = Script(monkeypatch, [handshake_error(403)] * 20)

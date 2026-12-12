@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from shared import config
-from shared import settings as app_settings
+from act.core import config
+from act.core import settings as app_settings
 
 
 @pytest.fixture(autouse=True)
@@ -40,14 +40,14 @@ def read_raw(path: Path):
 
 
 def test_the_suite_never_points_at_the_real_settings_file(isolated_settings):
-    from shared import paths
+    from act.core import paths
 
     assert app_settings.settings_path() == isolated_settings
     assert app_settings.settings_path() != paths.SETTINGS_FILE
 
 
 def test_restoring_the_default_path_works():
-    from shared import paths
+    from act.core import paths
 
     app_settings.use_path(None)
     assert app_settings.settings_path() == paths.SETTINGS_FILE

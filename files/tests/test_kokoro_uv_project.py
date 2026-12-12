@@ -26,8 +26,9 @@ from packaging import tags
 from packaging.markers import Marker
 from packaging.utils import parse_wheel_filename
 
-from shared import engine_env, kokoro_env, spacy_store
-from tts.engines import registry
+from act.runtime.env import engine_env, kokoro_env
+from act.runtime.assets import spacy_store
+from act.runtime import engines as registry
 
 REPO = Path(__file__).resolve().parents[2]
 PROJECT = REPO / "env" / "projects" / "kokoro"

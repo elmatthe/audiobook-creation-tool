@@ -48,13 +48,16 @@ from pydub import AudioSegment
 from pydub.exceptions import CouldntDecodeError
 from pydub.generators import Sine
 
-from shared import ffmpeg_utils, subprocess_utils
-from shared.cancellation import ConversionCancelled
-from shared.job_control import JobController
-from tts import batch_convert, disk_assembly, ffmpeg_watch, publication
-from tts import worker_limits as wl
-from tts.epub2tts_edge import epub2tts_edge as engine
-from tts.epub2tts_edge import runner
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.runtime.process import subprocess_utils
+from act.core.cancellation import ConversionCancelled
+from act.core.jobs import JobController
+from act.features.tts.edge import batch_convert
+from act.features.tts.audio import disk_assembly, ffmpeg_watch
+from act.features.tts import publication
+from act.features.tts import worker_limits as wl
+from act.features.tts.edge import epub2tts_edge as engine
+from act.features.tts.edge import runner
 
 from test_assembly_on_disk import clip_for, needs_ffmpeg  # noqa: E402  (real 24 kHz Edge-format clips)
 
@@ -356,7 +359,7 @@ def test_cancel_during_the_final_tail_scan_stops_it_at_the_next_block(tmp_path, 
     """Codex re-review: the tail policy scanned a long silent ending to its start after a Cancel."""
     import threading
 
-    from tts import audio_tail
+    from act.features.tts.audio import audio_tail
 
     monkeypatch.setattr(audio_tail, "_SCAN_BLOCK_WINDOWS", 10)  # 100 ms blocks: a 20 s silence is 200 of them
     looks = {"n": 0}
@@ -1044,7 +1047,7 @@ def real_owner(monkeypatch):
     """A real containment owner (macOS): FFmpeg is started in its guardian's group, as in the app window."""
     if sys.platform != "darwin":
         pytest.skip("containment is the Mac's")
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     owner = child_ownership.Owner(lifeline=False)
     monkeypatch.setattr(subprocess_utils, "_owner", owner)
@@ -1069,7 +1072,7 @@ def test_a_guardian_replaced_after_preparation_is_never_restarted_inside_the_sta
     """Codex re-review 2 (HIGH): a guardian that died between preparation and the start was replaced inside the counted
     start, so a Cancel waited for the new guardian to be ready (0.662 s, past C1). Now the start fails at once (the
     guardian it was prepared for is gone), and preparation, outside the start, replaces it."""
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     controller = JobController("p5h-r1-guardian-lost")
     controller.start()
@@ -1110,7 +1113,7 @@ def test_a_cancel_never_waits_for_a_guardian_to_become_ready(real_owner, monkeyp
     import threading
     import time
 
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     controller = JobController("p5h-r1-slow-guardian")
     controller.start()
@@ -1159,7 +1162,7 @@ def test_a_start_is_never_held_by_another_threads_guardian_getting_ready(real_ow
     import threading
     import time
 
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     controller = JobController("p5h-r1-concurrent-guardian")
     controller.start()
@@ -1240,7 +1243,7 @@ def test_a_guardian_that_gets_ready_after_the_orderly_end_began_is_not_kept(real
     import contextlib
     import threading
 
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     getting_ready, may_be_ready = threading.Event(), threading.Event()
     made = []
@@ -1285,7 +1288,7 @@ def test_a_guardian_that_gets_ready_after_the_orderly_end_began_is_not_kept(real
 def test_an_unprepared_start_has_the_new_guardian_when_its_own_is_replaced(real_owner, monkeypatch):
     """``popen_external`` without a prepared generation has its guardian outside the owner's lock and then starts the
     child in that guardian's group; a guardian replaced in between is had again (bounded), never started under the lock."""
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     first = real_owner.ensure_guardian()
     real_ensure = real_owner._current_guardian  # P5-I-R3: how popen_external has its guardian
@@ -1317,7 +1320,7 @@ def test_an_unprepared_start_has_the_new_guardian_when_its_own_is_replaced(real_
 
 @needs_ffmpeg
 def test_a_contained_ffmpeg_that_cannot_be_registered_is_ended(real_owner, monkeypatch):
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     created = []
     real_popen = child_ownership.subprocess.Popen
@@ -1446,7 +1449,7 @@ def _guardian_spawns(monkeypatch, *, stop=False):
     """Record (and, with ``stop``, SIGSTOP at once) each guardian process the owner spawns."""
     import signal
 
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     made = []
     real_popen = child_ownership.subprocess.Popen
@@ -1512,7 +1515,7 @@ def test_a_lost_guardians_children_are_ended_without_holding_up_a_start_or_a_can
     import threading
     import time
 
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     monkeypatch.setattr(child_ownership.Owner, "_watch_guardian", lambda self, proc, generation: None)  # B sees it first
     controller = JobController("p5h-r1-orphans")
@@ -1688,7 +1691,7 @@ def test_a_child_that_cannot_be_registered_and_will_not_end_never_holds_the_call
     import signal
     import time
 
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     real_owner.ensure_guardian()
     monkeypatch.setattr(real_owner, "_register", lambda *a, **k: (_ for _ in ()).throw(MemoryError()))
@@ -1800,7 +1803,7 @@ def test_a_start_queued_behind_a_guardian_makes_none_once_closing_began(real_own
     thread that gets to make one, before it is made."""
     import threading
 
-    from shared import child_ownership
+    from act.runtime.process import ownership as child_ownership
 
     made = _guardian_spawns(monkeypatch)
     getting_ready, may_be_ready = threading.Event(), threading.Event()

@@ -11,9 +11,9 @@ import subprocess
 
 import pytest
 
-from m4b import m4b_probe
-from m4b.m4b_chapters import InvalidReason, plan_timeline, validate_chapters
-from shared import ffmpeg_utils
+from act.media.m4b import probe as m4b_probe
+from act.media.m4b.chapters import InvalidReason, plan_timeline, validate_chapters
+from act.media.ffmpeg import utils as ffmpeg_utils
 
 
 def atom(name, payload):

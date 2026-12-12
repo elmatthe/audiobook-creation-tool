@@ -25,10 +25,11 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import job_ui, output_paths  # noqa: E402
-from shared.job_control import JobAction, JobState  # noqa: E402
+from act.ui import job_ui
+from act.core import output_paths  # noqa: E402
+from act.core.jobs import JobAction, JobState  # noqa: E402
 
-from mp3 import mp3_plan, mp3_tool  # noqa: E402
+from act.features.mp3 import plan as mp3_plan, panel as mp3_tool  # noqa: E402
 
 from test_import_coordination import RealThreads  # noqa: E402
 from test_mp3_cp1_remediation import PASTED, SlowRelease, native_paste, snapshot_bytes  # noqa: E402

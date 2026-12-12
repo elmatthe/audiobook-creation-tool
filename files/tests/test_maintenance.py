@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import maintenance as mnt  # noqa: E402
+from act.runtime.maintenance import maintenance as mnt  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 MODULE = Path(mnt.__file__)
@@ -53,6 +53,7 @@ def fake_root(tmp_path: Path, *, venv=True, binaries=True, models=True, logs=Tru
     """A disposable stand-in for the repository root, with known byte totals."""
     root = tmp_path / "fake-repo"
     (root / "scripts" / "shared").mkdir(parents=True, exist_ok=True)
+    (root / "src" / "act").mkdir(parents=True, exist_ok=True)  # the application source since P04-B/C
     (root / "md-instructions").mkdir(parents=True, exist_ok=True)
     (root / "files" / "tests").mkdir(parents=True, exist_ok=True)
     (root / "files" / "runtime-data").mkdir(parents=True, exist_ok=True)
@@ -1146,7 +1147,7 @@ def test_selection_state_is_never_persisted():
 
 
 def test_phase_four_and_five_output_contracts_are_unchanged():
-    from shared import output_paths
+    from act.core import output_paths
 
     assert output_paths.TEMP_SIBLING_PREFIX == ".act-tmp-"
     assert hasattr(output_paths, "reserve_run_directory")
@@ -1163,7 +1164,7 @@ def test_phase_six_added_no_output_or_tool_behaviour():
 
 
 def test_the_application_version_is_still_unchanged():
-    from shared.version import VERSION
+    from act.core.version import VERSION
 
     # v0.8.2 Phase 7 release-candidate identity (v0.8.1 is the published release).
     # This pins the application version without asserting publication.
@@ -1257,7 +1258,7 @@ def test_a_held_engine_affects_only_the_environment_item(tmp_path):
 
 
 def test_an_unreadable_engines_folder_is_refused_too(tmp_path, monkeypatch):
-    from shared import venv_layout
+    from act.runtime.env import venv_layout
 
     root = fake_root(tmp_path)
     (root / "env" / ".venv" / "engines").mkdir()

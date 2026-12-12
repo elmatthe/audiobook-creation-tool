@@ -4,9 +4,9 @@ Through v0.8.2 Checkpoint 1 both M4B tools still reserved their output and plann
 own Tk callback, and both planners checked each Book's published and staged path against every source by resolving
 every source again: 2·B·N path resolutions for the Maker (126,253 at 250 one-track Books, 18.4 s; 4.7 s at 2,341
 tracks in seven Books) and 2N² for the Editor (113,404 at 250 files, 15.2 s), all with "Ready" painted. Checkpoint 2
-plans from an input index built once (``shared.output_paths.InputIndex``) and moves reserving -- and, for a custom
+plans from an input index built once (``act.core.output_paths.InputIndex``) and moves reserving -- and, for a custom
 Maker build, validating the folder and making its owned work area -- and planning onto one preparation worker per
-press (``m4b.m4b_preparation``), as Checkpoint 1 did for the MP3 Tool.
+press (``act.media.m4b.preparation``), as Checkpoint 1 did for the MP3 Tool.
 
 What this module proves:
 
@@ -40,17 +40,18 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import config as shared_config  # noqa: E402
-from shared import importing as imp  # noqa: E402
-from shared import job_ui, output_paths  # noqa: E402
-from shared.book_workspace import SharedMetadata, select_book, set_shared_metadata  # noqa: E402
-from shared.cancellation import ConversionCancelled  # noqa: E402
-from shared.job_control import JobAction, JobState  # noqa: E402
+from act.core import config as shared_config  # noqa: E402
+from act.core.importing import importing as imp  # noqa: E402
+from act.ui import job_ui
+from act.core import output_paths  # noqa: E402
+from act.core.book_workspace import SharedMetadata, select_book, set_shared_metadata  # noqa: E402
+from act.core.cancellation import ConversionCancelled  # noqa: E402
+from act.core.jobs import JobAction, JobState  # noqa: E402
 
-from m4b import m4b_preparation as prep  # noqa: E402
-from m4b.maker import m4b_maker, m4b_maker_plan as mkp, m4b_maker_workflow as mkw  # noqa: E402
-from m4b.metadata import m4b_metadata_editor as editor  # noqa: E402
-from m4b.metadata import m4b_metadata_plan as edp, m4b_metadata_workflow as edw  # noqa: E402
+from act.media.m4b import preparation as prep  # noqa: E402
+from act.features.m4b_maker import panel as m4b_maker, plan as mkp, workflow as mkw  # noqa: E402
+from act.features.m4b_metadata import panel as editor  # noqa: E402
+from act.features.m4b_metadata import plan as edp, workflow as edw  # noqa: E402
 
 import test_import_coordination as tic  # noqa: E402
 from test_import_coordination import RealThreads, RecordingThreads  # noqa: E402
@@ -64,7 +65,7 @@ from test_m4b_maker_ui import (  # noqa: E402,F401  (fixtures are collected by n
     windows_theme,
 )
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+SRC = Path(__file__).resolve().parents[2] / "src"
 
 
 # --------------------------------------------------------------------------- #
@@ -430,15 +431,15 @@ def test_the_worker_waits_for_the_paint_only_briefly_and_never_once_withdrawn(mo
 
 def test_the_hand_off_and_the_worker_side_name_no_tk_and_no_panel_state():
     """Static half of the Tk boundary (the dynamic half is the profiler test below)."""
-    shared = ast.parse((SCRIPTS / "m4b" / "m4b_preparation.py").read_text(encoding="utf-8"))
+    shared = ast.parse((SRC / "act" / "media" / "m4b" / "preparation.py").read_text(encoding="utf-8"))
     imported = {alias.name for node in ast.walk(shared) if isinstance(node, ast.Import) for alias in node.names}
     imported |= {node.module or "" for node in ast.walk(shared) if isinstance(node, ast.ImportFrom)}
     assert not any("tkinter" in name or "job_ui" in name for name in imported), imported
-    for relative, workers in (("m4b/maker/m4b_maker.py",
+    for relative, workers in (("act/features/m4b_maker/panel.py",
                                ("_reserve_destination", "_release_destination", "_plan_build", "_build_refusal")),
-                              ("m4b/metadata/m4b_metadata_editor.py",
+                              ("act/features/m4b_metadata/panel.py",
                                ("_reserve_run", "_release_run", "_plan_action", "_action_refusal"))):
-        tree = ast.parse((SCRIPTS / relative).read_text(encoding="utf-8"))
+        tree = ast.parse((SRC / relative).read_text(encoding="utf-8"))
         functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
         for name in workers:
             names = {node.id for node in ast.walk(functions[name]) if isinstance(node, ast.Name)}

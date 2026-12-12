@@ -63,20 +63,20 @@ from queue import SimpleQueue
 from tkinter import ttk
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-SCRIPTS_ROOT = REPO_ROOT / "scripts"
+SCRIPTS_ROOT = REPO_ROOT / "src"
 if str(SCRIPTS_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_ROOT))
 
-from shared import job_ui, ui_theme  # noqa: E402
-from shared.cancellation import ConversionCancelled  # noqa: E402
-from shared.config import get_effective  # noqa: E402
-from shared.importing import (  # noqa: E402
+from act.ui import job_ui, theme as ui_theme  # noqa: E402
+from act.core.cancellation import ConversionCancelled  # noqa: E402
+from act.core.config import get_effective  # noqa: E402
+from act.core.importing.importing import (  # noqa: E402
     ImportedFileManager,
     SupportedType,
     SupportedTypeCatalog,
     is_broad_root,
 )
-from shared.job_control import (  # noqa: E402
+from act.core.jobs import (  # noqa: E402
     EtaEstimator,
     FailureLog,
     FailureRecord,

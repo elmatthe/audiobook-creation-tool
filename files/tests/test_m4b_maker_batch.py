@@ -21,29 +21,31 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared import book_workspace, ffmpeg_utils, metadata, output_paths
-from shared import subprocess_utils as sp
-from shared.book_workspace import (
+from act.core import book_workspace, output_paths
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.media import metadata
+from act.runtime.process import subprocess_utils as sp
+from act.core.book_workspace import (
     BookDisposition, BookJob, SharedMetadata, WorkspaceRunResult, WorkspaceSnapshot,
     remove_book, set_shared_metadata,
 )
-from shared.importing import (
+from act.core.importing.importing import (
     IdFactory, ImportOptions, ImportedFile, ImportedFileSnapshot, ImportRoot, Revision,
 )
-from shared.job_control import JobController, JobEventKind, JobState, RunResult
-from shared.numbering import SuccessNumbers
+from act.core.jobs import JobController, JobEventKind, JobState, RunResult
+from act.core.numbering import SuccessNumbers
 
-from m4b.maker import m4b_maker_batch as batch
-from m4b.maker import m4b_maker_plan as mp
-from m4b.maker import m4b_maker_processing as proc
-from m4b.maker import m4b_maker_workflow as wf
-from m4b.maker.m4b_maker_batch import Attempt, BatchError, MakerRun
+from act.features.m4b_maker import batch
+from act.features.m4b_maker import plan as mp
+from act.features.m4b_maker import processing as proc
+from act.features.m4b_maker import workflow as wf
+from act.features.m4b_maker.batch import Attempt, BatchError, MakerRun
 
 from test_importing import make_config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "m4b" / "maker" / "m4b_maker_batch.py"
+SRC = REPO_ROOT / "src"
+MODULE = SRC / "act" / "features" / "m4b_maker" / "batch.py"
 
 _IDS = IdFactory("bt-")
 
@@ -556,13 +558,13 @@ def test_the_runner_composes_the_shared_framework_and_defines_none_of_it():
         elif isinstance(node, ast.ImportFrom):
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
-    for banned in ("tkinter", "threading", "queue", "shared.job_ui", "shared.ui_theme",
-                   "shared.import_coordination", "m4b.maker.m4b_maker", "mp3.mp3_tool",
-                   "mp3.mp3_processing", "mp3.mp3_plan", "mp3.mp3_workflow",
-                   "m4b.maker.m4b_maker_workflow", "m4b.m4b_numbering"):
+    for banned in ("tkinter", "threading", "queue", "act.ui.job_ui", "act.ui.theme",
+                   "act.core.importing.import_coordination", "act.features.m4b_maker.panel", "act.features.mp3.panel",
+                   "act.features.mp3.processing", "act.features.mp3.plan", "act.features.mp3.workflow",
+                   "act.features.m4b_maker.workflow", "m4b.m4b_numbering"):
         assert banned not in modules, banned
-    for required in ("shared.job_control", "shared.book_workspace", "shared.numbering",
-                     "m4b.maker.m4b_maker_plan", "m4b.maker.m4b_maker_processing"):
+    for required in ("act.core.jobs", "act.core.book_workspace", "act.core.numbering",
+                     "act.features.m4b_maker.plan", "act.features.m4b_maker.processing"):
         assert required in modules, required
     declared = {node.name for node in ast.walk(tree)
                 if isinstance(node, (ast.ClassDef, ast.FunctionDef))}
@@ -595,7 +597,7 @@ def test_the_runner_composes_the_shared_framework_and_defines_none_of_it():
 def test_the_runner_is_registered_as_a_plan3_adopter():
     from test_plan3_boundaries import ADOPTED
 
-    assert "m4b/maker/m4b_maker_batch.py" in ADOPTED
+    assert "act/features/m4b_maker/batch.py" in ADOPTED
 
 
 def test_the_maker_panel_now_runs_through_this_module():
@@ -603,6 +605,12 @@ def test_the_maker_panel_now_runs_through_this_module():
     its consumer (the old byte-identity pin retired with the conversion)."""
     from test_plan6_boundaries import MAKER_PHASE0_HASH, sha256_as_checked_out_on_windows
 
-    panel = UNIVERSAL / "m4b" / "maker" / "m4b_maker.py"
+    panel = SRC / "act" / "features" / "m4b_maker" / "panel.py"
     assert sha256_as_checked_out_on_windows(panel) != MAKER_PHASE0_HASH
-    assert "m4b_maker_batch" in panel.read_text(encoding="utf-8")
+    tree = ast.parse(panel.read_text(encoding="utf-8"))
+    modules = {f"{node.module}.{alias.name}" for node in ast.walk(tree)
+               if isinstance(node, ast.ImportFrom) for alias in node.names}
+    modules |= {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+    modules |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
+                for alias in node.names}
+    assert "act.features.m4b_maker.batch" in modules

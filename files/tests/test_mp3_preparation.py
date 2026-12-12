@@ -3,7 +3,7 @@
 v0.8.1 reserved the run and planned every track inside the Write ID3 Tags / Combine button's own Tk callback. The plan
 checked every destination against every source, resolving each source again each time, so a 2,341-track, seven-Book
 workspace froze the window for about 20 minutes with "Ready" still painted. v0.8.2 plans from an input index built once
-(``shared.output_paths.InputIndex``; counted in ``test_mp3_plan.py``) and moves reserving and planning to a preparation
+(``act.core.output_paths.InputIndex``; counted in ``test_mp3_plan.py``) and moves reserving and planning to a preparation
 worker: the press validates and freezes its inputs on Tk, says "Preparing job…" with Cancel, and the run starts when the
 pump adopts the finished plan.
 
@@ -31,11 +31,12 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import ffmpeg_utils, job_control, output_paths  # noqa: E402
-from shared.book_workspace import SharedMetadata, set_shared_metadata  # noqa: E402
-from shared.job_control import JobAction, JobState  # noqa: E402
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core import jobs as job_control, output_paths  # noqa: E402
+from act.core.book_workspace import SharedMetadata, set_shared_metadata  # noqa: E402
+from act.core.jobs import JobAction, JobState  # noqa: E402
 
-from mp3 import mp3_plan, mp3_tool, mp3_workflow as wf  # noqa: E402
+from act.features.mp3 import plan as mp3_plan, panel as mp3_tool, workflow as wf  # noqa: E402
 
 import test_import_coordination as tic  # noqa: E402
 from test_importing import make_config  # noqa: E402

@@ -66,14 +66,14 @@ from tkinter import ttk
 import pytest
 
 import tk_gate  # noqa: E402
-# ``shared.paths`` must be imported at collection: the session-scoped log
+# ``act.core.paths`` must be imported at collection: the session-scoped log
 # sandbox in ``conftest.py`` redirects only modules already imported, and the
 # real launcher built below logs through it.
-from shared import paths  # noqa: E402,F401
-from shared import ui_theme  # noqa: E402
+from act.core import paths  # noqa: E402,F401
+from act.ui import theme as ui_theme  # noqa: E402
 
-from m4b.maker import m4b_maker
-from m4b.metadata import m4b_metadata_editor  # noqa: E402
+from act.features.m4b_maker import panel as m4b_maker
+from act.features.m4b_metadata import panel as m4b_metadata_editor  # noqa: E402
 
 
 TOOLS = ("m4b_maker", "m4b_metadata")
@@ -94,7 +94,7 @@ def _aqua_only(tk_root):
 @pytest.fixture
 def fake_settings(monkeypatch):
     """In-memory ``last_tool`` storage, so no test touches settings.json."""
-    import launcher
+    import act.app.launcher as launcher
 
     store: dict = {}
 
@@ -123,7 +123,7 @@ def _fresh_shell(root, geometry, tool):
     Deiconified because every assertion below is about what is genuinely on
     screen: ``winfo_ismapped`` on a withdrawn toplevel says nothing.
     """
-    import launcher
+    import act.app.launcher as launcher
 
     root.deiconify()
     app = launcher.LauncherApp(root)

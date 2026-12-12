@@ -1,8 +1,8 @@
 """v0.8.x P5-D -- a synthesis worker is never reaped before its process group has been ended (POSIX).
 
 **Reproduced at ``bafa792``** (``files/dev-work/macos-p5d/repro/before/``, real processes, recorded before any
-production change). The local-engine worker (Kokoro on a Mac, ``tts.local_engine_host``) and the OmniVoice worker
-(``tts.omnivoice_synth.run_worker``) are class-A children: each leads its own process group on its owner's lifeline. A
+production change). The local-engine worker (Kokoro on a Mac, ``act.features.tts.engines.local_host``) and the OmniVoice worker
+(``act.features.tts.engines.omnivoice.synth.run_worker``) are class-A children: each leads its own process group on its owner's lifeline. A
 stand-in worker left a helper in that group and then ended -- normally, on Cancel, or by crashing. Their supervisors
 reaped it first (``WorkerHost.alive``/``kill``/``close``/``_died`` through ``poll()``/``wait()``,
 ``process_containment.kill_tree`` through ``poll()``, ``run_worker``'s ``finally``), so the group's id could no longer be
@@ -39,14 +39,14 @@ from pathlib import Path
 
 import pytest
 
-from shared import child_ownership as co
-from shared.cancellation import ConversionCancelled
-from tts import local_engine_host as hosts
-from tts import omnivoice_synth as osy
-from shared import process_containment
+from act.runtime.process import ownership as co
+from act.core.cancellation import ConversionCancelled
+from act.features.tts.engines import local_host as hosts
+from act.features.tts.engines.omnivoice import synth as osy
+from act.runtime.process import job as process_containment
 
 REPO = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO / "scripts"
+SCRIPTS = REPO / "src"
 POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="POSIX synthesis-worker group retirement (Windows: Job Objects)")
 #: How long a supervisor may take to return once its worker has ended, whatever it left. Before P5-D a helper holding the
 #: worker's output kept it waiting for as long as the helper ran (300 s here), or for an unrelated timeout.
@@ -74,7 +74,7 @@ from pathlib import Path
 def start_helper(stdio, record, scripts):
     if scripts not in sys.path:
         sys.path.insert(0, scripts)
-    from shared.child_ownership import process_start_time
+    from act.runtime.process.ownership import process_start_time
     kwargs = {"stdin": subprocess.DEVNULL}
     if stdio == "detached":
         kwargs.update(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -99,7 +99,7 @@ import json, os, select, sys, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLAN = json.loads(os.environ["P5D_PLAN"])
 sys.path[:0] = [PLAN["scripts"], HERE]
-from tts import local_engine_worker as worker
+from act.features.tts.engines import local_worker as worker
 from p5d_helper import start_helper
 STATE = {"chunks": 0}
 
@@ -350,7 +350,7 @@ def _settled(outcome, kind, *, within: float):
 
 
 # --------------------------------------------------------------------------- #
-#  The local-engine worker (tts.local_engine_host)
+#  The local-engine worker (act.features.tts.engines.local_host)
 # --------------------------------------------------------------------------- #
 @POSIX_ONLY
 @pytest.mark.parametrize("held", ["detached", "inherit", "channel"])
@@ -538,7 +538,7 @@ def test_two_ends_at_once_retire_the_worker_once(scene):
 
 
 # --------------------------------------------------------------------------- #
-#  The OmniVoice worker (tts.omnivoice_synth.run_worker)
+#  The OmniVoice worker (act.features.tts.engines.omnivoice.synth.run_worker)
 # --------------------------------------------------------------------------- #
 @POSIX_ONLY
 @pytest.mark.parametrize("held", ["detached", "inherit"])
@@ -631,7 +631,7 @@ def test_omnivoice_escapee_that_keeps_the_leader_token_is_swept(scene):
 @POSIX_ONLY
 def test_under_the_app_windows_owner_the_omnivoice_worker_is_retired_the_same_way(scene, fresh_containment_owner):
     """The app window's own owner (``process_containment.spawn`` finds it): the identity it recorded is the one used."""
-    from shared import subprocess_utils
+    from act.runtime.process import subprocess_utils
 
     owner = subprocess_utils.enable_containment()
     seen: list = []
@@ -657,7 +657,7 @@ PARENT_THEN_CHILD = (
     "import json, os, subprocess, sys, time\n"
     "child = subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(300)'], {stdio})\n"
     "sys.path.insert(0, sys.argv[2])\n"
-    "from shared.child_ownership import process_start_time\n"
+    "from act.runtime.process.ownership import process_start_time\n"
     "open(sys.argv[1], 'w').write(json.dumps([child.pid, process_start_time(child.pid)]))\n"
     "{tail}")
 

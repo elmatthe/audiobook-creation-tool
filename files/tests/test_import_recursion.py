@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 
-from shared import importing
-from shared.importing import (
+from act.core.importing import importing
+from act.core.importing.importing import (
     IdFactory,
     ImportContractError,
     ImportOptions,
@@ -366,8 +366,8 @@ from test_import_coordination import (  # noqa: E402
     names_in,
     run_to_completion,
 )
-from shared.import_coordination import OutcomeStatus  # noqa: E402
-from shared.importing import ImportedFileManager  # noqa: E402
+from act.core.importing.import_coordination import OutcomeStatus  # noqa: E402
+from act.core.importing.importing import ImportedFileManager  # noqa: E402
 
 
 def coordinated(root: Path, *, subfolders: bool):
@@ -419,7 +419,7 @@ def test_the_coordinator_holds_no_recursion_state_of_its_own():
 
 
 def test_no_module_level_recursion_flag_exists():
-    for module in (importing, __import__("shared.import_coordination",
+    for module in (importing, __import__("act.core.importing.import_coordination",
                                          fromlist=["x"])):
         for banned in ("INCLUDE_SUBFOLDERS", "RECURSIVE", "SHALLOW",
                        "_include_subfolders"):

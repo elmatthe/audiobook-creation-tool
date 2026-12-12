@@ -1,7 +1,7 @@
 """v0.8.x P1B, MAC-032 -- the Tk/AppKit thread rule under load, on the real macOS window.
 
 AppKit draws only on the main thread, and Tk on macOS is not safe to call from another thread. The tools' rule is that
-a worker never touches Tk: it puts immutable values on a queue the main thread drains (``shared.job_ui``). This holds
+a worker never touches Tk: it puts immutable values on a queue the main thread drains (``act.ui.job_ui``). This holds
 that rule to account while it is busiest: the REAL launcher's window, the REAL MP3 Tool panel, a real Combine of three
 half-hour tracks (FFmpeg's progress drives the panel the whole time), and the window resized by the window manager's
 own request (``wm geometry``) a hundred and fifty times meanwhile. Every call into the window's Tcl interpreter is
@@ -57,11 +57,12 @@ def test_a_real_combine_under_continuous_resizing_makes_no_tk_call_off_the_main_
     import tkinter as tk
     from tkinter import filedialog
 
-    import launcher
+    import act.app.launcher as launcher
     import test_ffmpeg_cancel as cx
     from output_guard import real_output_locations_refused, require_isolated_output_base
-    from shared import config, ffmpeg_utils
-    from shared import settings as app_settings
+    from act.core import config
+    from act.media.ffmpeg import utils as ffmpeg_utils
+    from act.core import settings as app_settings
     from tk_gate import open_tk_root
 
     if not ffmpeg_utils.ffmpeg_path():

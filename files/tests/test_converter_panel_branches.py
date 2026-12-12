@@ -12,9 +12,9 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import output_paths  # noqa: E402
+from act.core import output_paths  # noqa: E402
 
-from m4b.converter import m4b_converter  # noqa: E402
+from act.features.m4b_converter import panel as m4b_converter  # noqa: E402
 
 from test_m4b_converter_importing import add_files, books  # noqa: E402
 from test_m4b_conversion_plan import StubThread  # noqa: E402

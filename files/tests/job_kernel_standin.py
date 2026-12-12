@@ -1,6 +1,6 @@
 """A deterministic stand-in for the Windows kernel calls a worker's Job Object makes (v0.8.2 Phase 9B-1, finding 9A-02).
 
-``shared.process_containment.ProcessJob`` makes every kernel call through its ``_k`` attribute and reads the last error through its
+``act.runtime.process.job.ProcessJob`` makes every kernel call through its ``_k`` attribute and reads the last error through its
 own ``_last_error``. :func:`job_with` builds a real ``ProcessJob`` (its production methods, unchanged) whose ``_k`` is a
 :class:`StandInKernel`, so the retirement proof's decision paths run on any platform with no process, handle or folder of
 the computer touched. Each test states the kernel's answers; the stand-in records every call and every handle it gave out
@@ -166,7 +166,7 @@ class StandInKernel:
 
 def job_with(kernel: StandInKernel):
     """A real ``ProcessJob`` -- every production method -- whose kernel is *kernel* (none of ``__init__``'s real calls)."""
-    from shared import process_containment
+    from act.runtime.process import job as process_containment
 
     job = object.__new__(process_containment.ProcessJob)
     job._k = kernel

@@ -22,8 +22,8 @@ from pathlib import Path
 
 import pytest
 
-from shared import cleanup_state as state
-from shared import maintenance as mnt
+from act.runtime.maintenance import cleanup_state as state
+from act.runtime.maintenance import maintenance as mnt
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 MODULE = Path(state.__file__)
@@ -483,7 +483,7 @@ def test_the_apps_own_portable_base_python_is_the_one_exception_inside_the_proje
 
 
 def test_the_portable_base_python_is_bootstraps_and_no_cleanup_target_holds_it(tmp_path):
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     assert bootstrap.APP_PYTHON.relative_to(bootstrap.REPO_ROOT).parts == state.APP_BASE_PYTHON_PARTS
     root = fake_root(tmp_path)
@@ -552,7 +552,7 @@ def test_the_command_carries_no_path_from_the_request():
 
 def test_spaces_unicode_and_apostrophes_survive_the_command(tmp_path, monkeypatch):
     awkward = tmp_path / "Réal's Audio Projects" / "Audiobook Tool"
-    script = awkward / "scripts" / "shared" / "cleanup_worker.py"
+    script = awkward / "src" / "act" / "runtime" / "maintenance" / "cleanup_worker.py"
     write(script, b"# stand-in\n")
     monkeypatch.setattr(state, "coordinator_script", lambda: script)
     command = state.build_coordinator_command(awkward / "py thon.exe", build())
@@ -805,7 +805,7 @@ def test_neither_root_launcher_gained_a_cleanup_route():
 
 
 def test_bootstrap_is_unchanged_by_this_phase():
-    source = (REPO_ROOT / "scripts" / "shared" / "bootstrap.py").read_text(
+    source = (REPO_ROOT / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py").read_text(
         encoding="utf-8"
     )
     for word in ("cleanup_state", "cleanup_worker", "CleanupRequest", "maintenance",
@@ -845,16 +845,20 @@ def test_the_state_module_never_recursively_deletes(tmp_path):
 
 
 def test_the_state_module_is_standard_library_only():
+    from source_probe import legacy_import_roots
+
     tree = module_tree()
     imported: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            imported.update(a.name.split(".")[0] for a in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            imported.add((node.module or "").split(".")[0])
+        imported |= legacy_import_roots(node)
+    # Before P04-B/C the module's only non-stdlib imports were its own package siblings, as relative imports
+    # (``from . import maintenance``, ``app_python``, ``uv_runner``), read as ``""``: a sibling in scripts/shared. They
+    # are absolute ``act`` imports now, read by their pre-move package, so ``"shared"`` is that same set of siblings.
+    # ``""`` is no longer allowed: a relative import is read as ``""`` unresolved, and inside ``act`` it could reach beyond
+    # those siblings. Any other ``act`` module (a feature, or one P04 created) is refused as before.
     allowed = {"__future__", "json", "os", "shutil", "subprocess", "sys",
                "tempfile", "time", "dataclasses", "datetime", "pathlib",
-               "ctypes", ""}
+               "ctypes", "shared"}
     assert imported <= allowed, imported - allowed
 
 

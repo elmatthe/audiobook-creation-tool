@@ -25,27 +25,27 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared import book_workspace, output_paths
-from shared.book_workspace import (
+from act.core import book_workspace, output_paths
+from act.core.book_workspace import (
     BookJob, BookRunSnapshot, SharedMetadata, WorkspaceSnapshot, remove_book,
     set_shared_metadata,
 )
-from shared.importing import (
+from act.core.importing.importing import (
     IdFactory, ImportOptions, ImportedFile, ImportedFileSnapshot, ImportRoot, Revision,
 )
-from shared.job_control import RunSnapshot
+from act.core.jobs import RunSnapshot
 
-from m4b.maker import m4b_maker_plan as mp
-from m4b.maker import m4b_maker_workflow as wf
-from m4b.maker.m4b_maker_plan import (
+from act.features.m4b_maker import plan as mp
+from act.features.m4b_maker import workflow as wf
+from act.features.m4b_maker.plan import (
     BookPlan, DestinationMode, MakerDestination, MakerRunOptions, PlanError, RunPlan,
 )
 
 from test_importing import make_config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "m4b" / "maker" / "m4b_maker_plan.py"
+SRC = REPO_ROOT / "src"
+MODULE = SRC / "act" / "features" / "m4b_maker" / "plan.py"
 
 _IDS = IdFactory("plan-")
 
@@ -563,15 +563,15 @@ def test_the_plan_module_imports_no_tk_process_media_or_ui():
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
     for banned in ("tkinter", "subprocess", "threading", "queue", "shutil", "tempfile",
-                   "wave", "json", "shared.ffmpeg_utils", "shared.subprocess_utils",
-                   "shared.ui_theme", "shared.job_ui", "shared.import_coordination",
-                   "shared.image_capabilities", "shared.metadata", "shared.numbering",
-                   "PIL", "mutagen", "m4b.maker.m4b_maker", "mp3.mp3_plan",
-                   "mp3.mp3_workflow", "mp3.mp3_processing", "mp3.mp3_tool",
-                   "artwork.m4b_artwork", "m4b.m4b_numbering"):
+                   "wave", "json", "act.media.ffmpeg.utils", "act.runtime.process.subprocess_utils",
+                   "act.ui.theme", "act.ui.job_ui", "act.core.importing.import_coordination",
+                   "act.media.image_capabilities", "act.media.metadata", "act.core.numbering",
+                   "PIL", "mutagen", "act.features.m4b_maker.panel", "act.features.mp3.plan",
+                   "act.features.mp3.workflow", "act.features.mp3.processing", "act.features.mp3.panel",
+                   "act.media.artwork.m4b", "m4b.m4b_numbering"):
         assert banned not in modules, banned
-    for required in ("shared.output_paths", "shared.book_workspace", "shared.importing",
-                     "m4b.maker.m4b_maker_workflow"):
+    for required in ("act.core.output_paths", "act.core.book_workspace", "act.core.importing.importing",
+                     "act.features.m4b_maker.workflow"):
         assert required in modules, required
     called = {node.func.attr for node in ast.walk(tree)
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
@@ -588,7 +588,7 @@ def test_the_plan_module_imports_no_tk_process_media_or_ui():
 def test_the_plan_module_is_registered_as_a_plan3_adopter():
     from test_plan3_boundaries import ADOPTED
 
-    assert "m4b/maker/m4b_maker_plan.py" in ADOPTED
+    assert "act/features/m4b_maker/plan.py" in ADOPTED
 
 
 def test_the_maker_panel_now_plans_through_this_module():
@@ -596,6 +596,12 @@ def test_the_maker_panel_now_plans_through_this_module():
     call ``plan_run`` (the old byte-identity pin retired with the conversion)."""
     from test_plan6_boundaries import MAKER_PHASE0_HASH, sha256_as_checked_out_on_windows
 
-    panel = UNIVERSAL / "m4b" / "maker" / "m4b_maker.py"
+    panel = SRC / "act" / "features" / "m4b_maker" / "panel.py"
     assert sha256_as_checked_out_on_windows(panel) != MAKER_PHASE0_HASH
-    assert "m4b_maker_plan" in panel.read_text(encoding="utf-8")
+    tree = ast.parse(panel.read_text(encoding="utf-8"))
+    modules = {f"{node.module}.{alias.name}" for node in ast.walk(tree)
+               if isinstance(node, ast.ImportFrom) for alias in node.names}
+    modules |= {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+    modules |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
+                for alias in node.names}
+    assert "act.features.m4b_maker.plan" in modules

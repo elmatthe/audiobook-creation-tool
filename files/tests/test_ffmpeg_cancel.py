@@ -34,17 +34,19 @@ from contextlib import contextmanager
 from pathlib import Path, PurePath
 
 import pytest
+from source_probe import pre_move_id
 
-from shared import book_workspace, ffmpeg_utils
-from shared import subprocess_utils as sp
-from shared.book_workspace import BookDisposition, BookJob
-from shared.cancellation import ConversionCancelled
-from shared.importing import IdFactory, ImportedFile, ImportedFileSnapshot, ImportRoot, Revision
-from shared.job_control import JobController, JobState
+from act.core import book_workspace
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.runtime.process import subprocess_utils as sp
+from act.core.book_workspace import BookDisposition, BookJob
+from act.core.cancellation import ConversionCancelled
+from act.core.importing.importing import IdFactory, ImportedFile, ImportedFileSnapshot, ImportRoot, Revision
+from act.core.jobs import JobController, JobState
 
-from m4b.maker import m4b_maker_plan as mkp
-from m4b.maker import m4b_maker_processing as mproc
-from mp3 import mp3_plan, mp3_processing as proc
+from act.features.m4b_maker import plan as mkp
+from act.features.m4b_maker import processing as mproc
+from act.features.mp3 import plan as mp3_plan, processing as proc
 
 import source_probe
 import test_m4b_maker_batch as mt
@@ -489,7 +491,7 @@ def test_cancel_stops_every_mp3_ffmpeg_step_and_nothing_runs_after_it(stage, tmp
 
 
 def _mp3_reserve(tmp_path: Path):
-    from shared import output_paths
+    from act.core import output_paths
 
     counter = {"n": 0}
 
@@ -583,7 +585,7 @@ def _maker_run(tmp_path: Path, *, silence: str = "0", fast_first: bool = True, a
 
 
 def _maker_reserve(tmp_path: Path):
-    from shared import output_paths
+    from act.core import output_paths
 
     counter = {"n": 0}
 
@@ -899,7 +901,7 @@ def test_maker_pause_lets_the_running_encode_finish_and_waits_at_the_next_book(t
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("module", ["mp3/mp3_processing.py", "m4b/maker/m4b_maker_processing.py"])
+@pytest.mark.parametrize("module", ["act/features/mp3/processing.py", "act/features/m4b_maker/processing.py"], ids=pre_move_id)
 def test_every_ffmpeg_call_of_the_engines_goes_through_the_supervisor(module):
     tree = source_probe.module(module)
     called = [node.func for node in ast.walk(tree) if isinstance(node, ast.Call)
@@ -914,11 +916,11 @@ def test_every_ffmpeg_call_of_the_engines_goes_through_the_supervisor(module):
 
 
 def test_both_worker_bodies_hand_their_ffmpeg_steps_the_non_blocking_cancel_check():
-    attempt = next(node for node in ast.walk(source_probe.module("m4b/maker/m4b_maker_batch.py"))
+    attempt = next(node for node in ast.walk(source_probe.module("act/features/m4b_maker/batch.py"))
                    if isinstance(node, ast.FunctionDef) and node.name == "run")
     text = ast.unparse(attempt)
     assert "sp.cancellable(controller.cancel_check, controller.checkpoint)" in text
-    panel = next(node for node in ast.walk(source_probe.module("mp3/mp3_tool.py"))
+    panel = next(node for node in ast.walk(source_probe.module("act/features/mp3/panel.py"))
                  if isinstance(node, ast.FunctionDef) and node.name == "_run_attempt")
     assert "cancel_check=attempt.controller.cancel_check" in ast.unparse(panel)
 
@@ -972,13 +974,13 @@ def _calls_in_order(function, first: str, then: tuple[str, ...]) -> bool:
 
 
 @pytest.mark.parametrize("module, function", [
-    ("m4b/maker/m4b_maker_batch.py", "run"),
-    ("m4b/metadata/m4b_metadata_batch.py", "run"),
-    ("mp3/mp3_tool.py", "_worker"),
-    ("mp3/mp3_tool.py", "_run_attempt"),
-    ("m4b/converter/m4b_converter.py", "_settle_unexpected"),
-    ("m4b/converter/m4b_converter.py", "_run_conversion"),
-])
+    ("act/features/m4b_maker/batch.py", "run"),
+    ("act/features/m4b_metadata/batch.py", "run"),
+    ("act/features/mp3/panel.py", "_worker"),
+    ("act/features/mp3/panel.py", "_run_attempt"),
+    ("act/features/m4b_converter/panel.py", "_settle_unexpected"),
+    ("act/features/m4b_converter/panel.py", "_run_conversion"),
+], ids=['m4b/maker/m4b_maker_batch.py-run', 'm4b/metadata/m4b_metadata_batch.py-run', 'mp3/mp3_tool.py-_worker', 'mp3/mp3_tool.py-_run_attempt', 'm4b/converter/m4b_converter.py-_settle_unexpected', 'm4b/converter/m4b_converter.py-_run_conversion'])
 def test_every_terminal_path_consults_containment_before_it_reports_a_clean_end(module, function):
     """v0.8.x P5-I-R3 (static guard over the tools whose terminal paths live in the window classes): each asks
     ``containment_problem`` before every ``finish_cancelled`` / ``succeed`` / ``complete_with_failures``."""
@@ -997,7 +999,7 @@ def test_the_tts_settlement_asks_containment_before_any_clean_end():
 
     from source_probe import UNIVERSAL
 
-    tree = ast.parse((UNIVERSAL / "tts/epub2tts_gui.py").read_text(encoding="utf-8"))
+    tree = ast.parse((UNIVERSAL / "act/features/tts/panel.py").read_text(encoding="utf-8"))
     settle = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "settle"
                   and any(isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "settle_children"
                           for c in ast.walk(n)))

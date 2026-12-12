@@ -36,15 +36,17 @@ import tkinter as tk  # noqa: E402
 from tkinter import ttk  # noqa: E402
 from mutagen.id3 import ID3  # noqa: E402
 
-from shared import ffmpeg_utils, image_capabilities, output_paths  # noqa: E402
-from shared import subprocess_utils as sp  # noqa: E402
-from shared.book_workspace import BookDisposition  # noqa: E402
-from shared.importing import ImportOptions  # noqa: E402
-from shared.job_control import JobEventKind, JobState  # noqa: E402
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.media import image_capabilities
+from act.core import output_paths  # noqa: E402
+from act.runtime.process import subprocess_utils as sp  # noqa: E402
+from act.core.book_workspace import BookDisposition  # noqa: E402
+from act.core.importing.importing import ImportOptions  # noqa: E402
+from act.core.jobs import JobEventKind, JobState  # noqa: E402
 
-from artwork import mp3_artwork
-from mp3 import mp3_plan, mp3_processing as proc, mp3_tool  # noqa: E402
-from mp3 import mp3_workflow as wf  # noqa: E402
+from act.media.artwork import mp3 as mp3_artwork
+from act.features.mp3 import plan as mp3_plan, processing as proc, panel as mp3_tool  # noqa: E402
+from act.features.mp3 import workflow as wf  # noqa: E402
 
 from test_import_coordination import RealThreads  # noqa: E402
 from test_import_traversal import touch  # noqa: E402
@@ -65,7 +67,7 @@ pytestmark = pytest.mark.skipif(
     not ffmpeg_utils.have_ffmpeg(), reason="ffmpeg/ffprobe not available in this environment")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
+UNIVERSAL = REPO_ROOT / "src"
 
 
 # --------------------------------------------------------------------------- #
@@ -557,7 +559,7 @@ def test_a_not_attempted_book_is_shown_as_not_attempted(make_panel, tmp_path, mo
 
 def test_queued_is_derived_from_the_active_batch_and_stored_nowhere():
     """Phase 9 judgment call A: ``Queued`` may stay only as pure presentation."""
-    source = (UNIVERSAL / "mp3" / "mp3_tool.py").read_text(encoding="utf-8")
+    source = (UNIVERSAL / "act" / "features" / "mp3" / "panel.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     panel = next(node for node in ast.walk(tree)
                  if isinstance(node, ast.ClassDef) and node.name == "MP3ToolUI")
@@ -705,11 +707,11 @@ def _calls(tree: ast.AST) -> set[str]:
 
 
 def test_the_mp3_modules_keep_one_authority_for_each_concern():
-    tool = _tree("mp3/mp3_tool.py")
-    plan = _tree("mp3/mp3_plan.py")
-    engine = _tree("mp3/mp3_processing.py")
-    workflow = _tree("mp3/mp3_workflow.py")
-    artwork = _tree("artwork/mp3_artwork.py")
+    tool = _tree("act/features/mp3/panel.py")
+    plan = _tree("act/features/mp3/plan.py")
+    engine = _tree("act/features/mp3/processing.py")
+    workflow = _tree("act/features/mp3/workflow.py")
+    artwork = _tree("act/media/artwork/mp3.py")
     for tree, name in ((tool, "tool"), (plan, "plan"), (engine, "engine"),
                        (workflow, "workflow"), (artwork, "artwork")):
         defined = {node.name for node in ast.walk(tree)
@@ -742,19 +744,23 @@ def test_the_mp3_modules_keep_one_authority_for_each_concern():
     literals = {node.value for node in ast.walk(artwork)
                 if isinstance(node, ast.Constant) and isinstance(node.value, str)}
     assert not any(v in (".heic", ".heif") for v in literals), "no hard-coded capability list"
-    homes = {"mp3_artwork.py": "artwork"}  # the other four live in mp3/
-    sources = {name: (UNIVERSAL / f"{homes.get(name, 'mp3')}/{name}").read_text(encoding="utf-8")
+    # The five MP3 modules by their pre-move names, each at its src/act home (P04-B/C moved the four mp3/ files into
+    # act/features/mp3 and mp3_artwork.py into act/media/artwork).
+    homes = {"mp3_tool.py": "act/features/mp3/panel.py", "mp3_plan.py": "act/features/mp3/plan.py",
+             "mp3_processing.py": "act/features/mp3/processing.py",
+             "mp3_workflow.py": "act/features/mp3/workflow.py", "mp3_artwork.py": "act/media/artwork/mp3.py"}
+    sources = {name: (UNIVERSAL / homes[name]).read_text(encoding="utf-8")
                for name in ("mp3_tool.py", "mp3_plan.py", "mp3_processing.py",
                             "mp3_workflow.py", "mp3_artwork.py")}
     for name in sources:
         imported = set()
-        for node in ast.walk(_tree(f"{homes.get(name, 'mp3')}/{name}")):
+        for node in ast.walk(_tree(homes[name])):
             if isinstance(node, ast.Import):
                 imported |= {alias.name for alias in node.names}
             elif isinstance(node, ast.ImportFrom):
                 imported.add(node.module or "")
         assert not any(m.startswith("pillow_heif") for m in imported), name
-        assert "rmtree" not in _calls(_tree(f"{homes.get(name, 'mp3')}/{name}")), (
+        assert "rmtree" not in _calls(_tree(homes[name])), (
             name, "no broad recursive cleanup")
     assert "ffmpeg_log" not in sources["mp3_tool.py"]
     engine_calls = _calls(engine)
@@ -775,9 +781,9 @@ def test_the_mp3_modules_keep_one_authority_for_each_concern():
 
 
 def test_the_launcher_and_the_other_panels_are_where_they_were():
-    from shared import config
+    from act.core import config
 
-    launcher = _tree("launcher.py")
+    launcher = _tree("act/app/launcher.py")
     tools = next(node for node in ast.walk(launcher)
                  if isinstance(node, (ast.Assign, ast.AnnAssign))
                  and any(isinstance(t, ast.Name) and t.id == "TOOLS"
@@ -788,10 +794,25 @@ def test_the_launcher_and_the_other_panels_are_where_they_were():
     # The M4B Maker left this list at v0.6.4 Phase 6 and the Metadata Editor
     # at Phase 10: both are workspace adopters now and name ``book_workspace``
     # on purpose. The Converter is the one M4B panel still held to it.
-    for panel in ("m4b/converter/m4b_converter.py",):
+    for panel in ("act/features/m4b_converter/panel.py",):
         text = (UNIVERSAL / panel).read_text(encoding="utf-8")
         assert "book_workspace" not in text and "mp3_workflow" not in text, panel
         assert "mp3_plan" not in text and "mp3_processing" not in text, panel
+        # P04-B/C renamed mp3/mp3_{workflow,plan,processing}.py to act/features/mp3/{workflow,plan,processing}.py, so
+        # the old names no longer occur in an import of them: the new dotted names and every import are read too
+        # (``from act.features.mp3 import plan`` and a relative import of them included).
+        moved = ("act.features.mp3.workflow", "act.features.mp3.plan", "act.features.mp3.processing")
+        assert not any(name in text for name in moved), panel
+        dotted = panel.removesuffix(".py").replace("/", ".")
+        named = set()
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, ast.Import):
+                named |= {alias.name for alias in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                base = dotted.rsplit(".", node.level)[0] if node.level else ""
+                module = ".".join(part for part in (base, node.module or "") if part)
+                named |= {module} | {f"{module}.{alias.name}" for alias in node.names}
+        assert not any(name == m or name.startswith(m + ".") for name in named for m in moved), (panel, named)
 
 
 def test_the_hardening_suite_leaves_no_thread_root_or_callback_behind(make_panel, tk_root):

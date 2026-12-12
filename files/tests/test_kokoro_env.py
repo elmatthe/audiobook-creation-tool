@@ -1,6 +1,6 @@
-"""v0.8.2 Phase 5C -- ``shared.kokoro_env``: building and judging the Kokoro engine's own environment.
+"""v0.8.2 Phase 5C -- ``act.runtime.env.kokoro_env``: building and judging the Kokoro engine's own environment.
 
-Everything ``shared.engine_env`` already does for every engine (place, ownership, identity, RECORD check, receipt) is
+Everything ``act.runtime.env.engine_env`` already does for every engine (place, ownership, identity, RECORD check, receipt) is
 held by test_engine_env.py and test_engine_ownership.py; this module holds what Kokoro adds: its state from the receipt, the runtime-use lock (a
 build never changes an environment a worker is using), the offline-first sync from the app's shared package cache with
 a download only by the caller's consent, the RECORD-damage repair ladder, the kept spaCy model after every sync, and a
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import engine_env, engine_lease, kokoro_env, uv_runner
+from act.runtime.env import engine_env, leases as engine_lease, kokoro_env, uv as uv_runner
 
 from engine_test_support import record_engine
 

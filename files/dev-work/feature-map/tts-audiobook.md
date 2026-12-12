@@ -2,7 +2,7 @@
 
 Part of the ACT feature map (`README.md`). Written in v0.7.2 Phase 4 from the source, the live widget trees of a running instance, the registered journeys and the existing tests. Each feature is named by its stable id; how it is verified (exact tests, journeys, qualification, owner checks and planned gaps) lives only in `files/dev-work/verification-gate/coverage.json`. A "known gap" below names an open issue in that file's ledger. Nothing here claims a feature passed: a run's `coverage-report.md` says what it satisfied.
 
-**Environment places (v0.9.0 P03-C, 2026-12-06).** Where this map says `.venv`, `.venv-engines/<engine>`, `.venv.replaced` or `.venv.discarded` for the current version, read `env/.venv`, `env/.venv-engines/<engine>`, `env/.venv.replaced` and `env/.venv.discarded`: the generated environments and the base repair's transaction folders moved into `env/` beside the dependency projects (`scripts/shared/env_paths.py`). The same names at the top of the app's folder are earlier versions' and are never used, recovered or cleaned. Nothing else in these features changed.
+**Environment places (v0.9.0 P03-C, 2026-12-06).** Where this map says `.venv`, `.venv-engines/<engine>`, `.venv.replaced` or `.venv.discarded` for the current version, read `env/.venv`, `env/.venv-engines/<engine>`, `env/.venv.replaced` and `env/.venv.discarded`: the generated environments and the base repair's transaction folders moved into `env/` beside the dependency projects (`src/act/runtime/env/env_paths.py`). The same names at the top of the app's folder are earlier versions' and are never used, recovered or cleaned. Nothing else in these features changed.
 
 ## TTS Audiobook (core)
 
@@ -12,8 +12,8 @@ engines' own output appear in Activity. Each run writes into its own numbered fo
 `TTS-Audiobook-Outputs`. A file added directly is narrated by the Edge chapter engine and lands flat; a file found under
 an added folder is narrated by the Edge chunked route and mirrors its folder. Kokoro and (v0.8.0)
 OmniVoice voices use the same run, queue and output rules, with their own synthesis (described in the tts-engines section). The panel lives in
-`scripts/tts/epub2tts_gui.py` (`TtsPanel`, `_RunContext`, `RunPublisher`); the Edge routes in
-`scripts/tts/epub2tts_edge/` and `scripts/tts/batch_convert.py`; run safety in `publication.py`, `worker_limits.py`,
+`src/act/features/tts/panel.py` (`TtsPanel`, `_RunContext`, `RunPublisher`); the Edge routes in
+`scripts/tts/epub2tts_edge/` and `src/act/features/tts/edge/batch_convert.py`; run safety in `publication.py`, `worker_limits.py`,
 `disk_assembly.py`, `ffmpeg_watch.py`, `edge_requests.py` and `edge_failures.py`; naming in `output_names.py`; text in
 `pdf_extractor.py` and `scripts/tts/speech/`; the voice list in `voice_registry.py`.
 
@@ -552,7 +552,7 @@ The TTS Audiobook tool can narrate with two optional local engines besides the o
 
 **Chatterbox Turbo was removed in v0.9.0 P01-D** (its six cloned voices and their bundled recordings and previews, its setup component, its engine environment project, its worker adapter, its model pins, its health probe and the launch's checks, repairs and moves for it). It is refused the same way as Qwen3-TTS, on every platform. An earlier version's Chatterbox environment (`.venv-engines\chatterbox`), runtime data (`files\runtime-data\chatterbox`) and downloaded model are never used, created, changed or deleted by this version (v0.9.0 P02-A retired every earlier layout and, with owner decision D-90-2, Remove Earlier-Version Files…).
 
-The engines live in `scripts/tts/kokoro_synth.py` and `omnivoice_synth.py`; since v0.9.0 P01-B the local engines' shared code is `local_synthesis.py` (chunk planner, assembly, chunk-audio validation, the contained FFmpeg encode, atomic publication, worker events), `runtime_support.py` (app folder, file lock, machine-wide guard, GPU, hashing, link checks) and `setup_support.py` (verified download, install lock, contained command runner), with process containment in `scripts/shared/process_containment.py` (it was `qwen3_process.py`). The setup path is `optional_setup.py` (planner), `optional_setup_acquire.py` (acquirer), `optional_setup_lifecycle.py` and `optional_setup_worker.py` (the setup worker), `optional_setup_health.py` (probes), `model_assets.py` (pinned identities) and `scripts/shared/engine_env.py` (what every engine under `.venv-engines` shares). The engine list itself is `engines/registry.py`. `voice_install.py` tells the panel whether a voice is installed. The sample harness (`generate_voice_samples.py`, `quality_corpus.py`) is not reachable by users (the v3 modules once listed here were retired in v0.8.2 Phase 6). The TTS panel itself, the Edge engine and the general run workflow belong to tts-core.
+The engines live in `src/act/features/tts/engines/kokoro.py` and `omnivoice_synth.py`; since v0.9.0 P01-B the local engines' shared code is `local_synthesis.py` (chunk planner, assembly, chunk-audio validation, the contained FFmpeg encode, atomic publication, worker events), `runtime_support.py` (app folder, file lock, machine-wide guard, GPU, hashing, link checks) and `setup_support.py` (verified download, install lock, contained command runner), with process containment in `src/act/runtime/process/job.py` (it was `qwen3_process.py`). The setup path is `optional_setup.py` (planner), `optional_setup_acquire.py` (acquirer), `optional_setup_lifecycle.py` and `optional_setup_worker.py` (the setup worker), `optional_setup_health.py` (probes), `model_assets.py` (pinned identities) and `src/act/runtime/env/engine_env.py` (what every engine under `.venv-engines` shares). The engine list itself is `engines/registry.py`. `voice_install.py` tells the panel whether a voice is installed. The sample harness (`generate_voice_samples.py`, `quality_corpus.py`) is not reachable by users (the v3 modules once listed here were retired in v0.8.2 Phase 6). The TTS panel itself, the Edge engine and the general run workflow belong to tts-core.
 
 ### Kokoro local narration
 `ACT.TTS.ENGINE.KOKORO`
@@ -601,7 +601,7 @@ The engines live in `scripts/tts/kokoro_synth.py` and `omnivoice_synth.py`; sinc
 `ACT.TTS.ENGINE-POLICY`
 
 - **Purpose:** one answer, asked by every TTS surface, to "which voice engines and voices does this app offer, and is
-  this identity one of them?" (`scripts/shared/engine_policy.py`, `scripts/tts/voice_registry.py`).
+  this identity one of them?" (`src/act/runtime/engine_policy.py`, `src/act/features/tts/voices.py`).
 - **Behaviour:**
   - Windows and macOS offer the same three engines, Edge, Kokoro and OmniVoice: 20 voices (Edge 5, Kokoro 9,
     OmniVoice 6), in registry order, Steffan first and the default for a new session. Each engine's own gates
@@ -636,7 +636,7 @@ The engines live in `scripts/tts/kokoro_synth.py` and `omnivoice_synth.py`; sinc
   `chatterbox`) is refused in that engine's words, anything else -- an engine that needs no install, Edge, included -- as
   "not an optional component", before anything is downloaded.
 - **The engine registry (v0.8.2 Phase 5A):** the engines (three since v0.9.0 P01-D) are one explicit list,
-  `scripts/tts/engines/registry.py`, offered on every supported platform (`registry.PLATFORMS`; the per-engine platform
+  `src/act/runtime/engines.py`, offered on every supported platform (`registry.PLATFORMS`; the per-engine platform
   list went in P01-E). The policy's engine list and names, the voice registry's backends, the setup components and
   first-run choices, the local engine host's names, the environment places and the packager's excluded folders are
   derived from it. Adding or removing an engine is one definition there plus its own modules (`scripts/tts/README.md`).
@@ -667,7 +667,7 @@ The engines live in `scripts/tts/kokoro_synth.py` and `omnivoice_synth.py`; sinc
 `ACT.TTS.VOICE-CLONE-REFERENCES`
 
 - **Purpose:** keeps the cloned voices tied to the exact approved recordings and transcripts that ship with the app.
-- **Layout (v0.8.0):** each cloned engine has its own six recordings; since v0.9.0 P01-D OmniVoice is the one cloned engine, so exactly 6 tracked WAVs (12 from P01-C, with Chatterbox Turbo's) in `files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - <Voice>.wav`, listed with their checksums, formats, lengths and owner-written transcripts in `scripts/tts/data/clone_references.json`. Nothing sits loose at the folder's root.
+- **Layout (v0.8.0):** each cloned engine has its own six recordings; since v0.9.0 P01-D OmniVoice is the one cloned engine, so exactly 6 tracked WAVs (12 from P01-C, with Chatterbox Turbo's) in `files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - <Voice>.wav`, listed with their checksums, formats, lengths and owner-written transcripts in `src/act/features/tts/engines/clone_references.json`. Nothing sits loose at the folder's root.
 - **Behaviour:** a recording is used only if it matches its registered checksum. A missing or changed recording blocks only its own voice, and is never replaced by a download or by another voice.
 - **Outputs:** the shipped recordings are never written. Cached voice conditioning (OmniVoice's clone prompts) lives under `files/runtime-data/omnivoice` and is rebuilt when its source, engine or settings change.
 - **OmniVoice:** each voice is conditioned on its own whole recording (at most 10 seconds; the one owner exception is Male 1, 10.227 s, bound to its exact checksum and length) with its owner-written transcript. A recording or transcript that is not the approved pair fails closed, and the cached clone prompt is keyed by every input that shapes it, so a changed recording, transcript or model never reuses an old one.

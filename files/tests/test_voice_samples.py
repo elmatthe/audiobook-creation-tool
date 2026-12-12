@@ -1,4 +1,4 @@
-"""Ordinary registered-voice sampling (``tts.generate_voice_samples``): one sample per voice, each through its own engine.
+"""Ordinary registered-voice sampling (``scripts.tts.generate_voice_samples``): one sample per voice, each through its own engine.
 
 Moved here in v0.9.0 P01-D from the Chatterbox evaluation suite (section R, the v0.6.1 Plan 4 Phase 10 remediation),
 which was removed with that engine. The rule it proves is shared: ordinary mode dispatches on ``VoiceEntry.backend``
@@ -20,7 +20,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from tts import generate_voice_samples as gvs  # noqa: E402
+from scripts.tts import generate_voice_samples as gvs  # noqa: E402
 
 #: Written out literally, in registry order (never read from the code under test).
 EDGE_IDS = ("en-US-SteffanNeural", "en-US-AndrewNeural", "en-US-AriaNeural", "en-US-AvaNeural", "en-US-JennyNeural")
@@ -79,17 +79,17 @@ def sample_seams(monkeypatch, tmp_path):
     def _kokoro_mp3(text, output_path, voice_id=None, **kwargs) -> None:
         seams.record("kokoro", voice_id, text, output_path)
 
-    kokoro_module = types.ModuleType("tts.kokoro_synth")
+    kokoro_module = types.ModuleType("act.features.tts.engines.kokoro")
     kokoro_module.synthesize_text_to_mp3 = _kokoro_mp3
-    monkeypatch.setitem(sys.modules, "tts.kokoro_synth", kokoro_module)
+    monkeypatch.setitem(sys.modules, "act.features.tts.engines.kokoro", kokoro_module)
 
     # v0.8.0: OmniVoice's sample route reaches ``omnivoice_file_to_mp3`` (the production path); never the real engine.
     def _omnivoice_file_to_mp3(source_path, output_path, voice_id=None, **kwargs) -> None:
         seams.record("omnivoice", voice_id, Path(source_path).read_text(encoding="utf-8"), output_path)
 
-    omnivoice_module = types.ModuleType("tts.omnivoice_synth")
+    omnivoice_module = types.ModuleType("act.features.tts.engines.omnivoice.synth")
     omnivoice_module.omnivoice_file_to_mp3 = _omnivoice_file_to_mp3
-    monkeypatch.setitem(sys.modules, "tts.omnivoice_synth", omnivoice_module)
+    monkeypatch.setitem(sys.modules, "act.features.tts.engines.omnivoice.synth", omnivoice_module)
     return seams
 
 
@@ -101,7 +101,7 @@ def _main(monkeypatch, *patterns: str) -> int:
 @pytest.mark.parametrize("platform", ["win32", "darwin"])
 def test_an_ordinary_run_covers_all_twenty_rows_split_by_backend(sample_seams, monkeypatch, platform):
     """Both platforms sample the same 20 voices since v0.9.0 P01-D (Windows sampled 26 until then)."""
-    from shared import engine_policy
+    from act.runtime import engine_policy
 
     monkeypatch.setattr(engine_policy, "current_platform", lambda: platform)
     _main(monkeypatch)

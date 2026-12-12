@@ -48,15 +48,16 @@ import pytest
 
 import tkinter as tk
 
-from shared import job_control as jc
-from shared import output_paths
+from act.core import jobs as jc
+from act.core import output_paths
 
-from m4b.converter import m4b_converter
-from m4b import m4b_execution, m4b_numbering
-from m4b.m4b_execution import ProcessResult
-from m4b.converter.m4b_metadata import MetadataMode, SourceTags
-from m4b.m4b_numbering import NumberingError, SuccessNumbers, Tentative
-from m4b.converter.m4b_plan import ConversionMode
+from act.features.m4b_converter import panel as m4b_converter
+from act.media.m4b import execution as m4b_execution
+from act.core import numbering as m4b_numbering
+from act.media.m4b.execution import ProcessResult
+from act.features.m4b_converter.metadata import MetadataMode, SourceTags
+from act.core.numbering import NumberingError, SuccessNumbers, Tentative
+from act.features.m4b_converter.plan import ConversionMode
 
 from test_import_coordination import RecordingThreads  # noqa: E402
 from test_importing import make_config  # noqa: E402
@@ -72,10 +73,10 @@ from test_m4b_execution import _probe, _tags, media  # noqa: E402,F401
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-UNIVERSAL = REPO_ROOT / "scripts" / "m4b"
-PANEL_SOURCE = UNIVERSAL / "converter" / "m4b_converter.py"
-NUMBERING_SOURCE = UNIVERSAL / "m4b_numbering.py"
-PLAN_SOURCE = UNIVERSAL / "converter" / "m4b_plan.py"
+UNIVERSAL = REPO_ROOT / "src" / "act"
+PANEL_SOURCE = UNIVERSAL / "features/m4b_converter/panel.py"
+NUMBERING_SOURCE = UNIVERSAL / "core/numbering.py"
+PLAN_SOURCE = UNIVERSAL / "features/m4b_converter/plan.py"
 
 
 # --------------------------------------------------------------------------- #
@@ -177,71 +178,18 @@ def test_a_later_retry_could_continue_from_the_consumed_count():
 
 
 def test_the_allocator_is_pure():
-    """AST, not substring: prose about retries legitimately says "retry".
-
-    **This guard was transitioned at v0.6.3 Plan 6 Phase 6, by explicit maintainer
-    authorisation, and it was made stricter rather than weaker.**
-
-    It used to assert that this file's import roots were within
-    ``{"__future__", "dataclasses"}`` -- a correct statement while this file *was*
-    the allocator. Plan 6 §17.1 promoted the implementation to
-    ``shared/numbering.py`` so one allocator serves every consumer, leaving this
-    file as a compatibility re-export. A re-export necessarily depends on
-    ``shared.numbering``, so the old assertion had become a statement about an
-    architecture that no longer exists; the first promotion attempt stopped on it,
-    50/51, exactly as a blocking gate should.
-
-    What replaced it pins the *new* architecture harder than the old one pinned the
-    old: not "``shared`` is allowed" but **exactly ``shared.numbering``, exactly
-    those three names, and no allocator implementation of its own**. Permitting the
-    root ``shared`` would have let this file grow a dependency on any shared module;
-    it cannot.
-
-    The original purity property did not disappear -- **it moved with the
-    implementation**. ``files/tests/test_plan6_boundaries.py`` now asserts
-    ``shared/numbering.py`` itself imports only ``{"__future__", "dataclasses"}``
-    and names none of the forbidden vocabulary below. Between the two, every
-    property this test used to protect is still protected, and one more is added.
-    """
-    tree = ast.parse(NUMBERING_SOURCE.read_text(encoding="utf-8"))
-
-    # A. This file defines no allocator of its own. It re-exports; it does not
-    #    wrap, subclass or reimplement, so there cannot be two allocators.
-    defined = {node.name for node in ast.walk(tree)
-               if isinstance(node, (ast.ClassDef, ast.FunctionDef))}
-    assert defined == set(), defined
-
-    # B/C/D. Its only dependency is exactly ``shared.numbering`` -- the module, not
-    #    merely the ``shared`` root -- and it takes exactly the three public names.
-    imported: dict[str, set[str]] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                imported.setdefault(alias.name, set())
-        elif isinstance(node, ast.ImportFrom):
-            assert node.level == 0, "absolute imports only"
-            imported.setdefault(node.module or "", set()).update(
-                alias.name for alias in node.names)
-    assert set(imported) == {"__future__", "shared.numbering"}, imported
-    assert imported["shared.numbering"] == {
-        "NumberingError", "Tentative", "SuccessNumbers"}, imported
-
-    # The re-export is the whole point: the same objects, not copies of them.
-    from shared import numbering as shared_numbering
-    for name in ("NumberingError", "Tentative", "SuccessNumbers"):
-        assert getattr(m4b_numbering, name) is getattr(shared_numbering, name), name
-
-    # E. Unchanged from the original guard, and still true.
-    named = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
-    named |= {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
-    for forbidden in ("Tk", "StringVar", "Path", "open", "run", "popen",
-                      "ConversionPlan", "SegmentPlan", "ItemPlan",
-                      "whole_book_tags", "segment_tags", "ffmpeg_cmd"):
-        assert forbidden not in named, forbidden
+    """The canonical allocator stays independent of the GUI, jobs and filesystem."""
+    tree = ast.parse(NUMBERING_SOURCE.read_bytes())
+    imported = {name.name for node in ast.walk(tree) if isinstance(node, ast.Import) for name in node.names}
+    imported |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+    assert imported <= {"__future__", "dataclasses"}, imported
+    assert {node.name for node in tree.body if isinstance(node, ast.ClassDef)} == {
+        "NumberingError", "Tentative", "SuccessNumbers"
+    }
 
 def test_no_mutable_numbering_state_lives_in_the_plan():
     """The plan is immutable and is what a retry re-reads; a counter is not."""
-    from m4b.converter.m4b_plan import ConversionPlan, ItemPlan, SegmentPlan
+    from act.features.m4b_converter.plan import ConversionPlan, ItemPlan, SegmentPlan
 
     for kind in (ConversionPlan, ItemPlan, SegmentPlan):
         for field in kind.__dataclass_fields__:
@@ -417,7 +365,7 @@ def test_a_non_default_start_number_is_honoured(make_panel, tmp_path, run_env):
 def test_an_unusable_item_never_receives_or_consumes_a_number(
         make_panel, tmp_path, run_env):
     """Preflight refused it, so it is not an attempt at all."""
-    from m4b.m4b_chapters import ProbeStatus
+    from act.media.m4b.chapters import ProbeStatus
 
     panel = whole_panel(make_panel, tmp_path, run_env, "A.m4b", "B.m4b", "C.m4b")
     run_env["reports"]["B.m4b"] = report(status=ProbeStatus.PROBE_FAILED,
@@ -895,7 +843,7 @@ def test_the_allocator_still_knows_nothing_about_retry():
 
 def test_phase_twelve_touched_no_execution_contract():
     """Numbering is a narrow layer around one metadata value."""
-    execution = (UNIVERSAL / "m4b_execution.py").read_text(encoding="utf-8")
+    execution = (UNIVERSAL / "media/m4b/execution.py").read_text(encoding="utf-8")
     assert "SuccessNumbers" not in execution
     assert "m4b_numbering" not in execution
     assert "auto_number" not in execution and "start_number" not in execution

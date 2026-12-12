@@ -37,7 +37,7 @@ KEPT_EMPTY = ("files/bin/", "files/runtime-data/models/")
 #: pinned byte for byte (``pinned``); only what the application wrote may change.
 VOLATILE_PREFIXES = ("files/runtime-data/logs/", "files/runtime-data/maintenance/", "files/runtime-data/settings.json",
                      "files/runtime-data/ffmpeg-state.json")
-#: The copy's engine lease (``shared.engine_lease.EnvironmentLease``: the common setup.lock in files/runtime-data/locks since
+#: The copy's engine lease (``act.runtime.env.leases.EnvironmentLease``: the common setup.lock in files/runtime-data/locks since
 #: v0.9.0 P01-E (until then in the historical qwen3 folder), then OmniVoice's two; v0.9.0 P01-C dropped the Qwen3 engine's own
 #: two). The real helper takes
 #: it before it re-checks or removes ``env/.venv`` or the models (``cleanup_worker.hold_engine_still``, v0.7.0 P04C), so these appear in the
@@ -116,7 +116,8 @@ def protected_locations(real_root: Path, home: Path | None = None) -> dict[str, 
     real_root = Path(real_root)
     return {"environment": real_root / "env" / ".venv", "earlier_environment": real_root / ".venv", "portable_binaries": real_root / "files" / "bin",
             "models": real_root / "files" / "runtime-data" / "models", "logs": real_root / "files" / "runtime-data" / "logs",
-            "settings": real_root / "files" / "runtime-data" / "settings.json", "code": real_root / "scripts",
+            "settings": real_root / "files" / "runtime-data" / "settings.json", "code": real_root / "src",
+            "retained_scripts": real_root / "scripts",
             "default_outputs": Path(home or Path.home()) / "Downloads" / "Audiobook-Creation-Tool-Outputs"}
 
 
@@ -139,8 +140,9 @@ def protected_state(locations: dict[str, Path], tree_digest) -> dict[str, str | 
 _PROBE = r"""
 import json, sys
 root = sys.argv[1]
-sys.path.insert(0, root + "/scripts")
-from shared import cleanup_state, maintenance, paths
+sys.path.insert(0, root + "/src")
+from act.runtime.maintenance import cleanup_state, maintenance
+from act.core import paths
 facts = {"repo_root": str(paths.REPO_ROOT), "maintenance_module": maintenance.__file__, "targets": {}, "offered": []}
 for asset_id in maintenance.ASSET_IDS:
     try:
@@ -235,8 +237,8 @@ def isolation_problems(facts: dict, *, copy: Path, scratch: Path, real_root: Pat
     if not state or not _inside(copy, Path(state)) or _reaches(real_root, Path(state)) or any(_reaches(t, Path(state)) for t in string_targets):
         problems.append(f"the maintenance state folder {state} is not the copy's own, outside every target")
     script = facts.get("coordinator_script", "")
-    if not _same(script, copy / "scripts" / "shared" / "cleanup_worker.py"):
-        problems.append(f"the cleanup helper {script} is not the copy's own scripts/shared/cleanup_worker.py")
+    if not _same(script, copy / "src" / "act" / "runtime" / "maintenance" / "cleanup_worker.py"):
+        problems.append(f"the cleanup helper {script} is not the copy's own src/act/runtime/maintenance/cleanup_worker.py")
     interpreter = facts.get("interpreter")
     if not interpreter:
         problems.append("the copy's code found no Python outside the copy for its helper")

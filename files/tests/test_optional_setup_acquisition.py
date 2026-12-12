@@ -29,15 +29,15 @@ from urllib.request import url2pathname
 import pytest
 
 import write_tripwire
-from shared import engine_env, kokoro_env, uv_runner
-from shared import optional_setup_protocol as proto
-from tts import model_assets as assets
-from tts import optional_setup as osu
-from tts import optional_setup_acquire as osa
-from tts import optional_setup_health as osh
-from tts import optional_setup_lifecycle as osl
-from tts import runtime_support
-from tts import setup_support
+from act.runtime.env import engine_env, kokoro_env, uv as uv_runner
+from act.runtime.setup import protocol as proto
+from act.runtime.setup import model_assets as assets
+from act.runtime.setup import planner as osu
+from act.runtime.setup import acquire as osa
+from act.runtime.setup import health as osh
+from act.runtime.setup import lifecycle as osl
+from act.runtime import support as runtime_support
+from act.runtime.setup import downloads as setup_support
 from test_optional_tts_setup import (ALL, K, SESSION, WHEEL, as_json, component, facts,  # noqa: F401
                                      install_kokoro, install_request, make_venv, own_base_python, probes_are_explicit,
                                      kokoro_engine, relink, run_main, sandbox, tiny_assets, tripwire, unit, world)
@@ -270,7 +270,7 @@ def test_the_production_roots_cover_both_environments_runtime_data_and_bundled_a
 
     roots = {Path(p) for p in conftest.PRODUCTION_WRITE_ROOTS}
     for must in (REPO / ".venv", REPO / ".venv-qwen3", REPO / "files" / "runtime-data",
-                 REPO / "files" / "Cloned-Voice-Uploads", REPO / "scripts" / "tts" / "data"):
+                 REPO / "src" / "act" / "resources" / "voices", REPO / "src" / "act" / "features" / "tts" / "engines"):
         assert must in roots
     assert write_tripwire._armed, "this module runs with the production tripwire armed"
     armed = {root for layer in write_tripwire._armed for root in layer}
@@ -330,7 +330,7 @@ def test_kokoro_alone_is_fetched_at_its_pinned_commit_verified_recorded_and_prov
     assert record["revision"] == kokoro.revision and set(record["files"]) == set(kokoro.files)
     (cmd,), (requirement,) = pip.commands, pip.requirements
     # v0.8.2 Phase 5C: uv installs it, offline and hash-checked, into the Kokoro engine's own environment.
-    from shared import kokoro_env, uv_runner
+    from act.runtime.env import kokoro_env, uv as uv_runner
 
     for flag in ("--no-deps", "--no-index", "--require-hashes", "--offline"):
         assert flag in cmd
@@ -348,7 +348,7 @@ def test_kokoro_alone_is_fetched_at_its_pinned_commit_verified_recorded_and_prov
 def test_the_spacy_install_holds_the_kokoro_runtime_lock_and_is_refused_while_a_worker_runs(world, server):
     """v0.8.2 Phase 5D (correcting 5C): installing the English model changes the Kokoro environment, so it takes the
     Kokoro runtime-use lock after staging the wheel. A worker blocks uv, and uv holds the lock until it returns."""
-    from shared import engine_lease
+    from act.runtime.env import leases as engine_lease
 
     worker = kokoro_env.hold_runtime_lock(world)  # what a running Kokoro worker holds
     pip = FakePip()
@@ -483,7 +483,7 @@ def test_a_plan_unit_serving_a_retired_component_is_refused_before_the_disk_netw
     """v0.9.0 P01-C (Qwen3) and P01-D (Chatterbox Turbo): whatever a plan or consent names, a unit that serves a removed
     component -- even beside a current one, even with a unit id and source the consent covers -- is refused in the
     engine policy's retired words before free space is measured, anything is fetched or a process starts."""
-    from shared import engine_policy
+    from act.runtime import engine_policy
 
     pip = FakePip(installed="3.8.0")
     plan = osu.plan_to_json(osu.plan([K], facts=local_facts(pip, KOKORO_HEALTHY)))
@@ -781,7 +781,7 @@ def fake_kokoro(monkeypatch):
     torch.cuda = types.SimpleNamespace(is_available=lambda: False)
     monkeypatch.setitem(sys.modules, "kokoro", kokoro)
     monkeypatch.setitem(sys.modules, "torch", torch)
-    from shared import espeak_data
+    from act.runtime.assets import espeak_data
 
     monkeypatch.setattr(espeak_data, "configure", lambda *a, **k: None)
     return built
@@ -801,7 +801,7 @@ def imported_as_on_this_host(name: str) -> types.ModuleType:
 
 
 def test_a_kokoro_pipeline_is_built_from_the_verified_local_files_only(world, fake_kokoro, monkeypatch):
-    kokoro_synth = imported_as_on_this_host("tts.kokoro_synth")
+    kokoro_synth = imported_as_on_this_host("act.features.tts.engines.kokoro")
 
     install_kokoro(world)
     monkeypatch.setattr(assets, "installed_version", lambda name: "3.8.0")
@@ -814,7 +814,7 @@ def test_a_kokoro_pipeline_is_built_from_the_verified_local_files_only(world, fa
 
 
 def test_a_missing_or_wrong_kokoro_file_is_refused_not_downloaded(world, fake_kokoro, monkeypatch):
-    kokoro_synth = imported_as_on_this_host("tts.kokoro_synth")
+    kokoro_synth = imported_as_on_this_host("act.features.tts.engines.kokoro")
 
     monkeypatch.setattr(assets, "installed_version", lambda name: "3.8.0")
     with pytest.raises(assets.AssetsUnavailable, match="Nothing was downloaded"):
@@ -832,7 +832,7 @@ def test_a_missing_or_wrong_kokoro_file_is_refused_not_downloaded(world, fake_ko
 
 
 def test_a_missing_english_model_is_refused_before_misaki_could_pip_install_it(world, fake_kokoro, monkeypatch):
-    kokoro_synth = imported_as_on_this_host("tts.kokoro_synth")
+    kokoro_synth = imported_as_on_this_host("act.features.tts.engines.kokoro")
 
     install_kokoro(world)
     downloads: list = []
@@ -847,7 +847,7 @@ def test_a_missing_english_model_is_refused_before_misaki_could_pip_install_it(w
 
 def test_a_refusal_is_not_mistaken_for_a_broken_engine(world, fake_kokoro, monkeypatch):
     """It is neither retried as a first-load Application Control block nor allowed to forget the dependency proof."""
-    kokoro_synth = imported_as_on_this_host("tts.kokoro_synth")
+    kokoro_synth = imported_as_on_this_host("act.features.tts.engines.kokoro")
 
     forgotten: list = []
     monkeypatch.setattr(kokoro_synth, "_forget_kokoro_proof", lambda: forgotten.append(1))
@@ -876,8 +876,8 @@ def test_no_production_module_reaches_a_lazy_download_entry_point():
     (v0.9.0 P01-D: chatterbox_synth.py, guarded here too, was removed with the engine.)"""
     banned = {"from_pretrained", "hf_hub_download", "snapshot_download", "download"}
     assert not (REPO / "scripts" / "tts" / "chatterbox_synth.py").exists()
-    for name in ("kokoro_synth.py", "model_assets.py"):
-        tree = ast.parse((REPO / "scripts" / "tts" / name).read_text(encoding="utf-8"))
+    for name in ("features/tts/engines/kokoro.py", "runtime/setup/model_assets.py"):
+        tree = ast.parse((REPO / "src" / "act" / name).read_text(encoding="utf-8"))
         called = {node.func.attr for node in ast.walk(tree)
                   if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
         called |= {node.func.id for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
@@ -899,7 +899,7 @@ def test_a_lock_is_read_without_ever_being_created(world):
         lock.release()
     assert osh.lock_held(path) is False
     # An engine's own conversion holds only that engine's voices (v0.9.0 P01-C: was a Qwen3 conversion; OmniVoice's).
-    from tts import omnivoice_runtime as ov
+    from act.features.tts.engines.omnivoice import runtime as ov
 
     ov.inference_lock_path().parent.mkdir(parents=True, exist_ok=True)
     inference = runtime_support.FileLock(ov.inference_lock_path())
@@ -950,7 +950,7 @@ def test_the_engine_probes_are_offline_bounded_and_tri_state(world):
     ok = runner_lines(['OK:{"english_model": true, "weights": true}'])
     assert osh.kokoro_health(world, cancel_check=lambda: False, runner=ok) == (True, "ok")
     (call,) = ok.calls
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     # v0.8.2 Phase 5C: Kokoro's probe runs in the Kokoro engine's own interpreter. (Until v0.9.0 P01-D Chatterbox
     # Turbo's probe was pinned here too, its cancel among them; the cancel is Kokoro's now.)
@@ -984,10 +984,10 @@ def test_the_worker_probes_exactly_the_chosen_local_engines(world, probes_are_ex
 
 def test_a_proved_broken_local_engine_gets_no_download(world, server):
     """v0.8.2 Phase 5C: Kokoro's packages are its own environment's, so a proved failure is a damaged engine the
-    consented install rebuilds (``shared.kokoro_env.build``, from the kept files) -- no model file is downloaded for it.
+    consented install rebuilds (``act.runtime.env.kokoro_env.build``, from the kept files) -- no model file is downloaded for it.
     Proved working afterwards it is verified; still proved broken, the install fails and verifies nothing. (Until
     v0.9.0 P01-D the still-broken engine was Chatterbox Turbo's, rebuilt beside a repaired Kokoro.)"""
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     install_kokoro(world)
     built: list = []
@@ -1215,7 +1215,7 @@ def test_exactly_one_terminal_result_whatever_the_acquirer_does(world, server):
                 acquirer(pip)):
         request = install_request([K], health=KOKORO_HEALTHY)
         path = proto.write_request(world, request)
-        import tts.optional_setup_worker as worker
+        import act.runtime.setup.worker as worker
         worker.main(["--request", str(path), "--result", str(path.with_name("result.json")), "--session", SESSION],
                     repo_root=world, home_check=lambda r: "", facts=local_facts(pip, KOKORO_HEALTHY), acquirer=acq,
                     health=lambda c: KOKORO_HEALTHY)

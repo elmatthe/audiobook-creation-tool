@@ -20,7 +20,7 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from shared import ui_theme  # noqa: E402
+from act.ui import theme as ui_theme  # noqa: E402
 import tk_gate  # noqa: E402
 
 REQUIRED_KEYS = {"mode", "family", "font_heading", "font_button",

@@ -1,4 +1,4 @@
-"""v0.9.0 P01-B — ``shared.venv_layout``'s nested-environment contract: separate prefixes, identity only at the final
+"""v0.9.0 P01-B — ``act.runtime.env.venv_layout``'s nested-environment contract: separate prefixes, identity only at the final
 path from a recorded base interpreter, and what a parent ``.venv`` holds under ``engines/``.
 
 Moved here, unchanged in what they assert, from ``test_qwen3_environment_layout.py`` (v0.7.0 P04A): they test the shared
@@ -22,8 +22,8 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap
-from shared import venv_layout as vl
+from act.runtime.bootstrap import bootstrap
+from act.runtime.env import venv_layout as vl
 
 from test_runtime_support import HOST_PLATFORM, make_junction
 

@@ -3,7 +3,7 @@ Converter / Metadata Editor (pure — no files, no ffmpeg)."""
 
 from __future__ import annotations
 
-from shared import metadata
+from act.media import metadata
 
 
 def test_ffmpeg_metadata_args_emits_only_nonempty_fields():
@@ -67,7 +67,7 @@ def test_chapter_track_samples_does_not_substitute_an_unrelated_streams_count():
     """An unreadable frame count on the real (``text``-tagged) chapter track
     must report unreadable (``None``), never silently pick up some other,
     unrelated data/subtitle stream's count instead — that would defeat the
-    truncation check :class:`~shared.metadata.ChapterStructure` exists for."""
+    truncation check :class:`~act.media.metadata.ChapterStructure` exists for."""
     streams = [
         # The actual chapter text track: present, but its frame count did not
         # parse (missing key here; a non-numeric string is equally covered).

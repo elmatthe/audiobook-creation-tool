@@ -26,8 +26,8 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared import book_workspace, output_paths
-from shared.book_workspace import (
+from act.core import book_workspace, output_paths
+from act.core.book_workspace import (
     BookJob,
     BookRunSnapshot,
     SharedMetadata,
@@ -35,7 +35,7 @@ from shared.book_workspace import (
     remove_book,
     set_shared_metadata,
 )
-from shared.importing import (
+from act.core.importing.importing import (
     IdFactory,
     ImportOptions,
     ImportedFile,
@@ -43,17 +43,17 @@ from shared.importing import (
     ImportRoot,
     Revision,
 )
-from shared.job_control import RunSnapshot
+from act.core.jobs import RunSnapshot
 
-from mp3 import mp3_plan as mp
-from mp3 import mp3_workflow as wf
-from mp3.mp3_plan import BookPlan, MP3Operation, PlanError, RunPlan, TrackPlan
+from act.features.mp3 import plan as mp
+from act.features.mp3 import workflow as wf
+from act.features.mp3.plan import BookPlan, MP3Operation, PlanError, RunPlan, TrackPlan
 
 from test_importing import make_config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "mp3" / "mp3_plan.py"
+UNIVERSAL = REPO_ROOT / "src"
+MODULE = UNIVERSAL / "act" / "features" / "mp3" / "plan.py"
 
 _IDS = IdFactory("plan-")
 
@@ -857,12 +857,12 @@ def test_the_planning_module_reaches_no_tk_media_or_controller():
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
     for banned in ("tkinter", "subprocess", "threading", "queue", "shutil", "mutagen",
-                   "PIL", "shared.ffmpeg_utils", "shared.subprocess_utils",
-                   "shared.job_ui", "shared.ui_theme", "shared.import_coordination",
-                   "mp3.mp3_tool", "shared.image_capabilities"):
+                   "PIL", "act.media.ffmpeg.utils", "act.runtime.process.subprocess_utils",
+                   "act.ui.job_ui", "act.ui.theme", "act.core.importing.import_coordination",
+                   "act.features.mp3.panel", "act.media.image_capabilities"):
         assert banned not in modules, banned
-    assert "shared.output_paths" in modules
-    assert "shared.book_workspace" in modules
+    assert "act.core.output_paths" in modules
+    assert "act.core.book_workspace" in modules
     called = {node.func.attr for node in ast.walk(tree)
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
     for forbidden in ("rmtree", "run", "Popen", "save", "write_bytes", "write_text",
@@ -893,7 +893,7 @@ def test_the_planning_module_declares_no_second_sanitiser_or_collision_loop():
 def test_the_planning_module_is_registered_as_an_adopter():
     from test_plan3_boundaries import ADOPTED
 
-    assert "mp3/mp3_plan.py" in ADOPTED
+    assert "act/features/mp3/plan.py" in ADOPTED
 
 
 def _tmp_filesystem_is_case_insensitive(tmp_path) -> bool:

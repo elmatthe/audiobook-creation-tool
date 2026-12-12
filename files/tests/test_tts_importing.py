@@ -59,11 +59,11 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import config as shared_config  # noqa: E402
-from shared import output_paths as op  # noqa: E402
-from shared import settings as app_settings  # noqa: E402
-from shared.import_coordination import ImportCoordinator, OutcomeStatus  # noqa: E402
-from shared.importing import (  # noqa: E402
+from act.core import config as shared_config  # noqa: E402
+from act.core import output_paths as op  # noqa: E402
+from act.core import settings as app_settings  # noqa: E402
+from act.core.importing.import_coordination import ImportCoordinator, OutcomeStatus  # noqa: E402
+from act.core.importing.importing import (  # noqa: E402
     ImportedFile,
     ProblemCategory,
     ScanOutcome,
@@ -72,7 +72,7 @@ from shared.importing import (  # noqa: E402
     scan_roots,
 )
 
-from tts import epub2tts_gui as panel_module  # noqa: E402
+from act.features.tts import panel as panel_module  # noqa: E402
 
 from test_import_coordination import (  # noqa: E402
     ControlledScanner,
@@ -84,7 +84,7 @@ from test_importing import make_config  # noqa: E402
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-PANEL_SOURCE = REPO_ROOT / "scripts" / "tts" / "epub2tts_gui.py"
+PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "tts" / "panel.py"
 
 #: Every wait here is bounded so a deadlock fails rather than hangs.
 WAIT = 5.0
@@ -380,8 +380,8 @@ def test_the_worker_is_handed_no_tk_object_and_no_live_import_state(
     stated as what it always meant: no Tk object and no live import state crosses
     the thread boundary.
     """
-    from shared import importing as shared_importing
-    from shared import job_ui
+    from act.core.importing import importing as shared_importing
+    from act.ui import job_ui
 
     chosen = sources(tmp_path / "books", "one.txt")
     panel = make_panel(choose_files=lambda: chosen)
@@ -446,7 +446,7 @@ def test_the_manager_snapshot_is_captured_before_the_worker_starts(
 
 
 def test_every_import_entry_point_is_fenced_to_the_owner_thread(make_panel):
-    from shared import job_ui
+    from act.ui import job_ui
 
     panel = make_panel()
     failures: list[Exception] = []
@@ -529,7 +529,7 @@ def test_add_files_goes_through_the_shared_direct_file_validation(
     make_panel, tmp_path, monkeypatch
 ):
     """TTS must not grow its own copy of ``validate_direct_files``."""
-    import shared.import_coordination as coordination
+    import act.core.importing.import_coordination as coordination
 
     seen: list[tuple] = []
     real = coordination.validate_direct_files
@@ -746,7 +746,7 @@ def test_the_import_cancel_never_touches_the_processing_run(make_panel, tmp_path
     """The two cancellation domains stay separate (drop §5.3).
 
     Phase 7 replaced the panel's processing ``threading.Event`` with the run's own
-    :class:`~shared.job_control.JobController`, so "the conversion cancel is
+    :class:`~act.core.jobs.JobController`, so "the conversion cancel is
     untouched" is now stated against that controller instead.
     """
     root = tmp_path / "Library"
@@ -1163,7 +1163,7 @@ def test_no_epub_type_can_be_selected_in_the_shared_options(make_panel):
 
 def test_the_internal_dispatch_boundary_still_refuses_an_epub(tmp_path):
     """Phase 5's engine gate, unchanged and not re-guarded here."""
-    from tts.epub2tts_edge.runner import run_conversion_job
+    from act.features.tts.edge.runner import run_conversion_job
 
     book = tmp_path / "novel.epub"
     book.write_bytes(b"PK\x03\x04not-really-an-epub")
@@ -1186,9 +1186,9 @@ class _Stubs:
         self.extracted: list[tuple[str, str]] = []
 
     def install(self, monkeypatch):
-        from tts import batch_convert
-        from tts import pdf_extractor
-        from tts.epub2tts_edge import runner
+        from act.features.tts.edge import batch_convert
+        from act.features.tts import pdf_extractor
+        from act.features.tts.edge import runner
 
         def run_conversion_job(sourcefile, **kwargs):
             self.conversion_jobs.append({"source": sourcefile, **kwargs})
@@ -1223,7 +1223,7 @@ class _Stubs:
     def install_kokoro(self, monkeypatch):
         import types
 
-        module = types.ModuleType("tts.kokoro_synth")
+        module = types.ModuleType("act.features.tts.engines.kokoro")
 
         def kokoro_file_to_mp3(source_path, output_mp3_path, voice_id, **kwargs):
             self.kokoro_calls.append({
@@ -1233,13 +1233,13 @@ class _Stubs:
             Path(output_mp3_path).write_bytes(b"audio")
 
         module.kokoro_file_to_mp3 = kokoro_file_to_mp3
-        monkeypatch.setitem(sys.modules, "tts.kokoro_synth", module)
+        monkeypatch.setitem(sys.modules, "act.features.tts.engines.kokoro", module)
         return self
 
 
 @pytest.fixture()
 def stubs(monkeypatch):
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
     monkeypatch.setattr(panel_module, "ensure_punkt", lambda: None)
@@ -1374,7 +1374,7 @@ def test_a_mixed_queue_runs_both_paths_in_one_run(
 def test_a_kokoro_voice_still_takes_the_kokoro_engine_for_both_provenances(
     make_panel, output_base, tmp_path, stubs, monkeypatch
 ):
-    from tts import voice_registry as vr
+    from act.features.tts import voices as vr
 
     stubs.install_kokoro(monkeypatch)
     kokoro = next(voice for voice in vr.VOICES if voice.backend == "kokoro")
@@ -1395,7 +1395,7 @@ def test_a_kokoro_voice_still_takes_the_kokoro_engine_for_both_provenances(
 def test_a_kokoro_pdf_still_goes_through_the_extractor_first(
     make_panel, output_base, tmp_path, stubs, monkeypatch
 ):
-    from tts import voice_registry as vr
+    from act.features.tts import voices as vr
 
     stubs.install_kokoro(monkeypatch)
     kokoro = next(voice for voice in vr.VOICES if voice.backend == "kokoro")
@@ -1432,9 +1432,9 @@ def test_the_worker_stops_at_the_existing_cancellation_checkpoint(
 
 def test_the_panel_reimplements_no_engine_and_changes_no_timing_default():
     """The engines are consumed, never copied, and their constants are untouched."""
-    from tts import batch_convert
-    from tts import voice_registry as vr
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import batch_convert
+    from act.features.tts import voices as vr
+    from act.features.tts.edge import epub2tts_edge as engine
 
     defined = {
         node.name for node in ast.walk(panel_tree())
@@ -1463,7 +1463,7 @@ def test_the_voice_dropdown_still_applies_a_timing_preset(make_panel):
     """v0.6.5 Phase 7 removed the per-voice pause/trim widgets; the two
     retained, user-editable Band 3 controls (rate/Kokoro speed) still take
     their per-voice default from the same registry preset."""
-    from tts import voice_registry as vr
+    from act.features.tts import voices as vr
 
     panel = make_panel()
     kokoro = next(voice for voice in vr.VOICES if voice.backend == "kokoro")
@@ -1487,7 +1487,7 @@ def test_a_non_default_voices_timing_preset_still_reaches_the_engine(
     (already proven by test_a_directly_added_file_still_reaches_the_rich_edge_
     engine, above), and it must still reach the engine with no widget in the
     path at all."""
-    from tts import voice_registry as vr
+    from act.features.tts import voices as vr
 
     andrew = vr.get_voice("Edge Male - Andrew (en-US)")
     assert andrew is not None
@@ -1510,9 +1510,9 @@ def test_a_non_default_voices_timing_preset_still_reaches_the_engine(
 
 def test_the_panel_composes_the_importer_and_the_pump():
     modules = imported_modules()
-    assert "shared.importing" in modules
-    assert "shared.import_coordination" in modules
-    assert "shared.job_ui" in modules
+    assert "act.core.importing.importing" in modules
+    assert "act.core.importing.import_coordination" in modules
+    assert "act.ui.job_ui" in modules
 
 
 def test_the_panel_reimplements_none_of_the_shared_foundation():
@@ -1536,7 +1536,7 @@ def test_the_job_control_vocabulary_is_consumed_and_never_reimplemented():
     is inverted rather than dropped: the panel must reach for the shared symbols and
     must define none of them itself.
     """
-    assert "shared.job_control" in imported_modules()
+    assert "act.core.jobs" in imported_modules()
     defined = {
         node.name for node in ast.walk(panel_tree())
         if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))

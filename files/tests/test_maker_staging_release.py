@@ -6,7 +6,7 @@ attempt kept an earlier Book's candidate that nothing could retry, and custom mo
 ``%TEMP%\\act-m4b-build-*`` folder that no record owned, so a killed Maker left it for good.
 
 Now the run's end removes everything its attempt cannot retry, ``MakerRun.abandon`` removes the rest when the panel lets
-go, and a custom build stages in an entry of the owned TTS work area (``shared.work_area``, kind ``maker``): listed with
+go, and a custom build stages in an entry of the owned TTS work area (``act.core.work_area``, kind ``maker``): listed with
 its owner before it exists, removed through handles that never follow a link, and recovered by the next run only once
 its owner is provably gone. Real tones through the real engine; published outputs and sources are checked every time.
 """
@@ -23,13 +23,13 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared.book_workspace import BookDisposition  # noqa: E402
-from shared.job_control import JobAction, JobState  # noqa: E402
+from act.core.book_workspace import BookDisposition  # noqa: E402
+from act.core.jobs import JobAction, JobState  # noqa: E402
 
-from m4b.maker import m4b_maker, m4b_maker_batch as batch  # noqa: E402
-from m4b.maker import m4b_maker_plan as mp  # noqa: E402
-from m4b.maker import m4b_maker_processing as proc  # noqa: E402
-from shared import work_area  # noqa: E402
+from act.features.m4b_maker import panel as m4b_maker, batch  # noqa: E402
+from act.features.m4b_maker import plan as mp  # noqa: E402
+from act.features.m4b_maker import processing as proc  # noqa: E402
+from act.core import work_area  # noqa: E402
 
 from test_m4b_maker_ui import (  # noqa: E402,F401 - v0.8.2: the M4B panels' preparation helpers
     ParkedProcessing,
@@ -84,10 +84,11 @@ def refuse_publication_of(monkeypatch, book_id: str) -> None:
 def refuse_numbering_of(monkeypatch, staged: Path) -> None:
     """Refuse only the batch's own Series Part write on *staged*; the engine's staging writes go through."""
     real = batch.metadata.write_m4b_tags
+    runner = Path(batch.__file__).resolve()
 
     def write(path, tags, *args, **kwargs):
         caller = sys._getframe(1).f_code.co_filename
-        if Path(path) == staged and Path(caller).name == "m4b_maker_batch.py":
+        if Path(path) == staged and Path(caller).resolve() == runner:
             raise OSError("the tag could not be written")
         return real(path, tags, *args, **kwargs)
 
@@ -338,7 +339,7 @@ import tempfile, time
 temp, barrier, scripts = sys.argv[1:4]
 tempfile.tempdir = temp
 sys.path.insert(0, scripts)
-from shared import work_area
+from act.core import work_area
 folder = work_area.new_folder("maker")
 staging = folder.path / "staging" / "Book"
 staging.mkdir(parents=True)

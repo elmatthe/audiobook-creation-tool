@@ -39,7 +39,7 @@ import pytest
 
 import routine_effects
 import test_close_during_work as shared_close
-from shared import child_ownership
+from act.runtime.process import ownership as child_ownership
 
 NATIVE = "native macOS only (D-90-1-R1): the POSIX close-during-work observer"
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE)
@@ -101,7 +101,7 @@ class Observer:
 
     def look(self) -> list[dict]:
         """The owned processes running now, as ``{"pid", "created", "image", "parent", "group"}``."""
-        from shared import child_guardian
+        from act.runtime.process import guardian as child_guardian
 
         pids = child_guardian._all_pids()
         if not pids:
@@ -180,7 +180,7 @@ def close_mac_app_during_work(work: Path, tool: str, inputs: list, *, arm: str, 
     facts = shared_close.Closed(tool=tool, arm=arm)
     config = work / "config.json"
     request = work / "close.request"
-    config.write_text(json.dumps({"work": str(work), "scripts": str(shared_close.SCRIPTS), "repo": str(shared_close.REPO_ROOT),
+    config.write_text(json.dumps({"work": str(work), "source_root": str(shared_close.SOURCE_ROOT), "repo": str(shared_close.REPO_ROOT),
                                   "tool": tool, "inputs": inputs, "arm": arm, "lifeline": True, "note_close_handler": True,
                                   "close_request": str(request)}), encoding="utf-8")
     token = uuid.uuid4().hex

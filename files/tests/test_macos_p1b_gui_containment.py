@@ -34,7 +34,8 @@ from pathlib import Path
 import pytest
 
 import routine_effects
-from shared import child_ownership, ffmpeg_utils
+from act.runtime.process import ownership as child_ownership
+from act.media.ffmpeg import utils as ffmpeg_utils
 
 NATIVE_P1B = "native macOS only (P1B): Aqua Tk 9 shell, POSIX containment and macOS filesystem checks"
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_P1B)

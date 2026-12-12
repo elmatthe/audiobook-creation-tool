@@ -42,14 +42,12 @@ VERBATIM_LIMIT = 6000
 
 
 def import_root() -> Path:
-    """The folder that holds the ``shared`` and ``tts`` packages (``scripts/Universal`` before checkpoint B1)."""
-    for candidate in (REPO_ROOT / "scripts", REPO_ROOT / "scripts" / "Universal"):
-        if (candidate / "shared" / "paths.py").is_file():
-            return candidate
-    raise RuntimeError("could not find the application's import root")
+    return REPO_ROOT / "src"
 
 
 def _ensure_importable() -> None:
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(1, str(REPO_ROOT))
     root = str(import_root())
     if root not in sys.path:
         sys.path.insert(0, root)
@@ -121,7 +119,7 @@ PDF_PAGE = (
 def corpus() -> dict[str, str]:
     """Name -> text for every characterization input (decoded text; files add a BOM where noted)."""
     _ensure_importable()
-    from tts import quality_corpus as qc
+    from scripts.tts import quality_corpus as qc
 
     inputs = {
         "structure": STRUCTURE,
@@ -209,8 +207,8 @@ def working_directory(path: Path):
 # --------------------------------------------------------------------------- #
 def collect_extraction() -> dict:
     _ensure_importable()
-    from tts import pdf_extractor as pdf
-    from tts.epub2tts_edge import runner
+    from act.features.tts import pdf_extractor as pdf
+    from act.features.tts.edge import runner
 
     out = {
         "clean_page_text": pdf._clean_page_text(PDF_PAGE),
@@ -268,7 +266,7 @@ def _edge_read_book(engine, book_contents: list[dict]) -> dict:
 
 def collect_edge_direct() -> dict:
     _ensure_importable()
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     engine._SENTENCE_TOKENIZER = None  # the cached tokenizer must be rebuilt from NLTK's own model, as in a fresh process
     out: dict = {
@@ -315,7 +313,7 @@ def collect_edge_direct() -> dict:
 # --------------------------------------------------------------------------- #
 def collect_edge_folder() -> dict:
     _ensure_importable()
-    from tts import batch_convert as bc
+    from act.features.tts.edge import batch_convert as bc
 
     # v0.7.0 P01C removed END_RECORDING_SILENCE_MS (the folder route's closing silence), so it is no longer recorded.
     out: dict = {"constants": {"chunk_target": bc.CHUNK_TARGET, "chunk_pause_ms": bc.CHUNK_PAUSE_MS}, "inputs": {}}
@@ -354,8 +352,8 @@ def collect_kokoro() -> dict:
     import numpy as np
 
     _ensure_importable()
-    from tts import kokoro_synth as ks
-    from tts import local_engine_worker as worker
+    from act.features.tts.engines import kokoro as ks
+    from act.features.tts.engines import local_worker as worker
 
     out: dict = {"constants": {"sample_rate": ks.SAMPLE_RATE}, "inputs": {}}
     with tempfile.TemporaryDirectory(prefix="speech_char_in_") as tmp:

@@ -8,8 +8,8 @@
 #  using a small setup window. EVERY time after that it just opens the app.
 #  Nothing is installed on the Mac itself: no Homebrew, no administrator
 #  password. All the real work lives in:
-#      scripts/shared/bootstrap_host_macos.sh   (the app's own Python)
-#      scripts/shared/bootstrap.py              (everything else)
+#      src/act/runtime/stage0/bootstrap_host_macos.sh   (the app's own Python)
+#      src/act/runtime/bootstrap/__main__.py              (everything else)
 # ============================================================================
 
 set -u
@@ -22,17 +22,17 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 #
 # When a quarantined download (this whole folder came from a browser/zip) is
 # opened straight from Finder, macOS may run THIS script from a temporary,
-# read-only randomized copy that contains only the .command file — its scripts/
+# read-only randomized copy that contains only the .command file — its application
 # program folder is NOT beside it. The old code then failed the cd into the
 # program folder and exited silently, which looked exactly like "Terminal
 # flashes, no window".
 #
-# The same "no scripts/ sibling" situation also happens if someone copies just
+# The same "missing bootstrap" situation also happens if someone copies just
 # the .command out on its own. In every such case we cannot find the app, so
 # show a clear, actionable message and KEEP THE WINDOW OPEN (no auto-close)
 # instead of dying silently.
 # ---------------------------------------------------------------------------
-if [ ! -d "$HERE/scripts" ]; then
+if [ ! -f "$HERE/src/act/runtime/bootstrap/__main__.py" ]; then
     translocated=no
     case "$HERE" in
         */AppTranslocation/*) translocated=yes ;;
@@ -74,9 +74,9 @@ fi
 
 cd "$HERE" || { echo "Could not enter the app folder."; exit 1; }
 
-BOOTSTRAP="scripts/shared/bootstrap.py"
+BOOTSTRAP="src/act/runtime/bootstrap/__main__.py"
 
-# The app's own Python: exactly the pinned build's folder (keep in step with scripts/shared/uv_runner.py and
+# The app's own Python: exactly the pinned build's folder (keep in step with src/act/runtime/env/uv.py and
 # env_paths.py; a test holds them together). v0.9.0 P03-B: the app's tools live in env/ (env/python, env/uv, env/cache).
 MANAGED_HOME="env/python/cpython-3.12.15-macos-aarch64-none"
 MANAGED_PY="$MANAGED_HOME/bin/python3.12"
@@ -163,7 +163,7 @@ if [ -e "env/.venv/bin/python" ] || [ -L "env/.venv/bin/python" ]; then
         # helper detached into its own session waits for this bash to exit, then
         # closes the window (matched by our tty) when nothing is running in it.
         launcher_tty="$(tty 2>/dev/null || true)"
-        nohup "$MANAGED_PY" "scripts/shared/close_terminal.py" "$launcher_tty" \
+        nohup "$MANAGED_PY" "src/act/runtime/macos/close_terminal.py" "$launcher_tty" \
             >/dev/null 2>&1 &
         disown 2>/dev/null || true
         exit 0
@@ -199,7 +199,7 @@ fi
 # ---------------------------------------------------------------------------
 # First run or repair: the app's OWN uv and Python (v0.8.2 Phase 4).
 #
-# Stage 0 (scripts/shared/bootstrap_host_macos.sh) proves, or downloads with
+# Stage 0 (src/act/runtime/stage0/bootstrap_host_macos.sh) proves, or downloads with
 # consent, verifies and installs with the pinned uv, a pinned standalone
 # CPython 3.12.15 inside this folder (env/python). That
 # interpreter -- never one found on PATH, never Homebrew's, never Apple's --
@@ -220,7 +220,7 @@ LINKED="$(linked_part files files/temp files/temp/bootstrap "$APP_PY_FILE" env e
           env/cache/mirror "env/cache/mirror/$MANAGED_BUILD" env/uv env/uv/uv env/uv/t env/uv/home env/python \
           "$MANAGED_HOME" "$MANAGED_HOME/bin" "$MANAGED_PY")" && refuse_linked "$LINKED"
 rm -f "$APP_PY_FILE"
-/bin/bash "scripts/shared/bootstrap_host_macos.sh" --out-file "$APP_PY_FILE"
+/bin/bash "src/act/runtime/stage0/bootstrap_host_macos.sh" --out-file "$APP_PY_FILE"
 STAGE0=$?
 APP_PY=""
 [ "$STAGE0" -eq 0 ] && [ -f "$APP_PY_FILE" ] && APP_PY="$(cat "$APP_PY_FILE")"

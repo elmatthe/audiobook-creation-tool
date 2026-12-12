@@ -25,9 +25,9 @@ from unittest.mock import patch
 
 import pytest
 
-from shared import child_ownership as co
-from shared import subprocess_utils as sp
-from shared.job_control import JobController
+from act.runtime.process import ownership as co
+from act.runtime.process import subprocess_utils as sp
+from act.core.jobs import JobController
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="POSIX containment is the Mac's")
 
@@ -48,9 +48,9 @@ def live(pid, start) -> bool:
 # --------------------------------------------------------------------------- 1
 
 def test_a_cancel_request_between_start_and_publication_reuses_the_retirement():
-    from shared.job_control import RunResult
-    from tts import epub2tts_gui as gui
-    from tts import local_engine_host as hosts
+    from act.core.jobs import RunResult
+    from act.features.tts import panel as gui
+    from act.features.tts.engines import local_host as hosts
 
     owner = co.Owner()
     host = hosts.WorkerHost("kokoro", sample_rate=24000,
@@ -193,8 +193,8 @@ def test_the_orderly_end_ends_a_start_stalled_after_its_guardian_was_lost():
 # --------------------------------------------------------------------------- 4
 
 def test_the_converters_contained_step_returns_within_c2_when_forced_stops_are_refused(tmp_path):
-    from m4b import m4b_continuous as mc
-    from m4b import m4b_execution as ex
+    from act.media.m4b import continuous as mc
+    from act.media.m4b import execution as ex
 
     root = tmp_path.resolve()
 
@@ -250,7 +250,7 @@ def test_a_worker_handed_over_is_given_to_the_owner_that_started_it():
     """Found while bisecting an order-dependent failure: ``process_containment.hand_over`` asked only the app window's owner,
     so a worker of another owner (OmniVoice's command-line route has its own) whose group was not confirmed ended was
     handed to nobody -- never reaped, and every later run of the process stayed unsettled."""
-    from shared import process_containment
+    from act.runtime.process import job as process_containment
 
     owner = co.Owner()
     try:

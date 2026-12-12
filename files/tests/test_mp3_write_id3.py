@@ -24,10 +24,11 @@ import pytest
 from PIL import Image
 from mutagen.id3 import APIC, COMM, ID3, TALB, TCOM, TCON, TIT2, TPE1, TRCK, TXXX, TYER
 
-from shared import book_workspace, ffmpeg_utils, output_paths
-from shared import subprocess_utils as sp
-from shared.book_workspace import BookJob, SharedMetadata, WorkspaceSnapshot
-from shared.importing import (
+from act.core import book_workspace, output_paths
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.runtime.process import subprocess_utils as sp
+from act.core.book_workspace import BookJob, SharedMetadata, WorkspaceSnapshot
+from act.core.importing.importing import (
     IdFactory,
     ImportOptions,
     ImportedFile,
@@ -35,13 +36,13 @@ from shared.importing import (
     ImportRoot,
     Revision,
 )
-from shared.job_control import FailureRecord, JobState, RunResult
+from act.core.jobs import FailureRecord, JobState, RunResult
 
-from artwork import mp3_artwork as art
-from mp3 import mp3_plan as mp
-from mp3 import mp3_processing as proc
-from mp3 import mp3_workflow as wf
-from mp3.mp3_processing import BookReport, WriteId3Report
+from act.media.artwork import mp3 as art
+from act.features.mp3 import plan as mp
+from act.features.mp3 import processing as proc
+from act.features.mp3 import workflow as wf
+from act.features.mp3.processing import BookReport, WriteId3Report
 
 from test_importing import make_config
 
@@ -49,8 +50,8 @@ pytestmark = pytest.mark.skipif(
     not ffmpeg_utils.have_ffmpeg(), reason="ffmpeg/ffprobe not available in this environment")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "mp3" / "mp3_processing.py"
+UNIVERSAL = REPO_ROOT / "src"
+MODULE = UNIVERSAL / "act" / "features" / "mp3" / "processing.py"
 
 _IDS = IdFactory("w-")
 
@@ -469,7 +470,7 @@ def test_a_combine_plan_is_refused_here(sources, reserve):
 
 
 def test_a_checkpoint_can_stop_the_run_between_tracks(sources, reserve):
-    from shared.cancellation import ConversionCancelled
+    from act.core.cancellation import ConversionCancelled
 
     made, entry = one_book_plan(sources, reserve, names=("a.mp3", "b.mp3", "c.mp3"))
     calls = {"n": 0}
@@ -514,7 +515,7 @@ def test_validation_refuses_the_wrong_frames(sources, reserve):
 
 
 def test_the_processing_module_owns_the_ffmpeg_helpers_and_the_panel_reexports_them():
-    from mp3 import mp3_tool
+    from act.features.mp3 import panel as mp3_tool
 
     tree = ast.parse(MODULE.read_text(encoding="utf-8"))
     declared = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
@@ -539,9 +540,9 @@ def test_the_processing_module_reaches_no_tk_controller_or_second_planner():
         elif isinstance(node, ast.ImportFrom):
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
-    for banned in ("tkinter", "threading", "queue", "shutil", "shared.job_ui",
-                   "shared.ui_theme", "shared.import_coordination", "mp3.mp3_tool",
-                   "shared.job_control.JobController"):
+    for banned in ("tkinter", "threading", "queue", "shutil", "act.ui.job_ui",
+                   "act.ui.theme", "act.core.importing.import_coordination", "act.features.mp3.panel",
+                   "act.core.jobs.JobController"):
         assert banned not in modules, banned
     declared = {node.name for node in ast.walk(tree)
                 if isinstance(node, (ast.FunctionDef, ast.ClassDef))}

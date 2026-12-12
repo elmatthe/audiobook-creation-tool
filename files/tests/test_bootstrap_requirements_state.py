@@ -36,7 +36,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from shared import bootstrap  # noqa: E402
+from act.runtime.bootstrap import bootstrap  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 

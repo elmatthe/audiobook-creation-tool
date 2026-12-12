@@ -18,12 +18,12 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap
+from act.runtime.bootstrap import bootstrap
 from ownership_support import record_environment
 from conftest import stand_in_for_setups_python_children  # noqa: E402  (v0.8.x P5-C: setup's child seam)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-STAGE_ZERO = REPO_ROOT / "scripts" / "shared" / "bootstrap_host.ps1"
+STAGE_ZERO = REPO_ROOT / "src" / "act" / "runtime" / "stage0" / "bootstrap_host.ps1"
 
 # Loaded by the child at startup: Tcl stays healthy, Tk initialisation fails the way a missing tk.tcl makes it fail.
 # ``tkinter.Tcl()`` is ``Tk(None, None, None, 0)`` -- the same class with useTk false -- so only useTk=True is broken.
@@ -191,8 +191,11 @@ def test_stage_zero_rejects_a_python_whose_tk_cannot_initialise(tmp_path):
             uv_runner.PYTHON_BUILD or not (base / "python.exe").is_file():
         pytest.skip("this checkout has no pinned uv and managed Python to copy")
     repo = tmp_path / "repo"
-    (repo / "scripts" / "shared").mkdir(parents=True)
-    shutil.copyfile(STAGE_ZERO, repo / "scripts" / "shared" / STAGE_ZERO.name)
+    # Stage 0 finds the repository from its own folder (four levels up since P04-B/C), so the copy stands exactly
+    # where the real one does: repo/src/act/runtime/stage0.
+    copied_stage_zero = repo / STAGE_ZERO.relative_to(REPO_ROOT)
+    copied_stage_zero.parent.mkdir(parents=True)
+    shutil.copyfile(STAGE_ZERO, copied_stage_zero)
     home = uv_runner.managed_python_home(repo)
     shutil.copytree(base, home, ignore=shutil.ignore_patterns("__pycache__", "*.pdb", "include", "libs", "Scripts"))
     uv_runner.uv_exe(repo).parent.mkdir(parents=True, exist_ok=True)  # env/uv, no longer beside the Python (P03-B)
@@ -203,7 +206,7 @@ def test_stage_zero_rejects_a_python_whose_tk_cannot_initialise(tmp_path):
     def stage_zero(name: str):
         out = tmp_path / f"{name}.txt"
         done = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                               str(repo / "scripts" / "shared" / STAGE_ZERO.name), "-OutFile", str(out), "-AssumeNo"],
+                               str(copied_stage_zero), "-OutFile", str(out), "-AssumeNo"],
                               capture_output=True, text=True, timeout=300)
         return done, out
 

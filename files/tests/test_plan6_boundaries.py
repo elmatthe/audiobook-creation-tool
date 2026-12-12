@@ -26,6 +26,7 @@ AST-inspection framework.
 from __future__ import annotations
 
 import ast
+import subprocess
 import dataclasses
 import hashlib
 
@@ -33,7 +34,7 @@ import pytest
 
 from test_plan3_boundaries import (
     REPO_ROOT,
-    SHARED,
+    SHARED_SOURCE, shared_source,
     UNIVERSAL,
     constructed_names,
     defined_names,
@@ -41,6 +42,7 @@ from test_plan3_boundaries import (
     parse,
     referenced_names,
 )
+import source_probe  # noqa: E402
 from source_probe import application_python_files  # noqa: E402
 
 # --------------------------------------------------------------------------- #
@@ -144,12 +146,12 @@ PHASE0_ALLOCATOR_HASH = \
 #: these values close that authorisation again behind it.
 PHASE6_PROMOTION_HASHES = {
     # Re-pinned once, deliberately, by v0.6.7 checkpoint B2: one docstring sentence now names the shim's new dotted
-    # path (``m4b.m4b_numbering``); no declaration changed. The previous digest was
+    # path (``act.core.numbering``); no declaration changed. The previous digest was
     # a959b6d7892f4b79f404fad4cc2f0dd6cec19ade493eb3eb2002c9d7c907a59b.
     "scripts/shared/numbering.py":
         "8d74816c8945c51d8a95be3ec5864581a651eb5a9d3345059b8a6e6438bd391f",
     # Re-pinned once, deliberately, by v0.6.7 checkpoint B2 (Plan 01B 5.1 Level 3): ``git mv`` from ``scripts/mp3_tools/``
-    # to ``scripts/m4b/``; the only content change is the docstring's dotted name ``m4b.m4b_numbering.SuccessNumbers``.
+    # to ``scripts/m4b/``; the only content change is the docstring's dotted name ``act.core.numbering.SuccessNumbers``.
     # The previous digest was 628183f668cc0501a62a759659d11708ecc3933a4b433dacfe6a0f7cd088b7f9.
     "scripts/m4b/m4b_numbering.py":
         "8085e2cd7b3acae2db8addbaffc0da483ce1a459953a6382161f38682ab988a1",
@@ -170,7 +172,7 @@ PHASE6_PROMOTION_HASHES = {
 FORBIDDEN_IMPORTS = (
     "tkinter", "threading", "queue", "asyncio", "multiprocessing",
     "subprocess", "socket", "urllib", "http", "requests",
-    "shared.output_paths", "shared.paths", "shutil", "os.path", "sysconfig",
+    "act.core.output_paths", "act.core.paths", "shutil", "os.path", "sysconfig",
 )
 
 #: Callables that would betray a concurrency primitive, a clock or process work.
@@ -240,7 +242,7 @@ PHASE8_NAMES = (
 
 
 def source_of(relative: str):
-    return parse(SHARED / relative)
+    return parse(shared_source(relative))
 
 
 def sample(code: str) -> ast.Module:
@@ -379,7 +381,7 @@ def import_sources_in(tree: ast.Module) -> dict[str, set[str]]:
     """Dotted module path -> the names taken from it. Full path, not just the root.
 
     ``{"shared"}`` would license a dependency on any shared module; the shim is
-    allowed exactly ``shared.numbering``, so the guard has to see the whole path.
+    allowed exactly ``act.core.numbering``, so the guard has to see the whole path.
     """
     sources: dict[str, set[str]] = {}
     for node in ast.walk(tree):
@@ -463,10 +465,13 @@ def test_the_data_layer_reaches_no_output_path_service(name):
 @pytest.mark.parametrize("name", DATA_LAYER)
 def test_the_data_layer_imports_no_tool_module(name):
     """``shared/`` may not depend on ``mp3/``, ``m4b/``, ``artwork/`` or ``tts/``; that inverts the layering."""
-    modules = imported_names(source_of(name))
-    for entry in modules:
-        assert entry.split(".")[0] not in ("mp3", "m4b", "artwork"), entry
-        assert not entry.split(".")[0] == "tts", entry
+    # P04-B/C R3: an act.* import reads as the package it came from (source_probe.legacy_import_roots), so the layering
+    # holds in the package as it did in scripts/; an act module with no reviewed pre-move identity is refused outright.
+    roots = {root for node in ast.walk(source_of(name)) for root in source_probe.legacy_import_roots(node)}
+    for root in roots:
+        assert root not in ("mp3", "m4b", "artwork"), root
+        assert not root == "tts", root
+        assert not root.startswith("act"), f"{root}: an act import without a reviewed pre-move identity"
 
 
 @pytest.mark.parametrize("name", DATA_LAYER)
@@ -509,7 +514,7 @@ def test_the_only_thing_taken_from_os_is_a_separator_constant(name):
 def test_the_data_layer_reuses_the_one_deep_freeze_and_defines_no_second():
     """Drop section 9: ``freeze_options`` is consumed, never re-implemented."""
     tree = source_of("book_workspace.py")
-    assert "shared.job_control.freeze_options" in imported_names(tree)
+    assert "act.core.jobs.freeze_options" in imported_names(tree)
     defined = defined_names(tree)
     for invented in ("freeze_options", "_freeze_value", "deep_freeze", "_deep_copy"):
         assert invented not in defined, invented
@@ -517,7 +522,7 @@ def test_the_data_layer_reuses_the_one_deep_freeze_and_defines_no_second():
 
 def test_the_data_layer_reuses_the_one_identifier_factory_and_defines_no_second():
     tree = source_of("book_workspace.py")
-    assert "shared.importing.IdFactory" in imported_names(tree)
+    assert "act.core.importing.importing.IdFactory" in imported_names(tree)
     defined = defined_names(tree)
     for invented in ("IdFactory", "IdGenerator", "next_id", "make_id"):
         assert invented not in defined, invented
@@ -526,8 +531,8 @@ def test_the_data_layer_reuses_the_one_identifier_factory_and_defines_no_second(
 def test_the_data_layer_reuses_the_one_file_list_type_and_defines_no_second():
     tree = source_of("book_workspace.py")
     modules = imported_names(tree)
-    assert "shared.importing.ImportedFileSnapshot" in modules
-    assert "shared.importing.Revision" in modules
+    assert "act.core.importing.importing.ImportedFileSnapshot" in modules
+    assert "act.core.importing.importing.Revision" in modules
     defined = defined_names(tree)
     for invented in ("ImportedFileSnapshot", "FileList", "Revision", "BookFiles"):
         assert invented not in defined, invented
@@ -574,7 +579,7 @@ def test_plan6_consumes_an_import_but_never_runs_one(name):
 def test_the_grouping_reuses_the_importers_natural_key(name):
     """One sort key in the project, applied where the importer applies it."""
     tree = source_of(name)
-    assert "shared.importing.natural_key" in imported_names(tree)
+    assert "act.core.importing.importing.natural_key" in imported_names(tree)
     defined = defined_names(tree)
     for invented in ("natural_key", "_natural_key", "_sort_key", "natural_sort"):
         assert invented not in defined, invented
@@ -589,7 +594,7 @@ def test_capture_goes_through_the_existing_plan3_capture_run(name):
     is what deep-freezes ``tool_options`` and duck-types the imported list.
     """
     tree = source_of(name)
-    assert "shared.job_control.capture_run" in imported_names(tree)
+    assert "act.core.jobs.capture_run" in imported_names(tree)
     assert "capture_run" in constructed_names(tree)
     # The type is named for annotations and isinstance checks, never instantiated.
     for node in ast.walk(tree):
@@ -653,7 +658,7 @@ def test_the_promoted_allocator_is_pure():
     **not** retired, and it was not weakened: the same allowlist and the same
     forbidden list, now pointed at the file that actually implements the counter.
     """
-    tree = parse(SHARED / ALLOCATOR)
+    tree = parse(shared_source(ALLOCATOR))
 
     assert import_roots_in(tree) <= ALLOCATOR_IMPORTS, import_roots_in(tree)
 
@@ -664,48 +669,39 @@ def test_the_promoted_allocator_is_pure():
 
 def test_the_promoted_allocator_knows_nothing_about_plan6():
     """It is handed an integer. Numbering must not learn what a book is."""
-    tree = parse(SHARED / ALLOCATOR)
+    tree = parse(shared_source(ALLOCATOR))
     seen = defined_names(tree) | referenced_names(tree) | imported_names(tree)
     for owned in ("BookJob", "WorkspaceSnapshot", "BookRunSnapshot", "book_workspace",
                   "SharedMetadata", "RunSnapshot", "capture_run", "book_id"):
         assert owned not in seen, owned
 
 
+def legacy_blob(relative: str) -> bytes:
+    """The previously pinned subject, read from the last legacy layout."""
+    return subprocess.check_output(["git", "show", f"45785a38661a8aa65850e0bee8791a8693667c7e:{relative}"],
+                                   cwd=REPO_ROOT)
+
+
 def test_the_allocator_declares_exactly_the_three_promoted_names():
-    """Three declarations moved, and nothing was invented on the way across.
-
-    ``shared/numbering.py`` has no ``__all__`` because the file it was moved from
-    had none: the promotion changed the module docstring and nothing else. The
-    shim, which is a new file, does declare one.
-    """
-    from m4b import m4b_numbering
-
-    promoted = {"NumberingError", "Tentative", "SuccessNumbers"}
-    assert top_level_declarations_in(parse(SHARED / ALLOCATOR)) == promoted
-    assert list(m4b_numbering.__all__) == ["NumberingError", "Tentative",
-                                           "SuccessNumbers"]
+    """The moved allocator still defines the three names promoted in Phase 6."""
+    assert top_level_declarations_in(parse(shared_source(ALLOCATOR))) == {"NumberingError", "Tentative", "SuccessNumbers"}
 
 
 def test_the_legacy_path_is_a_re_export_and_not_a_second_implementation():
-    """A wrapper or a subclass would be a fork with a shared docstring."""
-    tree = parse(UNIVERSAL / "m4b/m4b_numbering.py")
-
+    """The pre-move compatibility shim was a re-export and is now retired."""
+    path = "scripts/m4b/m4b_numbering.py"
+    tree = ast.parse(legacy_blob(path))
     assert defined_names(tree) == set(), defined_names(tree)
-    sources = import_sources_in(tree)
-
-    # Exactly ``shared.numbering`` — the module, not merely the ``shared`` root,
-    # which would have licensed a dependency on any shared module at all.
-    assert set(sources) == {"__future__", "shared.numbering"}, sources
-    assert sources["shared.numbering"] == {
-        "NumberingError", "Tentative", "SuccessNumbers"}, sources
+    assert import_sources_in(tree)["shared.numbering"] == {"NumberingError", "Tentative", "SuccessNumbers"}
+    assert not (REPO_ROOT / path).exists()
+    assert shared_source(ALLOCATOR).is_file()
 
 
 def test_both_import_paths_reach_the_very_same_objects():
-    from m4b import m4b_numbering
-    from shared import numbering
-
-    for name in ("NumberingError", "Tentative", "SuccessNumbers"):
-        assert getattr(m4b_numbering, name) is getattr(numbering, name), name
+    """The Converter binds the canonical allocator after the compatibility path retires."""
+    from act.core import numbering
+    from act.features.m4b_converter import panel
+    assert panel.m4b_numbering is numbering
 
 
 def test_the_promotion_changed_the_legacy_file_and_left_the_converter_alone():
@@ -716,9 +712,9 @@ def test_the_promotion_changed_the_legacy_file_and_left_the_converter_alone():
     never gave the Converter a numbering implementation of its own -- it still
     reaches the counter only through the legacy module the promotion re-exports.
     """
-    legacy = sha256_normalised(UNIVERSAL / "m4b/m4b_numbering.py")
+    legacy = hashlib.sha256(legacy_blob("scripts/m4b/m4b_numbering.py").replace(CRLF, LF)).hexdigest()
     assert legacy != PHASE0_ALLOCATOR_HASH, "the promotion did not happen"
-    tree = parse(UNIVERSAL / "m4b/converter/m4b_converter.py")
+    tree = parse(UNIVERSAL / "act/features/m4b_converter/panel.py")
     defined = {node.name for node in ast.walk(tree)
                if isinstance(node, (ast.ClassDef, ast.FunctionDef))}
     assert not {"SuccessNumbers", "Tentative", "NumberingError"} & defined
@@ -731,7 +727,7 @@ def test_the_promoted_state_is_pinned_where_the_promotion_left_it(relative):
 
     Content, not raw bytes — see :func:`sha256_normalised`.
     """
-    assert sha256_normalised(REPO_ROOT / relative) == PHASE6_PROMOTION_HASHES[relative]
+    assert hashlib.sha256(legacy_blob(relative).replace(CRLF, LF)).hexdigest() == PHASE6_PROMOTION_HASHES[relative]
 
 
 # --------------------------------------------------------------------------- #
@@ -744,7 +740,7 @@ def test_the_promoted_state_is_pinned_where_the_promotion_left_it(relative):
 
 
 def test_the_book_disposition_is_the_one_book_level_vocabulary():
-    from shared.book_workspace import BookDisposition
+    from act.core.book_workspace import BookDisposition
 
     assert [member.name for member in BookDisposition] == list(BOOK_DISPOSITIONS)
     tree = source_of("book_workspace.py")
@@ -758,7 +754,7 @@ def test_the_book_disposition_is_the_one_book_level_vocabulary():
 
 def test_plan3_item_status_was_not_widened_or_reused_as_a_book_vocabulary():
     """Plan 3's three answers stay three; a BookJob is not a Plan 3 item."""
-    from shared.job_control import ItemStatus
+    from act.core.jobs import ItemStatus
 
     assert [member.name for member in ItemStatus] == [
         "SUCCEEDED", "FAILED", "NOT_ATTEMPTED"]
@@ -789,7 +785,7 @@ def test_the_skip_reason_is_frozen_at_capture_and_never_re_derived():
 
 
 def test_there_is_one_stored_truth_about_the_skipped_books():
-    from shared.book_workspace import BookRunSnapshot
+    from act.core.book_workspace import BookRunSnapshot
 
     stored = {entry.name for entry in dataclasses.fields(BookRunSnapshot)}
     assert stored == {"runs", "skipped", "shared"}
@@ -799,9 +795,9 @@ def test_there_is_one_stored_truth_about_the_skipped_books():
 
 
 def test_the_result_composes_plan3_values_rather_than_replacing_them():
-    from shared import book_workspace
-    from shared import job_control
-    from shared.book_workspace import WorkspaceRunResult
+    from act.core import book_workspace
+    from act.core import jobs as job_control
+    from act.core.book_workspace import WorkspaceRunResult
 
     assert book_workspace.RunResult is job_control.RunResult
     assert book_workspace.RetryRequest is job_control.RetryRequest
@@ -840,7 +836,7 @@ def test_retry_availability_delegates_to_plan3_is_available():
     tree = source_of("book_workspace.py")
     node = one_function(tree, "can_retry_failed")
     assert "is_available" in constructed_names(node)
-    assert "shared.job_control.is_available" in imported_names(tree)
+    assert "act.core.jobs.is_available" in imported_names(tree)
     # The action/state table itself is never restated here.
     assert "_ACTION_STATES" not in referenced_names(tree)
 
@@ -868,7 +864,7 @@ def test_the_retry_path_never_reaches_the_allocator():
     """Phase 6 put the counter in the consumer's execution state. It stays there."""
     tree = source_of("book_workspace.py")
     modules = imported_names(tree)
-    assert "shared.numbering" not in modules
+    assert "act.core.numbering" not in modules
     assert not any(entry.split(".")[-1] == "numbering" for entry in modules), modules
     seen = referenced_names(tree) | defined_names(tree) | modules
     for allocator in ("SuccessNumbers", "Tentative", "NumberingError", "propose",
@@ -886,7 +882,7 @@ def test_no_controller_or_event_stream_is_built_here():
 
 
 def test_the_counts_are_derived_and_stored_nowhere():
-    from shared.book_workspace import WorkspaceRunResult
+    from act.core.book_workspace import WorkspaceRunResult
 
     stored = {entry.name for entry in dataclasses.fields(WorkspaceRunResult)}
     for derived in ("counts", "dispositions", "succeeded_count", "failed_count",
@@ -914,13 +910,13 @@ HARNESS = "manual_plan6_harness.py"
 
 
 def adapter_tree() -> ast.Module:
-    return parse(SHARED / ADAPTER)
+    return parse(shared_source(ADAPTER))
 
 
 @pytest.mark.parametrize("name", DATA_LAYER + (ALLOCATOR,))
 def test_the_model_layer_still_names_no_adapter_vocabulary(name):
     """Now the stronger claim: the adapter EXISTS, and the model still refuses it."""
-    tree = parse(SHARED / name)
+    tree = parse(shared_source(name))
     seen = defined_names(tree) | referenced_names(tree) | imported_names(tree)
     present = sorted(entry for entry in PHASE8_NAMES if entry in seen)
     assert present == [], (name, present)
@@ -929,15 +925,15 @@ def test_the_model_layer_still_names_no_adapter_vocabulary(name):
 @pytest.mark.parametrize("name", DATA_LAYER + (ALLOCATOR,))
 def test_no_model_module_imports_the_adapter(name):
     """The dependency runs one way. A model that imported its own UI is a cycle."""
-    modules = imported_names(parse(SHARED / name))
-    assert "shared.book_workspace_ui" not in modules, name
+    modules = imported_names(parse(shared_source(name)))
+    assert "act.ui.book_workspace_ui" not in modules, name
     assert not any(entry.split(".")[-1] == "book_workspace_ui" for entry in modules)
 
 
 def test_there_is_exactly_one_plan6_tk_adapter():
     """One module may touch Tk, and a second would be a second place to fix a bug."""
     touching = sorted(
-        path.name for path in SHARED.glob("*.py")
+        path.name for path in (shared_source(name) for name in SHARED_SOURCE)
         if any(entry.split(".")[0] == "tkinter"
                for entry in imported_names(parse(path))))
     assert ADAPTER in touching
@@ -951,7 +947,7 @@ def test_the_adapter_reaches_no_disk_process_network_or_output_service():
     for banned in ("os", "os.path", "pathlib", "subprocess", "shutil", "socket",
                    "urllib", "http", "requests", "threading", "queue", "asyncio",
                    "multiprocessing", "time", "datetime",
-                   "shared.output_paths", "shared.paths"):
+                   "act.core.output_paths", "act.core.paths"):
         assert banned not in modules, banned
     forbidden = {
         "sanitize_component", "sanitize_relative", "DestinationPlanner",
@@ -1066,7 +1062,8 @@ def test_no_component_subclasses_a_widget_or_a_universal_base_panel():
 
 def test_phases_one_to_eight_delivered_their_own_names_and_no_more():
     """Phase 8 added a module, and nothing at all to the model's surface."""
-    from shared import book_workspace, book_workspace_ui
+    from act.core import book_workspace
+    from act.ui import book_workspace_ui
 
     assert len(book_workspace.__all__) == 45, "Phase 8 adds no model name"
     assert book_workspace_ui.__all__ == [
@@ -1101,7 +1098,7 @@ def test_nothing_under_scripts_imports_the_manual_harness():
 
 
 def test_the_launcher_does_not_reference_the_harness_or_the_adapter():
-    tree = parse(UNIVERSAL / "launcher.py")
+    tree = parse(UNIVERSAL / "act/app/launcher.py")
     seen = referenced_names(tree) | imported_names(tree)
     for name in (HARNESS.removesuffix(".py"), "book_workspace_ui", "BookNavigator",
                  "SharedMetadataSurface"):
@@ -1109,7 +1106,7 @@ def test_the_launcher_does_not_reference_the_harness_or_the_adapter():
 
 
 def test_the_launcher_tool_registry_is_still_exactly_six():
-    tree = parse(UNIVERSAL / "launcher.py")
+    tree = parse(UNIVERSAL / "act/app/launcher.py")
     for node in ast.walk(tree):
         targets = (node.targets if isinstance(node, ast.Assign)
                    else [node.target] if isinstance(node, ast.AnnAssign) else [])
@@ -1156,8 +1153,8 @@ def test_the_harness_drives_the_production_model_and_adapter():
     tree = ast.parse(
         (REPO_ROOT / "files" / "tests" / HARNESS).read_text(encoding="utf-8"))
     modules = imported_names(tree)
-    assert "shared.book_workspace_ui" in modules
-    assert "shared.book_workspace" in modules
+    assert "act.ui.book_workspace_ui" in modules
+    assert "act.core.book_workspace" in modules
     seen = referenced_names(tree)
     for real in ("BookNavigator", "SharedMetadataSurface", "add_book",
                  "duplicate_book", "remove_book", "previous_book", "next_book",
@@ -1191,7 +1188,7 @@ def test_the_confirmation_policy_lives_in_the_harness_not_the_adapter():
 
 @pytest.mark.parametrize("code,expected", [
     ("import tkinter as tk\ndef f():\n    return tk.Tk()", "tkinter"),
-    ("from shared.job_ui import MainThreadGuard\n"
+    ("from act.ui.job_ui import MainThreadGuard\n"
      "class P:\n    guard = MainThreadGuard", "MainThreadGuard"),
     ("from shared import ui_theme\ndef f():\n    return ui_theme", "ui_theme"),
     ("class BookNavigator:\n    pass", "BookNavigator"),
@@ -1204,7 +1201,7 @@ def test_the_model_purity_guard_actually_detects_adapter_vocabulary(code, expect
 
 def test_the_model_purity_guard_passes_a_pure_value_layer():
     clean = sample(
-        "from shared.job_control import freeze_options\n"
+        "from act.core.jobs import freeze_options\n"
         "def options(book, shared):\n"
         "    return freeze_options(dict(book.configuration))\n")
     seen = defined_names(clean) | referenced_names(clean) | imported_names(clean)
@@ -1230,7 +1227,7 @@ def test_the_theme_literal_guard_actually_detects_a_new_token(code):
 
 def test_the_theme_literal_guard_passes_the_sanctioned_lookup():
     clean = sample(
-        "from shared.job_ui import style_name\n"
+        "from act.ui.job_ui import style_name\n"
         "def f(theme):\n    return style_name(theme, 'shared_label')\n")
     hexes = [node.value for node in ast.walk(clean)
              if isinstance(node, ast.Constant) and isinstance(node.value, str)
@@ -1277,7 +1274,7 @@ def test_the_reimplementation_guard_actually_detects_a_copied_projection(
 
 def test_the_reimplementation_guard_passes_a_call_to_the_model():
     clean = sample(
-        "from shared.book_workspace import disabled_fields\n"
+        "from act.core.book_workspace import disabled_fields\n"
         "def render(shared):\n    return disabled_fields(shared)\n")
     assert "disabled_fields" not in defined_names(clean)
     assert "disabled_fields" in constructed_names(clean)
@@ -1305,7 +1302,7 @@ def test_the_after_chain_guard_passes_a_push_driven_render():
 def test_no_plan6_model_module_has_grown_a_widget_or_a_theme_dependency():
     """The adapter is deliberately not in this list — owning widgets is its job."""
     for name in DATA_LAYER + (ALLOCATOR,):
-        tree = parse(SHARED / name)
+        tree = parse(shared_source(name))
         modules = imported_names(tree)
         for entry in modules:
             assert not entry.split(".")[0].lower().startswith("tkinter"), (name, entry)
@@ -1319,7 +1316,7 @@ def test_the_composition_stores_no_later_phase_state():
     the reason has to be frozen at capture. ``skipped_book_ids`` survives as a
     derived property, so the outward Phase 5 contract is unchanged.
     """
-    from shared.book_workspace import BookRunSnapshot
+    from act.core.book_workspace import BookRunSnapshot
 
     stored = {entry.name for entry in dataclasses.fields(BookRunSnapshot)}
     assert stored == {"runs", "skipped", "shared"}
@@ -1327,7 +1324,7 @@ def test_the_composition_stores_no_later_phase_state():
 
 def test_the_validity_seam_is_asked_and_never_stored():
     """A predicate in run state would be a live object a worker could be handed."""
-    from shared import book_workspace
+    from act.core import book_workspace
     import inspect
 
     source = inspect.getsource(book_workspace.capture_workspace_run)
@@ -1344,7 +1341,7 @@ def test_phases_one_to_seven_delivered_their_own_names_and_no_more():
     vocabulary. A ``SuccessNumbers`` re-exported from here would have made it one.
     Phase 7 added four names and no more.
     """
-    from shared import book_workspace
+    from act.core import book_workspace
 
     phase1 = {
         "BookContractError", "BookIdentityError", "BookConfigurationError",
@@ -1376,7 +1373,7 @@ def test_phases_one_to_seven_delivered_their_own_names_and_no_more():
 
 def test_capture_is_not_a_workspace_operation():
     """Capturing observes; it does not mutate, so it gains no operation member."""
-    from shared.book_workspace import WorkspaceOperation
+    from act.core.book_workspace import WorkspaceOperation
     values = {member.value for member in WorkspaceOperation}
     assert values == {"add", "duplicate", "remove", "previous", "next", "select",
                       "replace", "import", "shared_metadata"}
@@ -1435,14 +1432,14 @@ def test_the_mp3_tool_left_the_hash_gate_by_a_real_conversion():
     panels are still forbidden to name. A panel that merely changed a comment
     would pass the first half and fail the second.
     """
-    assert (sha256_as_checked_out_on_windows(UNIVERSAL / "mp3/mp3_tool.py")
+    assert (sha256_as_checked_out_on_windows(UNIVERSAL / "act/features/mp3/panel.py")
             != MP3_TOOL_PHASE0_HASH)
-    tree = parse(UNIVERSAL / "mp3/mp3_tool.py")
+    tree = parse(UNIVERSAL / "act/features/mp3/panel.py")
     names = referenced_names(tree) | imported_names(tree)
-    assert "shared.book_workspace" in imported_names(tree)
+    assert "act.core.book_workspace" in imported_names(tree)
     assert "WorkspaceSnapshot" in names
-    assert "shared.book_workspace_ui" in imported_names(tree)
-    assert "mp3.mp3_workflow" in imported_names(tree)
+    assert "act.ui.book_workspace_ui" in imported_names(tree)
+    assert "act.features.mp3.workflow" in imported_names(tree)
 
 
 def test_the_maker_left_the_hash_gate_by_a_real_conversion():
@@ -1453,16 +1450,16 @@ def test_the_maker_left_the_hash_gate_by_a_real_conversion():
     shared navigator/surface and hands its frozen plan to the Phase 5 runner.
     The Metadata Editor stays exactly as protected as before.
     """
-    assert (sha256_as_checked_out_on_windows(UNIVERSAL / "m4b/maker/m4b_maker.py")
+    assert (sha256_as_checked_out_on_windows(UNIVERSAL / "act/features/m4b_maker/panel.py")
             != MAKER_PHASE0_HASH)
-    tree = parse(UNIVERSAL / "m4b/maker/m4b_maker.py")
+    tree = parse(UNIVERSAL / "act/features/m4b_maker/panel.py")
     names = referenced_names(tree) | imported_names(tree)
-    assert "shared.book_workspace" in imported_names(tree)
+    assert "act.core.book_workspace" in imported_names(tree)
     assert "WorkspaceSnapshot" in names
-    assert "shared.book_workspace_ui" in imported_names(tree)
-    assert "m4b.maker.m4b_maker_workflow" in imported_names(tree)
-    assert "m4b.maker.m4b_maker_plan" in imported_names(tree)
-    assert "m4b.maker.m4b_maker_batch" in imported_names(tree)
+    assert "act.ui.book_workspace_ui" in imported_names(tree)
+    assert "act.features.m4b_maker.workflow" in imported_names(tree)
+    assert "act.features.m4b_maker.plan" in imported_names(tree)
+    assert "act.features.m4b_maker.batch" in imported_names(tree)
 
 
 def test_the_editor_left_the_hash_gate_by_a_real_conversion():
@@ -1473,16 +1470,16 @@ def test_the_editor_left_the_hash_gate_by_a_real_conversion():
     composes the shared navigator/surface and hands its frozen plan to the
     Phase 9 runner. With it, every consumer panel has left the gate.
     """
-    assert (sha256_as_checked_out_on_windows(UNIVERSAL / "m4b/metadata/m4b_metadata_editor.py")
+    assert (sha256_as_checked_out_on_windows(UNIVERSAL / "act/features/m4b_metadata/panel.py")
             != EDITOR_PHASE0_HASH)
-    tree = parse(UNIVERSAL / "m4b/metadata/m4b_metadata_editor.py")
+    tree = parse(UNIVERSAL / "act/features/m4b_metadata/panel.py")
     names = referenced_names(tree) | imported_names(tree)
-    assert "shared.book_workspace" in imported_names(tree)
+    assert "act.core.book_workspace" in imported_names(tree)
     assert "WorkspaceSnapshot" in names
-    assert "shared.book_workspace_ui" in imported_names(tree)
-    assert "m4b.metadata.m4b_metadata_workflow" in imported_names(tree)
-    assert "m4b.metadata.m4b_metadata_plan" in imported_names(tree)
-    assert "m4b.metadata.m4b_metadata_batch" in imported_names(tree)
+    assert "act.ui.book_workspace_ui" in imported_names(tree)
+    assert "act.features.m4b_metadata.workflow" in imported_names(tree)
+    assert "act.features.m4b_metadata.plan" in imported_names(tree)
+    assert "act.features.m4b_metadata.batch" in imported_names(tree)
 
 
 def test_the_plan5_converter_gate_is_empty():
@@ -1498,11 +1495,11 @@ def test_the_converter_left_the_hash_gate_by_a_real_conversion():
     persistent Activity view. A panel that merely changed a comment would pass
     the first half and fail the second.
     """
-    path = UNIVERSAL / "m4b/converter/m4b_converter.py"
+    path = UNIVERSAL / "act/features/m4b_converter/panel.py"
     assert sha256_as_checked_out_on_windows(path) != CONVERTER_PHASE0_HASH
     tree = parse(path)
     names = referenced_names(tree) | imported_names(tree)
-    assert "shared.appearance" in imported_names(tree) or "appearance" in names
+    assert "act.ui.appearance" in imported_names(tree) or "appearance" in names
     assert "register_listener" in names and "unregister_listener" in names
     assert "SummaryDetailsView" in names
 
@@ -1547,7 +1544,7 @@ def test_no_consumer_panel_names_any_plan6_vocabulary():
 
 
 def test_the_launcher_gained_no_seventh_tool_and_names_no_plan6_vocabulary():
-    tree = parse(UNIVERSAL / "launcher.py")
+    tree = parse(UNIVERSAL / "act/app/launcher.py")
     names = referenced_names(tree) | imported_names(tree)
     for owned in ("BookJob", "WorkspaceSnapshot", "book_workspace"):
         assert owned not in names, owned
@@ -1569,8 +1566,8 @@ def test_the_launcher_gained_no_seventh_tool_and_names_no_plan6_vocabulary():
     ("import queue", "queue"),
     ("import subprocess", "subprocess"),
     ("import socket", "socket"),
-    ("from shared import output_paths", "shared.output_paths"),
-    ("from shared.output_paths import DestinationPlanner", "shared.output_paths"),
+    ("from act.core import output_paths", "act.core.output_paths"),
+    ("from act.core.output_paths import DestinationPlanner", "act.core.output_paths"),
     ("import shutil", "shutil"),
 ])
 def test_the_import_guard_actually_detects_a_forbidden_import(code, expected):
@@ -1581,8 +1578,8 @@ def test_the_import_guard_actually_detects_a_forbidden_import(code, expected):
 def test_the_import_guard_passes_clean_code():
     """The other half: it must not flag what Plan 6 legitimately imports."""
     clean = sample(
-        "from shared.importing import IdFactory, ImportedFileSnapshot\n"
-        "from shared.job_control import freeze_options\n"
+        "from act.core.importing.importing import IdFactory, ImportedFileSnapshot\n"
+        "from act.core.jobs import freeze_options\n"
         "from dataclasses import dataclass\n"
         "from types import MappingProxyType\n"
     )
@@ -1693,9 +1690,9 @@ def test_the_filesystem_guard_is_not_fooled_by_a_field_named_like_a_call():
 
 
 @pytest.mark.parametrize("code,expected", [
-    ("from shared.importing import planning_groups\n"
+    ("from act.core.importing.importing import planning_groups\n"
      "def f(s):\n    return planning_groups(s)", "planning_groups"),
-    ("from shared.importing import PlanningGroups\n"
+    ("from act.core.importing.importing import PlanningGroups\n"
      "def f():\n    return PlanningGroups()", "PlanningGroups"),
 ])
 def test_the_planning_groups_guard_actually_detects_reuse(code, expected):
@@ -1711,13 +1708,13 @@ def test_the_planning_groups_guard_is_not_fooled_by_prose():
 
 
 @pytest.mark.parametrize("code,expected", [
-    ("from shared.import_coordination import ImportCoordinator\n"
+    ("from act.core.importing.import_coordination import ImportCoordinator\n"
      "def f(m):\n    return ImportCoordinator(m)", "ImportCoordinator"),
-    ("from shared.importing import scan_roots\n"
+    ("from act.core.importing.importing import scan_roots\n"
      "def f(r):\n    return scan_roots(r)", "scan_roots"),
-    ("from shared.importing import validate_direct_files\n"
+    ("from act.core.importing.importing import validate_direct_files\n"
      "def f(p):\n    return validate_direct_files(p)", "validate_direct_files"),
-    ("from shared.importing import ImportedFileManager\n"
+    ("from act.core.importing.importing import ImportedFileManager\n"
      "def f():\n    return ImportedFileManager()", "ImportedFileManager"),
 ])
 def test_the_import_execution_guard_actually_detects_running_an_import(code, expected):
@@ -1726,7 +1723,7 @@ def test_the_import_execution_guard_actually_detects_running_an_import(code, exp
 
 def test_the_import_execution_guard_passes_consuming_a_finished_snapshot():
     clean = sample(
-        "from shared.importing import ImportedFileSnapshot, natural_key\n"
+        "from act.core.importing.importing import ImportedFileSnapshot, natural_key\n"
         "def f(snapshot):\n"
         "    return sorted(snapshot.files, key=lambda e: natural_key(e.name))\n"
     )
@@ -1804,7 +1801,7 @@ def test_the_stored_effective_value_guard_detects_a_second_truth():
 @pytest.mark.parametrize("code,expected", [
     ("from m4b import m4b_numbering\n"
      "def f():\n    return m4b_numbering", "m4b_numbering"),
-    ("from shared.numbering import SuccessNumbers\n"
+    ("from act.core.numbering import SuccessNumbers\n"
      "def f(n):\n    return SuccessNumbers(n)", "SuccessNumbers"),
     ("class Tentative:\n    number: int", "Tentative"),
     ("def f(counter):\n    return counter.propose()", "propose"),
@@ -1833,7 +1830,7 @@ def test_the_phase_six_guard_passes_a_capture_that_allocates_nothing():
     "import threading\n",
     "from pathlib import Path\n",
     "import subprocess\n",
-    "from shared.book_workspace import BookJob\n",
+    "from act.core.book_workspace import BookJob\n",
     "import dataclasses\nimport time\n",
     "from __future__ import annotations\nimport tkinter as tk\n",
 ])
@@ -1878,7 +1875,7 @@ def test_the_allocator_vocabulary_guard_actually_detects_integration_code(
 
 
 @pytest.mark.parametrize("code,expected", [
-    ("from shared.numbering import SuccessNumbers as _S\n"
+    ("from act.core.numbering import SuccessNumbers as _S\n"
      "class SuccessNumbers(_S):\n    pass\n", "SuccessNumbers"),
     ("class SuccessNumbers:\n"
      "    def propose(self):\n        return 1\n", "SuccessNumbers"),
@@ -1895,22 +1892,22 @@ def test_the_re_export_guard_actually_detects_a_second_implementation(
 
 def test_the_re_export_guard_passes_a_genuine_re_export():
     clean = sample("from __future__ import annotations\n"
-                   "from shared.numbering import NumberingError, SuccessNumbers, "
+                   "from act.core.numbering import NumberingError, SuccessNumbers, "
                    "Tentative\n"
                    '__all__ = ["NumberingError", "Tentative", "SuccessNumbers"]\n')
     assert defined_names(clean) == set()
-    assert set(import_sources_in(clean)) == {"__future__", "shared.numbering"}
+    assert set(import_sources_in(clean)) == {"__future__", "act.core.numbering"}
 
 
 @pytest.mark.parametrize("code", [
     "from shared import numbering\n",
-    "import shared.numbering\nimport shared.book_workspace\n",
-    "from shared.numbering import SuccessNumbers\n"
-    "from shared.metadata import something\n",
+    "import act.core.numbering\nimport act.core.book_workspace\n",
+    "from act.core.numbering import SuccessNumbers\n"
+    "from act.media.metadata import something\n",
 ])
 def test_the_re_export_guard_rejects_anything_broader_than_the_one_module(code):
-    """``shared`` is not the allowed dependency; ``shared.numbering`` is."""
-    assert set(import_sources_in(sample(code))) != {"__future__", "shared.numbering"}
+    """``shared`` is not the allowed dependency; ``act.core.numbering`` is."""
+    assert set(import_sources_in(sample(code))) != {"__future__", "act.core.numbering"}
 
 
 def test_the_re_export_guard_sees_the_full_dotted_path_not_just_the_root():
@@ -1920,21 +1917,21 @@ def test_the_re_export_guard_sees_the_full_dotted_path_not_just_the_root():
 
 
 @pytest.mark.parametrize("code,expected", [
-    ("from shared.numbering import SuccessNumbers\n", {"SuccessNumbers"}),
-    ("from shared.numbering import NumberingError, SuccessNumbers, Tentative\n",
+    ("from act.core.numbering import SuccessNumbers\n", {"SuccessNumbers"}),
+    ("from act.core.numbering import NumberingError, SuccessNumbers, Tentative\n",
      {"NumberingError", "SuccessNumbers", "Tentative"}),
 ])
 def test_the_re_export_guard_records_which_names_were_taken(code, expected):
-    assert import_sources_in(sample(code))["shared.numbering"] == expected
+    assert import_sources_in(sample(code))["act.core.numbering"] == expected
 
 
 @pytest.mark.parametrize("code,expected", [
     ("import tkinter as tk\ndef f():\n    return tk.Tk()", "tkinter"),
     ("from tkinter import ttk\ndef f():\n    return ttk", "ttk"),
-    ("from shared.job_ui import MainThreadGuard\n"
+    ("from act.ui.job_ui import MainThreadGuard\n"
      "class P:\n    guard = MainThreadGuard", "MainThreadGuard"),
-    ("from shared.job_ui import LockGroup\ndef f():\n    return LockGroup", "LockGroup"),
-    ("from shared.ui_theme import style_tk_widget\n"
+    ("from act.ui.job_ui import LockGroup\ndef f():\n    return LockGroup", "LockGroup"),
+    ("from act.ui.theme import style_tk_widget\n"
      "def f(w):\n    return style_tk_widget(w)", "style_tk_widget"),
     ("class BookNavigator:\n    pass", "BookNavigator"),
     ("from shared import book_workspace_ui\n"
@@ -1949,7 +1946,7 @@ def test_the_phase_eight_guard_actually_detects_an_adapter(code, expected):
 def test_the_phase_eight_guard_passes_a_pure_value_layer():
     """Composing a result and describing a retry must not trip the adapter guard."""
     clean = sample(
-        "from shared.job_control import JobAction, JobState, is_available\n"
+        "from act.core.jobs import JobAction, JobState, is_available\n"
         "def can_retry(state, has_retryable):\n"
         "    return is_available(JobAction.RETRY_FAILED, state,\n"
         "                        has_retryable=has_retryable)\n"
@@ -2004,7 +2001,7 @@ def test_the_declaration_helper_finds_a_method_inside_a_class():
 
 
 @pytest.mark.parametrize("code", [
-    "from shared.job_control import RunSnapshot\n"
+    "from act.core.jobs import RunSnapshot\n"
     "def f(**kw):\n    return RunSnapshot(**kw)",
     "def build(**kw):\n    return RunSnapshot(snapshot_id='x', **kw)",
 ])
@@ -2019,7 +2016,7 @@ def test_the_direct_construction_guard_detects_a_bypassed_capture_run(code):
 
 def test_the_direct_construction_guard_passes_composition_by_delegation():
     clean = sample(
-        "from shared.job_control import RunSnapshot, capture_run\n"
+        "from act.core.jobs import RunSnapshot, capture_run\n"
         "def f(book, **kw):\n"
         "    snapshot = capture_run(files=book.files, **kw)\n"
         "    return isinstance(snapshot, RunSnapshot)\n"
@@ -2032,11 +2029,11 @@ def test_the_direct_construction_guard_passes_composition_by_delegation():
 
 
 @pytest.mark.parametrize("code,expected", [
-    ("from shared.job_control import JobController\n"
+    ("from act.core.jobs import JobController\n"
      "def f(r):\n    return JobController(r)", "JobController"),
-    ("from shared.job_control import JobEventStream\n"
+    ("from act.core.jobs import JobEventStream\n"
      "def f():\n    return JobEventStream", "JobEventStream"),
-    ("from shared.job_control import EtaEstimator\n"
+    ("from act.core.jobs import EtaEstimator\n"
      "def f():\n    return EtaEstimator", "EtaEstimator"),
 ])
 def test_the_controller_guard_actually_detects_run_machinery(code, expected):
@@ -2108,7 +2105,7 @@ def test_every_plan6_test_module_exists_and_is_collected(name):
 
 
 def release_tree() -> ast.Module:
-    return parse(SHARED / "release.py")
+    return parse(shared_source("release.py"))
 
 
 def test_the_packager_walks_exactly_one_tree_and_it_is_not_files():
@@ -2118,7 +2115,7 @@ def test_the_packager_walks_exactly_one_tree_and_it_is_not_files():
     working tree, so nothing on disk is walked to find what to package: its one listing names the root files, the
     engine projects' named manifests and locks (``ENGINE_PROJECT_FILES``, since v0.9.0 P03-A) and ``PACKAGED_TREE``.
     ``scripts/`` stays the only tree; ``env/`` contributes only its six named permanent files, never a folder."""
-    from shared import release
+    from scripts.shared import release
 
     tree = release_tree()
     walked = {ast.unparse(node.func.value) for node in ast.walk(tree)
@@ -2127,7 +2124,8 @@ def test_the_packager_walks_exactly_one_tree_and_it_is_not_files():
     assert walked == set(), walked
     listed = [ast.unparse(node) for node in ast.walk(tree)
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_tree_entries"]
-    assert listed == ["_tree_entries(repo_root, commit, [*named, *ENGINE_PROJECT_FILES, PACKAGED_TREE])"], listed
+    assert listed == ["_tree_entries(repo_root, commit, [RELOCATED_LAUNCHER])",
+                      "_tree_entries(repo_root, commit, [*named, *ENGINE_PROJECT_FILES, PACKAGED_TREE])"], listed
     # The engine entries are named files, not trees: exactly each engine project's manifest and lock below env/projects.
     assert release.ENGINE_PROJECT_FILES == ("env/projects/kokoro/pyproject.toml", "env/projects/kokoro/uv.lock",
                                             "env/projects/omnivoice/pyproject.toml",
@@ -2174,9 +2172,9 @@ def test_the_plan3_harness_is_excluded_the_same_way_and_always_was():
 
 def test_the_adapter_by_contrast_does_ship():
     """It is production, so it must be inside the packaged tree."""
-    adapter = SHARED / ADAPTER
-    assert (REPO_ROOT / "scripts") in adapter.parents
-    assert adapter in set((REPO_ROOT / "scripts").rglob("*.py"))
+    adapter = shared_source(ADAPTER)
+    assert (REPO_ROOT / "src" / "act") in adapter.parents
+    assert adapter in set((REPO_ROOT / "src" / "act").rglob("*.py"))
 
 
 # --------------------------------------------------------------------------- #
@@ -2255,7 +2253,7 @@ def test_the_chapter_key_is_the_harnesss_own_and_reaches_no_shared_layer():
         if isinstance(node, ast.Constant) and isinstance(node.value, str)}
     for name in DATA_LAYER + (ALLOCATOR,):
         assert "chapter_titles" not in {
-            node.value for node in ast.walk(parse(SHARED / name))
+            node.value for node in ast.walk(parse(shared_source(name)))
             if isinstance(node, ast.Constant) and isinstance(node.value, str)}, name
 
 
@@ -2277,8 +2275,8 @@ def test_the_harness_adds_no_m4b_or_chapter_writing_behaviour():
                             "probe", "convert", "export", "run", "Popen"):
         assert owned_elsewhere not in called, owned_elsewhere
     modules = imported_names(tree)
-    for banned in ("subprocess", "shared.metadata", "m4b.maker.m4b_maker",
-                   "m4b.converter.m4b_converter", "pydub", "mutagen"):
+    for banned in ("subprocess", "act.media.metadata", "act.features.m4b_maker.panel",
+                   "act.features.m4b_converter.panel", "pydub", "mutagen"):
         assert banned not in modules, banned
     declared = defined_names(tree)
     for invented in ("Chapter", "ChapterModel", "ChapterList", "ChapterPlan"):

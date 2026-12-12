@@ -17,11 +17,11 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import settings as app_settings  # noqa: E402
-from shared.job_control import JobState  # noqa: E402
+from act.core import settings as app_settings  # noqa: E402
+from act.core.jobs import JobState  # noqa: E402
 
-from m4b.maker import m4b_maker  # noqa: E402
-from m4b.maker import m4b_maker_processing as proc  # noqa: E402
+from act.features.m4b_maker import panel as m4b_maker  # noqa: E402
+from act.features.m4b_maker import processing as proc  # noqa: E402
 
 from test_m4b_maker_ui import (  # noqa: E402,F401 - v0.8.2: the M4B panels' preparation helpers
     ParkedProcessing,

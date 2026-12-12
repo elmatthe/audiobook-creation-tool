@@ -37,13 +37,15 @@ from tkinter import ttk
 
 import pytest
 
-# ``shared.paths`` must be imported at collection: the session-scoped log
+# ``act.core.paths`` must be imported at collection: the session-scoped log
 # sandbox in ``conftest.py`` redirects only modules already imported, and the
 # real launcher built below logs through it.
-from shared import appearance, ffmpeg_utils, paths, ui_theme  # noqa: F401
-from shared.job_control import JobState
+from act.ui import appearance, theme as ui_theme
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core import paths  # noqa: F401
+from act.core.jobs import JobState
 
-from mp3 import mp3_tool
+from act.features.mp3 import panel as mp3_tool
 import button_role_inventory as roles
 
 from test_import_coordination import RealThreads
@@ -134,7 +136,7 @@ def test_the_four_sections_are_the_family_b_hierarchy(make_panel):
 def test_every_mp3_button_takes_its_approved_outline_role(make_panel, tk_root):
     """Appendix A, MP3 Tool: all 23 controls, in Light and Dark; the four blue Book
     controls included (v0.8.1 Checkpoint B)."""
-    from shared.job_control import JobAction
+    from act.core.jobs import JobAction
     for value in (appearance.LIGHT, appearance.DARK):
         bundle = _bundle(tk_root, value)
         panel = make_panel(appearance_bundle=bundle)
@@ -459,7 +461,7 @@ SHELL_GEOMETRIES = {MINIMUM: "tight", ui_theme.DEFAULT_GEOMETRY: "tight",
 @pytest.fixture
 def fake_settings(monkeypatch):
     """In-memory launcher/appearance storage: no test touches settings.json."""
-    import launcher
+    import act.app.launcher as launcher
 
     store: dict = {}
 
@@ -479,7 +481,7 @@ def fake_settings(monkeypatch):
 
 
 def _fresh_shell(root, geometry):
-    import launcher
+    import act.app.launcher as launcher
 
     root.deiconify()
     app = launcher.LauncherApp(root)

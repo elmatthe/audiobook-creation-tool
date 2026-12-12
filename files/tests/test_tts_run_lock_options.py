@@ -13,7 +13,7 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared.job_control import ControlKind  # noqa: E402
+from act.core.jobs import ControlKind  # noqa: E402
 
 from test_tts_jobs import direct_panel, gated_stubs, wait_for  # noqa: E402,F401  (fixtures are collected by name)
 from test_tts_importing import WAIT, adopt_preparation, make_panel, output_base, tk_root  # noqa: E402,F401

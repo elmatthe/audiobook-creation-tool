@@ -31,9 +31,9 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from m4b.maker import m4b_maker_workflow as kwf  # noqa: E402
-from m4b.metadata import m4b_metadata_editor as editor  # noqa: E402
-from mp3 import mp3_workflow as mwf  # noqa: E402
+from act.features.m4b_maker import workflow as kwf  # noqa: E402
+from act.features.m4b_metadata import panel as editor  # noqa: E402
+from act.features.mp3 import workflow as mwf  # noqa: E402
 
 from test_import_coordination import ControlledScanner, RealThreads  # noqa: E402
 from test_import_readback import (  # noqa: E402,F401  (fixtures by name)

@@ -79,9 +79,10 @@ REQUIRED_PICTURES = ("first-run-choices", "first-run-both-ticked", "first-run-66
 _PROBE = r"""
 import json, sys
 root = sys.argv[1]
-sys.path.insert(0, root + "/scripts")
+sys.path.insert(0, root + "/src")
 import tkinter
-from shared import bootstrap, engine_policy
+from act.runtime.bootstrap import bootstrap
+from act.runtime import engine_policy
 facts = {
     "platform": sys.platform, "probe_interpreter": sys.executable, "probe_is_a_venv": sys.prefix != sys.base_prefix,
     "tk_version": tkinter.TkVersion, "repo_root": str(bootstrap.REPO_ROOT), "bootstrap_module": str(bootstrap.__file__),
@@ -114,7 +115,7 @@ def copy_facts(copy: Path, *, python: str | Path | None = None, env: dict | None
 #: (``app_python``) is judged against the interpreter the window runs on: the copy must name the same place inside itself.
 MUTABLE = {"virtual_environment": "env/.venv", "portable_binaries": "files/bin", "runtime_data": "files/runtime-data",
            "logs": "files/runtime-data/logs"}
-#: v0.8.2 Revision 51: the app's own base Python lives under the uv-managed install folder (``shared.uv_runner.python_install_dir``),
+#: v0.8.2 Revision 51: the app's own base Python lives under the uv-managed install folder (``act.runtime.env.uv.python_install_dir``),
 #: never ``files/runtime-data/python`` (v0.8.1 and earlier), which a candidate built by stage 0 does not have.
 #: v0.9.0 P03-B: ``env/python`` (``files/runtime-data/uv/python`` before).
 MANAGED_PYTHON_ROOT = ("env", "python")
@@ -123,12 +124,12 @@ MANAGED_PYTHON_ROOT = ("env", "python")
 def app_base_python(root: Path) -> Path:
     """The app's own base interpreter on a Mac: production's ``bootstrap.APP_PYTHON`` (``uv_runner.managed_python``), the pinned
     versioned install under ``env/python``, never uv's minor-version link and never what an older ``.venv`` was
-    built on. Its ``python_key`` is read from the checkout's own ``scripts/shared/uv_runner.py`` as data (its ``MACOS`` pins, by
+    built on. Its ``python_key`` is read from the checkout's own ``src/act/runtime/env/uv.py`` as data (its ``MACOS`` pins, by
     AST: no import, no process); a path that does not exist when that cannot be read. The preflight then judges the rest."""
     root = Path(root)
     missing = root.joinpath(*MANAGED_PYTHON_ROOT, "unreadable-pin", "bin", "python3.12")
     try:
-        tree = ast.parse((root / "scripts" / "shared" / "uv_runner.py").read_text(encoding="utf-8"))
+        tree = ast.parse((root / "src" / "act" / "runtime" / "env" / "uv.py").read_text(encoding="utf-8"))
     except (OSError, SyntaxError, ValueError):
         return missing
     keys = [keyword.value.value for node in tree.body if isinstance(node, ast.Assign) and len(node.targets) == 1
@@ -157,7 +158,7 @@ def isolation_problems(facts: dict, *, copy: Path, scratch: Path, real_root: Pat
         problems.append(f"the copy's own path goes through a link ({copy} is really {os.path.realpath(copy)})")
     if not _same(facts.get("repo_root", ""), copy):
         problems.append(f"the copy's code says its root is {facts.get('repo_root')}, not {copy}")
-    if not _same(facts.get("bootstrap_module", ""), copy / "scripts" / "shared" / "bootstrap.py"):
+    if not _same(facts.get("bootstrap_module", ""), copy / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py"):
         problems.append(f"the setup code that would run is {facts.get('bootstrap_module')}, not the copy's own bootstrap.py")
     mutable = facts.get("mutable", {})
     base = real_root.joinpath(*MANAGED_PYTHON_ROOT)

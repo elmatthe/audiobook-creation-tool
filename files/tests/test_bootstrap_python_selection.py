@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap  # noqa: E402
+from act.runtime.bootstrap import bootstrap  # noqa: E402
 
 
 class _Log:

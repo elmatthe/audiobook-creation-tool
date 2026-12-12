@@ -39,10 +39,10 @@ Image = pytest.importorskip("PIL.Image")
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from shared import appearance  # noqa: E402
-from shared import job_ui  # noqa: E402
+from act.ui import appearance  # noqa: E402
+from act.ui import job_ui  # noqa: E402
 
-from artwork import cover_resizer as cr  # noqa: E402
+from act.features.cover_image import panel as cr  # noqa: E402
 
 from test_cover_jobs import InlineRunner, output_base  # noqa: E402,F401
 from test_import_coordination import RecordingThreads  # noqa: E402
@@ -96,7 +96,7 @@ def make_panel(tk_root, output_base):
 
 def test_every_cover_button_takes_its_approved_outline_role(make_panel, tk_root):
     """Appendix A, Cover Image: all 13 controls, in Light and Dark (v0.8.1 Checkpoint B)."""
-    from shared.job_control import JobAction
+    from act.core.jobs import JobAction
     for value in (appearance.LIGHT, appearance.DARK):
         bundle = _bundle(tk_root, value)
         panel = make_panel(appearance_bundle=bundle)
@@ -305,7 +305,7 @@ def test_toggling_mid_run_leaves_the_running_resize_alone(make_panel, tk_root, o
     lands, and the sources are byte-identical."""
     import hashlib
 
-    from shared.job_control import JobState
+    from act.core.jobs import JobState
     from test_cover_jobs import (Gate, ThreadRunner, drain, import_files, make_image,
                                  run_dir_of, start, written_under)
 

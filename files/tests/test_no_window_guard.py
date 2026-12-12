@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO_ROOT / "scripts"
+SCRIPTS = REPO_ROOT / "src"
 CREATE_NO_WINDOW = 0x08000000
 CREATE_NEW_PROCESS_GROUP = 0x00000200
 
@@ -40,7 +40,7 @@ class Recorder(subprocess.Popen):
 
 subprocess.Popen = Recorder
 if sys.argv[2] == "guard":
-    from shared import subprocess_utils
+    from act.runtime.process import subprocess_utils
     subprocess_utils.install_no_window_guard()
     subprocess_utils.install_no_window_guard()
 for extra in ({}, {"creationflags": 0x00000200}):
@@ -77,7 +77,7 @@ def test_the_no_change_control_without_the_guard_nothing_hides_the_window():
 
 def test_the_launcher_installs_the_guard_before_it_imports_or_starts_anything():
     """The guard must be in place before pydub or edge-tts bind Popen, so it is the first thing launcher.main does."""
-    tree = ast.parse((SCRIPTS / "launcher.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SCRIPTS / "act/app/launcher.py").read_text(encoding="utf-8"))
     main = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "main")
     statements = [node for node in main.body if not isinstance(node, ast.Global)]
     first = statements[0]

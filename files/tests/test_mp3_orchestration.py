@@ -28,13 +28,15 @@ import pytest
 import tkinter as tk  # noqa: E402
 from tkinter import ttk  # noqa: E402
 
-from shared import ffmpeg_utils, job_control, job_ui  # noqa: E402
-from shared.book_workspace import (  # noqa: E402
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core import jobs as job_control
+from act.ui import job_ui  # noqa: E402
+from act.core.book_workspace import (  # noqa: E402
     BookDisposition,
     WorkspaceRunResult,
     retry_failed_books,
 )
-from shared.job_control import (  # noqa: E402
+from act.core.jobs import (  # noqa: E402
     ControlKind,
     JobAction,
     JobEventKind,
@@ -43,7 +45,7 @@ from shared.job_control import (  # noqa: E402
     is_locked,
 )
 
-from mp3 import mp3_plan, mp3_processing as proc, mp3_tool  # noqa: E402
+from act.features.mp3 import plan as mp3_plan, processing as proc, panel as mp3_tool  # noqa: E402
 
 from test_import_coordination import RealThreads  # noqa: E402
 from test_mp3_tool_ui import (  # noqa: E402,F401  (fixtures are collected by name)
@@ -62,10 +64,10 @@ pytestmark = pytest.mark.skipif(
     not ffmpeg_utils.have_ffmpeg(), reason="ffmpeg/ffprobe not available in this environment")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-PANEL_SOURCE = UNIVERSAL / "mp3" / "mp3_tool.py"
-ENGINE_SOURCE = UNIVERSAL / "mp3" / "mp3_processing.py"
-JOB_UI_SOURCE = UNIVERSAL / "shared" / "job_ui.py"
+UNIVERSAL = REPO_ROOT / "src"
+PANEL_SOURCE = UNIVERSAL / "act" / "features" / "mp3" / "panel.py"
+ENGINE_SOURCE = UNIVERSAL / "act" / "features" / "mp3" / "processing.py"
+JOB_UI_SOURCE = UNIVERSAL / "act" / "ui" / "job_ui.py"
 
 
 # --------------------------------------------------------------------------- #
@@ -862,7 +864,7 @@ def test_the_engine_seams_stay_tk_free_and_report_nothing_themselves():
             modules.add(node.module or "")
         elif isinstance(node, ast.Import):
             modules |= {alias.name for alias in node.names}
-    assert not any(m.startswith("tkinter") or m == "shared.job_ui" for m in modules)
+    assert not any(m.startswith("tkinter") or m == "act.ui.job_ui" for m in modules)
     assert "threading" not in modules and "queue" not in modules
     event = next(node for node in ast.walk(tree)
                  if isinstance(node, ast.ClassDef) and node.name == "ProcessingEvent")

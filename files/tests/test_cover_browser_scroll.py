@@ -33,8 +33,8 @@ from tkinter import ttk
 
 import pytest
 
-from artwork import cover_resizer
-from shared import ui_theme
+from act.features.cover_image import panel as cover_resizer
+from act.ui import theme as ui_theme
 
 from test_cover_browser import (  # noqa: F401 - fixtures are used by name
     RecordingRunner,
@@ -293,7 +293,7 @@ def test_the_browser_binds_the_wheel_locally_and_claims_nothing_global(
 
     Phase 14D narrowed what this may assert. The original wording — *no* global
     <MouseWheel> binding may exist anywhere, ever — was true of the browser but
-    false of the application: ``shared.ui_theme.enable_mousewheel`` deliberately
+    false of the application: ``act.ui.theme.enable_mousewheel`` deliberately
     takes the root's single wheel slot for as long as the pointer is inside a
     scrollable options form, which is how the Cover options column, the TTS
     options column and the M4B settings column all scroll. Asserting the

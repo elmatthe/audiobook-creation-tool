@@ -1,7 +1,7 @@
 """v0.9.0 P03-A: one environment path authority, the dependency projects under ``env/``, and which project may feed which
 environment.
 
-The authority (``shared.env_paths``) must work before any environment exists; every uv operation must name its project
+The authority (``act.runtime.env.env_paths``) must work before any environment exists; every uv operation must name its project
 and its environment independently, so a project can never be installed into another project's environment; and moving the
 manifests must change no dependency identity.
 """
@@ -18,11 +18,15 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 import pytest
 
 import source_probe
-from shared import env_paths, engine_env, maintenance, uv_runner
-from tts.engines import registry
+from act.runtime.env import env_paths, engine_env, uv as uv_runner
+from act.runtime.maintenance import maintenance
+from act.runtime import engines as registry
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO / "scripts"
+SOURCE_ROOT = REPO / "src"
+#: The authority's file (P04-B/C: moved from scripts/shared/env_paths.py).
+AUTHORITY = SOURCE_ROOT / "act" / "runtime" / "env" / "env_paths.py"
 PROJECTS = ("base", "kokoro", "omnivoice")
 
 
@@ -66,14 +70,14 @@ def test_the_authority_imports_alone_with_the_standard_library_only(tmp_path):
         "print(json.dumps({'foreign': [n for n in added if n not in sys.stdlib_module_names],\n"
         "                  'base': str(module.base_project('R'))}))\n"
     )
-    done = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", program, str(SCRIPTS / "shared" / "env_paths.py")],
+    done = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", program, str(AUTHORITY)],
                           capture_output=True, text=True, cwd=tmp_path, timeout=60)
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout) == {"foreign": [], "base": str(Path("R") / "env")}
 
 
 def test_the_authority_imports_nothing_of_the_application():
-    tree = ast.parse((SCRIPTS / "shared" / "env_paths.py").read_text(encoding="utf-8"))
+    tree = ast.parse(AUTHORITY.read_text(encoding="utf-8"))
     imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
     imported |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     assert imported == {"__future__", "re", "pathlib"}
@@ -120,6 +124,9 @@ def test_no_second_copy_of_a_manifest_or_lock_is_left_at_a_retired_place():
     retired = [REPO / "pyproject.toml", REPO / "uv.lock"]
     for key in ("kokoro", "omnivoice"):
         retired += [SCRIPTS / "tts" / "engines" / key / name for name in ("pyproject.toml", "uv.lock")]
+        # P04-B/C moved that engines folder into the package; nothing may have travelled with it.
+        retired += [SOURCE_ROOT / "act" / "features" / "tts" / "engines" / key / name
+                    for name in ("pyproject.toml", "uv.lock")]
     assert [path for path in retired if path.exists()] == []
 
 
@@ -141,14 +148,17 @@ def test_only_the_authority_spells_these_places():
              # v0.9.0 P03-B: the managed tooling
              "env/python", "env/uv", "env/cache", "env/cache/uv", "env/cache/mirror", "env/uv/t", "env/uv/home"}
     spelling = {}
-    for path in source_probe.application_python_files():
+    # P04-B/C: the application's source is the package under src/ plus the modules still kept under scripts/ (the
+    # same files the scan covered when everything was under scripts/). ``scripts/tts/engines`` stays the retired
+    # spelling of the engine projects' place; they now live under ``env/projects/``.
+    for path in [*source_probe.application_python_files(), *source_probe.RETAINED_SCRIPT_SOURCES]:
         found = {node.value for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
                  if isinstance(node, ast.Constant) and isinstance(node.value, str)
                  and (node.value in names
                       or node.value.startswith(("scripts/tts/engines", "env/projects/", "env/.venv")))}
         if found:
-            spelling[path.relative_to(SCRIPTS).as_posix()] = found
-    assert set(spelling) == {"shared/env_paths.py"}, spelling
+            spelling[path.relative_to(REPO).as_posix()] = found
+    assert set(spelling) == {AUTHORITY.relative_to(REPO).as_posix()}, spelling
 
 
 # --------------------------------------------------------------------------- #

@@ -9,7 +9,7 @@ model is ever touched — fast, deterministic, no network (plan Section 8).
 """
 from __future__ import annotations
 
-import tts.kokoro_synth as ks
+import act.features.tts.engines.kokoro as ks
 
 
 def test_get_pipeline_reuses_the_same_instance_per_lang_code(monkeypatch):

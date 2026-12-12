@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import ffmpeg_utils
+from act.media.ffmpeg import utils as ffmpeg_utils
 
 if not ffmpeg_utils.have_ffmpeg():  # pragma: no cover - environment guard
     pytest.skip("ffmpeg not available for pydub", allow_module_level=True)
@@ -21,7 +21,7 @@ ffmpeg_utils.configure_pydub()
 
 from pydub.generators import Sine  # noqa: E402
 
-import tts.batch_convert as bc  # noqa: E402
+import act.features.tts.edge.batch_convert as bc  # noqa: E402
 
 #: v0.7.0 P02B: the helper names each file ``<source-stem>-<display label>.mp3``; the default speaker is Steffan, and
 #: its registered label is written here as a literal so the test states the contract.
@@ -213,7 +213,7 @@ def test_an_unregistered_speaker_is_refused_label_or_not_and_nothing_is_created(
 
 
 def test_an_impossible_name_is_refused_before_any_synthesis(tmp_path, fake_synth):
-    from shared import output_paths
+    from act.core import output_paths
 
     inp = tmp_path / "in"
     inp.mkdir()
@@ -290,7 +290,7 @@ def test_only_a_scratch_folder_nobody_owns_any_more_is_stale(tmp_path, monkeypat
 
 def test_an_oversized_workers_request_is_bounded_and_logged(tmp_path, fake_synth, monkeypatch):
     """v0.7.1: the standalone helper uses the app's worker policy instead of starting one thread per request."""
-    from tts import worker_limits
+    from act.features.tts import worker_limits
 
     monkeypatch.setattr(worker_limits, "logical_cpus", lambda: 8)
     monkeypatch.setattr(worker_limits, "memory_info", lambda: worker_limits.MemoryInfo(64 * 1024 ** 3, 128 * 1024 ** 3))

@@ -8,11 +8,11 @@ import numpy as np
 import pytest
 from mutagen.id3 import ID3
 
-from m4b import m4b_continuous, m4b_execution, m4b_probe
-from m4b.m4b_chapters import ChapterSpan
-from m4b.converter.m4b_metadata import MetadataMode
-from m4b.converter.m4b_plan import ConversionMode
-from shared import ffmpeg_utils
+from act.media.m4b import continuous as m4b_continuous, execution as m4b_execution, probe as m4b_probe
+from act.media.m4b.chapters import ChapterSpan
+from act.features.m4b_converter.metadata import MetadataMode
+from act.features.m4b_converter.plan import ConversionMode
+from act.media.ffmpeg import utils as ffmpeg_utils
 from test_m4b_conversion_plan import direct, plan_for
 from test_m4b_nero_recovery import real_conflicting_book, run
 
@@ -115,7 +115,7 @@ def test_recovered_split_one_decode_matches_seeks_and_actual_source_samples(tmp_
 
 
 def test_cancel_after_recovered_navigation_write_publishes_nothing(tmp_path, monkeypatch):
-    from m4b import m4b_nero
+    from act.media.m4b import nero as m4b_nero
     _, item = planned(tmp_path)
     work = work_for(item, item.segments[0])
     stopped = False
@@ -136,7 +136,7 @@ def test_cancel_after_recovered_navigation_write_publishes_nothing(tmp_path, mon
 
 
 def test_failed_navigation_write_leaves_destination_and_retry_plan_intact(tmp_path, monkeypatch):
-    from m4b import m4b_nero
+    from act.media.m4b import nero as m4b_nero
     _, item = planned(tmp_path)
     work = work_for(item, item.segments[0])
     original = m4b_nero.write_recovered_chapters
@@ -158,7 +158,7 @@ def test_failed_navigation_write_leaves_destination_and_retry_plan_intact(tmp_pa
 
 
 def test_maximum_nero_navigation_reuses_header_without_moving_audio(tmp_path, monkeypatch):
-    from m4b import m4b_nero
+    from act.media.m4b import nero as m4b_nero
     _, item = planned(tmp_path)
     spans = tuple(ChapterSpan(order=i + 1, source_index=i, start=i * 6 / 255,
                               end=(i + 1) * 6 / 255, title='A' * 255) for i in range(255))

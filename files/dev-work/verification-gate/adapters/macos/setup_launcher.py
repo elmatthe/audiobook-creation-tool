@@ -60,7 +60,7 @@ def _load(name: str, path: Path):
     return module
 
 
-# The app launcher reads sys.argv[1] at import and puts the application's scripts/ (the copy's) first on sys.path.
+# The app launcher reads sys.argv[1] at import and puts the application's src/ (the copy's) first on sys.path.
 launcher = _load("act_macos_app_launcher_for_setup", HERE / "app_launcher.py")
 CONFIG = launcher.CONFIG
 _LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost", ""})
@@ -74,7 +74,7 @@ def main() -> int:
         with open(record, "a", encoding="utf-8") as sink:
             sink.write(json.dumps({"kind": kind, "at": time.monotonic(), **facts}) + "\n")
 
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     if (Path(bootstrap.REPO_ROOT).resolve() != app_root.resolve() or app_root.resolve() == REPO_ROOT.resolve()
             or REPO_ROOT.resolve() in app_root.resolve().parents):
@@ -124,7 +124,7 @@ def main() -> int:
 
     class SetupChannel(launcher.MacChannel):
         """The app launcher's channel, with one honest difference in how a picture is described. The application's windows are drawn in
-        the appearance ``shared.appearance`` holds (its setting); the first-run window never reads it, so it is drawn in the system's.
+        the appearance ``act.ui.appearance`` holds (its setting); the first-run window never reads it, so it is drawn in the system's.
         A picture's record states what AppKit drew, with its source, instead of an application setting this window does not have; the
         gate's review still compares that against the pixels."""
 

@@ -44,10 +44,10 @@ from unittest.mock import patch
 
 import pytest
 
-from shared import child_guardian as cg
-from shared import child_ownership as co
-from shared import subprocess_utils as sp
-from shared.job_control import JobController
+from act.runtime.process import guardian as cg
+from act.runtime.process import ownership as co
+from act.runtime.process import subprocess_utils as sp
+from act.core.jobs import JobController
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="POSIX containment is the Mac's")
 
@@ -129,8 +129,8 @@ def test_the_sweep_matches_an_exact_environment_entry_only():
 def _route(tmp_path, mode):
     """The reviewer's route probe: a stand-in worker run through the real ``run_worker`` and its real ``kill_tree``
     (OmniVoice's, the local engines' worker contract; v0.9.0 P01-C removed the Qwen3 route the probe also ran)."""
-    from tts import ffmpeg_watch
-    from tts import omnivoice_synth as synth
+    from act.features.tts.audio import ffmpeg_watch
+    from act.features.tts.engines.omnivoice import synth
 
     ctl = JobController("route", cancel_clock=time.monotonic)
     ctl.start()
@@ -236,7 +236,7 @@ def test_cancel_during_a_workers_finalization_is_acted_on_within_the_route_grace
 
 
 def test_a_contained_worker_spawn_carries_its_run():
-    from shared import process_containment
+    from act.runtime.process import job as process_containment
 
     owner = co.Owner()
     check = lambda: False  # noqa: E731 - the run's identity only
@@ -253,9 +253,9 @@ def test_a_contained_worker_spawn_carries_its_run():
 # --------------------------------------------------------------------------- 4
 
 def test_a_local_engine_retirement_in_progress_makes_the_run_failed():
-    from shared.job_control import RunResult
-    from tts import epub2tts_gui as gui
-    from tts import local_engine_host as hosts
+    from act.core.jobs import RunResult
+    from act.features.tts import panel as gui
+    from act.features.tts.engines import local_host as hosts
 
     owner = co.Owner()
     stub = HERE / "local_engine_stub.py"
@@ -341,7 +341,7 @@ def test_a_process_created_by_a_popen_that_raised_is_kept_retired_and_reported(t
 def test_a_lost_guardian_is_replaced_at_once_while_class_a_children_run():
     app_source = """
 import sys, time
-from shared import child_ownership as co
+from act.runtime.process import ownership as co
 o = co.Owner()
 worker = o.popen_python([sys.executable, '-c', 'import time; time.sleep(16)'])
 print(worker.pid, o.guardian_pid(), flush=True)
@@ -354,7 +354,7 @@ while o.guardian_pid() in (None,) and time.monotonic() < replaced:
 print('loss', o.degraded, flush=True)
 time.sleep(16)
 """
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT / "scripts"), os.environ.get("PYTHONPATH", "")]))
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT / "src"), os.environ.get("PYTHONPATH", "")]))
     with subprocess.Popen([sys.executable, "-B", "-c", app_source], env=env, stdout=subprocess.PIPE, text=True,
                           start_new_session=True) as app:
         worker, guardian = map(int, app.stdout.readline().split())
@@ -527,7 +527,7 @@ def test_a_stalled_permit_creation_never_holds_the_cancel_latch():
             finally:
                 allow.set()
                 launcher.join(4)
-        from shared.cancellation import ConversionCancelled
+        from act.core.cancellation import ConversionCancelled
 
         assert isinstance(result[0], ConversionCancelled), result
 
@@ -575,8 +575,8 @@ def test_bounded_call_returns_by_its_bound():
 # --------------------------------------------------------------------------- 11
 
 def test_the_converter_stops_a_contained_encoder_and_its_decoder_in_one_window(tmp_path):
-    from m4b import m4b_continuous as mc
-    from m4b import m4b_execution as ex
+    from act.media.m4b import continuous as mc
+    from act.media.m4b import execution as ex
 
     owner = co.Owner()
     controller = JobController("stream", cancel_clock=time.monotonic)
@@ -685,7 +685,7 @@ def test_an_illegal_environment_is_refused_before_anything_starts():
 
 @pytest.mark.parametrize("contained", [False, True], ids=["uncontained-released-order", "contained"])
 def test_the_converter_orders_cancelled_and_unreaped_by_containment(tmp_path, contained):
-    from m4b import m4b_execution as ex
+    from act.media.m4b import execution as ex
     from test_m4b_execution import book, whole_work
 
     book(tmp_path / "src", "Book.m4b")

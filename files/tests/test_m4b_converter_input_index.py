@@ -6,7 +6,7 @@ over: once per output in ``m4b_destinations.plan_outputs``, once more in ``m4b_p
 once per output again when ``m4b_execution.convert_segment`` writes it. A run of D outputs from N books cost
 3·D·(N+1) path resolutions (measured at fee286f: 250 whole books planned in 20.9 s, 1,000 in 348 s).
 
-Now one :class:`~shared.output_paths.InputIndex` (Checkpoint 1's, unchanged) serves the whole plan, built once over
+Now one :class:`~act.core.output_paths.InputIndex` (Checkpoint 1's, unchanged) serves the whole plan, built once over
 every frozen occurrence, and the Converter builds one more per attempt for execution. What these tests protect:
 
 1. **Same answers.** A one-shot oracle -- the fee286f check, every input normalised again per destination -- is put in
@@ -24,17 +24,17 @@ from pathlib import Path, PurePath
 
 import pytest
 
-from shared import output_paths
-from shared.importing import IdFactory, ImportedFile, ImportRoot, RootKind, capture_identity
-from shared.output_paths import DestinationPlanner, UnsafePathError
+from act.core import output_paths
+from act.core.importing.importing import IdFactory, ImportedFile, ImportRoot, RootKind, capture_identity
+from act.core.output_paths import DestinationPlanner, UnsafePathError
 
-from m4b import m4b_execution
-from m4b.converter import m4b_destinations, m4b_plan
-from m4b.converter.m4b_plan import ConversionMode, PlanOptions, assemble_plan
-from m4b.m4b_chapters import ChapterProbe, ProbeStatus, SourceChapter
-from m4b.converter.m4b_metadata import MetadataMode, SourceTags
-from m4b.m4b_probe import SourceReport
-from m4b.m4b_execution import ProcessResult, SegmentWork
+from act.media.m4b import execution as m4b_execution
+from act.features.m4b_converter import destinations as m4b_destinations, plan as m4b_plan
+from act.features.m4b_converter.plan import ConversionMode, PlanOptions, assemble_plan
+from act.media.m4b.chapters import ChapterProbe, ProbeStatus, SourceChapter
+from act.features.m4b_converter.metadata import MetadataMode, SourceTags
+from act.media.m4b.probe import SourceReport
+from act.media.m4b.execution import ProcessResult, SegmentWork
 
 # The Converter panel's production path, driven exactly as the conversion-plan module drives it.
 from test_m4b_conversion_plan import (  # noqa: F401 - pytest fixtures are found by name

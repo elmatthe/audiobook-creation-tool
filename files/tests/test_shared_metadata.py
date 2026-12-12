@@ -22,8 +22,8 @@ from types import MappingProxyType
 
 import pytest
 
-from shared import book_workspace
-from shared.book_workspace import (
+from act.core import book_workspace
+from act.core.book_workspace import (
     BLANK,
     BookContractError,
     BookJob,
@@ -48,7 +48,7 @@ from shared.book_workspace import (
     select_book,
     set_shared_metadata,
 )
-from shared.importing import IdFactory, Revision
+from act.core.importing.importing import IdFactory, Revision
 
 from test_book_grouping import scanned
 

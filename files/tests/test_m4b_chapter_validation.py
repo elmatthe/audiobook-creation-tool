@@ -28,8 +28,8 @@ from pathlib import Path
 
 import pytest
 
-from m4b import m4b_chapters
-from m4b.m4b_chapters import (
+from act.media.m4b import chapters as m4b_chapters
+from act.media.m4b.chapters import (
     ChapterProbe,
     ChapterUsability,
     ChapterValidation,
@@ -39,7 +39,25 @@ from m4b.m4b_chapters import (
     validate_chapters,
 )
 
+from source_probe import SRC, legacy_import_roots
+
 MODULE_PATH = Path(m4b_chapters.__file__)
+PANEL_PATH = SRC / "act" / "features" / "m4b_converter" / "panel.py"
+
+
+def imported_modules(path: Path) -> set[str]:
+    """Every module an import statement in ``path`` names: ``from a.b import c`` counts as ``a.b`` and ``a.b.c``.
+
+    P04-B/C: ``m4b_chapters`` named every import of this module in the source text; the moved module is imported as
+    ``from act.media.m4b import chapters``, which that token does not match."""
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module)
+            names |= {f"{node.module}.{alias.name}" for alias in node.names}
+    return names
 
 
 def chapters(*starts: float) -> tuple[SourceChapter, ...]:
@@ -334,13 +352,13 @@ def test_validation_is_deterministic():
 
 
 def _imported_roots() -> set[str]:
+    """Pre-move top-level names (P04-B/C): an ``act.core`` import still reads as ``shared``, not as ``act``."""
     tree = ast.parse(MODULE_PATH.read_text(encoding="utf-8"), filename=str(MODULE_PATH))
     roots: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            roots.update(a.name.split(".")[0] for a in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            roots.add(node.module.split(".")[0])
+        if isinstance(node, ast.Import) or (
+                isinstance(node, ast.ImportFrom) and node.module and node.level == 0):
+            roots |= legacy_import_roots(node)
     return roots
 
 
@@ -388,14 +406,14 @@ def test_the_converter_panel_still_delegates_this_layer():
     owns no chapter logic of its own" rather than "nothing has adopted this
     yet".
     """
-    panel = MODULE_PATH.parent / "converter" / "m4b_converter.py"
-    source = panel.read_text(encoding="utf-8")
+    source = PANEL_PATH.read_text(encoding="utf-8")
     assert "m4b_chapters" not in source
     assert "validate_chapters" not in source
+    assert "act.media.m4b.chapters" not in imported_modules(PANEL_PATH)
 
 
 def test_shared_ffmpeg_utils_still_has_no_chapter_or_validation_vocabulary():
-    from shared import ffmpeg_utils
+    from act.media.ffmpeg import utils as ffmpeg_utils
 
     shared_source = Path(ffmpeg_utils.__file__).read_text(encoding="utf-8")
     for name in ("ChapterProbe", "ChapterValidation", "validate_chapters",
@@ -405,9 +423,10 @@ def test_shared_ffmpeg_utils_still_has_no_chapter_or_validation_vocabulary():
 
 
 def test_the_metadata_chapter_title_helper_is_still_untouched():
-    from shared import metadata
+    from act.media import metadata
 
     metadata_source = Path(metadata.__file__).read_text(encoding="utf-8")
     assert "m4b_chapters" not in metadata_source
+    assert "act.media.m4b.chapters" not in imported_modules(Path(metadata.__file__))
     assert "validate_chapters" not in metadata_source
     assert callable(metadata.read_chapter_titles)

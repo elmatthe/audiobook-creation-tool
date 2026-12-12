@@ -55,13 +55,13 @@ import pytest
 # Imported outright rather than through ``importorskip``: Plan 5 is fail-loud.
 import tkinter as tk
 
-from shared import config  # noqa: E402
-from shared import job_control as jc  # noqa: E402
-from shared import job_ui  # noqa: E402
-from shared import output_paths  # noqa: E402
+from act.core import config  # noqa: E402
+from act.core import jobs as jc  # noqa: E402
+from act.ui import job_ui  # noqa: E402
+from act.core import output_paths  # noqa: E402
 
-from m4b.converter import m4b_converter
-from m4b import m4b_execution  # noqa: E402
+from act.features.m4b_converter import panel as m4b_converter
+from act.media.m4b import execution as m4b_execution  # noqa: E402
 
 from test_import_coordination import RecordingThreads  # noqa: E402
 from test_importing import make_config  # noqa: E402
@@ -75,7 +75,7 @@ from test_m4b_conversion_plan import (  # noqa: E402
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-PANEL_SOURCE = REPO_ROOT / "scripts" / "m4b" / "converter" / "m4b_converter.py"
+PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "panel.py"
 
 #: Every wait here is bounded, so a deadlock fails rather than hangs.
 WAIT = 5.0
@@ -1518,16 +1518,16 @@ def test_phase_eleven_arrived_and_phase_twelve_did_not():
     numbering allocator and Retry Failed.
     """
     tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    # P04-B/C: ``from m4b.converter import m4b_plan`` is ``from act.features.m4b_converter import plan as m4b_plan``
+    # now, so the module bound by a ``from package import module`` is named by its dotted path, not its old file name.
     modules: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             modules |= {alias.name for alias in node.names}
-        elif isinstance(node, ast.ImportFrom):
-            for alias in node.names:
-                modules.add(alias.name)
-            if node.module:
-                modules.add(node.module)
-    for required in ("m4b_plan", "m4b_probe", "m4b_metadata", "m4b_execution"):
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            modules |= {f"{node.module}.{alias.name}" for alias in node.names}
+    for required in ("act.features.m4b_converter.plan", "act.media.m4b.probe",
+                     "act.features.m4b_converter.metadata", "act.media.m4b.execution"):
         assert required in modules, required
 
     body = named(tree)

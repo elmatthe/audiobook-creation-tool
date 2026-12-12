@@ -21,15 +21,15 @@ from pathlib import Path, PurePath
 import pytest
 from PIL import Image
 
-from shared import image_capabilities
+from act.media import image_capabilities
 
-from artwork import mp3_artwork as art
-from mp3 import mp3_plan as mp
-from artwork.mp3_artwork import Artwork, ArtworkError
+from act.media.artwork import mp3 as art
+from act.features.mp3 import plan as mp
+from act.media.artwork.mp3 import Artwork, ArtworkError
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "artwork" / "mp3_artwork.py"
+UNIVERSAL = REPO_ROOT / "src"
+MODULE = UNIVERSAL / "act" / "media" / "artwork" / "mp3.py"
 
 
 def sha(path: Path) -> str:
@@ -89,9 +89,9 @@ def test_the_service_declares_no_capability_list_of_its_own():
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
     assert "pillow_heif" not in modules, "the optional import belongs to the shared probe"
-    assert "shared.image_capabilities" in modules
-    for banned in ("tkinter", "subprocess", "threading", "shutil", "shared.ffmpeg_utils",
-                   "shared.job_ui", "shared.output_paths", "mp3.mp3_tool"):
+    assert "act.media.image_capabilities" in modules
+    for banned in ("tkinter", "subprocess", "threading", "shutil", "act.media.ffmpeg.utils",
+                   "act.ui.job_ui", "act.core.output_paths", "act.features.mp3.panel"):
         assert banned not in modules, banned
 
 
@@ -351,10 +351,10 @@ def test_preview_of_an_undecodable_file_raises_the_same_error(tmp_path):
 
 
 def test_artwork_is_loaded_from_the_frozen_book_plan_value(tmp_path):
-    from shared import book_workspace, output_paths
-    from shared.importing import (IdFactory, ImportOptions, ImportedFile,
+    from act.core import book_workspace, output_paths
+    from act.core.importing.importing import (IdFactory, ImportOptions, ImportedFile,
                                   ImportedFileSnapshot, ImportRoot, Revision)
-    from mp3 import mp3_workflow as wf
+    from act.features.mp3 import workflow as wf
     from test_importing import make_config
 
     ids = IdFactory("art-")

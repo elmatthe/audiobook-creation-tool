@@ -31,7 +31,7 @@ from pathlib import Path
 import pytest
 
 import source_probe
-from shared import env_paths, uv_runner
+from act.runtime.env import env_paths, uv as uv_runner
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SRC = REPO_ROOT / "src"
@@ -142,12 +142,17 @@ def test_the_package_initializers_import_and_define_nothing():
     assert PACKAGE / "__init__.py" in initializers and len(initializers) >= 2
     for path in initializers:
         body = ast.parse(path.read_text(encoding="utf-8")).body
+        if path == PACKAGE / "__init__.py":
+            version_import = body.pop()
+            assert ast.unparse(version_import) == "from act.core.version import VERSION as __version__"
         assert len(body) == 1 and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
             and isinstance(body[0].value.value, str), path.relative_to(REPO_ROOT).as_posix()
 
 
 def test_the_process_entries_import_only_the_standard_library_and_act():
     for relative in source_probe.PROCESS_ENTRIES:
+        if relative.startswith("act/features/"):
+            continue  # feature CLIs and isolated engine workers may load their installed dependencies
         tree = ast.parse((SRC / relative).read_text(encoding="utf-8"))
         roots = {alias.name.partition(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import)
                  for alias in node.names}
@@ -332,17 +337,24 @@ def test_an_act_already_imported_from_elsewhere_is_refused(copy):
 # The real entry (P04-A: not active; refuses clearly, writes nothing)
 # --------------------------------------------------------------------------- #
 def test_the_real_entry_refuses_clearly_as_a_script_and_as_python_m_act():
-    """``src/act/__main__.py`` run as a script under ``-I -B`` and as ``python -m act`` from ``src/`` (the developer
-    invocation): exit status 2 with the message naming the supported launchers, nothing started, nothing written."""
+    """The real file and module entries delegate to the same GUI main and propagate its status."""
+    code = """
+import runpy, sys, types
+entry, mode = sys.argv[1:]
+stub = types.ModuleType("act.app.launcher")
+stub.main = lambda: 23
+sys.modules[stub.__name__] = stub
+if mode == "file":
+    runpy.run_path(entry, run_name="__main__")
+else:
+    runpy.run_module("act", run_name="__main__", alter_sys=True)
+"""
     before = snapshot(SRC)
-    # The message is read from the source, never by importing the entry (an entry is never imported as a module).
-    expected = next(ast.literal_eval(node.value) for node in ast.parse(MAIN.read_text(encoding="utf-8")).body
-                    if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "NOT_ACTIVE_MESSAGE"
-                                                            for t in node.targets))
-    assert "Setup_and_Run-audiobook-creation-tool.bat" in expected and ".command" in expected
-    script = run(base_python(), "-I", "-B", MAIN, cwd=REPO_ROOT / "files")
-    module = run(base_python(), "-B", "-m", "act", cwd=SRC)
-    for result in (script, module):
-        assert result.returncode == 2 and result.stdout == "", (result.returncode, result.stdout, result.stderr)
-        assert result.stderr.replace("\r\n", "\n") == expected, result.stderr
-    assert snapshot(SRC) == before, "running the entry wrote into src/"
+    for mode, flags, cwd in (("file", ("-I", "-B"), REPO_ROOT / "files"), ("module", ("-B",), SRC)):
+        result = run(base_python(), *flags, "-c", code, MAIN, mode, cwd=cwd)
+        assert result.returncode == 23 and result.stdout == result.stderr == "", (
+            result.returncode, result.stdout, result.stderr)
+    result = run(managed_python(), "-I", "-B", "-S", SRC / "act/runtime/bootstrap/__main__.py",
+                 "--help", cwd=REPO_ROOT / "files")
+    assert result.returncode == 0 and "--venv-check" in result.stdout, (result.stdout, result.stderr)
+    assert snapshot(SRC) == before

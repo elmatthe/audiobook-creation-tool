@@ -20,25 +20,25 @@ from pathlib import Path
 
 import pytest
 
-from shared import metadata
-from shared.book_workspace import BookDisposition, WorkspaceRunResult, remove_book
-from shared.importing import IdFactory
-from shared.job_control import JobController, JobEventKind, JobState
+from act.media import metadata
+from act.core.book_workspace import BookDisposition, WorkspaceRunResult, remove_book
+from act.core.importing.importing import IdFactory
+from act.core.jobs import JobController, JobEventKind, JobState
 
-from m4b.metadata import m4b_metadata_batch as batch
-from m4b.metadata import m4b_metadata_plan as mp
-from m4b.metadata import m4b_metadata_processing as proc
-from m4b.metadata import m4b_metadata_workflow as wf
-from m4b.metadata.m4b_metadata_batch import Attempt, BatchError, EditorRun
-from m4b.metadata.m4b_metadata_plan import EditorAction, EditorRunOptions
+from act.features.m4b_metadata import batch
+from act.features.m4b_metadata import plan as mp
+from act.features.m4b_metadata import processing as proc
+from act.features.m4b_metadata import workflow as wf
+from act.features.m4b_metadata.batch import Attempt, BatchError, EditorRun
+from act.features.m4b_metadata.plan import EditorAction, EditorRunOptions
 
 from test_m4b_metadata_processing import (  # noqa: F401 - fixtures by import
     audio_md5, build, container, plan, png, reserve, sha, shared_with, sources,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "m4b" / "metadata" / "m4b_metadata_batch.py"
+SRC = REPO_ROOT / "src"
+MODULE = SRC / "act" / "features" / "m4b_metadata" / "batch.py"
 
 _IDS = IdFactory("eb-")
 
@@ -523,16 +523,16 @@ def test_the_runner_composes_the_shared_framework_and_defines_none_of_it():
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
     for banned in ("tkinter", "threading", "queue", "shutil", "subprocess", "mutagen",
-                   "shared.job_ui", "shared.ui_theme", "shared.import_coordination",
-                   "shared.ffmpeg_utils",
-                   "m4b.metadata.m4b_metadata_editor", "m4b.maker.m4b_maker",
-                   "m4b.maker.m4b_maker_batch", "m4b.maker.m4b_maker_processing",
-                   "mp3.mp3_tool", "mp3.mp3_processing", "mp3.mp3_plan",
-                   "m4b.metadata.m4b_metadata_workflow", "m4b.m4b_numbering"):
+                   "act.ui.job_ui", "act.ui.theme", "act.core.importing.import_coordination",
+                   "act.media.ffmpeg.utils",
+                   "act.features.m4b_metadata.panel", "act.features.m4b_maker.panel",
+                   "act.features.m4b_maker.batch", "act.features.m4b_maker.processing",
+                   "act.features.mp3.panel", "act.features.mp3.processing", "act.features.mp3.plan",
+                   "act.features.m4b_metadata.workflow", "m4b.m4b_numbering"):
         assert banned not in modules, banned
-    for required in ("shared.job_control", "shared.book_workspace", "shared.numbering",
-                     "shared.metadata", "m4b.metadata.m4b_metadata_plan",
-                     "m4b.metadata.m4b_metadata_processing"):
+    for required in ("act.core.jobs", "act.core.book_workspace", "act.core.numbering",
+                     "act.media.metadata", "act.features.m4b_metadata.plan",
+                     "act.features.m4b_metadata.processing"):
         assert required in modules, required
     # Since v0.7.2 Phase 6D (ACT72-033) the runner opens the attempt's Cancel scope for the remux's FFmpeg steps,
     # and that is all it may use subprocess_utils for: it starts no process itself. v0.8.x P5-I-R3: it also asks the
@@ -571,7 +571,7 @@ def test_the_runner_composes_the_shared_framework_and_defines_none_of_it():
 def test_the_runner_is_registered_as_a_plan3_adopter():
     from test_plan3_boundaries import ADOPTED
 
-    assert "m4b/metadata/m4b_metadata_batch.py" in ADOPTED
+    assert "act/features/m4b_metadata/batch.py" in ADOPTED
 
 
 def test_the_editor_panel_now_runs_through_this_module():
@@ -579,7 +579,7 @@ def test_the_editor_panel_now_runs_through_this_module():
     the panel its consumer (the old byte-identity pin retired with the conversion)."""
     from test_plan6_boundaries import EDITOR_PHASE0_HASH, sha256_as_checked_out_on_windows
 
-    panel = UNIVERSAL / "m4b" / "metadata" / "m4b_metadata_editor.py"
+    panel = SRC / "act" / "features" / "m4b_metadata" / "panel.py"
     assert sha256_as_checked_out_on_windows(panel) != EDITOR_PHASE0_HASH
     tree = ast.parse(panel.read_text(encoding="utf-8"))
     modules = {f"{node.module}.{alias.name}" for node in ast.walk(tree)
@@ -587,7 +587,7 @@ def test_the_editor_panel_now_runs_through_this_module():
     modules |= {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     modules |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "m4b.metadata.m4b_metadata_batch" in modules
+    assert "act.features.m4b_metadata.batch" in modules
     built = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
              and ast.unparse(node.func).endswith(("EditorRun", "_run_factory"))]
     assert len(built) == 1, "one EditorRun construction site"

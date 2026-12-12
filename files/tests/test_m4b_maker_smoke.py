@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from shared.importing import natural_key
+from act.core.importing.importing import natural_key
 
-from m4b.maker import m4b_maker_processing as m4b_maker
-from m4b.maker import m4b_maker_workflow as wf
+from act.features.m4b_maker import processing as m4b_maker
+from act.features.m4b_maker import workflow as wf
 
 
 def test_natural_sort_orders_chapters_numerically():

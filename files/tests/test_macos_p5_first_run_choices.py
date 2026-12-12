@@ -42,12 +42,12 @@ BASE_PYTHON = frj.app_base_python(REPO_ROOT)
 # --------------------------------------------------------------------------------------------------------------------- #
 @pytest.fixture(scope="module")
 def world(tmp_path_factory):
-    """A disposable copy of the committed ``scripts/`` in a scratch folder, and what its own code says about it. The facts the probe
+    """A disposable copy of the tracked ``src/`` in a scratch folder, and what its own code says about it. The facts the probe
     would give on the app's base Python are rebuilt here from the copy's own code on this interpreter, with the interpreter's path
     pinned to where a first run's lives, so the isolation rules are judged on a real copy without needing that interpreter."""
     work = Path(os.path.realpath(tmp_path_factory.mktemp("frc")))
     copy = work / "copy" / "app"
-    listed = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--", "scripts"], capture_output=True, check=True).stdout
+    listed = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--", "src"], capture_output=True, check=True).stdout
     for name in [item for item in listed.decode("utf-8").split("\0") if item]:
         (copy / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO_ROOT / name, copy / name)
@@ -81,13 +81,13 @@ def without_the_interpreter_file(problems):
 @pytest.mark.skipif(sys.platform == "win32", reason="the Mac's first-run copy facts follow the host's own layout, which is python.exe here")
 def test_a_real_copy_names_only_itself_and_runs_on_the_apps_own_base_python(world):
     facts = world["facts"]
-    assert Path(facts["repo_root"]) == world["copy"] and Path(facts["bootstrap_module"]) == world["copy"] / "scripts" / "shared" / "bootstrap.py"
+    assert Path(facts["repo_root"]) == world["copy"] and Path(facts["bootstrap_module"]) == world["copy"] / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py"
     assert without_the_interpreter_file(judge(world)) == []
 
 
 def test_a_root_or_setup_code_that_is_not_the_copys_is_refused(world):
     assert any("says its root is" in p for p in judge(world, facts=with_fact(world, repo_root=str(REPO_ROOT))))
-    real_bootstrap = str(REPO_ROOT / "scripts" / "shared" / "bootstrap.py")
+    real_bootstrap = str(REPO_ROOT / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py")
     assert any("not the copy's own bootstrap.py" in p for p in judge(world, facts=with_fact(world, bootstrap_module=real_bootstrap)))
 
 
@@ -119,7 +119,7 @@ def test_a_copy_outside_the_scratch_or_overlapping_the_checkout_or_behind_a_link
 
 
 def test_any_link_in_the_copy_is_refused_before_launch(world):
-    problems = judge(world, links={"scripts/shared/escape": str(REPO_ROOT / "files")})
+    problems = judge(world, links={"src/act/core/escape": str(REPO_ROOT / "files")})
     assert any("holds a link before anything runs" in p for p in problems)
     assert any("holds a link" in p for p in judge(world, links={"files/runtime-data/models": "/tmp/anywhere"}))
 
@@ -147,7 +147,7 @@ def test_the_base_python_is_productions_pinned_managed_one_and_the_legacy_place_
     """Revision 51: the window runs on production's own base Python (``bootstrap.APP_PYTHON``, the pinned uv-managed install),
     whatever this checkout's .venv happens to have been built on, and the copy must name the same place inside itself as its own
     Python. The v0.8.1 place (files/runtime-data/python) is not the app's own base any more."""
-    from shared import uv_runner
+    from act.runtime.env import uv as uv_runner
 
     assert BASE_PYTHON == uv_runner.managed_python(REPO_ROOT, "darwin"), BASE_PYTHON
     assert BASE_PYTHON.is_relative_to(REPO_ROOT.joinpath(*frj.MANAGED_PYTHON_ROOT)), BASE_PYTHON
@@ -162,9 +162,9 @@ def test_the_base_python_is_productions_pinned_managed_one_and_the_legacy_place_
     assert any("app_python" in p and "is not the copy's own" in p for p in judge(world, facts=with_fact(world, mutable=other)))
     # A checkout whose pins cannot be read names no interpreter that exists: the preflight then refuses, it never guesses.
     assert not frj.app_base_python(tmp_path / "no-checkout").exists()
-    broken = tmp_path / "broken" / "scripts" / "shared"
+    broken = tmp_path / "broken" / "src" / "act" / "runtime" / "env"
     broken.mkdir(parents=True)
-    (broken / "uv_runner.py").write_text("MACOS = PlatformPins(python_key=KEY)\n", encoding="utf-8")
+    (broken / "uv.py").write_text("MACOS = PlatformPins(python_key=KEY)\n", encoding="utf-8")
     assert "unreadable-pin" in str(frj.app_base_python(tmp_path / "broken"))
 
 
@@ -195,7 +195,7 @@ def test_the_approved_mac_roster_passes():
 
 
 def test_the_roster_agrees_with_the_copys_own_code_and_figures(world):
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     facts = {"choices": [[c, label, d, n] for c, label, d, n in bootstrap.optional_choices_for("darwin")], "offered": ["kokoro", "omnivoice"],
              "estimates": {"kokoro": "344.7 MB", "omnivoice": "3.5 GB"}}
@@ -372,7 +372,7 @@ def test_production_statuses_that_are_not_distinct_or_not_the_cancel_status_cann
 
 
 def test_a_status_the_real_production_function_gives_is_the_one_the_journey_expects():
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     assert bootstrap.setup_exit_code(started=False, done=False, ok=False) == frj.CANCELLED_STATUS == bootstrap.EXIT_SETUP_CANCELLED
     assert bootstrap.setup_exit_code(started=True, done=True, ok=True) != frj.CANCELLED_STATUS
@@ -392,7 +392,7 @@ def test_nothing_may_be_left_running():
 # --------------------------------------------------------------------------------------------------------------------- #
 #  What changed on disk
 # --------------------------------------------------------------------------------------------------------------------- #
-BEFORE = {"scripts/launcher.py": "sha256:1", "scripts/shared/bootstrap.py": "sha256:2", "config.toml": "sha256:3"}
+BEFORE = {"src/act/app/launcher.py": "sha256:1", "src/act/runtime/bootstrap/bootstrap.py": "sha256:2", "config.toml": "sha256:3"}
 LOG = "files/runtime-data/logs/setup_2026-11-18.log"
 
 
@@ -441,10 +441,11 @@ def test_a_changed_bystander_or_checkout_cannot_pass():
 def test_the_protected_locations_include_the_environment_models_logs_settings_code_and_outputs(tmp_path):
     protected = frj.protected_locations(REPO_ROOT, home=tmp_path)
     assert set(protected) == {"environment", "earlier_environment", "portable_binaries", "models", "logs", "settings", "code",
-                              "default_outputs"}
+                              "retained_scripts", "default_outputs"}
     # v0.9.0 P03-C: the environment is env/.venv; the one an earlier version kept at the top stays protected too
-    assert protected["environment"] == REPO_ROOT / "env" / ".venv" and protected["code"] == REPO_ROOT / "scripts"
+    assert protected["environment"] == REPO_ROOT / "env" / ".venv" and protected["code"] == REPO_ROOT / "src"
     assert protected["earlier_environment"] == REPO_ROOT / ".venv"
+    assert protected["retained_scripts"] == REPO_ROOT / "scripts"
 
 
 # --------------------------------------------------------------------------------------------------------------------- #

@@ -10,8 +10,8 @@ import json
 
 import pytest
 
-from tts.speech import glossary as g
-from tts.speech.normalize import GLOSSARY_ONLY, NATIVE, normalize
+from act.features.tts.speech import glossary as g
+from act.features.tts.speech.normalize import GLOSSARY_ONLY, NATIVE, normalize
 
 
 def entry(**fields) -> dict:

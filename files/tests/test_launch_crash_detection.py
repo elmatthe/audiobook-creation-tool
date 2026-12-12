@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap
+from act.runtime.bootstrap import bootstrap
 
 
 class _Log:
@@ -52,7 +52,7 @@ def launch(monkeypatch, tmp_path):
     monkeypatch.setattr(bootstrap, "execution_problem", lambda: "")
     monkeypatch.setattr(bootstrap, "_launch_target", lambda: target)
     monkeypatch.setattr(bootstrap, "LOGS_DIR", logs)
-    monkeypatch.setattr(bootstrap, "SCRIPTS_DIR", tmp_path)
+    monkeypatch.setattr(bootstrap, "SOURCE_ROOT", tmp_path)
     monkeypatch.setattr(bootstrap, "_ffmpeg_in_bin", lambda: None)
     monkeypatch.setattr(bootstrap.subprocess, "Popen", recording_popen)
     log = _Log()
@@ -211,7 +211,7 @@ def fake_windows(monkeypatch, tmp_path):
     monkeypatch.setattr(bootstrap, "execution_problem", lambda: "")
     monkeypatch.setattr(bootstrap, "_launch_target", lambda: target)
     monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
-    monkeypatch.setattr(bootstrap, "SCRIPTS_DIR", tmp_path)
+    monkeypatch.setattr(bootstrap, "SOURCE_ROOT", tmp_path)
     monkeypatch.setattr(bootstrap, "_LAUNCH_GRACE_SECONDS", 0)
     monkeypatch.setattr(bootstrap, "_ffmpeg_in_bin", lambda: None)
     monkeypatch.setattr(subprocess, "CREATE_NO_WINDOW", NO_WINDOW, raising=False)
@@ -276,7 +276,7 @@ def test_the_mac_launch_is_unchanged(monkeypatch, tmp_path):
     monkeypatch.setattr(bootstrap, "execution_problem", lambda: "")
     monkeypatch.setattr(bootstrap, "_launch_target", lambda: target)
     monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
-    monkeypatch.setattr(bootstrap, "SCRIPTS_DIR", tmp_path)
+    monkeypatch.setattr(bootstrap, "SOURCE_ROOT", tmp_path)
     monkeypatch.setattr(bootstrap, "_LAUNCH_GRACE_SECONDS", 0)
     monkeypatch.setattr(bootstrap, "_ffmpeg_in_bin", lambda: None)
     monkeypatch.setattr(bootstrap.subprocess, "Popen", lambda argv, **kw: spawned.append((argv, kw)) or _Alive())
@@ -303,7 +303,7 @@ def hand_off(monkeypatch):
 def test_the_launch_is_handed_to_a_hidden_console_process_and_the_batch_file_is_released(hand_off):
     assert bootstrap.hand_off_launch_only() == 0
     (argv, kwargs), = hand_off
-    assert argv == [sys.executable, str(bootstrap._THIS), "--launch-only"], "same interpreter, same command"
+    assert argv == [sys.executable, str(bootstrap.BOOTSTRAP_ENTRY), "--launch-only"], "same interpreter, same command"
     assert kwargs["creationflags"] == NO_WINDOW
     assert kwargs["env"][bootstrap.HIDDEN_LAUNCH_ENV] == "1"
     assert kwargs["stdin"] is subprocess.DEVNULL and kwargs["stdout"] is subprocess.DEVNULL \

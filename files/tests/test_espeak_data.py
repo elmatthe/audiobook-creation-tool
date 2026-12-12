@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import espeak_data
+from act.runtime.assets import espeak_data
 
 
 @pytest.fixture(autouse=True)
@@ -293,7 +293,7 @@ def test_the_link_step_is_explicit_about_the_platform(tmp_path, monkeypatch):
 
 
 def test_the_default_candidates_live_in_ignored_runtime_data():
-    from shared import paths
+    from act.core import paths
 
     first = espeak_data.candidate_roots()[0]
     assert first.parent == paths.RESOURCES_DIR, "project scratch, already git-ignored"
@@ -311,7 +311,7 @@ def _installation(tmp_path: Path, name: str) -> tuple[Path, Path]:
 def test_two_installations_on_the_temporary_fallback_never_redirect_each_others_link(tmp_path, monkeypatch):
     """Planning review finding B (v0.8.2 Phase 6 macOS acceptance): one shared temporary name let a second copy of
     the app re-point the first copy's link at its own data, and leave it dangling once that copy was moved or removed."""
-    from shared import paths
+    from act.core import paths
 
     monkeypatch.chdir(tmp_path)  # a short temporary folder, as a real one is
     temp = Path("t")
@@ -332,7 +332,7 @@ def test_two_installations_on_the_temporary_fallback_never_redirect_each_others_
 
 
 def test_the_temporary_fallback_name_is_short_ascii_and_stable_for_one_installation(tmp_path, monkeypatch):
-    from shared import paths
+    from act.core import paths
 
     monkeypatch.setattr(paths, "RESOURCES_DIR", tmp_path / "Ä b" / "files" / "runtime-data")
     name = espeak_data.candidate_roots()[1].name
@@ -344,7 +344,7 @@ def test_the_temporary_fallback_name_is_short_ascii_and_stable_for_one_installat
 
 def test_a_stale_link_of_the_same_installation_is_replaced_and_its_target_never_touched(tmp_path, monkeypatch):
     """The installation's Kokoro environment was rebuilt elsewhere inside it: its own fallback link is made current."""
-    from shared import paths
+    from act.core import paths
 
     monkeypatch.chdir(tmp_path)  # a short temporary folder, as a real one is
     temp = Path("t")
@@ -368,7 +368,7 @@ def test_a_stale_link_of_the_same_installation_is_replaced_and_its_target_never_
 def test_the_runtime_configures_after_importing_kokoro_and_before_the_pipeline():
     """Ordering is the whole point: misaki sets the long path at import time, and
     building the pipeline is what first opens it in native code."""
-    from tts import kokoro_synth
+    from act.features.tts.engines import kokoro as kokoro_synth
 
     events: list[str] = []
 
@@ -418,17 +418,17 @@ def _sys_path_insert_argument(source: str) -> str:
     assert len(calls) == 1, "the preamble owns exactly one sys.path.insert"
     assert len(calls[0].args) == 2, "sys.path.insert(position, entry)"
     position, inserted = (ast.literal_eval(argument) for argument in calls[0].args)
-    assert position == 0, "the checkout's own scripts directory must come first"
+    assert position == 0, "the checkout's own source directory must come first"
     assert isinstance(inserted, str), "the inserted entry must be a plain literal path"
     return inserted
 
 
 def test_setup_and_runtime_share_one_espeak_contract():
     """Not two hacks: the bootstrap subprocesses call the same function."""
-    from shared import bootstrap
+    from act.runtime.bootstrap import bootstrap
 
     preamble = bootstrap.KOKORO_SUBPROCESS_PREAMBLE
-    assert "from shared import espeak_data" in preamble
-    assert _sys_path_insert_argument(preamble) == str(bootstrap.SCRIPTS_DIR), (
-        "the subprocess must put this checkout's own scripts directory on sys.path")
+    assert "from act.runtime.assets import espeak_data" in preamble
+    assert _sys_path_insert_argument(preamble) == str(bootstrap.SOURCE_ROOT), (
+        "the subprocess must put this checkout's own source directory on sys.path")
 

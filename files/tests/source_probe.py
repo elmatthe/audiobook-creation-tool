@@ -25,7 +25,13 @@ import functools
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-UNIVERSAL = REPO_ROOT / "scripts"
+UNIVERSAL = REPO_ROOT / "src"
+# The old whole-tree guards covered these files. They remain under scripts/ until release-tool work.
+RETAINED_SCRIPT_SOURCES = (
+    REPO_ROOT / "scripts/shared/release.py",
+    REPO_ROOT / "scripts/tts/generate_voice_samples.py",
+    REPO_ROOT / "scripts/tts/quality_corpus.py",
+)
 
 #: The application's packages: an explicit, authoritative registry. ``scripts/`` also holds the verification gate and
 #: developer-local files (untracked helper packages included), which are not application source, so nothing is discovered
@@ -50,6 +56,8 @@ def application_python_files(root: Path = UNIVERSAL) -> list[Path]:
     ``scripts/`` only: during the v0.9.0 P04 transition the application's Python source is both trees, which
     :func:`production_python_files` gives.
     """
+    if root.name == "src":
+        return package_python_files(root)
     files = [root / "launcher.py"]
     for package in application_packages(root):
         files.extend(root.joinpath(package).rglob("*.py"))
@@ -70,7 +78,245 @@ PACKAGE_TOP_LEVEL = ("__init__.py", "__main__.py", "app", "core", "media", "runt
 #: The process entries that carry the script-entry prologue (``src/act/__main__.py``'s docstring), relative to ``src``.
 #: P04-B/P04-C add each entry as it moves into the package: the bootstrap, the cleanup coordinator, the optional-setup
 #: worker, the Kokoro and OmniVoice workers, the guardian and launch gate, the long-path probe.
-PROCESS_ENTRIES = ("act/__main__.py",)
+# Keep historical path-based pytest selectors after the package moves.
+MOVED_NODE_PATHS = {
+    "act/app/launcher.py": "launcher.py",
+    "act/core/__init__.py": "shared/__init__.py",
+    "act/core/book_workspace.py": "shared/book_workspace.py",
+    "act/core/cancellation.py": "shared/cancellation.py",
+    "act/core/config.py": "shared/config.py",
+    "act/core/importing/import_coordination.py": "shared/import_coordination.py",
+    "act/core/importing/importing.py": "shared/importing.py",
+    "act/core/importing/source_readback.py": "shared/source_readback.py",
+    "act/core/jobs.py": "shared/job_control.py",
+    "act/core/logging_setup.py": "shared/logging_setup.py",
+    "act/core/numbering.py": "shared/numbering.py",
+    "act/core/output_paths.py": "shared/output_paths.py",
+    "act/core/paths.py": "shared/paths.py",
+    "act/core/settings.py": "shared/settings.py",
+    "act/core/version.py": "shared/version.py",
+    "act/core/work_area.py": "shared/work_area.py",
+    "act/features/cover_image/__init__.py": "artwork/__init__.py",
+    "act/features/cover_image/panel.py": "artwork/cover_resizer.py",
+    "act/features/m4b_converter/__init__.py": "m4b/converter/__init__.py",
+    "act/features/m4b_converter/destinations.py": "m4b/converter/m4b_destinations.py",
+    "act/features/m4b_converter/metadata.py": "m4b/converter/m4b_metadata.py",
+    "act/features/m4b_converter/panel.py": "m4b/converter/m4b_converter.py",
+    "act/features/m4b_converter/plan.py": "m4b/converter/m4b_plan.py",
+    "act/features/m4b_maker/__init__.py": "m4b/maker/__init__.py",
+    "act/features/m4b_maker/batch.py": "m4b/maker/m4b_maker_batch.py",
+    "act/features/m4b_maker/panel.py": "m4b/maker/m4b_maker.py",
+    "act/features/m4b_maker/plan.py": "m4b/maker/m4b_maker_plan.py",
+    "act/features/m4b_maker/processing.py": "m4b/maker/m4b_maker_processing.py",
+    "act/features/m4b_maker/workflow.py": "m4b/maker/m4b_maker_workflow.py",
+    "act/features/m4b_metadata/__init__.py": "m4b/metadata/__init__.py",
+    "act/features/m4b_metadata/batch.py": "m4b/metadata/m4b_metadata_batch.py",
+    "act/features/m4b_metadata/panel.py": "m4b/metadata/m4b_metadata_editor.py",
+    "act/features/m4b_metadata/plan.py": "m4b/metadata/m4b_metadata_plan.py",
+    "act/features/m4b_metadata/processing.py": "m4b/metadata/m4b_metadata_processing.py",
+    "act/features/m4b_metadata/workflow.py": "m4b/metadata/m4b_metadata_workflow.py",
+    "act/features/mp3/__init__.py": "mp3/__init__.py",
+    "act/features/mp3/panel.py": "mp3/mp3_tool.py",
+    "act/features/mp3/plan.py": "mp3/mp3_plan.py",
+    "act/features/mp3/processing.py": "mp3/mp3_processing.py",
+    "act/features/mp3/workflow.py": "mp3/mp3_workflow.py",
+    "act/features/tts/__init__.py": "tts/__init__.py",
+    "act/features/tts/audio/audio_tail.py": "tts/audio_tail.py",
+    "act/features/tts/audio/disk_assembly.py": "tts/disk_assembly.py",
+    "act/features/tts/audio/ffmpeg_watch.py": "tts/ffmpeg_watch.py",
+    "act/features/tts/edge/__init__.py": "tts/epub2tts_edge/__init__.py",
+    "act/features/tts/edge/batch_convert.py": "tts/batch_convert.py",
+    "act/features/tts/edge/edge_failures.py": "tts/edge_failures.py",
+    "act/features/tts/edge/edge_requests.py": "tts/edge_requests.py",
+    "act/features/tts/edge/epub2tts_edge.py": "tts/epub2tts_edge/epub2tts_edge.py",
+    "act/features/tts/edge/runner.py": "tts/epub2tts_edge/runner.py",
+    "act/features/tts/engines/__init__.py": "tts/engines/__init__.py",
+    "act/features/tts/engines/clone_references.py": "tts/clone_references.py",
+    "act/features/tts/engines/kokoro.py": "tts/kokoro_synth.py",
+    "act/features/tts/engines/local_host.py": "tts/local_engine_host.py",
+    "act/features/tts/engines/local_synthesis.py": "tts/local_synthesis.py",
+    "act/features/tts/engines/local_worker.py": "tts/local_engine_worker.py",
+    "act/features/tts/engines/omnivoice/runtime.py": "tts/omnivoice_runtime.py",
+    "act/features/tts/engines/omnivoice/setup.py": "tts/omnivoice_setup.py",
+    "act/features/tts/engines/omnivoice/synth.py": "tts/omnivoice_synth.py",
+    "act/features/tts/engines/omnivoice/worker.py": "tts/omnivoice_worker.py",
+    "act/features/tts/output_names.py": "tts/output_names.py",
+    "act/features/tts/panel.py": "tts/epub2tts_gui.py",
+    "act/features/tts/pdf_extractor.py": "tts/pdf_extractor.py",
+    "act/features/tts/publication.py": "tts/publication.py",
+    "act/features/tts/speech/__init__.py": "tts/speech/__init__.py",
+    "act/features/tts/speech/classes.py": "tts/speech/classes.py",
+    "act/features/tts/speech/document.py": "tts/speech/document.py",
+    "act/features/tts/speech/glossary.py": "tts/speech/glossary.py",
+    "act/features/tts/speech/integrity.py": "tts/speech/integrity.py",
+    "act/features/tts/speech/normalize.py": "tts/speech/normalize.py",
+    "act/features/tts/speech/numbers_en.py": "tts/speech/numbers_en.py",
+    "act/features/tts/speech/pipeline.py": "tts/speech/pipeline.py",
+    "act/features/tts/speech/profiles.py": "tts/speech/profiles.py",
+    "act/features/tts/speech/report.py": "tts/speech/report.py",
+    "act/features/tts/voice_install.py": "tts/voice_install.py",
+    "act/features/tts/voices.py": "tts/voice_registry.py",
+    "act/features/tts/worker_limits.py": "tts/worker_limits.py",
+    "act/media/artwork/m4b.py": "artwork/m4b_artwork.py",
+    "act/media/artwork/mp3.py": "artwork/mp3_artwork.py",
+    "act/media/ffmpeg/health.py": "shared/ffmpeg_health.py",
+    "act/media/ffmpeg/macho.py": "shared/macho.py",
+    "act/media/ffmpeg/portable.py": "shared/ffmpeg_portable.py",
+    "act/media/ffmpeg/utils.py": "shared/ffmpeg_utils.py",
+    "act/media/image_capabilities.py": "shared/image_capabilities.py",
+    "act/media/m4b/__init__.py": "m4b/__init__.py",
+    "act/media/m4b/chapters.py": "m4b/m4b_chapters.py",
+    "act/media/m4b/commands.py": "m4b/m4b_commands.py",
+    "act/media/m4b/continuous.py": "m4b/m4b_continuous.py",
+    "act/media/m4b/execution.py": "m4b/m4b_execution.py",
+    "act/media/m4b/naming.py": "m4b/m4b_naming.py",
+    "act/media/m4b/nero.py": "m4b/m4b_nero.py",
+    "act/media/m4b/preparation.py": "m4b/m4b_preparation.py",
+    "act/media/m4b/probe.py": "m4b/m4b_probe.py",
+    "act/media/m4b/staging.py": "m4b/m4b_staging.py",
+    "act/media/m4b/winaudio.py": "m4b/m4b_winaudio.py",
+    "act/media/metadata.py": "shared/metadata.py",
+    "act/runtime/assets/espeak_data.py": "shared/espeak_data.py",
+    "act/runtime/assets/nltk_store.py": "shared/nltk_store.py",
+    "act/runtime/assets/spacy_store.py": "shared/spacy_store.py",
+    "act/runtime/bootstrap/bootstrap.py": "shared/bootstrap.py",
+    "act/runtime/engine_policy.py": "shared/engine_policy.py",
+    "act/runtime/engines.py": "tts/engines/registry.py",
+    "act/runtime/env/engine_env.py": "shared/engine_env.py",
+    "act/runtime/env/env_ownership.py": "shared/env_ownership.py",
+    "act/runtime/env/env_paths.py": "shared/env_paths.py",
+    "act/runtime/env/integrity.py": "shared/venv_integrity.py",
+    "act/runtime/env/kokoro_env.py": "shared/kokoro_env.py",
+    "act/runtime/env/leases.py": "shared/engine_lease.py",
+    "act/runtime/env/python.py": "shared/app_python.py",
+    "act/runtime/env/records.py": "shared/record_access.py",
+    "act/runtime/env/uv.py": "shared/uv_runner.py",
+    "act/runtime/env/venv_layout.py": "shared/venv_layout.py",
+    "act/runtime/long_paths.py": "shared/long_paths.py",
+    "act/runtime/macos/close_terminal.py": "shared/close_terminal.py",
+    "act/runtime/maintenance/cleanup_state.py": "shared/cleanup_state.py",
+    "act/runtime/maintenance/cleanup_worker.py": "shared/cleanup_worker.py",
+    "act/runtime/maintenance/maintenance.py": "shared/maintenance.py",
+    "act/runtime/process/entry.py": "shared/child_entry.py",
+    "act/runtime/process/guardian.py": "shared/child_guardian.py",
+    "act/runtime/process/job.py": "shared/process_containment.py",
+    "act/runtime/process/launch_gate.py": "shared/child_launch.py",
+    "act/runtime/process/ownership.py": "shared/child_ownership.py",
+    "act/runtime/process/subprocess_utils.py": "shared/subprocess_utils.py",
+    "act/runtime/setup/acquire.py": "tts/optional_setup_acquire.py",
+    "act/runtime/setup/client.py": "shared/optional_setup_client.py",
+    "act/runtime/setup/downloads.py": "tts/setup_support.py",
+    "act/runtime/setup/health.py": "tts/optional_setup_health.py",
+    "act/runtime/setup/lifecycle.py": "tts/optional_setup_lifecycle.py",
+    "act/runtime/setup/model_assets.py": "tts/model_assets.py",
+    "act/runtime/setup/planner.py": "tts/optional_setup.py",
+    "act/runtime/setup/protocol.py": "shared/optional_setup_protocol.py",
+    "act/runtime/setup/worker.py": "tts/optional_setup_worker.py",
+    "act/runtime/support.py": "tts/runtime_support.py",
+    "act/ui/appearance.py": "shared/appearance.py",
+    "act/ui/artwork_picker.py": "artwork/m4b_artwork_ui.py",
+    "act/ui/book_workspace_ui.py": "shared/book_workspace_ui.py",
+    "act/ui/job_ui.py": "shared/job_ui.py",
+    "act/ui/preferences.py": "shared/preferences_ui.py",
+    "act/ui/setup_panel.py": "shared/optional_setup_panel.py",
+    "act/ui/theme.py": "shared/ui_theme.py",
+}
+
+
+def pre_move_id(relative: str) -> str:
+    return MOVED_NODE_PATHS.get(relative, relative)
+
+
+# --------------------------------------------------------------------------- #
+# Pre-move import roots (P04-B/C R3): import-layer guards keep their exact boundaries inside the act package
+# --------------------------------------------------------------------------- #
+def _package_module_file(dotted: str) -> str | None:
+    """``act.core.output_paths`` -> ``act/core/output_paths.py`` (or a package's ``__init__.py``), relative to ``src``;
+    ``None`` for a name outside ``act`` or one that is not a module there."""
+    parts = dotted.split(".")
+    if parts[0] != PACKAGE:
+        return None
+    base = SRC.joinpath(*parts)
+    if base.with_suffix(".py").is_file():
+        return "/".join(parts) + ".py"
+    if (base / "__init__.py").is_file():
+        return "/".join(parts) + "/__init__.py"
+    return None
+
+
+def legacy_root(dotted: str) -> str:
+    """The top-level name an import had before P04-B/C, so an import-layer guard written against ``scripts/`` keeps its
+    boundaries: ``act.core.output_paths`` -> ``"shared"`` (it was ``scripts/shared/output_paths.py``),
+    ``act.features.m4b_maker.panel`` -> ``"m4b"``, ``act.media.artwork.m4b`` -> ``"artwork"``, ``act.app.launcher`` ->
+    ``"launcher"``. A name outside ``act`` is its own first part (``tkinter``, ``__future__``).
+
+    The answer comes only from the reviewed :data:`MOVED_NODE_PATHS`. An ``act`` module without a pre-move identity (a
+    package initializer or entry P04 created, or a name that is not a module) is returned whole, so no legacy allowlist
+    accepts it: the guard fails closed instead of reading every ``act`` import as one harmless root."""
+    if dotted.split(".")[0] != PACKAGE:
+        return dotted.split(".")[0]
+    relative = _package_module_file(dotted)
+    old = MOVED_NODE_PATHS.get(relative) if relative else None
+    if old is None:
+        # A package initializer P04 created (``act.media.artwork``, ``act.runtime.env``) is read as the one package
+        # everything mapped below it came from, so a forbidden-set guard still sees ``from act.media import artwork``.
+        # A mixed package (``act``, ``act.media``) or a name that is no module stays whole: no allowlist accepts it.
+        if relative and relative.endswith("/__init__.py"):
+            prefix = relative.removesuffix("__init__.py")
+            below = {legacy_root(name.removesuffix(".py").replace("/", ".")) for name in MOVED_NODE_PATHS
+                     if name.startswith(prefix) and not name.endswith("/__init__.py")}
+            if len(below) == 1 and not next(iter(below)).startswith(PACKAGE):
+                return below.pop()
+        return dotted
+    return old.split("/", 1)[0] if "/" in old else old.removesuffix(".py")
+
+
+def imported_modules(node: ast.AST) -> set[str]:
+    """The dotted modules one absolute ``import`` or ``from ... import`` statement loads (empty for any other node and
+    for a relative import). ``from act.runtime import support`` loads ``act.runtime.support``, so an imported name that
+    is itself an ``act`` module counts on its own; otherwise the statement's module does."""
+    if isinstance(node, ast.Import):
+        return {alias.name for alias in node.names}
+    if not isinstance(node, ast.ImportFrom) or node.level:
+        return set()
+    module = node.module or ""
+    if module.split(".")[0] != PACKAGE:
+        return {module}
+    return {f"{module}.{alias.name}" if _package_module_file(f"{module}.{alias.name}") else module for alias in node.names}
+
+
+def legacy_import_roots(node: ast.AST) -> set[str]:
+    """:func:`legacy_root` of what one ``import`` or ``from ... import`` statement loads (:func:`imported_modules`;
+    empty for any other node). A relative import is ``""``, as the pre-move guards read
+    ``(node.module or "").split(".")[0]`` of one."""
+    if isinstance(node, ast.ImportFrom) and node.level:
+        return {""}
+    return {legacy_root(name) for name in imported_modules(node)}
+
+
+PROCESS_ENTRIES = (
+    "act/__main__.py",
+    "act/features/cover_image/panel.py",
+    "act/features/m4b_converter/panel.py",
+    "act/features/m4b_maker/panel.py",
+    "act/features/m4b_metadata/panel.py",
+    "act/features/mp3/panel.py",
+    "act/features/tts/edge/batch_convert.py",
+    "act/features/tts/edge/epub2tts_edge.py",
+    "act/features/tts/engines/local_worker.py",
+    "act/features/tts/engines/omnivoice/worker.py",
+    "act/features/tts/panel.py",
+    "act/runtime/assets/nltk_store.py",
+    "act/runtime/env/uv.py",
+    "act/runtime/long_paths.py",
+    "act/runtime/macos/close_terminal.py",
+    "act/runtime/maintenance/cleanup_worker.py",
+    "act/runtime/process/entry.py",
+    "act/runtime/process/guardian.py",
+    "act/runtime/process/launch_gate.py",
+    "act/runtime/setup/worker.py",
+    "act/runtime/bootstrap/__main__.py",
+)
 
 
 def package_python_files(src: Path = SRC) -> list[Path]:
@@ -85,6 +331,8 @@ def production_python_files(root: Path = UNIVERSAL) -> list[Path]:
     """The application's Python source in both trees while P04 moves it: :func:`application_python_files` of ``root``
     (``scripts/``) and :func:`package_python_files` of the ``src`` beside it. A guard over the whole production source
     uses this, so a module in ``src/act`` meets the same guards as one in ``scripts/``."""
+    if root.name == "src":
+        return package_python_files(root)
     return application_python_files(root) + package_python_files(Path(root).parent / "src")
 
 

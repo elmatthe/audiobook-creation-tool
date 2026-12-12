@@ -581,6 +581,25 @@ def test_a_deleted_package_module_still_finds_its_former_consumers(package_tree)
     assert routing.tests == ["files/tests/test_jobs.py"] and routing.gaps == []
 
 
+def test_a_moved_package_module_keeps_a_test_route_for_both_git_paths(package_tree):
+    old = "scripts/tts/engine.py"
+    new = "src/act/core/backend.py"
+    (package_tree / old).rename(package_tree / new)
+    write(package_tree, "files/tests/test_engine.py", "from act.core import backend\n")
+    routing = route(package_tree, (new, "R", old))
+    assert routing.tests == ["files/tests/test_engine.py"] and routing.gaps == []
+    assert routing.routes[old] == [f"renamed to {new}; see its test routes"]
+
+    write(package_tree, "files/tests/test_engine.py", "pass\n")
+    routing = route(package_tree, (new, "R", old))
+    assert {(gap.subject, gap.kind) for gap in routing.gaps} == {(old, "unmapped"), (new, "unmapped")}
+
+    write(package_tree, "files/tests/test_engine.py", "from tts import engine\n")
+    routing = route(package_tree, (new, "R", old))
+    assert routing.routes[old] == ["test files/tests/test_engine.py"]
+    assert [(gap.subject, gap.kind) for gap in routing.gaps] == [(new, "unmapped")]
+
+
 def test_a_package_module_with_a_reviewed_mapping_routes_to_the_feature_tests(package_tree):
     coverage = {"features": [{"id": "ACT.LAUNCHER.X", "tool": "launcher", "source": [{"path": "src/act/core/orphan.py"}],
                               "selection": ["files/tests/test_other.py"]}]}

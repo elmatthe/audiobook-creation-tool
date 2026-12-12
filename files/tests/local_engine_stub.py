@@ -34,10 +34,10 @@ import signal
 import sys
 from pathlib import Path
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "src"
 sys.path.insert(0, str(SCRIPTS))
 
-from tts import local_engine_worker as worker  # noqa: E402
+from act.features.tts.engines import local_worker as worker  # noqa: E402
 
 BEHAVIOUR = json.loads(os.environ.get("ACT_STUB_BEHAVIOUR", "{}"))
 MODE = BEHAVIOUR.get("mode", "ok")
@@ -74,7 +74,7 @@ class StubAdapter:
     def load(self, request: dict) -> dict:
         _record({"op": "load", **request})
         if MODE == "assets":
-            from tts.model_assets import AssetsUnavailable
+            from act.runtime.setup.model_assets import AssetsUnavailable
 
             raise AssetsUnavailable("Kokoro's model file kokoro-v1_0.pth is missing. Nothing was downloaded.")
         info = {"lang_code": request.get("lang_code"), "cached": False, "load_s": 0.01, "device": "cpu",
@@ -98,7 +98,7 @@ class StubAdapter:
                 copy.write_bytes(b"\0" * 4096)
             info["tempdir"] = folder
             info["tempcopy"] = str(copy)
-            from shared import espeak_data
+            from act.runtime.assets import espeak_data
 
             info["espeak_temp_root"] = str(espeak_data.candidate_roots()[-1])
         return info
@@ -150,7 +150,7 @@ def _short_file_write(pcm, out: str) -> None:
 
 worker.ADAPTERS["kokoro"] = StubAdapter
 if BEHAVIOUR.get("root"):
-    worker._SCRIPTS = Path(BEHAVIOUR["root"]) / "scripts"  # the lock lives in the test's own copy
+    worker.REPO_ROOT = Path(BEHAVIOUR["root"])  # the lock lives in the test's own copy
 else:
     worker._hold_engine_lock = lambda engine: None
 if MODE == "short-file":

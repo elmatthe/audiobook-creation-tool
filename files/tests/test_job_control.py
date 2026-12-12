@@ -18,8 +18,8 @@ from types import MappingProxyType
 
 import pytest
 
-from shared import job_control
-from shared.importing import (
+from act.core import jobs as job_control
+from act.core.importing.importing import (
     ImportedFile,
     ImportedFileSnapshot,
     ImportOptions,
@@ -28,7 +28,7 @@ from shared.importing import (
     SupportedType,
     SupportedTypeCatalog,
 )
-from shared.job_control import (
+from act.core.jobs import (
     FailureLog,
     FailureRecord,
     IllegalJobTransition,

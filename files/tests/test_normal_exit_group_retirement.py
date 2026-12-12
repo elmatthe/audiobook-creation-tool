@@ -10,7 +10,7 @@ registered it), not the lifeline (only pip held it). The same under the first-ru
 Continue and the base installation. A helper that inherited pip's output was worse: the caller waited for that output
 to end, so it waited as long as the helper ran.
 
-**Now** (``shared.child_ownership``): the caller waits for the LEADER's exit, observed without reaping it, never for
+**Now** (``act.runtime.process.ownership``): the caller waits for the LEADER's exit, observed without reaping it, never for
 the end of its output alone; it then ends the leader's group the P5-A way (``end_led_group``: under the ``Popen``'s
 waitpid lock, unreaped, same kernel start time, signalled until the kernel says nothing is left), hands on the output
 already written, and only then reaps the leader (``follow_lines``, ``communicate_led``). A group that could not be
@@ -37,12 +37,13 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap, child_ownership as co
-from shared import optional_setup_client as client
-from shared import optional_setup_protocol as proto
-from shared import subprocess_utils
-from shared import process_containment
-from tts import setup_support
+from act.runtime.bootstrap import bootstrap
+from act.runtime.process import ownership as co
+from act.runtime.setup import client
+from act.runtime.setup import protocol as proto
+from act.runtime.process import subprocess_utils
+from act.runtime.process import job as process_containment
+from act.runtime.setup import downloads as setup_support
 
 tk = pytest.importorskip("tkinter")
 from tkinter import messagebox  # noqa: E402
@@ -58,7 +59,7 @@ from test_first_run_setup_ownership import (  # noqa: E402,F401  (fixtures are c
 from test_setup_log_follow import native_theme, run_as_toplevel, setup_log, tk_root  # noqa: E402,F401
 
 REPO = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO / "scripts"
+SCRIPTS = REPO / "src"  # the import root, as the production worker launch uses (P04-B/C)
 K = proto.KOKORO
 POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="POSIX normal-exit group retirement (Windows: Job Objects)")
 #: Every test: a fresh owner for this process (none left behind) and the setup log in a temporary folder.
@@ -659,9 +660,9 @@ def test_the_orderly_end_and_a_runs_own_retirement_never_race_to_signal_or_reap(
 WORKER = r'''
 import json, os, sys, time
 from pathlib import Path
-from shared import optional_setup_protocol as proto
-from shared import subprocess_utils
-from tts import setup_support
+from act.runtime.setup import protocol as proto
+from act.runtime.process import subprocess_utils
+from act.runtime.setup import downloads as setup_support
 ev, how, request_path, result_path = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4])
 request = json.loads(request_path.read_text())
 rid, tag = request["request_id"], request["action"]
@@ -688,7 +689,7 @@ try:
     pip = [sys.executable, "-c", (ev / "pip.py").read_text(), str(folder), output, "0"]
     after["code"] = setup_support.run_command(pip, env=env, cwd=Path.cwd(), on_line=on_line)
     if tag == proto.ACTION_PLAN:
-        from tts import optional_setup
+        from act.runtime.setup import planner as optional_setup
         facts = optional_setup.Facts(health={c: True for c in request["components"]},
                                      package_version={"spacy": "3.8.16"}.get)
         result = proto.make_result(rid, proto.SUCCEEDED, plan=optional_setup.plan_to_json(
@@ -713,13 +714,13 @@ def ev(tmp_path):
 
 
 def launch(ev: Path, how: str):
-    """``proto.worker_launch`` for the stand-in: the copy's own ``.venv/bin/python``, its ``scripts`` folder, the
+    """``proto.worker_launch`` for the stand-in: the copy's own ``.venv/bin/python``, its ``src`` folder, the
     request and result paths the client made."""
     def made(root, path, session, **_kwargs):
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")}
         result = Path(path).with_name(proto.RESULT_NAME)
         return proto.LaunchSpec((str(proto.main_console_python(root)), "-c", WORKER, str(ev), how, str(path),
-                                 str(result)), Path(root) / "scripts", env, Path(path), result)
+                                 str(result)), Path(root) / "src", env, Path(path), result)
     return made
 
 

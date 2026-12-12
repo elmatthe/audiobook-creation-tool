@@ -617,8 +617,8 @@ def code_digest() -> str:
     """The tracked bytes of the application and this harness, as Git would store them, so the result names its code."""
     import hashlib  # noqa: PLC0415
     digest = hashlib.sha256()
-    listed = git("ls-files", "scripts", "files/dev-work/verification-gate/scaling").splitlines()
-    untracked = git("ls-files", "--others", "--exclude-standard", "scripts", "files/dev-work/verification-gate/scaling")
+    listed = git("ls-files", "src", "files/dev-work/verification-gate/scaling").splitlines()
+    untracked = git("ls-files", "--others", "--exclude-standard", "src", "files/dev-work/verification-gate/scaling")
     for relative in sorted(set(listed) | set(untracked.splitlines())):
         path = common.REPO_ROOT / relative
         if path.is_file():
@@ -627,8 +627,8 @@ def code_digest() -> str:
 
 
 def resolve_ffmpeg() -> str:
-    sys.path.insert(0, str(common.SCRIPTS))
-    from shared import ffmpeg_utils  # noqa: PLC0415
+    sys.path.insert(0, str(common.SOURCE_ROOT))
+    from act.media.ffmpeg import utils as ffmpeg_utils  # noqa: PLC0415
     return ffmpeg_utils.ffmpeg_cmd()
 
 
@@ -666,9 +666,9 @@ def main(argv=None) -> int:
     status, reason = "FAIL", ""
     qualification = None
     try:
-        sys.path.insert(0, str(common.SCRIPTS))
+        sys.path.insert(0, str(common.SOURCE_ROOT))
         try:
-            from m4b import m4b_continuous  # noqa: PLC0415
+            from act.media.m4b import continuous as m4b_continuous  # noqa: PLC0415
         except ImportError as exc:
             status, reason = "BLOCKED", f"the application's M4B code is not here ({type(exc).__name__}: {exc})"
             return 2
@@ -678,8 +678,8 @@ def main(argv=None) -> int:
         reference = common.load_reference()
         build = common.pinned_build(reference, pair)
         identity = {"head": git("rev-parse", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
-                    "dirty": git("status", "--porcelain=v1", "--", "scripts", "files/dev-work/verification-gate"),
-                    "code_digest": code_digest(), "python": subprocess.run(
+                    "dirty": git("status", "--porcelain=v1", "--", "src", "files/dev-work/verification-gate"),
+                    "code_scope": "src", "code_digest": code_digest(), "python": subprocess.run(
                         [args.python, "-c", "import sys;print(sys.version.split()[0])"], capture_output=True,
                         text=True).stdout.strip(), "ffmpeg": pair, "min_saved_prefix_seconds": threshold,
                     "prefix_per_book_second": per_book_second}

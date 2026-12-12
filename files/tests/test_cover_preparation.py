@@ -34,12 +34,12 @@ import pytest
 Image = pytest.importorskip("PIL.Image")
 tk = pytest.importorskip("tkinter")
 
-from shared import config  # noqa: E402
-from shared import job_control as jc  # noqa: E402
-from shared import job_ui  # noqa: E402
-from shared import output_paths as op  # noqa: E402
+from act.core import config  # noqa: E402
+from act.core import jobs as jc  # noqa: E402
+from act.ui import job_ui  # noqa: E402
+from act.core import output_paths as op  # noqa: E402
 
-from artwork import cover_resizer as cr  # noqa: E402
+from act.features.cover_image import panel as cr  # noqa: E402
 
 from test_import_coordination import RealThreads, RecordingThreads  # noqa: E402
 from test_cover_jobs import (  # noqa: E402,F401 - fixtures are found by name
@@ -647,8 +647,8 @@ def test_preferences_changed_after_the_press_do_not_move_the_run(make_panel, out
     press(panel)
     elsewhere = tmp_path / "Elsewhere"
     root = tmp_path / "fakerepo2"
-    (root / "scripts").mkdir(parents=True)
-    (root / "scripts" / "launcher.py").write_text("#\n", encoding="utf-8")
+    (root / "src" / "act").mkdir(parents=True)
+    (root / "src" / "act" / "__main__.py").write_text("#\n", encoding="utf-8")
     (root / "config.toml").write_text(
         "[project]\n"
         f'version = "{config.DEFAULTS["project.version"]}"\n'

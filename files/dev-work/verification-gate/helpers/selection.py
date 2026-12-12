@@ -225,6 +225,21 @@ def route_changes(changes, policy: dict, coverage: dict, index: ReverseIndex, *,
                             "ambiguous")
         for journey in journeys_for_changes([path], policy.get("acceptance", {}).get("journey_routes", {}), known_journeys):
             routing.owe(f"journey:{journey}", f"{path}: suggested native journey (qualification or full)", "native")
+    # Both sides still route independently. When callers have migrated, an old path can have no remaining
+    # consumers. Use the corresponding package path only if Git found the move and it has a test route.
+    for change in changes.changes:
+        old, new = change.old_path, change.path
+        if (change.status != "R" or not old or not old.startswith("scripts/")
+                or not new.startswith("src/act/") or not index.inventory.is_file(new)
+                or index.inventory.exists(old)):
+            continue
+        if any(item.startswith("test ") for item in routing.routes.get(new, ())):
+            for gap in routing.gaps:
+                if gap.subject == old and gap.kind == "unmapped":
+                    routing.gaps.remove(gap)
+                    routing.routes[old].remove("gap unmapped")
+                    routing.routes[old].append(f"renamed to {new}; see its test routes")
+                    break
     return routing
 
 

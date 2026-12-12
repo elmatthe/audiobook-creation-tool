@@ -10,7 +10,7 @@
     env/.venv/bin/python -I -B files/dev-tools/macos_p4b_omnivoice_qualify.py assets
 
 Unlike the P4A harness nothing is redirected: the engine is the installed ``.venv/engines/omnivoice`` (its receipt says
-ready), the model is the recorded one, the worker is ``scripts/tts/omnivoice_worker.py`` started through the production
+ready), the model is the recorded one, the worker is ``src/act/features/tts/engines/omnivoice/worker.py`` started through the production
 supervisor (``omnivoice_synth.run_worker`` / ``spawn_worker``), the clone prompts are the production cache and the job
 folders the production ones. Each run goes through ``omnivoice_file_to_mp3`` -- speech preparation once, the chunk plan,
 bounded workers, assembly, the final tail, one encode and the atomic publication -- via
@@ -55,17 +55,17 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path[:0] = [str(REPO / "src"), str(REPO)]
 sys.path.insert(0, str(HERE))
 
 import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
 
-from shared import child_ownership  # noqa: E402
-from shared.cancellation import ConversionCancelled  # noqa: E402
-from tts import generate_voice_samples as gvs  # noqa: E402
-from tts import omnivoice_runtime as ov  # noqa: E402
-from tts import omnivoice_synth as osy  # noqa: E402
+from act.runtime.process import ownership as child_ownership  # noqa: E402
+from act.core.cancellation import ConversionCancelled  # noqa: E402
+from scripts.tts import generate_voice_samples as gvs  # noqa: E402
+from act.features.tts.engines.omnivoice import runtime as ov  # noqa: E402
+from act.features.tts.engines.omnivoice import synth as osy  # noqa: E402
 
 OUT = REPO / "files" / "dev-work" / "macos-p4b" / "q"
 GIB = 2**30
@@ -521,11 +521,12 @@ def cmd_cancel(args) -> int:
 OWNER = r'''
 import json, os, sys, time
 from pathlib import Path
-sys.path.insert(0, sys.argv[1] + "/scripts")
+sys.path[:0] = [sys.argv[1] + "/src", sys.argv[1]]
 sys.path.insert(0, sys.argv[1] + "/files/dev-tools")
-from shared import child_ownership, subprocess_utils
+from act.runtime.process import ownership as child_ownership, subprocess_utils
 subprocess_utils.enable_containment()  # exactly what the app window does at start
-from tts import generate_voice_samples as gvs, omnivoice_synth as osy
+from scripts.tts import generate_voice_samples as gvs
+from act.features.tts.engines.omnivoice import synth as osy
 report = Path(sys.argv[2])
 original_spawn, original_run = osy.spawn_worker, osy.run_worker
 def spawn(cmd, **kwargs):

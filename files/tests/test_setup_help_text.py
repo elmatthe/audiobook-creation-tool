@@ -16,11 +16,11 @@ import re
 
 import pytest
 
-from shared import bootstrap
+from act.runtime.bootstrap import bootstrap
 
 import source_probe
 
-BOOTSTRAP = "shared/bootstrap.py"
+BOOTSTRAP = "act/runtime/bootstrap/bootstrap.py"
 #: Every way the code can install or repair the audio tools.
 PROVISIONING = ("repair_ffmpeg", "_install_ffmpeg", "_download_portable_ffmpeg_windows", "acquire")
 #: The claim that was false: that a launch (or a repair run, which ends in one) never installs FFmpeg.

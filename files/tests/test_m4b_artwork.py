@@ -7,7 +7,7 @@ Phase 1):
 
 - which files may be chosen is the shared capability probe's answer, never a
   list of this module's own — JPG/JPEG and PNG always, HEIC/HEIF only where
-  ``shared.image_capabilities`` says the machine decodes it;
+  ``act.media.image_capabilities`` says the machine decodes it;
 - JPG/JPEG and PNG are validated by decoding and embedded as the source's own
   bytes with the matching MP4 cover format; a file whose content does not match
   its name is refused rather than mis-tagged;
@@ -37,15 +37,16 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from shared import ffmpeg_utils, image_capabilities
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.media import image_capabilities
 
-from artwork import m4b_artwork as art
-from artwork import mp3_artwork
-from artwork.m4b_artwork import ArtworkError, M4BCover
+from act.media.artwork import m4b as art
+from act.media.artwork import mp3 as mp3_artwork
+from act.media.artwork.m4b import ArtworkError, M4BCover
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
-MODULE = UNIVERSAL / "artwork" / "m4b_artwork.py"
+UNIVERSAL = REPO_ROOT / "src"
+MODULE = UNIVERSAL / "act" / "media" / "artwork" / "m4b.py"
 
 
 # --------------------------------------------------------------------------- #
@@ -151,13 +152,13 @@ def test_the_service_keeps_no_capability_list_and_reinvents_no_decoder():
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
     assert "pillow_heif" not in modules, "the optional import belongs to the shared probe"
-    assert "artwork.mp3_artwork" in modules, "decoding is the proved shared path"
+    assert "act.media.artwork.mp3" in modules, "decoding is the proved shared path"
     for banned in ("tkinter", "subprocess", "threading", "shutil", "queue",
-                   "shared.ffmpeg_utils", "shared.job_ui", "shared.job_control",
-                   "shared.output_paths", "shared.importing", "shared.book_workspace",
-                   "shared.metadata", "mp3.mp3_tool", "mp3.mp3_plan",
-                   "mp3.mp3_processing", "mp3.mp3_workflow",
-                   "m4b.maker.m4b_maker", "m4b.metadata.m4b_metadata_editor"):
+                   "act.media.ffmpeg.utils", "act.ui.job_ui", "act.core.jobs",
+                   "act.core.output_paths", "act.core.importing.importing", "act.core.book_workspace",
+                   "act.media.metadata", "act.features.mp3.panel", "act.features.mp3.plan",
+                   "act.features.mp3.processing", "act.features.mp3.workflow",
+                   "act.features.m4b_maker.panel", "act.features.m4b_metadata.panel"):
         assert banned not in modules, banned
     defined = {node.name for node in ast.walk(tree)
                if isinstance(node, (ast.FunctionDef, ast.ClassDef))}

@@ -20,8 +20,8 @@ from pathlib import Path
 import pytest
 from pydub.generators import Sine
 
-from shared import ffmpeg_utils
-from tts.epub2tts_edge import epub2tts_edge as engine
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.features.tts.edge import epub2tts_edge as engine
 
 pytestmark = pytest.mark.skipif(not ffmpeg_utils.have_ffmpeg(), reason="requires a real ffmpeg/ffprobe pair")
 

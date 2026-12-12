@@ -24,19 +24,19 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from shared import config, output_paths as op  # noqa: E402
-from shared import settings as app_settings  # noqa: E402
+from act.core import config, output_paths as op  # noqa: E402
+from act.core import settings as app_settings  # noqa: E402
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 TOOL_MODULES = {
-    "tts": "tts.epub2tts_gui",
-    "m4b_converter": "m4b.converter.m4b_converter",
-    "mp3_tool": "mp3.mp3_tool",
-    "m4b_maker": "m4b.maker.m4b_maker",
-    "cover": "artwork.cover_resizer",
-    "m4b_metadata": "m4b.metadata.m4b_metadata_editor",
+    "tts": "act.features.tts.panel",
+    "m4b_converter": "act.features.m4b_converter.panel",
+    "mp3_tool": "act.features.mp3.panel",
+    "m4b_maker": "act.features.m4b_maker.panel",
+    "cover": "act.features.cover_image.panel",
+    "m4b_metadata": "act.features.m4b_metadata.panel",
 }
 EXPECTED_PARENTS = {
     "tts": "TTS-Audiobook-Outputs",
@@ -84,7 +84,7 @@ def output_base(tmp_path, monkeypatch):
 
 def _snapshot(tmp_path: Path, base: Path):
     root = tmp_path / "fakerepo"
-    entry = root / "scripts" / "launcher.py"
+    entry = root / "src" / "act" / "app" / "act/app/launcher.py"
     entry.parent.mkdir(parents=True, exist_ok=True)
     entry.write_text("#\n", encoding="utf-8")
     (root / "config.toml").write_text(
@@ -118,7 +118,7 @@ def tree(root: Path):
 
 
 def test_launcher_startup_creates_no_output_directory(fresh_root, output_base):
-    import launcher
+    import act.app.launcher as launcher
 
     launcher.LauncherApp(fresh_root)
     assert not output_base.exists(), tree(output_base)
@@ -140,7 +140,7 @@ def test_building_every_panel_in_turn_creates_no_output_directory(fresh_root, ou
 
 
 def test_switching_tools_repeatedly_creates_no_output_directory(fresh_root, output_base):
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp(fresh_root)
     for _ in range(2):
@@ -150,7 +150,7 @@ def test_switching_tools_repeatedly_creates_no_output_directory(fresh_root, outp
 
 
 def test_opening_preferences_creates_no_output_directory(fresh_root, output_base):
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp(fresh_root)
     app.open_preferences()
@@ -272,7 +272,7 @@ def test_converter_module_reserves_only_at_start(output_base):
     reservation and nothing reserves while the panel is being constructed — is
     unchanged and is now asserted structurally rather than by substring.
     """
-    path = REPO_ROOT / "scripts" / "m4b" / "converter" / "m4b_converter.py"
+    path = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "panel.py"
     source = path.read_text(encoding="utf-8")
 
     tree = ast.parse(source)
@@ -301,7 +301,7 @@ def test_mp3_tool_reserves_exactly_one_run_per_operation(output_base):
     operation path — one run per operation, never one per Book, and never at
     build time.
     """
-    source = (REPO_ROOT / "scripts" / "mp3" / "mp3_tool.py").read_text(
+    source = (REPO_ROOT / "src" / "act" / "features" / "mp3" / "panel.py").read_text(
         encoding="utf-8"
     )
     tree = ast.parse(source)
@@ -345,9 +345,9 @@ def test_mp3_tool_keeps_the_signed_time_helpers_for_its_processing_phases():
     of every Book at zero, positive and negative Time, with real-media tests of
     its own (``test_mp3_write_id3.py``). The panel re-exports them by identity.
     """
-    from mp3 import mp3_processing, mp3_tool
+    from act.features.mp3 import processing as mp3_processing, panel as mp3_tool
 
-    source = (REPO_ROOT / "scripts" / "mp3" / "mp3_processing.py"
+    source = (REPO_ROOT / "src" / "act" / "features" / "mp3" / "processing.py"
               ).read_text(encoding="utf-8")
     tree = ast.parse(source)
     declared = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
@@ -360,7 +360,7 @@ def test_mp3_tool_keeps_the_signed_time_helpers_for_its_processing_phases():
 
 
 def test_mp3_tool_retired_its_local_run_folder_helper():
-    from mp3 import mp3_tool
+    from act.features.mp3 import panel as mp3_tool
 
     assert not hasattr(mp3_tool, "next_available_folder")
     assert not hasattr(mp3_tool, "BASE_OUTPUT_DIRNAME")
@@ -393,7 +393,7 @@ def test_maker_staging_stays_inside_its_run(output_base):
 
 def test_maker_has_no_output_base_bypass():
     """Phase 5 added the custom destination; the base-bypassing browse stays gone."""
-    source = (REPO_ROOT / "scripts" / "m4b" / "maker" / "m4b_maker.py").read_text(
+    source = (REPO_ROOT / "src" / "act" / "features" / "m4b_maker" / "panel.py").read_text(
         encoding="utf-8"
     )
     assert "choose_outdir" not in source, "the old output-folder browse must stay removed"
@@ -407,7 +407,7 @@ def test_maker_has_no_output_base_bypass():
 
 def test_cover_source_side_toggle_is_off_on_a_fresh_build(fresh_root, output_base):
     """Phase 5 replaced the disabled placeholder with a real, safe-by-default toggle."""
-    from artwork import cover_resizer
+    from act.features.cover_image import panel as cover_resizer
 
     ui = cover_resizer.build_ui(ttk.Frame(fresh_root))
     assert ui.chk_source_side.cget("text") == cover_resizer.SOURCE_SIDE_LABEL
@@ -417,7 +417,7 @@ def test_cover_source_side_toggle_is_off_on_a_fresh_build(fresh_root, output_bas
 
 
 def test_cover_choices_are_disabled_until_the_mode_is_enabled(fresh_root, output_base):
-    from artwork import cover_resizer
+    from act.features.cover_image import panel as cover_resizer
 
     ui = cover_resizer.build_ui(ttk.Frame(fresh_root))
     assert str(ui.rb_numbered.cget("state")) == "disabled"
@@ -430,7 +430,7 @@ def test_cover_choices_are_disabled_until_the_mode_is_enabled(fresh_root, output
 
 
 def test_cover_turning_the_mode_off_discards_a_replace_selection(fresh_root, output_base):
-    from artwork import cover_resizer
+    from act.features.cover_image import panel as cover_resizer
 
     ui = cover_resizer.build_ui(ttk.Frame(fresh_root))
     ui.var_source_side.set(True)
@@ -445,7 +445,7 @@ def test_cover_turning_the_mode_off_discards_a_replace_selection(fresh_root, out
 
 
 def test_cover_rebuilding_the_panel_never_restores_replacement(fresh_root, output_base):
-    from artwork import cover_resizer
+    from act.features.cover_image import panel as cover_resizer
 
     first = cover_resizer.build_ui(ttk.Frame(fresh_root))
     first.var_source_side.set(True)
@@ -458,7 +458,7 @@ def test_cover_rebuilding_the_panel_never_restores_replacement(fresh_root, outpu
 
 
 def test_cover_replacement_is_not_persisted_as_a_preference(fresh_root, output_base):
-    from artwork import cover_resizer
+    from act.features.cover_image import panel as cover_resizer
 
     ui = cover_resizer.build_ui(ttk.Frame(fresh_root))
     ui.var_source_side.set(True)
@@ -482,7 +482,7 @@ def test_cover_standard_output_goes_only_into_the_reserved_run(output_base, tmp_
 
 
 def test_cover_leaves_imported_originals_untouched(output_base, tmp_path):
-    from artwork import cover_resizer
+    from act.features.cover_image import panel as cover_resizer
 
     sources = [mp3_fixture(tmp_path / "src" / "a.jpg"), mp3_fixture(tmp_path / "src" / "b.jpg")]
     before = digest(sources)
@@ -503,7 +503,7 @@ def _import_into_cover(ui, *paths):
     """Put *paths* into the Cover panel the way the panel itself does.
 
     v0.6.1 Plan 4 Phase 2 retired the panel's own ``files`` list; the shared
-    :class:`~shared.importing.ImportedFileManager` is now the only authority on
+    :class:`~act.core.importing.importing.ImportedFileManager` is now the only authority on
     what is imported. Driving the adapter's own dialog seam keeps these tests
     exercising the real direct-file path rather than reaching past it.
     """
@@ -515,7 +515,7 @@ def _import_into_cover(ui, *paths):
 
 def test_cover_replacement_requires_all_three_gates(fresh_root, output_base, tmp_path):
     """The Phase 4 "unreachable" guard becomes the Phase 5 three-gate guard."""
-    from artwork import cover_resizer
+    from act.features.cover_image import panel as cover_resizer
 
     Image = pytest.importorskip("PIL.Image")
     src = tmp_path / "src" / "cover.jpg"
@@ -541,7 +541,7 @@ def test_cover_replacement_requires_all_three_gates(fresh_root, output_base, tmp
 
 def test_cover_declining_confirmation_starts_nothing(fresh_root, output_base, tmp_path,
                                                      monkeypatch):
-    from artwork import cover_resizer
+    from act.features.cover_image import panel as cover_resizer
 
     Image = pytest.importorskip("PIL.Image")
     src = tmp_path / "src" / "cover.jpg"
@@ -578,7 +578,7 @@ def test_metadata_editor_reserves_per_action(output_base):
     still exactly one reservation per accepted action."""
     import ast
 
-    source = (REPO_ROOT / "scripts" / "m4b" / "metadata" / "m4b_metadata_editor.py"
+    source = (REPO_ROOT / "src" / "act" / "features" / "m4b_metadata" / "panel.py"
               ).read_text(encoding="utf-8")
     tree = ast.parse(source)
     functions = {node.name: node for node in ast.walk(tree)
@@ -633,9 +633,9 @@ def test_metadata_editor_plans_every_output_through_the_reservations_planner():
     """
     import ast
 
-    panel = (REPO_ROOT / "scripts" / "m4b" / "metadata" / "m4b_metadata_editor.py"
+    panel = (REPO_ROOT / "src" / "act" / "features" / "m4b_metadata" / "panel.py"
              ).read_text(encoding="utf-8")
-    plan = (REPO_ROOT / "scripts" / "m4b" / "metadata" / "m4b_metadata_plan.py"
+    plan = (REPO_ROOT / "src" / "act" / "features" / "m4b_metadata" / "plan.py"
             ).read_text(encoding="utf-8")
     assert "avoid_input_overwrite" not in panel and "avoid_input_overwrite" not in plan
     panel_calls = {ast.unparse(node.func) for node in ast.walk(ast.parse(panel))
@@ -656,7 +656,7 @@ def test_metadata_editor_plans_every_output_through_the_reservations_planner():
 
 
 def test_tts_reserves_only_after_input_validation():
-    source = (REPO_ROOT / "scripts" / "tts" / "epub2tts_gui.py").read_text(
+    source = (REPO_ROOT / "src" / "act" / "features" / "tts" / "panel.py").read_text(
         encoding="utf-8"
     )
     body = source.split("def run_job", 1)[1]
@@ -694,7 +694,7 @@ def test_tts_flat_single_file_lands_in_the_run_root(output_base, tmp_path):
 
 
 def test_tts_no_longer_offers_an_output_browse_control():
-    source = (REPO_ROOT / "scripts" / "tts" / "epub2tts_gui.py").read_text(
+    source = (REPO_ROOT / "src" / "act" / "features" / "tts" / "panel.py").read_text(
         encoding="utf-8"
     )
     assert "_browse_dir" not in source
@@ -778,7 +778,7 @@ def test_no_tool_reserves_output_outside_an_operation_start():
         return found
 
     for relative in TOOL_MODULES.values():
-        path = REPO_ROOT / "scripts" / (relative.replace(".", "/") + ".py")
+        path = REPO_ROOT / "src" / (relative.replace(".", "/") + ".py")
         tree_ = ast.parse(path.read_text(encoding="utf-8"))
         names = innermost_reservers(tree_)
         assert names, f"{relative} never reserves a run"
@@ -813,7 +813,7 @@ def test_preferences_still_reserves_no_output():
     """
     import ast
 
-    from shared import preferences_ui
+    from act.ui import preferences as preferences_ui
 
     source = Path(preferences_ui.__file__).read_text(encoding="utf-8")
     assert preferences_ui.CLEANUP_PLACEHOLDER_TEXT
@@ -846,8 +846,8 @@ def test_no_cleanup_coordinator_or_post_exit_behaviour_exists():
     request type it hands off — the exemption is paid for by the stricter
     behavioural check below, which requires the fail-closed handler.
     """
-    for relative in ("shared/output_paths.py", "launcher.py", "shared/bootstrap.py"):
-        source = (REPO_ROOT / "scripts" / relative).read_text(encoding="utf-8")
+    for relative in ("act/core/output_paths.py", "act/app/launcher.py", "act/runtime/bootstrap/bootstrap.py"):
+        source = (REPO_ROOT / "src" / relative).read_text(encoding="utf-8")
         for phase_six_or_seven in ("cleanup_request", "CleanupRequest", "post_exit",
                                    "clear_downloaded_data", "maintenance"):
             assert phase_six_or_seven not in source, f"{relative}: {phase_six_or_seven}"
@@ -860,7 +860,8 @@ def test_the_cleanup_handoff_still_fails_closed(tmp_path):
     root with a spawn that refuses, and must report failure, withdraw its own
     request and leave the tree byte-identical.
     """
-    from shared import cleanup_state, maintenance, preferences_ui
+    from act.runtime.maintenance import cleanup_state, maintenance
+    from act.ui import preferences as preferences_ui
 
     root = tmp_path / "fake-repo"
     (root / "files" / "runtime-data" / "logs").mkdir(parents=True)
@@ -895,57 +896,57 @@ def test_the_cleanup_handoff_still_fails_closed(tmp_path):
 #: panel, so neither matches anything in ``TOOL_MODULES``; they are listed here
 #: only so this spelling of the adopter list stays in step with ``ADOPTED``,
 #: which is what the assertion below protects.
-#: v0.6.3 Plan 6 Phase 1 adds ``shared.book_workspace`` as the sixth, for exactly
+#: v0.6.3 Plan 6 Phase 1 adds ``act.core.book_workspace`` as the sixth, for exactly
 #: that reason and no other: it is the multi-book data layer, not a tool, so it
 #: matches nothing in ``TOOL_MODULES`` and is excluded from no guard by being
 #: named here. It is listed **only** to keep the two spellings in step. The drift
 #: assertion below is what caught this file when the Phase 1 widening first
 #: updated ``ADOPTED`` alone.
-#: v0.6.3 Plan 6 Phase 8 adds ``shared.book_workspace_ui`` as the seventh, for the
+#: v0.6.3 Plan 6 Phase 8 adds ``act.ui.book_workspace_ui`` as the seventh, for the
 #: same reason: it is the Plan 6 Tk adapter, not a tool, so it matches nothing in
 #: ``TOOL_MODULES`` and is excluded from no guard by being named here.
-#: v0.6.3 focused MP3 plan Phase 3 adds ``mp3.mp3_workflow`` as the eighth:
+#: v0.6.3 focused MP3 plan Phase 3 adds ``act.features.mp3.workflow`` as the eighth:
 #: the MP3 Tool's pure model. Phase 4 adds the panel itself as the ninth —
-#: ``mp3.mp3_tool`` is redesigned on the shared importer and workspace,
+#: ``act.features.mp3.panel`` is redesigned on the shared importer and workspace,
 #: so it leaves the unadopted-tool check below; M4B Maker and the M4B Metadata
 #: Editor remain the two unadopted tools.
-#: v0.6.3 focused MP3 plan Phase 5 adds ``mp3.mp3_plan`` as the tenth: the
+#: v0.6.3 focused MP3 plan Phase 5 adds ``act.features.mp3.plan`` as the tenth: the
 #: MP3 Tool's frozen run plan, not a tool panel, listed only to keep the two
 #: spellings in step.
-#: Phase 7 adds ``mp3.mp3_processing`` as the eleventh: the Write ID3
+#: Phase 7 adds ``act.features.mp3.processing`` as the eleventh: the Write ID3
 #: engine settles each Book into a Plan 3 ``RunResult``, so it names the
 #: foundation's result vocabulary; not a tool panel.
-#: v0.6.4 Phase 2 adds ``m4b.maker.m4b_maker_workflow`` as the twelfth: the
+#: v0.6.4 Phase 2 adds ``act.features.m4b_maker.workflow`` as the twelfth: the
 #: Maker's Tk-free model over the Plan 6 workspace and the importer's values;
-#: not a tool panel — ``m4b.maker.m4b_maker`` itself is still checked below.
-#: v0.6.4 Phase 3 adds ``m4b.maker.m4b_maker_plan`` as the thirteenth: the
+#: not a tool panel — ``act.features.m4b_maker.panel`` itself is still checked below.
+#: v0.6.4 Phase 3 adds ``act.features.m4b_maker.plan`` as the thirteenth: the
 #: Maker's frozen run plan over the shared destination and capture; not a panel.
-#: v0.6.4 Phase 5 adds ``m4b.maker.m4b_maker_batch`` as the fourteenth: the
+#: v0.6.4 Phase 5 adds ``act.features.m4b_maker.batch`` as the fourteenth: the
 #: Maker's Tk-free batch runner over the shared job architecture; not a panel.
-#: v0.6.4 Phase 6 adds ``artwork.m4b_artwork_ui`` (the one M4B artwork Tk
-#: control) and ``m4b.maker.m4b_maker`` itself: the Maker panel is now the
+#: v0.6.4 Phase 6 adds ``act.ui.artwork_picker`` (the one M4B artwork Tk
+#: control) and ``act.features.m4b_maker.panel`` itself: the Maker panel is now the
 #: second production adopter of the shared workspace, so only the Metadata
 #: Editor is still checked below. v0.6.4 Phase 7 adds
-#: ``m4b.metadata.m4b_metadata_workflow``, the Editor's Tk-free model; Phase 8
-#: adds ``m4b.metadata.m4b_metadata_plan``, its frozen action plans; Phase 9 adds
-#: ``m4b.metadata.m4b_metadata_batch``, its Tk-free batch runner; Phase 10 adds
-#: ``m4b.metadata.m4b_metadata_editor`` itself: the Editor panel is the third
+#: ``act.features.m4b_metadata.workflow``, the Editor's Tk-free model; Phase 8
+#: adds ``act.features.m4b_metadata.plan``, its frozen action plans; Phase 9 adds
+#: ``act.features.m4b_metadata.batch``, its Tk-free batch runner; Phase 10 adds
+#: ``act.features.m4b_metadata.panel`` itself: the Editor panel is the third
 #: production adopter of the shared workspace, so no tool panel is left to
 #: check below — the no-adoption guard's remaining set is deliberately empty.
-PLAN3_ADOPTERS = ("artwork.cover_resizer", "tts.epub2tts_gui",
-                  "m4b.converter.m4b_converter", "m4b.converter.m4b_destinations",
-                  "m4b.converter.m4b_plan", "shared.book_workspace",
-                  "shared.book_workspace_ui", "mp3.mp3_workflow",
-                  "mp3.mp3_tool", "mp3.mp3_plan",
-                  "mp3.mp3_processing", "m4b.maker.m4b_maker_workflow",
-                  "m4b.maker.m4b_maker_plan", "m4b.maker.m4b_maker_batch",
-                  "artwork.m4b_artwork_ui", "m4b.maker.m4b_maker",
-                  "m4b.metadata.m4b_metadata_workflow", "m4b.metadata.m4b_metadata_plan",
-                  "m4b.metadata.m4b_metadata_batch", "m4b.metadata.m4b_metadata_editor")
+PLAN3_ADOPTERS = ("act.features.cover_image.panel", "act.features.tts.panel",
+                  "act.features.m4b_converter.panel", "act.features.m4b_converter.destinations",
+                  "act.features.m4b_converter.plan", "act.core.book_workspace",
+                  "act.ui.book_workspace_ui", "act.features.mp3.workflow",
+                  "act.features.mp3.panel", "act.features.mp3.plan",
+                  "act.features.mp3.processing", "act.features.m4b_maker.workflow",
+                  "act.features.m4b_maker.plan", "act.features.m4b_maker.batch",
+                  "act.ui.artwork_picker", "act.features.m4b_maker.panel",
+                  "act.features.m4b_metadata.workflow", "act.features.m4b_metadata.plan",
+                  "act.features.m4b_metadata.batch", "act.features.m4b_metadata.panel")
 
 
 def _tool_path(relative: str) -> Path:
-    return REPO_ROOT / "scripts" / (relative.replace(".", "/") + ".py")
+    return REPO_ROOT / "src" / (relative.replace(".", "/") + ".py")
 
 
 def test_no_unadopted_tool_reached_for_the_plan3_foundation():
@@ -1004,14 +1005,14 @@ def test_every_authorized_adopter_really_did_adopt():
 
 
 def test_the_window_constants_are_unchanged():
-    from shared import ui_theme
+    from act.ui import theme as ui_theme
 
     assert ui_theme.MIN_SIZE == (920, 600)
     assert ui_theme.DEFAULT_GEOMETRY == "1024x720"
 
 
 def test_the_version_is_unchanged():
-    from shared.version import VERSION
+    from act.core.version import VERSION
 
     # v0.8.2 Phase 7 release-candidate identity (v0.8.1 is the published release).
     # This pins the application version without asserting publication.
@@ -1027,7 +1028,7 @@ def test_the_version_is_unchanged():
 # converter passed every planner test and was only caught by driving the real
 # worker — so that path is covered here from now on.
 
-from shared import ffmpeg_utils  # noqa: E402
+from act.media.ffmpeg import utils as ffmpeg_utils  # noqa: E402
 
 needs_ffmpeg = pytest.mark.skipif(
     not ffmpeg_utils.have_ffmpeg(), reason="ffmpeg/ffprobe not available in this environment"
@@ -1036,7 +1037,7 @@ needs_ffmpeg = pytest.mark.skipif(
 
 def _tone(path: Path, seconds: float = 1.0, freq: int = 440, codec=None) -> Path:
     """A tiny generated audio file. Never repository media."""
-    from shared import subprocess_utils as sp
+    from act.runtime.process import subprocess_utils as sp
 
     path.parent.mkdir(parents=True, exist_ok=True)
     args = [ffmpeg_utils.ffmpeg_cmd(), "-hide_banner", "-loglevel", "error", "-y",
@@ -1091,7 +1092,7 @@ def _run_params(*paths, **extra):
     reads every source itself, and reserves the run folder only once something
     is usable. So there is no destination map to build here any more.
     """
-    from m4b.converter.m4b_plan import PlanOptions
+    from act.features.m4b_converter.plan import PlanOptions
 
     params = {"imported_files": _occurrences(*paths), "options": PlanOptions()}
     params.update(extra)
@@ -1105,7 +1106,7 @@ def _occurrences(*paths):
     frozen from the committed ``ImportedFileManager`` snapshot instead, so the
     worker receives occurrences and derives its own paths inside the run.
     """
-    from shared.importing import (
+    from act.core.importing.importing import (
         IdFactory, ImportedFile, ImportRoot, RootKind, capture_identity,
     )
     import os
@@ -1128,7 +1129,7 @@ def _occurrences(*paths):
 @needs_ffmpeg
 def test_the_converter_worker_actually_writes_into_its_run(output_base, tmp_path):
     """End to end against a real ffmpeg: probe, plan, reserve, convert."""
-    from m4b.converter import m4b_converter
+    from act.features.m4b_converter import panel as m4b_converter
 
     source = _tone(tmp_path / "src" / "Book.m4b", 1.0, 300, codec="aac")
     before = source.read_bytes()
@@ -1146,7 +1147,7 @@ def test_the_converter_worker_actually_writes_into_its_run(output_base, tmp_path
 
 @needs_ffmpeg
 def test_the_converter_worker_numbers_duplicate_stems(output_base, tmp_path):
-    from m4b.converter import m4b_converter
+    from act.features.m4b_converter import panel as m4b_converter
 
     a = _tone(tmp_path / "one" / "Book.m4b", 1.0, 300, codec="aac")
     b = _tone(tmp_path / "two" / "Book.m4b", 1.0, 500, codec="aac")
@@ -1171,7 +1172,7 @@ def test_an_unreadable_source_reserves_no_run_folder(output_base, tmp_path):
     before = sorted(p.name for p in op.ensure_tool_parent("m4b_converter").iterdir())
     host = _Q()
     host.progress = type("P", (), {"update": lambda *a: None})()
-    m4b_converter_module = __import__("m4b.converter.m4b_converter", fromlist=["x"])
+    m4b_converter_module = __import__("act.features.m4b_converter.panel", fromlist=["x"])
     m4b_converter_module.M4BConverterUI._run_conversion(host, _run_params(broken))
 
     plan = host.plan()
@@ -1197,14 +1198,14 @@ def test_the_time_edit_worker_writes_copies_into_its_run():
                  "test_an_excessive_trim_fails_safely_with_the_real_occurrence",
                  "test_every_source_hash_is_unchanged_after_a_whole_run"):
         assert callable(getattr(covered, name)), name
-    from mp3 import mp3_tool
+    from act.features.mp3 import panel as mp3_tool
 
     assert not hasattr(mp3_tool.MP3ToolUI, "_time_edit_worker")
 
 
 @needs_ffmpeg
 def test_the_cover_worker_writes_only_into_its_run(output_base, tmp_path):
-    from artwork import cover_resizer
+    from act.features.cover_image import panel as cover_resizer
 
     Image = pytest.importorskip("PIL.Image")
     src = tmp_path / "shoot"

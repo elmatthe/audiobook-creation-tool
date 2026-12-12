@@ -5,7 +5,7 @@ The model is a package inside an environment, so a rebuilt environment lost it w
 files/ survived, and Kokoro then asked to download it again (found on HOME-PC 2026-10-30 by a real repair of an
 extracted copy). The consented install keeps its verified wheel under files/runtime-data/models/spacy. Until Phase 5C
 bootstrap restored it into the app's .venv after each reconcile; since then the model lives in the Kokoro engine's own
-environment (.venv-engines/kokoro, outside its uv lock), and ``shared.kokoro_env`` installs it there after every sync:
+environment (.venv-engines/kokoro, outside its uv lock), and ``act.runtime.env.kokoro_env`` installs it there after every sync:
 uv, offline, no index, no dependencies, hash enforced, nothing downloaded. Nothing here runs uv or touches a real
 installation: the runner and the installed versions are fakes.
 """
@@ -17,8 +17,10 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap, kokoro_env, spacy_store, uv_runner
-from tts import model_assets as assets
+from act.runtime.bootstrap import bootstrap
+from act.runtime.env import kokoro_env, uv as uv_runner
+from act.runtime.assets import spacy_store
+from act.runtime.setup import model_assets as assets
 
 WHEEL = b"synthetic en_core_web_sm wheel " * 64
 ENGLISH = spacy_store.SPACY_ENGLISH

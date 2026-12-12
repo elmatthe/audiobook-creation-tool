@@ -24,10 +24,10 @@ import time
 
 import pytest
 
-from shared import child_ownership, subprocess_utils
-from shared.cancellation import ConversionCancelled
-from shared.job_control import JobController
-from tts import ffmpeg_watch
+from act.runtime.process import ownership as child_ownership, subprocess_utils
+from act.core.cancellation import ConversionCancelled
+from act.core.jobs import JobController
+from act.features.tts.audio import ffmpeg_watch
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="POSIX containment is the Mac's")
 

@@ -1,6 +1,6 @@
 """v0.7.0 P04C Stage 3 — Clear Downloaded Data never races the voice engines of its own copy.
 
-**The race this closes.** The post-exit coordinator (``shared.cleanup_worker``) refused a ``.venv`` holding anything
+**The race this closes.** The post-exit coordinator (``act.runtime.maintenance.cleanup_worker``) refused a ``.venv`` holding anything
 under ``engines/`` -- but only by looking. With no engine there yet, a first install of the same copy (another window,
 or one started after the requester exited) could hold ``setup.lock`` and be about to create its engine at the moment
 the coordinator looked, found nothing, and began deleting ``.venv``; or the install could start while the deletion was
@@ -8,7 +8,7 @@ under way and build its engine inside a half-deleted parent. The models folder h
 conversion, model check or worker.
 
 Now an item marked ``requires_engine_lease`` (``.venv`` and the models folder) is re-authorized and removed only while
-the coordinator holds this copy's ``shared.engine_lease.EnvironmentLease``, taken first and released last. Busy or
+the coordinator holds this copy's ``act.runtime.env.leases.EnvironmentLease``, taken first and released last. Busy or
 uncheckable leaves the item exactly as it was and says so; every other selected item is handled as before.
 ``MachineGuard`` (the cross-copy GPU limit) is deliberately not taken.
 
@@ -37,16 +37,16 @@ from pathlib import Path
 
 import pytest
 
-from shared import cleanup_state as state
-from shared import cleanup_worker as worker
-from shared import engine_env
-from shared import engine_lease as el
-from shared import maintenance as mnt
-from shared import uv_runner
-from shared import venv_layout as vl
+from act.runtime.maintenance import cleanup_state as state
+from act.runtime.maintenance import cleanup_worker as worker
+from act.runtime.env import engine_env
+from act.runtime.env import leases as el
+from act.runtime.maintenance import maintenance as mnt
+from act.runtime.env import uv as uv_runner
+from act.runtime.env import venv_layout as vl
 
 from engine_test_support import (
-    SCRIPTS, all_lease_locks_free, held_by_another_process, lease_free, lease_locks, make_engine, make_engine_project,
+    SOURCE_ROOT, all_lease_locks_free, held_by_another_process, lease_free, lease_locks, make_engine, make_engine_project,
     make_managed_python, make_uv_engine, omnivoice_lock_dir, record_engine, setup_lock_dir,
 )
 from test_cleanup_worker import (
@@ -120,11 +120,11 @@ _INSTALL = textwrap.dedent("""
     from pathlib import Path
     sys.path.insert(0, sys.argv[1])
     root, which = Path(sys.argv[2]), sys.argv[3]
-    from tts import runtime_support
+    from act.runtime import support as runtime_support
     runtime_support.repo_root = lambda: root
-    from tts import setup_support
+    from act.runtime.setup import downloads as setup_support
     if which == "omnivoice":
-        from tts import omnivoice_setup
+        from act.features.tts.engines.omnivoice import setup as omnivoice_setup
         lock, refusals = omnivoice_setup.InstallLock(), (omnivoice_setup.OmniVoiceSetupError,)
     else:
         lock, refusals = setup_support.InstallLock(), (setup_support.SetupError,)
@@ -141,7 +141,7 @@ _INSTALL = textwrap.dedent("""
 def an_install_starts(root: Path, which: str = "voices") -> str:
     """What an install of this copy finds when it begins: every install takes ``setup.lock`` before it creates anything
     (``setup_support.InstallLock``; OmniVoice's ``omnivoice_setup.InstallLock`` takes its own two after it)."""
-    proc = subprocess.run([sys.executable, "-c", _INSTALL, str(SCRIPTS), str(root), which], capture_output=True,
+    proc = subprocess.run([sys.executable, "-c", _INSTALL, str(SOURCE_ROOT), str(root), which], capture_output=True,
                           text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
     return proc.stdout.strip()
@@ -152,9 +152,9 @@ _GUARDED = textwrap.dedent("""
     from pathlib import Path
     sys.path.insert(0, sys.argv[1])
     root, guard_name, guard_file, mode = Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4]), sys.argv[5]
-    from tts import runtime_support
+    from act.runtime import support as runtime_support
     runtime_support.repo_root = lambda: root
-    from tts import omnivoice_runtime as ov
+    from act.features.tts.engines.omnivoice import runtime as ov
     ov.MACHINE_GUARD_NAME = guard_name
     ov.machine_lock_path = lambda: guard_file
     if mode == "conversion":
@@ -176,7 +176,7 @@ _GUARDED = textwrap.dedent("""
 def test_guard(tmp_path, monkeypatch):
     """OmniVoice's machine-wide GPU guard under a name and lock file of this test's own (never the real one, which
     another copy of the app on this computer may be using), here and in every helper process."""
-    from tts import omnivoice_runtime as ov
+    from act.features.tts.engines.omnivoice import runtime as ov
 
     name = f"ACT-test-OmniVoice-guard-{os.getpid()}-{tmp_path.name}"
     path = tmp_path / "guard" / "omnivoice.lock"
@@ -187,7 +187,7 @@ def test_guard(tmp_path, monkeypatch):
 
 
 def a_conversion_starts(root: Path, guard) -> str:
-    proc = subprocess.run([sys.executable, "-c", _GUARDED, str(SCRIPTS), str(root), *map(str, guard), "conversion"],
+    proc = subprocess.run([sys.executable, "-c", _GUARDED, str(SOURCE_ROOT), str(root), *map(str, guard), "conversion"],
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
     return proc.stdout.strip()
@@ -195,7 +195,7 @@ def a_conversion_starts(root: Path, guard) -> str:
 
 @contextlib.contextmanager
 def guard_held_by_another_copy(root: Path, guard):
-    proc = subprocess.Popen([sys.executable, "-c", _GUARDED, str(SCRIPTS), str(root), *map(str, guard), "guard"],
+    proc = subprocess.Popen([sys.executable, "-c", _GUARDED, str(SOURCE_ROOT), str(root), *map(str, guard), "guard"],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         line = proc.stdout.readline().strip()
@@ -730,7 +730,7 @@ def test_a_real_coordinator_process_refuses_under_a_busy_install_and_clears_once
     """The coordinator as shipped: a base interpreter, its own copied modules, a real install lock held elsewhere."""
     root = disposable_copy(tmp_path)
     python = base_python(root)
-    script = root / "scripts" / "shared" / "cleanup_worker.py"
+    script = root / "src" / "act" / "runtime" / "maintenance" / "cleanup_worker.py"
     models_before = region(root, "files/runtime-data/models/")
 
     def run_coordinator(ids):

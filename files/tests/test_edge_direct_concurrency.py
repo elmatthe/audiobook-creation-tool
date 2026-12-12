@@ -23,11 +23,11 @@ import pytest
 from pydub import AudioSegment
 from pydub.generators import Sine
 
-from shared import ffmpeg_utils
-from shared.cancellation import ConversionCancelled
-from shared import work_area
-from tts.epub2tts_edge import epub2tts_edge as engine
-from tts.epub2tts_edge import runner
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core.cancellation import ConversionCancelled
+from act.core import work_area
+from act.features.tts.edge import epub2tts_edge as engine
+from act.features.tts.edge import runner
 
 WAIT = 30.0
 ENGINE_DIR = Path(engine.__file__).resolve().parent
@@ -318,7 +318,7 @@ class _CountingLock:
 
 def test_pymupdf_is_never_used_by_two_threads_at_once(monkeypatch):
     """PyMuPDF documents that it does not support multithreaded use; extraction is serialized, synthesis is not."""
-    from tts import pdf_extractor
+    from act.features.tts import pdf_extractor
 
     inside = {"now": 0, "max": 0}
     probe = threading.Lock()
@@ -367,7 +367,7 @@ def test_pymupdf_is_never_used_by_two_threads_at_once(monkeypatch):
 
 @pytest.mark.skipif(not ffmpeg_utils.have_ffmpeg(), reason="kept beside the other real-engine tests")
 def test_concurrent_real_pdf_extraction_returns_each_documents_own_text(tmp_path):
-    from tts import pdf_extractor
+    from act.features.tts import pdf_extractor
 
     fitz = pdf_extractor.fitz
     paths = []

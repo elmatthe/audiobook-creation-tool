@@ -23,11 +23,11 @@ from pathlib import Path
 
 import pytest
 
-from shared import optional_setup_protocol as proto
-from tts import omnivoice_runtime as ov
-from tts import runtime_support
-from tts import voice_install
-from tts import voice_registry as vr
+from act.runtime.setup import protocol as proto
+from act.features.tts.engines.omnivoice import runtime as ov
+from act.runtime import support as runtime_support
+from act.features.tts import voice_install
+from act.features.tts import voices as vr
 
 #: A macOS simulation runs code that takes a real ``fcntl`` lock; Windows has no such module, and faking one would hide the
 #: lock the test is about (Checkpoint D). These run for real on a Mac; the Windows gate names the skip in its policy.
@@ -90,7 +90,7 @@ def test_each_voice_is_cloned_from_its_own_omnivoice_recording(voice):
     suffix = voice.voice_id.removeprefix("omnivoice-")
     name = f"OmniVoice - {suffix.replace('-', ' ').title()}.wav"
     assert vr.reference_recording_filename("omnivoice", voice.voice_id) == name
-    assert ov.reference_path(voice) == REPO / "files" / "Cloned-Voice-Uploads" / "OmniVoice" / name
+    assert ov.reference_path(voice) == REPO / "src/act/resources/voices/omnivoice" / name
     others = {REPO.joinpath(*vr.reference_recording_parts("omnivoice", v.voice_id))
               for v in ov.OMNIVOICE_VOICES if v is not voice}
     assert ov.reference_path(voice) not in others
@@ -158,7 +158,7 @@ def test_the_male1_exception_widens_nothing_else():
 
 
 def _edited_list(tmp_path: Path, voice_id: str, **fields) -> Path:
-    from tts import clone_references as cr
+    from act.features.tts.engines import clone_references as cr
 
     data = json.loads(cr.manifest_path().read_text(encoding="utf-8"))
     next(e for e in data["entries"] if e["voice_id"] == voice_id).update(fields)
@@ -175,7 +175,7 @@ def test_a_list_claiming_more_than_ten_seconds_is_refused(tmp_path):
 
 
 def test_a_damaged_list_makes_the_voice_unavailable_not_substituted(tmp_path, monkeypatch):
-    from tts import clone_references as cr
+    from act.features.tts.engines import clone_references as cr
 
     damaged = _edited_list(tmp_path, "omnivoice-male-3", text="Klein said directly.")
     monkeypatch.setattr(cr, "manifest_path", lambda: damaged)
@@ -319,8 +319,8 @@ def sandbox(tmp_path, monkeypatch):
                 (site / f"{name.replace('-', '_')}-{version}.dist-info").mkdir()
 
         def prove(self):
-            """What the installer writes once the RECORD check and its proof passed (tts.omnivoice_setup)."""
-            from shared import engine_env
+            """What the installer writes once the RECORD check and its proof passed (act.features.tts.engines.omnivoice.setup)."""
+            from act.runtime.env import engine_env
 
             engine_env.write_receipt(root, ov.ENGINE_KEY, health={"record": "ok", "probe": {}})
             ov.write_receipt(ov.STAGE_INSTALLED, probe={}, probe_ok=True)
@@ -486,13 +486,13 @@ def test_the_model_guard_is_one_per_user_on_a_mac_and_never_stale(monkeypatch, t
 def test_on_a_mac_the_configured_device_is_validated_and_reaches_the_policy(tmp_path, monkeypatch):
     """macOS P4B: ``[tts] omnivoice_device`` accepts exactly the policy's two Mac devices, defaults to MPS, and a wrong
     value falls back to the default with a diagnostic -- it never reaches the worker as some third device."""
-    from shared import config as shared_config
+    from act.core import config as shared_config
 
     assert shared_config.OMNIVOICE_DEVICE_VALUES == ov.MAC_DEVICES
     assert shared_config.DEFAULT_OMNIVOICE_DEVICE == ov.MAC_DEFAULT_DEVICE == "mps"
     root = tmp_path / "repo"
-    (root / "scripts").mkdir(parents=True)
-    (root / "scripts" / "launcher.py").write_text("", encoding="utf-8")
+    (root / "src" / "act").mkdir(parents=True)
+    (root / "src" / "act" / "__main__.py").write_text("", encoding="utf-8")
 
     def load(toml: str):
         path = root / "config.toml"
@@ -523,7 +523,7 @@ def test_on_either_platform_uv_builds_the_engine_on_this_copy_s_managed_python_a
     """macOS P4B built the Mac engine from the app's base CPython inside the app's folder (the first real Mac install
     found that refused). Since v0.8.2 Phase 5B uv builds it on both platforms, on exactly this copy's managed CPython
     (``env/python/<key>`` since v0.9.0 P03-B), never on another interpreter and never one uv would download."""
-    from shared import engine_env, uv_runner
+    from act.runtime.env import engine_env, uv as uv_runner
 
     root = ov.repo_root()
     keys = {"darwin": ("cpython-3.12.15-macos-aarch64-none", "bin"), "win32": ("cpython-3.12.15-windows-x86_64-none", "")}
@@ -571,8 +571,8 @@ def test_the_worker_closes_the_network_before_anything_heavy_loads(tmp_path):
     script = tmp_path / "probe.py"
     script.write_text(
         "import json, socket, sys\n"
-        f"sys.path.insert(0, {str(Path(ov.worker_script()).parent)!r})\n"
-        "import omnivoice_worker as w\n"
+        f"sys.path.insert(0, {str(REPO / 'src')!r})\n"
+        "from act.features.tts.engines.omnivoice import worker as w\n"
         "log = []\n"
         "w.install_network_guard(log)\n"
         "refused = []\n"
@@ -600,7 +600,7 @@ def test_the_worker_never_asks_the_hub_never_loads_whisper_and_never_normalizes_
                for k in generate.keywords)
     assert "load_asr_model = _refuse_speech_recognizer" in source and "load_asr_model(" not in source
     assert "k2-fsa/" not in source and "hf_hub_download" not in source and "snapshot_download" not in source
-    from tts import omnivoice_worker as w
+    from act.features.tts.engines.omnivoice import worker as w
 
     job = {"schema": 1, "kind": "synth"}
     assert any("HF_HUB_OFFLINE" in p for p in w.job_problems(job, {}))

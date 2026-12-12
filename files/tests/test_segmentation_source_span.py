@@ -47,11 +47,11 @@ from __future__ import annotations
 import pytest
 from nltk.tokenize import sent_tokenize
 
-from tts import batch_convert
-from tts import kokoro_synth
-from tts import omnivoice_synth as ovs
-from tts import quality_corpus as qc
-from tts.epub2tts_edge.epub2tts_edge import intra_sentence_chunks
+from act.features.tts.edge import batch_convert
+from act.features.tts.engines import kokoro as kokoro_synth
+from act.features.tts.engines.omnivoice import synth as ovs
+from scripts.tts import quality_corpus as qc
+from act.features.tts.edge.epub2tts_edge import intra_sentence_chunks
 
 
 # v0.7.0: NLTK's English sentence data comes from the suite's verified session copy (conftest

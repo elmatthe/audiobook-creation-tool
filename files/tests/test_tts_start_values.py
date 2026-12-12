@@ -18,9 +18,9 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import ffmpeg_utils  # noqa: E402
-from tts import epub2tts_gui as panel_module  # noqa: E402
-from tts import voice_registry  # noqa: E402
+from act.media.ffmpeg import utils as ffmpeg_utils  # noqa: E402
+from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import voices as voice_registry  # noqa: E402
 
 from test_tts_jobs import direct_panel, run_attempt  # noqa: E402
 from test_tts_importing import make_panel, output_base, stubs, tk_root  # noqa: E402,F401

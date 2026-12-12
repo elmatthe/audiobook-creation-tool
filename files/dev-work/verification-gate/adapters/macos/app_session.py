@@ -29,11 +29,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 GATE_DIR = HERE.parents[1]
 REPO_ROOT = GATE_DIR.parents[2]
-for _path in (str(GATE_DIR), str(REPO_ROOT / "scripts" / "shared")):
+for _path in (str(GATE_DIR), str(REPO_ROOT / "src")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import child_ownership  # noqa: E402  (stdlib only: the kernel start-time reader)
+import act.runtime.process.ownership as child_ownership  # noqa: E402  (stdlib only: the kernel start-time reader)
 
 from helpers import visual_review  # noqa: E402
 
@@ -50,7 +50,7 @@ def source_identity() -> dict:
             done = subprocess.run(["git", "-C", str(REPO_ROOT), "--no-optional-locks", *args], capture_output=True, text=True)
             return done.stdout.strip() if done.returncode == 0 else ""
 
-        dirty = git("status", "--porcelain=v1", "--", "scripts", "files/dev-work/verification-gate", ":!files/dev-work/verification-gate/outputs")
+        dirty = git("status", "--porcelain=v1", "--", "src", "files/dev-work/verification-gate", ":!files/dev-work/verification-gate/outputs")
         _SOURCE.update(sha=git("rev-parse", "HEAD") or None, branch=git("rev-parse", "--abbrev-ref", "HEAD") or None,
                        dirty=bool(dirty), dirty_paths=dirty.splitlines()[:40])
     return dict(_SOURCE)

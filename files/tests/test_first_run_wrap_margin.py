@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import bootstrap  # noqa: E402
+from act.runtime.bootstrap import bootstrap  # noqa: E402
 import tk_gate  # noqa: E402
 
 SRC = Path(bootstrap.__file__).read_text(encoding="utf-8")

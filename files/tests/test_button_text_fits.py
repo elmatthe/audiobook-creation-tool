@@ -17,7 +17,7 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from shared import appearance, ui_theme  # noqa: E402
+from act.ui import appearance, theme as ui_theme  # noqa: E402
 
 import tk_gate  # noqa: E402
 
@@ -32,7 +32,7 @@ def tk_root():
 @pytest.fixture
 def shell(tk_root, monkeypatch):
     """The real launcher, every tool built; settings kept in memory."""
-    import launcher
+    import act.app.launcher as launcher
 
     store: dict = {}
 

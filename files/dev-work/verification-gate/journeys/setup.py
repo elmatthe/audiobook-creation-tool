@@ -1,6 +1,6 @@
 """Setup journeys: the real first-run window, and Clear Downloaded Data from the click to the next launch (v0.7.2 Phase 8, ACT72-055).
 
-Each runs a **disposable copy** of the application: the committed ``scripts/`` tree and the root files, as an extracted download has
+Each runs a **disposable copy** of the application: the committed ``src/act/`` tree and the root files, as an extracted download has
 them. The application takes every folder it owns from where its own code is, so the copy is the only installation a journey here can
 create, refuse, log into or delete from. This checkout's environment, FFmpeg, models and settings are never the target, and the
 runner's own before-and-after digest of the real ``files/runtime-data`` holds every journey to that.
@@ -59,13 +59,13 @@ def windows_units(path: Path) -> int:
 # The disposable copy
 # --------------------------------------------------------------------------- #
 def make_copy(root: Path) -> Path:
-    """The committed application, as an extracted download has it: every tracked file under ``scripts/`` and the root files. Nothing
+    """The committed application, as an extracted download has it: every tracked file under ``src/`` and the root files. Nothing
     untracked, no environment, no data. Made by this driver, below the scenario's Low-labelled scratch, so the application can write
     into it and into nothing else."""
-    listed = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--", "scripts"], capture_output=True, check=True).stdout
+    listed = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--", "src"], capture_output=True, check=True).stdout
     names = [name for name in listed.decode("utf-8").split("\0") if name]
     if len(names) < 100:
-        raise RuntimeError(f"git listed only {len(names)} tracked files under scripts/")
+        raise RuntimeError(f"git listed only {len(names)} tracked files under src/")
     for name in [*names, *ROOT_FILES]:
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -321,7 +321,7 @@ def clear_downloaded_data(context: Context) -> None:
     bystander = make_copy(context.work / "bystander" / "app")
     seed_downloaded_data(bystander)
     bystander_before = scratch_store.tree_digest(bystander)
-    code_before = scratch_store.tree_digest(copy / "scripts")
+    code_before = scratch_store.tree_digest(copy / "src")
     state = copy / "files" / "runtime-data" / "maintenance"
 
     # app_launcher refuses to start unless the application it imported is this copy's own, so a session that starts is the copy.
@@ -381,7 +381,7 @@ def clear_downloaded_data(context: Context) -> None:
     survivors = [name for name in seeded if not name.startswith(("env/.venv/", "files/bin/", "files/runtime-data/models/"))]
     report.check("everything that was not ticked is still there, byte for byte",
                  all((copy / name).read_bytes() == seeded[name] for name in survivors), survivors)
-    report.equal("the application's own code was not touched", scratch_store.tree_digest(copy / "scripts"), code_before)
+    report.equal("the application's own code was not touched", scratch_store.tree_digest(copy / "src"), code_before)
     report.equal("a second installation beside it was not touched", scratch_store.tree_digest(bystander), bystander_before)
 
     relaunch = context.app(name="relaunch", app_root=str(copy))
@@ -650,7 +650,7 @@ def first_run_cancel_macos(context: Context) -> None:
     started = wait_until(lambda: next((item for item in read_record(record) if item["kind"] == "started"), None), 10, "the window's record")
     command = _process_line(session.pid)
     report.check("the real first-run window: the copy's own bootstrap.run_with_gui on the app's base Python, as the kernel lists it",
-                 Path(started["app_root"]) == copy and Path(started["bootstrap_file"]) == copy / "scripts" / "shared" / "bootstrap.py"
+                 Path(started["app_root"]) == copy and Path(started["bootstrap_file"]) == copy / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py"
                  and started["platform"] == "darwin" and command.split(None, 2)[2:3] == [f"{interpreter} -I -B {MACOS_SETUP_LAUNCHER} "
                                                                                           f"{session.work / 'setup-config.json'}"],
                  {"started": started, "ps": command})

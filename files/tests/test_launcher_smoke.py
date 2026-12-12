@@ -60,7 +60,7 @@ def fresh_root(tk_root):
 @pytest.fixture
 def fake_settings(monkeypatch):
     """In-memory ``last_tool`` storage, so no test touches settings.json."""
-    import launcher
+    import act.app.launcher as launcher
 
     store: dict = {}
 
@@ -80,7 +80,7 @@ def fake_settings(monkeypatch):
 @pytest.fixture
 def error_recorder(monkeypatch):
     """Collects every tool that fell back to the launcher's error panel."""
-    import launcher
+    import act.app.launcher as launcher
 
     failures: list[str] = []
     orig = launcher.LauncherApp._show_load_error
@@ -124,8 +124,8 @@ def _first_entry(container):
 
 
 def test_all_six_tools_build_without_error_panels(tk_root, tmp_path, monkeypatch):
-    import launcher
-    from shared import paths, settings
+    import act.app.launcher as launcher
+    from act.core import paths, settings
 
     # select_tool() persists last_tool and the launcher starts the application logger. Both must land in scratch, never
     # in the real runtime-data (closure review ACT67-CLR-004): conftest redirects the logs for the whole session, and this
@@ -179,7 +179,7 @@ def _navigation_map(app) -> dict:
 
 def test_registry_order_is_unchanged_by_the_shell(fresh_root, fake_settings):
     """Whichever shell is built, the six tools stay in their existing order."""
-    import launcher
+    import act.app.launcher as launcher
 
     assert [t.key for t in launcher.TOOLS] == EXPECTED_TOOLS
     app = launcher.LauncherApp(fresh_root)
@@ -197,7 +197,7 @@ def test_registry_order_is_unchanged_by_the_shell(fresh_root, fake_settings):
 def test_panels_are_built_once_and_switching_does_not_rebuild(
     fresh_root, fake_settings, error_recorder
 ):
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp(fresh_root)
     keys = [t.key for t in app._available_tools()]
@@ -226,7 +226,7 @@ def test_panel_state_survives_switching_away_and_back(
     fresh_root, fake_settings, error_recorder
 ):
     """A harmless typed value must still be there after leaving and returning."""
-    import launcher
+    import act.app.launcher as launcher
 
     marker = "ACT-STATE-MARKER"
     app = launcher.LauncherApp(fresh_root)
@@ -259,7 +259,7 @@ _SWITCH_BOOK_META = (";FFMETADATA1\ntitle=Switch Book\nartist=Switch Author\n"
 def _switch_book(folder) -> "Path":
     import subprocess
 
-    from shared import ffmpeg_utils
+    from act.media.ffmpeg import utils as ffmpeg_utils
 
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "meta.txt").write_text(_SWITCH_BOOK_META, encoding="utf-8")
@@ -305,12 +305,13 @@ def test_a_converter_run_keeps_going_while_another_tool_is_shown_and_publishes_e
     import time
     from pathlib import Path
 
-    import launcher
-    from m4b import m4b_execution
-    from m4b.converter import m4b_converter
-    from m4b.converter.m4b_plan import ConversionMode
-    from shared import ffmpeg_utils, output_paths
-    from shared.job_control import JobState
+    import act.app.launcher as launcher
+    from act.media.m4b import execution as m4b_execution
+    from act.features.m4b_converter import panel as m4b_converter
+    from act.features.m4b_converter.plan import ConversionMode
+    from act.media.ffmpeg import utils as ffmpeg_utils
+    from act.core import output_paths
+    from act.core.jobs import JobState
 
     if not ffmpeg_utils.have_ffmpeg():
         pytest.skip("requires a real ffmpeg/ffprobe pair")
@@ -412,7 +413,7 @@ def test_a_converter_run_keeps_going_while_another_tool_is_shown_and_publishes_e
 # ---------------------------------------------------------------------------
 
 def test_valid_saved_tool_is_restored(fresh_root, fake_settings, error_recorder):
-    import launcher
+    import act.app.launcher as launcher
 
     fake_settings["last_tool"] = "mp3_tool"
     app = launcher.LauncherApp(fresh_root)
@@ -427,7 +428,7 @@ def test_valid_saved_tool_is_restored(fresh_root, fake_settings, error_recorder)
 def test_invalid_saved_tool_falls_back_to_the_first_available(
     fresh_root, fake_settings, error_recorder
 ):
-    import launcher
+    import act.app.launcher as launcher
 
     fake_settings["last_tool"] = "a_tool_that_never_existed"
     app = launcher.LauncherApp(fresh_root)
@@ -442,7 +443,7 @@ def test_a_tool_that_failed_to_load_is_never_called_ready(fresh_root, fake_setti
     'ready' again each time the broken tool was selected."""
     import importlib
 
-    import launcher
+    import act.app.launcher as launcher
 
     real_import = importlib.import_module
 
@@ -476,7 +477,7 @@ def test_unavailable_saved_tool_falls_back_safely(
     fresh_root, fake_settings, error_recorder, monkeypatch
 ):
     """A saved tool whose module has gone missing must not strand the launcher."""
-    import launcher
+    import act.app.launcher as launcher
 
     monkeypatch.setattr(launcher.LauncherApp, "_module_exists",
                         staticmethod(lambda module: False))
@@ -498,7 +499,7 @@ def test_unavailable_saved_tool_falls_back_safely(
 
 @windows_only
 def test_windows_shell_chrome_uses_act_styles(fresh_root, fake_settings):
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp(fresh_root)
     s = app.theme["styles"]
@@ -537,7 +538,7 @@ def test_windows_shell_chrome_uses_act_styles(fresh_root, fake_settings):
 def test_windows_selected_tool_state_and_status(fresh_root, fake_settings,
                                                 error_recorder):
     """Selection is the ttk ``selected`` flag, and the header/status follow."""
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp(fresh_root)
     app.select_tool("m4b_maker")
@@ -574,7 +575,7 @@ def test_child_panels_do_not_inherit_act_styles(fresh_root, fake_settings,
     Phases 6-8, so all six panels now prove it by carrying not one ``ACT.*``
     style between them.
     """
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp(fresh_root)
     for spec in app._available_tools():
@@ -627,7 +628,7 @@ def test_narrowed_nav_rail_still_fits_every_tool_name(fresh_root, fake_settings)
     width, which clipped a primary action at the 920x600 minimum. Narrowing it
     only helps if every tool name still fits, so both halves are asserted here.
     """
-    import launcher
+    import act.app.launcher as launcher
 
     app = launcher.LauncherApp(fresh_root)
     m = app.theme["metrics"]
@@ -661,7 +662,7 @@ def test_the_status_bar_opens_on_the_ordinary_ready_line_and_takes_no_handed_ove
                                                                                         monkeypatch):
     """v0.9.0 P02-A retired the launch's one-line notice about a leftover pre-v0.6.7 application folder (its only
     use): the window shows its ordinary ready line, and no environment variable is read for a notice any more."""
-    import launcher
+    import act.app.launcher as launcher
 
     fresh_root.update()
     monkeypatch.setenv("ACT_STARTUP_NOTICE", NOTICE)
@@ -677,8 +678,8 @@ def test_the_status_bar_opens_on_the_ordinary_ready_line_and_takes_no_handed_ove
 def test_open_log_folder_creates_and_reveals_the_log_folder_and_nothing_else(fresh_root, fake_settings, monkeypatch, tmp_path):
     """ACT.LAUNCHER.OPEN-LOG-FOLDER had no automated check; the v0.7.2 Phase 4 inventory found it. The status bar's button reveals the
     session log folder, creating it first so the person always lands somewhere real, and reveals nothing else."""
-    import launcher
-    from shared import paths
+    import act.app.launcher as launcher
+    from act.core import paths
 
     target = tmp_path / "logs-not-yet-made"
     monkeypatch.setattr(paths, "LOGS_DIR", target)
@@ -698,7 +699,7 @@ def test_the_launcher_keeps_the_model_cache_inside_the_project_before_any_window
     """v0.7.2 Phase 6, ACT72-056: only bootstrap's copy of this redirect was exercised. Started directly (no bootstrap), the
     launcher must still point HF_HOME into the project tree, overriding a user-wide value, and do it before Tk exists, so no
     model import can reach ``~/.cache/huggingface``."""
-    import launcher
+    import act.app.launcher as launcher
 
     resources = tmp_path / "runtime-data"
     monkeypatch.setattr(launcher.paths, "RESOURCES_DIR", resources)
@@ -742,7 +743,7 @@ def test_the_launcher_keeps_the_model_cache_inside_the_project_before_any_window
 def startup(monkeypatch):
     """``launcher.main`` up to its session log, with its process-wide steps and any window replaced: returns
     (launcher, the dialogs it showed). A test chooses what ``get_logger`` does."""
-    import launcher
+    import act.app.launcher as launcher
 
     monkeypatch.setattr(launcher.sp, "install_no_window_guard", lambda: None)
     monkeypatch.setattr(launcher, "_configure_hf_cache", lambda: None)
@@ -814,7 +815,7 @@ def test_without_a_display_the_message_still_reaches_stderr(startup, monkeypatch
 def test_the_advice_names_a_writable_place_for_each_platform():
     import errno
 
-    import launcher
+    import act.app.launcher as launcher
 
     error = PermissionError(errno.EACCES, "Access is denied")
     assert "for example your Desktop or Documents folder" in launcher.unwritable_folder_message(error, "darwin")
@@ -829,7 +830,7 @@ def test_the_startup_dialog_is_not_parented_to_the_hidden_root_on_a_mac(monkeypa
     keeps the parent it was proved with."""
     from tkinter import messagebox
 
-    import launcher
+    import act.app.launcher as launcher
 
     class Root:
         withdrawn = destroyed = False

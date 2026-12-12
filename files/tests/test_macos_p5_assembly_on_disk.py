@@ -30,9 +30,9 @@ from pathlib import Path
 import pytest
 
 from source_probe import application_python_files
-from shared.cancellation import ConversionCancelled
-from tts import disk_assembly
-from tts import worker_limits as wl
+from act.core.cancellation import ConversionCancelled
+from act.features.tts.audio import disk_assembly
+from act.features.tts import worker_limits as wl
 
 from test_assembly_on_disk import (  # noqa: E402  (the v0.7.1 helpers: real 24 kHz Edge-format clips, offline engine)
     clip_for, direct_mp3, folder_mp3, forbid_memory_routes, needs_ffmpeg, offline, write_book)

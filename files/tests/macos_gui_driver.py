@@ -38,7 +38,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
-SCRIPTS = REPO_ROOT / "scripts"
+SCRIPTS = REPO_ROOT / "src"
 sys.path.insert(0, str(SCRIPTS))
 
 CONFIG = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
@@ -53,7 +53,8 @@ def note(*words) -> None:
 
 
 def _isolate() -> None:
-    from shared import ffmpeg_health, paths
+    from act.media.ffmpeg import health as ffmpeg_health
+    from act.core import paths
 
     runtime = Path(CONFIG["runtime"])
     (runtime / "logs").mkdir(parents=True, exist_ok=True)
@@ -70,10 +71,11 @@ def _isolate() -> None:
 
 _isolate()
 
-from shared import child_ownership, ffmpeg_utils  # noqa: E402
-from shared import subprocess_utils as sp  # noqa: E402
+from act.runtime.process import ownership as child_ownership
+from act.media.ffmpeg import utils as ffmpeg_utils  # noqa: E402
+from act.runtime.process import subprocess_utils as sp  # noqa: E402
 
-import launcher  # noqa: E402
+import act.app.launcher as launcher  # noqa: E402
 
 if CONFIG.get("contain", True) is False:
     sp.enable_containment = lambda log=None: None  # negative control: no owner, no lifeline, no guardian
@@ -146,8 +148,8 @@ STANDIN_WORKER = f"""
 import os, sys, threading
 sys.path.insert(0, {str(SCRIPTS)!r})
 from pathlib import Path
-from shared import subprocess_utils
-from tts import setup_support
+from act.runtime.process import subprocess_utils
+from act.runtime.setup import downloads as setup_support
 out = {str(OUT)!r}
 def note(text):
     with open(out, "a", encoding="utf-8") as sink:
@@ -160,7 +162,7 @@ note("PIPDONE %s %s" % (code, subprocess_utils.containment_owner() is not None))
 
 
 def _scenario_setup() -> None:
-    from shared import optional_setup_protocol as proto
+    from act.runtime.setup import protocol as proto
 
     script = Path(CONFIG["runtime"]) / "standin_worker.py"
     script.write_text(STANDIN_WORKER, encoding="utf-8")
@@ -175,7 +177,7 @@ def _scenario_setup() -> None:
 
 def _watch_kokoro_worker(stop: threading.Event) -> None:
     """Report the local-engine worker the window's owner registers and each chunk it starts (host records only)."""
-    from tts import local_engine_host
+    from act.features.tts.engines import local_host as local_engine_host
 
     seen: set = set()
     while not stop.is_set():
@@ -197,8 +199,8 @@ def _scenario_kokoro() -> None:
     """One Kokoro file through the production route the panel uses (``kokoro_file_to_mp3`` inside the conversion's own
     work-area folder), on macOS through the local-engine worker under the window's containment owner. ``kokoro_stub``
     (test-only) serves the real worker program with a stand-in engine instead of the model."""
-    from shared import work_area
-    from tts import kokoro_synth, local_engine_host
+    from act.core import work_area
+    from act.features.tts.engines import kokoro as kokoro_synth, local_host as local_engine_host
 
     stub = CONFIG.get("kokoro_stub")
     if stub:

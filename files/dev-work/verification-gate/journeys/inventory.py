@@ -20,7 +20,7 @@ from journeys.common import TOOLS, Context, expect_clean_close, native, open_too
 
 GATE_DIR = Path(__file__).resolve().parents[1]
 #: One voice family per speech engine, in the order the list shows them. Choosing one is a state of the TTS panel; nothing is synthesised.
-#: Since v0.9.0 P01-D both platforms offer the same three engines (``shared.engine_policy``): Edge, Kokoro and OmniVoice. (Until then
+#: Since v0.9.0 P01-D both platforms offer the same three engines (``act.runtime.engine_policy``): Edge, Kokoro and OmniVoice. (Until then
 #: Windows' families were Edge, Kokoro and Chatterbox Turbo, and a Mac's these three.) The removed engines' voices are checked absent
 #: on every platform: Qwen3-TTS (P01-C) and Chatterbox Turbo (P01-D).
 ENGINE_FAMILIES = ("Edge", "Kokoro", "OmniVoice")

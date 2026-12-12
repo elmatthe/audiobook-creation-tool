@@ -20,10 +20,13 @@ import pytest
 import gate_locator
 import source_probe
 from ownership_support import make_interpreter, record_environment
-from shared import app_python, bootstrap, uv_runner
+from act.runtime.env import python as app_python, uv as uv_runner
+from act.runtime.bootstrap import bootstrap
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SHARED = REPO_ROOT / "scripts" / "shared"
+SOURCE_ROOT = REPO_ROOT / "src"
+#: Stage 0 and ACT's download metadata (P04-B/C: moved from scripts/shared).
+STAGE0 = SOURCE_ROOT / "act" / "runtime" / "stage0"
 PLATFORMS = ("win32", "darwin")
 
 
@@ -31,7 +34,7 @@ PLATFORMS = ("win32", "darwin")
 # A. One set of pins
 # --------------------------------------------------------------------------- #
 def test_the_download_metadata_names_exactly_the_pinned_archives():
-    downloads = json.loads((SHARED / "python-downloads.json").read_text(encoding="utf-8"))
+    downloads = json.loads((STAGE0 / "python-downloads.json").read_text(encoding="utf-8"))
     assert set(downloads) == {uv_runner.WINDOWS.python_key, uv_runner.MACOS.python_key}
     for pins in (uv_runner.WINDOWS, uv_runner.MACOS):
         entry = downloads[pins.python_key]
@@ -42,7 +45,7 @@ def test_the_download_metadata_names_exactly_the_pinned_archives():
 
 
 def test_the_macos_stage_zero_carries_the_same_pins():
-    text = (SHARED / "bootstrap_host_macos.sh").read_text(encoding="utf-8")
+    text = (STAGE0 / "bootstrap_host_macos.sh").read_text(encoding="utf-8")
     pins = uv_runner.MACOS
     for line in (f'UV_VERSION="{uv_runner.UV_VERSION}"', f'UV_ARCHIVE_NAME="{pins.uv_archive}"',
                  f"UV_SIZE={pins.uv_size}", f'UV_SHA256="{pins.uv_sha256}"', f'UV_EXE_SHA256="{pins.uv_exe_sha256}"',
@@ -54,7 +57,7 @@ def test_the_macos_stage_zero_carries_the_same_pins():
 
 
 def test_the_base_project_requires_the_pinned_uv_and_python_and_is_this_version():
-    from shared import version
+    from act.core import version
 
     project = tomllib.loads((REPO_ROOT / "env" / "pyproject.toml").read_text(encoding="utf-8"))
     assert project["project"]["version"] == version.VERSION
@@ -111,7 +114,7 @@ def test_the_environment_drops_every_inherited_steering_and_confines_uv(tmp_path
         assert env["UV_PYTHON_PREFERENCE"] == "only-managed" and env["UV_PYTHON_DOWNLOADS"] == "manual"
         assert env["UV_PYTHON_INSTALL_BIN"] == "0" and env["UV_PYTHON_INSTALL_REGISTRY"] == "0"
         assert env["UV_PYTHON_NO_REGISTRY"] == "1"
-        assert env["UV_PYTHON_DOWNLOADS_JSON_URL"] == str(SHARED / "python-downloads.json")
+        assert env["UV_PYTHON_DOWNLOADS_JSON_URL"] == str(STAGE0 / "python-downloads.json")
         assert env["UV_PROJECT_ENVIRONMENT"] == str(root / ".venv")
         assert env["UV_LINK_MODE"] in ("copy", "clone")
         for key in ("UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR", "UV_PYTHON_CACHE_DIR", "UV_PYTHON_BIN_DIR", "UV_TOOL_DIR",
@@ -137,7 +140,7 @@ def test_an_operations_scratch_is_its_own_and_is_removed_alone(tmp_path):
 def test_only_the_scratch_of_a_provably_gone_operation_is_cleared(tmp_path):
     """v0.8.2 Phase 5A: an operation records its owner; a killed one's folder (partial downloads of a ``--no-cache``
     engine install) is cleared later, never a live one's, one without an owner record, or anything not an operation's."""
-    from shared import work_area
+    from act.core import work_area
 
     root = tmp_path / "ACT"
     with uv_runner.Operation(root) as live:
@@ -215,7 +218,7 @@ def test_the_interpreter_is_installed_from_acts_own_archive_and_never_registered
     command = uv_runner.python_install_command(project, reinstall=True)
     assert command[1:4] == ["python", "install", "3.12.15"]
     assert command[command.index("--mirror") + 1] == uv_runner.mirror_dir(project).resolve().as_uri()
-    assert command[command.index("--python-downloads-json-url") + 1] == str(SHARED / "python-downloads.json")
+    assert command[command.index("--python-downloads-json-url") + 1] == str(STAGE0 / "python-downloads.json")
     assert {"--no-bin", "--no-registry", "--no-config", "--reinstall"} <= set(command)
     venv = uv_runner.venv_command(project, project / "env" / ".venv")
     assert venv[1:3] == ["venv", str(project / "env" / ".venv")] and "--no-python-downloads" in venv
@@ -273,8 +276,9 @@ def test_every_remaining_base_interpreter_user_asks_the_one_resolver():
     user, left with that engine.)"""
     import inspect
 
-    from shared import cleanup_state, optional_setup_protocol
-    from tts import omnivoice_runtime
+    from act.runtime.maintenance import cleanup_state
+    from act.runtime.setup import protocol as optional_setup_protocol
+    from act.features.tts.engines.omnivoice import runtime as omnivoice_runtime
 
     for function in (cleanup_state.app_base_python, optional_setup_protocol.app_python):
         assert "managed" in inspect.getsource(function), function.__qualname__
@@ -468,11 +472,11 @@ def test_creating_the_environment_uses_uv_on_the_managed_python_only(uv_env):
 
 
 def test_the_spacy_model_is_installed_by_uv_into_the_kokoro_environment_not_the_base():
-    """v0.8.2 Phase 5C: the base holds no spaCy; ``shared.kokoro_env`` installs the kept model by uv after each sync of
+    """v0.8.2 Phase 5C: the base holds no spaCy; ``act.runtime.env.kokoro_env`` installs the kept model by uv after each sync of
     the Kokoro environment (held in detail by test_spacy_restore.py)."""
     import inspect
 
-    from shared import kokoro_env
+    from act.runtime.env import kokoro_env
 
     assert not hasattr(bootstrap, "restore_kept_spacy_model")
     assert "uv_runner.pip_install_command(" in inspect.getsource(kokoro_env.install_kept_spacy_model)
@@ -483,18 +487,26 @@ def test_the_spacy_model_is_installed_by_uv_into_the_kokoro_environment_not_the_
 # F. No second installer, no second wrapper
 # --------------------------------------------------------------------------- #
 def test_bootstrap_runs_uv_only_through_the_one_wrapper():
-    source = (SHARED / "bootstrap.py").read_text(encoding="utf-8")
+    source = (SOURCE_ROOT / "act/runtime/bootstrap/bootstrap.py").read_text(encoding="utf-8")
     assert len(re.findall(r"uv_runner\.Operation\(", source)) == 1, "one place builds uv's environment"
     assert "astral.sh/uv/install" not in source and "pip install uv" not in source
-    for module in SHARED.glob("*.py"):
-        if module.name in ("uv_runner.py", "bootstrap.py"):
+    from source_probe import application_python_files, pre_move_id
+
+    subjects = [path for path in application_python_files()
+                if pre_move_id(path.relative_to(SOURCE_ROOT).as_posix()).startswith("shared/")]
+    # Every *.py of scripts/shared was a subject; release.py is still there (P04-B/C keeps it until the release-tool work).
+    subjects += [path for path in source_probe.RETAINED_SCRIPT_SOURCES if path.parent == REPO_ROOT / "scripts" / "shared"]
+    assert SOURCE_ROOT / "act/runtime/env/env_paths.py" in subjects
+    assert REPO_ROOT / "scripts/shared/release.py" in subjects
+    for module in subjects:
+        if module in (SOURCE_ROOT / "act/runtime/env/uv.py", SOURCE_ROOT / "act/runtime/bootstrap/bootstrap.py"):
             continue
         text = module.read_text(encoding="utf-8")
         assert "UV_PYTHON_INSTALL_DIR" not in text and '"sync", "--project"' not in text, module.name
 
 
 def test_the_profile_switch_is_explicit_and_never_inferred_from_pytest():
-    source = (SHARED / "bootstrap.py").read_text(encoding="utf-8")
+    source = (SOURCE_ROOT / "act/runtime/bootstrap/bootstrap.py").read_text(encoding="utf-8")
     writers = re.findall(r"select_profile\(", source)
     assert len(writers) == 2, "the definition and the --profile handler"
     assert "pytest" not in source[source.index("def selected_profile"):source.index("def select_profile")]

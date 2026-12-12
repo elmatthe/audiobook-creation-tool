@@ -1,4 +1,4 @@
-"""v0.9.0 P01-B — the engine lease's own locks (``shared.engine_lease``): one lock with two implementations, one order,
+"""v0.9.0 P01-B — the engine lease's own locks (``act.runtime.env.leases``): one lock with two implementations, one order,
 all or none, fail closed, never through a link.
 
 Moved here, unchanged in what they assert, from ``test_qwen3_lifecycle_locks.py``: these cases need no engine, only
@@ -19,9 +19,9 @@ from pathlib import Path
 
 import pytest
 
-from shared import engine_lease as el
-from tts import runtime_support
-from tts import setup_support
+from act.runtime.env import leases as el
+from act.runtime import support as runtime_support
+from act.runtime.setup import downloads as setup_support
 
 from engine_test_support import all_lease_locks_free, held_by_another_process, lease_free, setup_lock_dir
 from test_runtime_support import hold_in_another_process, make_junction, stop_holder
@@ -258,7 +258,7 @@ def test_every_holder_resolves_the_one_setup_lock_in_its_own_folder(tmp_path, mo
     environment lease (setup recovery, repair, cleanup), the install lock of Kokoro and spaCy, OmniVoice's install lock
     and the setup health's busy check (``runtime_support.setup_lock_path``) -- name the same file, and none names the old
     ``files/runtime-data/qwen3/setup.lock`` (no fallback)."""
-    from tts import omnivoice_setup
+    from act.features.tts.engines.omnivoice import setup as omnivoice_setup
 
     root = tmp_path / "repo"
     monkeypatch.setattr(runtime_support, "repo_root", lambda: root)
@@ -278,8 +278,8 @@ def test_each_holder_of_the_setup_lock_refuses_every_other_holder_in_another_pro
     environment lease held by another process refuses the lease, both install locks and the setup's busy check here;
     nothing is taken while it is held, nothing is made in the old folder, and every one of them can take it once it is
     released (the operating system drops it with the holder)."""
-    from tts import omnivoice_setup
-    from tts import optional_setup_health as osh
+    from act.features.tts.engines.omnivoice import setup as omnivoice_setup
+    from act.runtime.setup import health as osh
 
     root = tmp_path / "repo"
     (root / "files" / "runtime-data").mkdir(parents=True)

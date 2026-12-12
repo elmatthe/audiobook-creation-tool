@@ -14,13 +14,13 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from shared import output_paths  # noqa: E402
-from shared import settings as app_settings  # noqa: E402
-from shared.job_control import JobState  # noqa: E402
+from act.core import output_paths  # noqa: E402
+from act.core import settings as app_settings  # noqa: E402
+from act.core.jobs import JobState  # noqa: E402
 
-from m4b.metadata import m4b_metadata_editor as editor  # noqa: E402
-from m4b.metadata import m4b_metadata_workflow as wf  # noqa: E402
-from m4b.metadata.m4b_metadata_plan import EditorAction  # noqa: E402
+from act.features.m4b_metadata import panel as editor  # noqa: E402
+from act.features.m4b_metadata import workflow as wf  # noqa: E402
+from act.features.m4b_metadata.plan import EditorAction  # noqa: E402
 
 from test_m4b_metadata_editor_ui import (  # noqa: E402,F401  (fixtures are collected by name)
     container,

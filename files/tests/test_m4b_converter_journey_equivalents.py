@@ -20,11 +20,11 @@ from pathlib import Path
 
 import pytest
 
-from shared import job_control as jc
-from shared import output_paths
+from act.core import jobs as jc
+from act.core import output_paths
 
-from m4b import m4b_continuous
-from m4b.converter.m4b_plan import ConversionMode
+from act.media.m4b import continuous as m4b_continuous
+from act.features.m4b_converter.plan import ConversionMode
 
 from gate_locator import GATE_DIR, REPO_ROOT
 from test_m4b_conversion_plan import StubThread, _reservation  # noqa: E402

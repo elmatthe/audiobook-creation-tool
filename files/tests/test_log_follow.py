@@ -26,7 +26,7 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from shared import job_ui  # noqa: E402
+from act.ui import job_ui  # noqa: E402
 
 import tk_gate  # noqa: E402
 
@@ -398,8 +398,8 @@ SHELL_TOOLS = ("tts", "m4b_converter", "mp3_tool", "m4b_maker", "cover", "m4b_me
 @pytest.fixture
 def real_shell(tk_root, monkeypatch):
     """The real launcher at the Windows minimum, every tool built; settings kept in memory."""
-    import launcher
-    from shared import appearance, ui_theme
+    import act.app.launcher as launcher
+    from act.ui import appearance, theme as ui_theme
 
     store: dict = {}
 

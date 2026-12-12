@@ -14,7 +14,7 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from tts import epub2tts_gui as panel_module  # noqa: E402
+from act.features.tts import panel as panel_module  # noqa: E402
 
 from test_tts_importing import (  # noqa: E402,F401
     make_panel,

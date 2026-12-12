@@ -24,16 +24,17 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from shared import appearance, output_paths, ui_theme  # noqa: E402
-from shared.book_workspace import has_meaningful_work  # noqa: E402
-from shared.job_control import JobState  # noqa: E402
+from act.ui import appearance, theme as ui_theme
+from act.core import output_paths  # noqa: E402
+from act.core.book_workspace import has_meaningful_work  # noqa: E402
+from act.core.jobs import JobState  # noqa: E402
 
-from m4b.maker import m4b_maker
-from m4b.metadata import m4b_metadata_editor as editor
-from mp3 import mp3_tool  # noqa: E402
-from m4b.maker import m4b_maker_workflow as maker_wf  # noqa: E402
-from m4b.metadata import m4b_metadata_workflow as editor_wf  # noqa: E402
-from mp3 import mp3_workflow  # noqa: E402
+from act.features.m4b_maker import panel as m4b_maker
+from act.features.m4b_metadata import panel as editor
+from act.features.mp3 import panel as mp3_tool  # noqa: E402
+from act.features.m4b_maker import workflow as maker_wf  # noqa: E402
+from act.features.m4b_metadata import workflow as editor_wf  # noqa: E402
+from act.features.mp3 import workflow as mp3_workflow  # noqa: E402
 
 from test_m4b_maker_ui import (  # noqa: E402,F401 - v0.8.2: the M4B panels' preparation helpers
     ParkedProcessing,
@@ -54,7 +55,7 @@ from test_m4b_metadata_processing import container, png, sha  # noqa: E402,F401
 from test_mp3_tool_ui import make_panel as make_mp3, tagged, tracks  # noqa: E402,F401
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-UNIVERSAL = REPO_ROOT / "scripts"
+UNIVERSAL = REPO_ROOT / "src"
 LABEL = "Clear All Imports"
 
 
@@ -329,7 +330,7 @@ def test_editor_clear_all_imports_and_clear_all_tags_are_distinct_actions(
     wait_until_prepared(panel)  # v0.8.2: accepted; prepared off Tk
     panel._pump.tick()
     assert panel.workspace.count == 3 and panel.last_plan is not None
-    tree = ast.parse((UNIVERSAL / "m4b" / "metadata" / "m4b_metadata_editor.py").read_text(encoding="utf-8"))
+    tree = ast.parse((UNIVERSAL / "act/features/m4b_metadata/panel.py").read_text(encoding="utf-8"))
     functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
     calls = lambda fn: {ast.unparse(n.func) for n in ast.walk(fn) if isinstance(n, ast.Call)}  # noqa: E731
     assert "self._start_action" not in calls(functions["clear_all_imports"])
@@ -359,14 +360,14 @@ def test_the_button_sits_in_the_import_band_with_the_destructive_style(
 
 
 def test_the_button_asks_the_style_authority_and_names_no_colour():
-    for relative in ("mp3/mp3_tool.py", "m4b/maker/m4b_maker.py",
-                     "m4b/metadata/m4b_metadata_editor.py"):
+    for relative in ("act/features/mp3/panel.py", "act/features/m4b_maker/panel.py",
+                     "act/features/m4b_metadata/panel.py"):
         tree = ast.parse((UNIVERSAL / relative).read_text(encoding="utf-8"))
         literals = {node.value for node in ast.walk(tree)
                     if isinstance(node, ast.Constant) and isinstance(node.value, str)}
         assert LABEL in literals, relative
         assert not any(v.startswith("#") and len(v) in (4, 7) for v in literals), relative
-        assert "shared.book_workspace.has_meaningful_work" in {
+        assert "act.core.book_workspace.has_meaningful_work" in {
             f"{n.module}.{a.name}" for n in ast.walk(tree)
             if isinstance(n, ast.ImportFrom) for a in n.names}, relative
 

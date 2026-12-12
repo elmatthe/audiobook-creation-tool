@@ -17,8 +17,8 @@ import pytest
 
 import conftest
 import write_tripwire as tripwire
-from tts import omnivoice_runtime as ov
-from tts import runtime_support
+from act.features.tts.engines.omnivoice import runtime as ov
+from act.runtime import support as runtime_support
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -133,7 +133,7 @@ import sys
 sys.path[:0] = [sys.argv[1], sys.argv[3]]
 import write_tripwire
 from pathlib import Path
-from shared import settings
+from act.core import settings
 protected = Path(sys.argv[2])
 settings.use_path(protected / "settings.json")
 with write_tripwire.armed([protected]):
@@ -161,7 +161,7 @@ def test_a_refused_settings_write_comes_back_as_a_failed_save(tmp_path):
     protected = tmp_path / "protected"
     protected.mkdir()
     done = subprocess.run([sys.executable, "-I", "-B", "-c", _REFUSED_SETTINGS, str(Path(__file__).parent), str(protected),
-                           str(REPO_ROOT / "scripts")], capture_output=True, text=True, timeout=45)
+                           str(REPO_ROOT / "src")], capture_output=True, text=True, timeout=45)  # the act package's root
     assert done.returncode == 0, done.stderr
     assert done.stdout.split() == ["reported", "failure", "True"]
     assert list(protected.iterdir()) == []

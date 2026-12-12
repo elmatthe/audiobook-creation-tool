@@ -32,10 +32,12 @@ from pathlib import Path
 
 import pytest
 
-from shared.cancellation import ConversionCancelled
-from shared.job_control import JobContractError, JobController, JobState
-from tts import edge_requests, ffmpeg_watch, publication
-from tts import worker_limits as wl
+from act.core.cancellation import ConversionCancelled
+from act.core.jobs import JobContractError, JobController, JobState
+from act.features.tts.edge import edge_requests
+from act.features.tts.audio import ffmpeg_watch
+from act.features.tts import publication
+from act.features.tts import worker_limits as wl
 
 
 @pytest.fixture(autouse=True)
@@ -743,14 +745,14 @@ def test_the_panel_hands_every_route_a_check_the_latch_can_be_found_from():
     silently fall back to a last look. Pinned at the one place the run takes it, and at every publication call."""
     import source_probe
 
-    taken = [node for node in ast.walk(source_probe.module("tts/epub2tts_gui.py"))
+    taken = [node for node in ast.walk(source_probe.module("act/features/tts/panel.py"))
              if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "self.cancel_check"]
     assert [ast.unparse(node.value) for node in taken] == ["self.controller.cancel_check"]
     # The two local engines (OmniVoice since v0.8.0; Qwen3's route went in v0.9.0 P01-C, Chatterbox Turbo's in P01-D),
     # each publishing through _convert_with_local_engine, and Edge's two.
     local = {"convert_with_kokoro", "convert_with_omnivoice"}
     routes = local | {"convert_with_edge_engine", "batch_convert.convert_single_pdf"}
-    panel = source_probe.module("tts/epub2tts_gui.py")
+    panel = source_probe.module("act/features/tts/panel.py")
     dispatched = {ast.unparse(node.func): [ast.unparse(argument) for argument in node.args]
                   for node in ast.walk(panel)
                   if isinstance(node, ast.Call) and ast.unparse(node.func) in routes}
@@ -763,7 +765,7 @@ def test_the_panel_hands_every_route_a_check_the_latch_can_be_found_from():
     assert publishing == local, "a local engine route was added or lost: decide what it does on Cancel"
     published = 0
     local_routes = 0
-    for relative in ("tts/epub2tts_gui.py", "tts/batch_convert.py", "tts/epub2tts_edge/runner.py"):
+    for relative in ("act/features/tts/panel.py", "act/features/tts/edge/batch_convert.py", "act/features/tts/edge/runner.py"):
         for node in ast.walk(source_probe.module(relative)):
             if not isinstance(node, ast.Call):
                 continue
@@ -785,7 +787,7 @@ def test_the_panel_hands_every_route_a_check_the_latch_can_be_found_from():
 
 
 def test_the_direct_request_loop_makes_no_further_attempt_after_cancel(monkeypatch, tmp_path):
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     cancelled = threading.Event()
     attempts = []
@@ -810,7 +812,7 @@ def test_the_direct_request_loop_makes_no_further_attempt_after_cancel(monkeypat
 
 
 def test_a_cancel_latched_before_the_first_request_makes_none(monkeypatch, tmp_path):
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     constructed = []
 
@@ -829,7 +831,7 @@ def test_a_cancel_latched_before_the_first_request_makes_none(monkeypatch, tmp_p
 
 
 def test_the_direct_request_loop_does_not_sit_out_a_back_off_after_cancel(monkeypatch, tmp_path):
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     cancelled = threading.Event()
     attempts = []
@@ -851,7 +853,7 @@ def test_the_direct_request_loop_does_not_sit_out_a_back_off_after_cancel(monkey
 
 
 def test_an_in_flight_direct_request_is_abandoned_on_cancel(monkeypatch, tmp_path):
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     cancelled = threading.Event()
     abandoned = []
@@ -879,8 +881,8 @@ def test_eight_workers_make_no_request_after_the_latch(monkeypatch, tmp_path):
     """Eight conversions, each parked inside its first request at a barrier; Cancel is pressed while all eight are there;
     every request then fails as a transient would. Not one of them makes a second request, every conversion ends as a
     Cancel, and nothing is published. Deterministic: the barrier, not timing, decides who is where when Cancel lands."""
-    from tts.epub2tts_edge import epub2tts_edge as engine
-    from tts.epub2tts_edge import runner
+    from act.features.tts.edge import epub2tts_edge as engine
+    from act.features.tts.edge import runner
 
     workers = 8
     cancelled = threading.Event()
@@ -953,10 +955,10 @@ def _until(predicate, message: str) -> None:
 def _edge_route(route: str):
     """One of the two production Edge routes: the module whose ``edge_tts`` it uses, and one request through it."""
     if route == "direct":
-        from tts.epub2tts_edge import epub2tts_edge as engine
+        from act.features.tts.edge import epub2tts_edge as engine
 
         return engine, lambda target, check: engine.run_edgespeak("Hello there.", "v", str(target), cancel_check=check)
-    from tts import batch_convert
+    from act.features.tts.edge import batch_convert
 
     return batch_convert, lambda target, check: batch_convert.synthesize_chunk_mp3("Hello there.", str(target), "v", "+0%",
                                                                                  cancel_check=check)
@@ -1560,7 +1562,7 @@ def refusing_client(monkeypatch):
 
 
 def test_the_direct_route_ends_on_a_refusing_request_makes_no_other_and_removes_its_partial(monkeypatch, tmp_path, capsys, refusing_client):
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     monkeypatch.setattr(engine.edge_tts, "Communicate", refusing_client)
     target = tmp_path / "clip.mp3"
@@ -1578,7 +1580,7 @@ def test_the_direct_route_ends_on_a_refusing_request_makes_no_other_and_removes_
 def test_the_folder_route_ends_on_a_refusing_request_and_does_not_turn_it_into_a_file_error(monkeypatch, tmp_path, capsys, refusing_client):
     """The partial chunk is still held open when the coroutine tries to remove it, which on Windows raises. A locked file must
     not replace the Cancel: a PermissionError here would be classified and retried as a local failure."""
-    from tts import batch_convert
+    from act.features.tts.edge import batch_convert
 
     monkeypatch.setattr(batch_convert.edge_tts, "Communicate", refusing_client)
     target = tmp_path / "chunk.mp3"
@@ -1596,7 +1598,7 @@ def test_the_folder_route_ends_on_a_refusing_request_and_does_not_turn_it_into_a
 def test_a_chapter_titles_request_answers_to_the_same_cancel(monkeypatch, tmp_path, capsys, refusing_client):
     """The one request still started under ``asyncio.run``: ``parallel_edgespeak`` makes it on a thread of its own, where its
     driver is ``run_request`` and only the context copied there connects it to this conversion's Cancel."""
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     monkeypatch.setattr(engine.edge_tts, "Communicate", refusing_client)
     target = tmp_path / "sntnc0.mp3"
@@ -1619,8 +1621,8 @@ def test_a_chapter_titles_request_answers_to_the_same_cancel(monkeypatch, tmp_pa
 def test_eight_workers_whose_requests_refuse_all_end_within_the_bound(monkeypatch, tmp_path, refusing_client):
     """Eight conversions, each inside a request that will not stop, Cancel pressed: every one ends as a Cancel, none makes a
     second request, nothing is published, and the wait is one request's bound, not eight of them in a row."""
-    from tts.epub2tts_edge import epub2tts_edge as engine
-    from tts.epub2tts_edge import runner
+    from act.features.tts.edge import epub2tts_edge as engine
+    from act.features.tts.edge import runner
 
     workers = 8
     cancelled = threading.Event()
@@ -1664,7 +1666,7 @@ def test_eight_workers_whose_requests_refuse_all_end_within_the_bound(monkeypatc
 def test_neither_edge_request_is_driven_by_asyncio_run_any_more():
     import source_probe
 
-    for relative, name in (("tts/epub2tts_edge/epub2tts_edge.py", "run_save"), ("tts/batch_convert.py", "synthesize_chunk_mp3")):
+    for relative, name in (("act/features/tts/edge/epub2tts_edge.py", "run_save"), ("act/features/tts/edge/batch_convert.py", "synthesize_chunk_mp3")):
         called = source_probe.calls(source_probe.function(relative, name))
         assert "run_request" in called and "run" not in called, f"{name}: {called}"
 
@@ -1971,12 +1973,12 @@ def test_a_wait_that_cannot_be_set_up_does_not_replace_the_cancel_or_cost_the_co
 
 def test_a_collection_held_by_a_finalizer_cannot_stop_the_application_closing():
     """In a child with a hard timeout, because this ends with a thread stuck for good: Cancel returns, and the process still exits."""
-    scripts = str(Path(edge_requests.__file__).resolve().parents[1])
+    scripts = str(Path(edge_requests.__file__).resolve().parents[4])
     code = f"""
 import asyncio, sys, threading
 sys.path.insert(0, {scripts!r})
-from shared.cancellation import ConversionCancelled
-from tts import edge_requests
+from act.core.cancellation import ConversionCancelled
+from act.features.tts.edge import edge_requests
 
 reached = threading.Event()
 
@@ -2110,8 +2112,8 @@ def loaded_heap():
 
 def _cancel_workers_inside_refusing_requests(workers: int, monkeypatch, tmp_path, refusing_client) -> float:
     """The failing test's scenario, for any number of workers: how long from Cancel until the last of them has ended as one."""
-    from tts.epub2tts_edge import epub2tts_edge as engine
-    from tts.epub2tts_edge import runner
+    from act.features.tts.edge import epub2tts_edge as engine
+    from act.features.tts.edge import runner
 
     refusing_client.made, refusing_client.live = [], []
     cancelled = threading.Event()
@@ -2233,7 +2235,7 @@ def silent_edge_service(monkeypatch):
 
 
 def _real_request(tmp_path, cancel_after: float = 0.3):
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     target = tmp_path / "clip.mp3"
     armed = threading.Event()
@@ -2303,7 +2305,7 @@ def test_the_real_client_cancelled_during_a_name_lookup_does_not_wait_for_it(tmp
 @pytest.fixture
 def fake_kokoro(monkeypatch):
     import numpy as np
-    import tts.kokoro_synth as ks
+    import act.features.tts.engines.kokoro as ks
 
     calls: list[str] = []
 
@@ -2322,7 +2324,7 @@ def fake_kokoro(monkeypatch):
 
 def test_kokoro_stops_before_its_one_encode_when_cancelled_after_the_last_chunk(tmp_path, fake_kokoro):
     """The model has rendered everything; the Cancel lands before the encode: nothing is written."""
-    import tts.kokoro_synth as ks
+    import act.features.tts.engines.kokoro as ks
 
     source = tmp_path / "k.txt"
     source.write_text("Words to read aloud.", encoding="utf-8")
@@ -2336,7 +2338,7 @@ def test_kokoro_stops_before_its_one_encode_when_cancelled_after_the_last_chunk(
 def test_the_local_engine_routes_run_under_the_runs_cancel_control(monkeypatch):
     """Kokoro encodes through pydub (Chatterbox Turbo did too until v0.9.0 P01-D removed it); inside the control block
     that encode answers to the run's Cancel."""
-    from tts import epub2tts_gui as panel_module
+    from act.features.tts import panel as panel_module
 
     seen: dict = {}
 
@@ -2363,7 +2365,7 @@ def test_a_worker_engine_route_hands_its_cancel_check_to_publication(monkeypatch
     """A local engine stops its own worker and encoder; the shared publication step at the end still has to answer to
     Cancel. The review candidate called it without the check from the Qwen3 route (removed in v0.9.0 P01-C), so a Cancel
     after the encode could not stop that file being published at all. Every retained local route is held to it."""
-    from tts import epub2tts_gui as panel_module
+    from act.features.tts import panel as panel_module
 
     seen: dict = {}
 
@@ -2386,7 +2388,7 @@ def test_the_panels_cancel_wakes_the_watchdog_and_the_gate():
     """Pressing Cancel does not wait for anybody's next poll: the panel wakes the FFmpeg watchdog and the memory gate."""
     import source_probe
 
-    cancel_job = source_probe.function("tts/epub2tts_gui.py", "cancel_job")
+    cancel_job = source_probe.function("act/features/tts/panel.py", "cancel_job")
     called = source_probe.calls(cancel_job)
     assert {"request_cancel", "wake"} <= called
     assert source_probe.call_order(cancel_job, {"request_cancel", "wake"}) == ["request_cancel", "wake", "wake"], \
@@ -2394,7 +2396,7 @@ def test_the_panels_cancel_wakes_the_watchdog_and_the_gate():
 
 
 def test_the_folder_request_is_abandoned_on_cancel_too(monkeypatch, tmp_path):
-    from tts import batch_convert
+    from act.features.tts.edge import batch_convert
 
     cancelled = threading.Event()
     abandoned = []

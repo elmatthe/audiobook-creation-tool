@@ -47,20 +47,20 @@ import pytest
 Image = pytest.importorskip("PIL.Image")
 tk = pytest.importorskip("tkinter")
 
-from shared import config  # noqa: E402
-from shared import image_capabilities as caps  # noqa: E402
-from shared import job_control as jc  # noqa: E402
-from shared import output_paths as op  # noqa: E402
-from shared import settings as app_settings  # noqa: E402
-from shared.importing import planning_groups  # noqa: E402
+from act.core import config  # noqa: E402
+from act.media import image_capabilities as caps  # noqa: E402
+from act.core import jobs as jc  # noqa: E402
+from act.core import output_paths as op  # noqa: E402
+from act.core import settings as app_settings  # noqa: E402
+from act.core.importing.importing import planning_groups  # noqa: E402
 
-from artwork import cover_resizer as cr  # noqa: E402
+from act.features.cover_image import panel as cr  # noqa: E402
 
 from test_import_coordination import RecordingThreads  # noqa: E402
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-PANEL_SOURCE = REPO_ROOT / "scripts" / "artwork" / "cover_resizer.py"
+PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "cover_image" / "panel.py"
 
 #: Every wait here is bounded so a deadlock fails rather than hangs.
 WAIT = 5.0
@@ -92,8 +92,8 @@ def output_base(tmp_path, monkeypatch):
     app_settings.use_path(tmp_path / "runtime-data" / "settings.json")
     base = tmp_path / "OutputBase"
     root = tmp_path / "fakerepo"
-    (root / "scripts").mkdir(parents=True, exist_ok=True)
-    (root / "scripts" / "launcher.py").write_text("#\n", encoding="utf-8")
+    (root / "src" / "act").mkdir(parents=True, exist_ok=True)
+    (root / "src" / "act" / "__main__.py").write_text("#\n", encoding="utf-8")
     (root / "config.toml").write_text(
         "[project]\n"
         f'version = "{config.DEFAULTS["project.version"]}"\n'
