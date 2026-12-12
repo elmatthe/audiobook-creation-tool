@@ -282,8 +282,9 @@ def test_a_verified_uv_installs_the_pinned_python_from_the_kept_archive_containe
     calls = app.uv_calls()
     args = next(line for line in calls if line.startswith("ARGS"))
     mirror = "file://" + str(app.tools / "cache" / "mirror").replace(" ", "%20")
+    downloads_json = app.root / STAGE0.parent.relative_to(REPO_ROOT) / DOWNLOADS_JSON.name  # beside the stage-0 host
     assert args.startswith(f"ARGS python install {uv_runner.PYTHON_VERSION} --mirror {mirror} "
-                           f"--python-downloads-json-url {app.root / 'scripts' / 'shared' / DOWNLOADS_JSON.name}")
+                           f"--python-downloads-json-url {downloads_json}")
     for flag in ("--no-bin", "--no-registry", "--no-config"):
         assert flag in args, flag
     assert "--reinstall" not in args
@@ -622,5 +623,5 @@ def test_a_moved_copy_whose_environment_python_link_dangles_is_repaired_not_set_
         done = subprocess.run(["/bin/bash", str(root / LAUNCHER.name)], capture_output=True, text=True, timeout=60,
                               stdin=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)})
         assert done.returncode == 0, done.stdout + done.stderr
-    assert moved_record.read_text().splitlines() == ["src/act/runtime/bootstrap/bootstrap.py --repair-venv"]
-    assert fresh_record.read_text().splitlines() == ["src/act/runtime/bootstrap/bootstrap.py"]
+    assert moved_record.read_text().splitlines() == ["src/act/runtime/bootstrap/__main__.py --repair-venv"]
+    assert fresh_record.read_text().splitlines() == ["src/act/runtime/bootstrap/__main__.py"]

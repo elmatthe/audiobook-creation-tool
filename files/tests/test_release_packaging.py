@@ -117,9 +117,12 @@ def shipped_form(root: Path, name: str) -> bytes:
 
 
 def build(repo_root: Path, out: Path, os_name: str) -> Path:
-    """One archive of *repo_root*'s HEAD, written into *out* (no candidate folder, no dirty check)."""
+    """One archive of *repo_root*'s HEAD, written into *out* (no candidate folder, no dirty check). For the real
+    repository that is the named pre-move commit, as in :func:`blob`: its HEAD carries the relocated layout once the
+    P04-B/C candidate is committed, which the legacy packager refuses by design."""
     out.mkdir(parents=True, exist_ok=True)
-    facts = release.build_archives(repo_root, release.resolve_commit(repo_root), out, [os_name])
+    commit = LEGACY_COMMIT if Path(repo_root) == REPO_ROOT else release.resolve_commit(repo_root)
+    facts = release.build_archives(repo_root, commit, out, [os_name])
     return out / facts["archives"][0]["name"]
 
 
@@ -470,8 +473,10 @@ def test_the_macos_launcher_keeps_its_executable_mode(archives):
 
 
 def committed_scripts(root: Path) -> list[str]:
-    """Every file of the commit's ``scripts/`` tree, in Git's order, less the developer entry points."""
-    listing = subprocess.run(["git", "-C", str(root), "ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD",
+    """Every file of the commit's ``scripts/`` tree, in Git's order, less the developer entry points (the real
+    repository's is the named pre-move commit's, the one the ``archives`` fixture packages)."""
+    commit = LEGACY_COMMIT if Path(root) == REPO_ROOT else "HEAD"
+    listing = subprocess.run(["git", "-C", str(root), "ls-tree", "-r", "-z", "--name-only", "--full-tree", commit,
                               "--", "scripts"], capture_output=True, check=True).stdout.decode("utf-8")
     return [n for n in listing.split("\0") if n and n not in release.DEVELOPER_ONLY_SCRIPTS]
 
