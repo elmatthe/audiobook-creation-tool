@@ -1,7 +1,7 @@
 """Setup journeys: the real first-run window, and Clear Downloaded Data from the click to the next launch (v0.7.2 Phase 8, ACT72-055).
 
-Each runs a **disposable copy** of the application: the committed ``src/act/`` tree and the root files, as an extracted download has
-them. The application takes every folder it owns from where its own code is, so the copy is the only installation a journey here can
+Each runs a **disposable copy** of the application: the committed ``src/act/`` tree, the tracked ``env/`` project definitions and the
+root files, as an extracted download has them. The application takes every folder it owns from where its own code is, so the copy is the only installation a journey here can
 create, refuse, log into or delete from. This checkout's environment, FFmpeg, models and settings are never the target, and the
 runner's own before-and-after digest of the real ``files/runtime-data`` holds every journey to that.
 
@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -41,6 +42,9 @@ REPO_ROOT = GATE_DIR.parents[2]
 SETUP_LAUNCHER = GATE_DIR / "adapters" / "windows" / "setup_launcher.py"
 MACOS_SETUP_LAUNCHER = GATE_DIR / "adapters" / "macos" / "setup_launcher.py"
 ROOT_FILES = ("config.toml", "README.md", "Setup_and_Run-audiobook-creation-tool.bat")
+#: The tracked files of ``env/`` a copy carries: the base and engine project definitions only (never an environment, interpreter,
+#: cache or model, which are untracked and generated; architecture plan 8.1).
+ENV_PROJECT_FILE = re.compile(r"env/(projects/[a-z0-9_-]+/)?(pyproject\.toml|uv\.lock)")
 SETUP_TITLE = "Audiobook Creation Tool — Setup"
 #: The first-run window's two choices, in order, with the defaults the owner approved: Kokoro on, OmniVoice (v0.8.0) off; the two
 #: Qwen3 choices were removed in v0.9.0 P01-C and Chatterbox Turbo's in P01-D. Kept here on purpose, not read from bootstrap: this is
@@ -59,13 +63,19 @@ def windows_units(path: Path) -> int:
 # The disposable copy
 # --------------------------------------------------------------------------- #
 def make_copy(root: Path) -> Path:
-    """The committed application, as an extracted download has it: every tracked file under ``src/`` and the root files. Nothing
-    untracked, no environment, no data. Made by this driver, below the scenario's Low-labelled scratch, so the application can write
-    into it and into nothing else."""
-    listed = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--", "src"], capture_output=True, check=True).stdout
+    """The committed application, as an extracted download has it: every tracked file under ``src/``, the tracked environment
+    project definitions under ``env/`` (v0.9.0 P03: the base and engine ``pyproject.toml`` and ``uv.lock``, which the first-run
+    estimates read and Clear Downloaded Data leaves in place; P04-B/C-R5-A, D-R4-8) and the root files. Nothing untracked: no
+    installed environment, interpreter, cache, model or data. Made by this driver, below the scenario's Low-labelled scratch, so
+    the application can write into it and into nothing else."""
+    listed = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--", "src", "env"], capture_output=True,
+                            check=True).stdout
     names = [name for name in listed.decode("utf-8").split("\0") if name]
-    if len(names) < 100:
-        raise RuntimeError(f"git listed only {len(names)} tracked files under src/")
+    if sum(name.startswith("src/") for name in names) < 100:
+        raise RuntimeError(f"git listed only {sum(name.startswith('src/') for name in names)} tracked files under src/")
+    projects = [name for name in names if name.startswith("env/")]
+    if not projects or any(not ENV_PROJECT_FILE.fullmatch(name) for name in projects):
+        raise RuntimeError(f"the tracked env/ files are not exactly project definitions: {projects}")
     for name in [*names, *ROOT_FILES]:
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)

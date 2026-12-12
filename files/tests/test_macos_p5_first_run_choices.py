@@ -540,6 +540,31 @@ def test_the_journey_never_presses_begin_setup():
     assert "Begin Setup" in source, "it is looked for (still offered, enabled), never pressed"
 
 
+def test_the_journeys_copy_carries_the_tracked_env_projects_and_nothing_generated(tmp_path):
+    """v0.9.0 P04-B/C-R5-A (D-R4-8): since P03 the base and engine project definitions are tracked under ``env/``; the
+    first-run window reads their locks for its size estimates, and Clear Downloaded Data leaves them in place. The copy
+    lacked them, so the estimates were missing and an empty ``env/`` appeared after clearing. It carries exactly the tracked
+    files of ``src/`` and ``env/`` (byte-identical) and the root files, and nothing of what this checkout generated."""
+    setup = _journeys_setup()
+    app = setup.make_copy(Path(os.path.realpath(tmp_path)) / "copy" / "app")
+    tracked = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--", "src", "env"], capture_output=True,
+                             check=True).stdout.decode("utf-8").split("\0")
+    tracked = sorted(name for name in tracked if name)
+    copied = sorted(path.relative_to(app).as_posix() for path in app.rglob("*") if path.is_file())
+    assert copied == sorted([*tracked, *setup.ROOT_FILES]), "exactly the tracked files and the root files"
+    projects = [name for name in tracked if name.startswith("env/")]
+    assert projects == ["env/projects/kokoro/pyproject.toml", "env/projects/kokoro/uv.lock",
+                        "env/projects/omnivoice/pyproject.toml", "env/projects/omnivoice/uv.lock", "env/pyproject.toml",
+                        "env/uv.lock"]
+    for name in projects:
+        assert (app / name).read_bytes() == (REPO_ROOT / name).read_bytes(), name
+    for generated in ("env/.venv", "env/.venv-engines", "env/python", "env/uv", "env/cache", "files"):
+        assert not (app / generated).exists(), f"{generated} is generated or owner-local, never copied"
+    assert [setup.ENV_PROJECT_FILE.fullmatch(name) is not None for name in
+            ("env/uv.lock", "env/projects/omnivoice/uv.lock", "env/.venv/pyvenv.cfg", "env/python/x/uv.lock",
+             "env/cache/uv.lock", "env/projects/kokoro/.venv/pyproject.toml")] == [True, True, False, False, False, False]
+
+
 def test_the_windows_body_of_the_journey_is_unchanged_by_the_mac_branch():
     setup = _journeys_setup()
     source = inspect.getsource(setup.first_run_cancel)
