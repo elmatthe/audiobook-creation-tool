@@ -42,9 +42,42 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     read meets WinError 32 from a holder outside the process that lets go within 10 ms: no FFmpeg running, none listed
     by Restart Manager, no garbage collection needed. The cleanup path matches base apart from docstrings and imports;
     whether it fails at base too is not demonstrated.
-  - **Still owed:** R4 native macOS (32 nodes, the native journeys, macOS continuous conversion); the Windows full-gate
-    heavyweight nodes (`test_root_lifetime` x2, the first-run force-quit, `real_clone_proof`); the num2words and D-90-6
-    decisions. Not committed. **Next action:** STOP for review of R3.
+  - **R4 (2026-12-12, HOME-MacOS): native macOS verification of `4eaf31e` from GitHub; corrections, not acceptance.**
+    Local `0.9.0` fast-forwarded to `45785a3`; `feature/p04-bc-candidate` tracked; no owner-local file collided. Four
+    follow-up commits, tests and verification tooling only (production unchanged): `899dff8` (D-R4-1: two stage-0
+    literals in `test_bootstrap_host_macos`; D-R4-2: the release tests package the named pre-move commit, because HEAD
+    now carries the layout the legacy packager refuses), `06f2bea` (D-R4-4: two POSIX-only optional-setup ports),
+    `4d207f7` (D-R4-5: the live-surface channel opened only pre-move modules, so every nested control read as
+    unmapped; D-R4-2 in `test_env_tooling`), `a221e48` (D-R4-11: one missed lower-case `omnivoice` expectation; Windows
+    compares paths without case). D-R4-5 is proved by `test_surface_discovery` only: journeys run in full mode alone.
+  - **R4 native evidence:** Finder's Open of the root `.command` and `python -m act` each showed one relocated window
+    and quit clean, settings unchanged; managed CPython 3.12.15 and uv 0.13.10, `--venv-check` and `--self-test`
+    healthy, no Apple Python; Kokoro and OmniVoice narrated with the network denied through the relocated workers;
+    Edge failed cleanly offline; 20 voices, Steffan default; the legacy packager refused before creating its destination.
+  - **R4 runs:** quick `2026-12-12_013208_quick_489a` **PASS**; close `..._013422_qualification_a0d4` **PASS** 7/7, as
+    `4c38`; `tts` `..._015351_regression_7fea` FAIL on D-R4-4 only (every other node as `0d43`); `shared`
+    `..._021331_regression_6a22` **PASS** (0 outcome changes against `b356`); full `..._022935_full_4e3f` FAIL: pytest
+    stalled after 9,014 of 16,042 (D-R4-6), 16 failed (D-R4-2, D-R4-3, D-R4-7), journeys 44 of 49 automated passed
+    (D-R4-5, D-R4-8, D-R4-10); focused remainder `..._052356_focused_5124` FAIL (6,822 passed, 8 failed: D-R4-9,
+    D-R4-11). Collection 16,042, reconciled by id against base 15,995 (+47, as on Windows); inventory 0 problems (270).
+  - **R4 open for review (not corrected):** D-R4-3: `test_a_supervised_step_cancelled_is_stopped_reaped_and_forgotten`
+    fails 6 of 20 alone (base 0 of 20; base with the 4 ms the entry prologue adds to a launch-gate start, 18 of 30): a
+    revoked start is forgotten asynchronously. D-R4-6 (production, identical at base): the launcher's signal hand-back
+    closes its wake-up pipe but leaves its Tk file handler, so once an ordinary file reuses the number `update()` never
+    returns (reproduced on base and candidate); in-process tests route and hand back the signals, and the full run
+    then stalled in the MP3 Tk tests. D-R4-7
+    (identical at base): the 13 `test_macos_p1b_gui_containment` nodes cannot pass in any route, because their driver
+    inherits the routine marker and refuses. D-R4-8 (P03 layout, identical at base): the setup journeys' copy omits the
+    tracked `env/` projects (no size estimates; an empty `env/` after clearing). D-R4-9 (identical at base): seven
+    `test_normal_exit_group_retirement` nodes start their stand-in on the gate's own `env/.venv` interpreter, which the
+    tests' scratch ownership record cannot vouch for (38 of 38 passed here on 2026-12-05). D-R4-10 (unexplained):
+    `metadata.save-tags-then-clear`'s cleared copy kept the source's chapter 2 title; the panel matches base apart
+    from imports and the prologue; last PASS 2026-11-19.
+  - **Still owed:** macOS: the 13 GUI containment and 12 real Kokoro nodes (no gate route executes them; the offline
+    production Kokoro narration is substitute evidence only), the five failing journeys, continuous conversion (the
+    Riedl 9.0.1 pair is not qualified, and production keeps the seeking route), and a full run that completes. Windows:
+    the full-gate heavyweight nodes (`test_root_lifetime` x2, the first-run force-quit, `real_clone_proof`), the
+    num2words and D-90-6 decisions. **Next action:** STOP for review of R4.
 
 - **v0.9.0 D-90-1-R5 (macOS pre-migration baseline and final closeout) DONE — 2026-12-09, Claude Code on HOME-MacOS,
   branch `0.9.0`. STOP: awaits independent final closeout review of D-90-1; nothing retired; P04-B/C not authorized.**
