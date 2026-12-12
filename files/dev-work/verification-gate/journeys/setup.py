@@ -688,7 +688,7 @@ def first_run_cancel_macos(context: Context) -> None:
     found = first_run_journey.roster_findings(boxes(), labels, facts=facts)
     report.check("exactly two choices, Kokoro then OmniVoice, as the copy's own code and the approved roster say", not found["choices"],
                  found["choices"] or [box["text"] for box in boxes()])
-    report.check("approved estimates: Kokoro up to 344.7 MB, OmniVoice up to 3.5 GB, the copy's own figures", not found["estimates"],
+    report.check("approved estimates: Kokoro up to about 518.1 MB, OmniVoice up to 3.5 GB, the copy's own figures", not found["estimates"],
                  found["estimates"] or [box["text"] for box in boxes()])
     report.check("default: Kokoro ticked, OmniVoice unticked", not found["defaults"] and states() == [True, False],
                  found["defaults"] or states())

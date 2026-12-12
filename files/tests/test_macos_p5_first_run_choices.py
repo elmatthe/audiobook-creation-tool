@@ -183,7 +183,7 @@ OMNI_NOTE = ("Six more cloned voices from a separate engine, on this Mac's GPU (
 
 
 def shown(boxes=None, labels=None):
-    boxes = boxes if boxes is not None else [{"text": "Kokoro voices (up to 344.7 MB)", "selected": True, "y": 100},
+    boxes = boxes if boxes is not None else [{"text": "Kokoro voices (up to about 518.1 MB)", "selected": True, "y": 100},
                                              {"text": "OmniVoice — Six Cloned Voices (up to 3.5 GB)", "selected": False, "y": 160}]
     labels = labels if labels is not None else [{"text": "Welcome", "y": 10}, {"text": KOKORO_NOTE, "y": 120}, {"text": OMNI_NOTE, "y": 180}]
     return boxes, labels
@@ -198,9 +198,9 @@ def test_the_roster_agrees_with_the_copys_own_code_and_figures(world):
     from act.runtime.bootstrap import bootstrap
 
     facts = {"choices": [[c, label, d, n] for c, label, d, n in bootstrap.optional_choices_for("darwin")], "offered": ["kokoro", "omnivoice"],
-             "estimates": {"kokoro": "344.7 MB", "omnivoice": "3.5 GB"}}
+             "estimates": {"kokoro": "about 518.1 MB", "omnivoice": "3.5 GB"}}
     assert frj.roster_problems(*shown(), facts=facts) == []
-    assert any("estimate" in p for p in frj.roster_problems(*shown(), facts={**facts, "estimates": {"kokoro": "344.7 MB", "omnivoice": "6.9 GB"}}))
+    assert any("estimate" in p for p in frj.roster_problems(*shown(), facts={**facts, "estimates": {"kokoro": "about 518.1 MB", "omnivoice": "6.9 GB"}}))
     assert any("engine policy offers" in p for p in frj.roster_problems(*shown(), facts={**facts, "offered": ["kokoro", "chatterbox", "omnivoice"]}))
     # (Until v0.9.0 P01-D Windows' own roster, which had Chatterbox Turbo, was the copy offering more than a Mac's. Both
     # platforms offer the same two components now, so a copy whose code still offers the removed choice stands in.)

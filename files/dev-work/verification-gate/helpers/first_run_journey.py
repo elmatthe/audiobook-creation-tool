@@ -42,8 +42,11 @@ __all__ = ["APPROVED", "CANCELLED_STATUS", "REQUIRED_CHECKS", "REQUIRED_PICTURES
 #: The first-run roster a Mac offers, as the owner approved it (P4C, 2026-11-16: Kokoro checked, OmniVoice unchecked; recorded in
 #: ``files/dev-work/macos-p4c/smoke/wizard-record.json``). Kept here on purpose, not read from bootstrap: this is what the window must
 #: show, checked against what it does. A change to an estimate or a description is a deliberate edit here, with the owner's approval.
+#: v0.9.0 P04-B/C-R5-A2 (owner approval, conditional on an independent derivation, which gave 518,053,052 bytes): Kokoro's
+#: estimate is "about 518.1 MB" -- the model, its nine voices and spaCy's wheel (344.7 MB, P4C's pin, when Kokoro shared the
+#: base environment) plus the 173.3 MB of packages its own engine environment adds since v0.8.2 Phase 5C.
 APPROVED = (
-    {"component": "kokoro", "label": "Kokoro voices", "estimate": "344.7 MB", "default": True,
+    {"component": "kokoro", "label": "Kokoro voices", "estimate": "about 518.1 MB", "default": True,
      "note_has": ("Natural English voices", "this computer"), "note_lacks": ("NVIDIA", "Windows")},
     {"component": "omnivoice", "label": "OmniVoice — Six Cloned Voices", "estimate": "3.5 GB", "default": False,
      "note_has": ("Apple Silicon", "NON-COMMERCIAL", "CC-BY-NC", "audio tokenizer has its own licence",

@@ -87,7 +87,8 @@ def tk_root():
 
 from test_setup_log_follow import descendants, native_theme, run_as_toplevel, settle, setup_log  # noqa: E402,F401
 
-ESTIMATES = {"kokoro": "344.7 MB", "omnivoice": "3.5 GB"}  # (and Chatterbox Turbo's 4.9 GB until v0.9.0 P01-D)
+ESTIMATES = {"kokoro": "about 518.1 MB", "omnivoice": "3.5 GB"}  # (and Chatterbox Turbo's 4.9 GB until v0.9.0 P01-D;
+#: Kokoro 344.7 MB until v0.9.0 P04-B/C-R5-A2)
 #: The four sizes the native journey shows, and a sweep every 10 px from the minimum to 1000 px (the margin was short at 34 of the
 #: widths from 660 to 1400 before the correction).
 WIDTHS = ((660, 600), (700, 640), (760, 680), (900, 700)) + tuple((w, 700) for w in range(660, 1001, 10))
