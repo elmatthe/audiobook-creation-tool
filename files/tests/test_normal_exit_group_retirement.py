@@ -164,6 +164,17 @@ def scene(tmp_path):
     made.end_left()
 
 
+@pytest.fixture(autouse=True)
+def _not_the_checkouts_environment(monkeypatch, tmp_path):
+    """v0.9.0 P04-B/C-R5-A (D-R4-9), as ``test_tk_proof.py`` since P02-B-R2: the stand-in probes and pips here run this
+    very interpreter (``sys.executable``). Since P03-D that is the checkout's own ``env/.venv`` interpreter, and
+    ``_child_run`` never runs ``.venv``'s interpreter for a copy whose ownership record (a scratch one, conftest) did not
+    make it -- so the seven probe tests were refused before anything started. The disposable copy these tests stand for
+    has its environment's place in the test's own folder, where nothing was made; the stand-in is then an ordinary
+    Python child of setup, as ``-m venv`` on the base interpreter is. Nothing is recorded for the real environment."""
+    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / "no-environment" / "env" / ".venv")
+
+
 @pytest.fixture
 def group_rule_only(monkeypatch):
     """v0.8.x P5-I-R3: these tests prove the P5-A group rule -- an owner signals a group only while its id is proved
@@ -383,6 +394,20 @@ def test_a_failing_or_crashing_probe_keeps_its_status_and_leaves_no_descendant(c
     let_go_and_wait(scene, box)
     assert box["value"].returncode == code
     assert scene.gone("helper") and scene.gone("pip")
+    assert same(sentinel)
+
+
+@POSIX_ONLY
+def test_a_probe_on_an_environment_this_copy_did_not_make_is_refused_before_it_starts(sentinel):
+    """The control for the fixture above: at this copy's own environment place, a folder it did not make (its
+    interpreter the link to this very Python, unrecorded) is still never run -- nothing is started or owned."""
+    python = bootstrap.venv_python()
+    python.parent.mkdir(parents=True)
+    os.symlink(sys.executable, python)
+    assert bootstrap.ownership_problem() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
+    with pytest.raises(bootstrap.InterpreterRefused):
+        bootstrap._child_run([str(python), "-c", "pass"], capture_output=True)
+    assert bootstrap._owner().children() == [], "refused before anything was started"
     assert same(sentinel)
 
 
