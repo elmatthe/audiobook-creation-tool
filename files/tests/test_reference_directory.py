@@ -201,7 +201,7 @@ def test_an_arbitrary_extra_upload_is_never_discovered(fake_root):
         (root / retired / f"{retired} - Female 1.wav").write_bytes(_real(ROWS[0]))
     (root / "Extra.wav").write_bytes(b"x")
     assert {resolve(folder, voice_id) for folder, voice_id, _n, _s in ROWS} == {
-        root / folder / name for folder, _v, name, _s in ROWS}
+        root / folder.lower() / name for folder, _v, name, _s in ROWS}
 
 
 # --------------------------------------------------------------------------- #
