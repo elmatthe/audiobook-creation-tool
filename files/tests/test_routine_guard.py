@@ -15,10 +15,12 @@ from __future__ import annotations
 import ast
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -179,6 +181,119 @@ def test_only_a_declared_synthetic_fixture_routes_only_the_frozen_windows_scenar
     (tree / context.SYNTHETIC_DECLARATION).write_text(json.dumps(
         {"format": context.SYNTHETIC_FORMAT, "root": str(tmp_path), "host_scenarios": list(known)}), encoding="utf-8")
     assert context.synthetic_host_scenarios(tree, known) == frozenset(), "a declaration naming another tree"
+
+
+def _admissible_driver() -> str:
+    (entry,) = context.ADMISSIBLE_DRIVERS
+    return entry
+
+
+def _admission(folder: Path, program, *, entry: str | None = None, effect: str = "real-app-launch",
+               parent: int | None = None, token: str | None = None) -> Path:
+    """An admission as ``routine_effects.admit_child`` writes it (a routine test is granted nothing, so it cannot issue
+    one itself)."""
+    token = token or os.urandom(16).hex()
+    path = folder / f"{context.ADMISSION_PREFIX}{token}.json"
+    path.write_text(json.dumps({"format": context.ADMISSION_FORMAT, "token": token, "entry": entry or _admissible_driver(),
+                                "effect": effect, "program": os.path.realpath(program),
+                                "parent": os.getpid() if parent is None else parent, "issued": time.time()}),
+                    encoding="utf-8")
+    return path
+
+
+def test_only_the_marked_checkouts_registered_driver_is_admitted_and_only_on_its_parents_admission(tmp_path):
+    """v0.9.0 P04-B/C-R5-A (D-R4-7): a full run grants a node's declared effects to its own pytest process only, while the
+    routine marker reaches every child, so the real GUI driver refused itself in every route. A granted node now issues
+    its one driver a one-time admission. Positive control: the marked checkout's own registered driver, on an unexpired
+    admission its parent issued. Negative controls: every other driver, effect, issuer, place, age or name; outside
+    routine verification there is nothing to admit; and a routine test, granted nothing, cannot issue one."""
+    entry = _admissible_driver()
+    assert context.ADMISSIBLE_DRIVERS == {entry: "real-app-launch"} == {entry: context.LAUNCH_ROOTS[entry]}
+    driver = REPO_ROOT / entry
+    env = {context.CONTEXT_ENV: context.ROUTINE, context.ROOT_ENV: str(REPO_ROOT), context.DISPOSABLE_ENV: str(tmp_path)}
+    good = _admission(tmp_path, driver)
+
+    def problem(origin=driver, effect="real-app-launch", admission=good, parent=None, environ=None, now=None):
+        return context.admission_problem(origin, effect, admission, parent=os.getpid() if parent is None else parent,
+                                         environ=env if environ is None else environ, now=now)
+
+    assert problem() is None
+    other = "issued for another driver, effect or process"
+    assert problem(parent=os.getpid() + 100000) == other, "issued by another process than the driver's parent"
+    assert problem(admission=_admission(tmp_path, driver, effect="native-desktop"), effect="native-desktop") \
+        == "not a registered driver of native-desktop"
+    assert problem(admission=_admission(tmp_path, driver, effect="native-desktop")) == other
+    runner = REPO_ROOT / GATE / "acceptance_runner.py"
+    assert problem(origin=runner, admission=_admission(tmp_path, runner, entry=GATE + "acceptance_runner.py")) \
+        == "not a registered driver of real-app-launch", "a refusing root that is not an admissible driver"
+    copy = tmp_path / "copy" / entry
+    copy.parent.mkdir(parents=True)
+    copy.write_text("", encoding="utf-8")
+    assert problem(origin=copy, admission=_admission(tmp_path, copy)) == "not the marked checkout's own driver"
+    assert problem(environ={**env, context.DISPOSABLE_ENV: str(tmp_path / "elsewhere")}) \
+        == "outside the session's disposable roots"
+    assert problem(now=time.time() + context.ADMISSION_TTL_S + 1) == "expired"
+    renamed = good.with_name(f"{context.ADMISSION_PREFIX}{'0' * 32}.json")
+    shutil.copyfile(good, renamed)
+    assert problem(admission=renamed) == other, "its name and its token disagree"
+    assert problem(admission=tmp_path / "admission.json") == "not an admission"
+    assert problem(admission=tmp_path / f"{context.ADMISSION_PREFIX}{'1' * 32}.json") \
+        == "not a regular file (or already used)"
+    assert problem(environ={key: value for key, value in env.items() if key != context.CONTEXT_ENV}) \
+        == "not inside routine verification"
+    issued = tmp_path / "issued"
+    with effects.expected_refusals("real-app-launch"), pytest.raises(effects.EffectRefused):
+        effects.admit_child("real-app-launch", driver, issued)
+    assert not issued.exists(), "refused before anything was written"
+
+
+ADMITTED_STAND_IN = '''
+import importlib.util, subprocess, sys
+
+spec = importlib.util.spec_from_file_location("act_gate_routine_context", sys.argv[1])
+context = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(context)
+context.refuse_under_routine("stand-in", "real-app-launch", [], admission=sys.argv[2])
+print("STARTED", flush=True)
+if sys.argv[3:] == ["pass-it-on"]:
+    again = subprocess.run([sys.executable, "-I", sys.argv[0], sys.argv[1], sys.argv[2]], capture_output=True, text=True,
+                           timeout=60)
+    print("CHILD", again.returncode, flush=True)
+'''
+
+
+def test_an_admission_starts_its_driver_once_and_nothing_else(tmp_path):
+    """The consuming half, end to end on an inert stand-in at the registered driver's place in a disposable marked tree:
+    with no admission, or one another process issued, it refuses (exit 2) and the admission is kept; on its parent's
+    admission it starts once and consumes it; a second start and anything it passes the admission on to are refused; a
+    stand-in outside the marked tree is refused."""
+    tree = tmp_path / "tree"
+    stand_in = tree / _admissible_driver()
+    stand_in.parent.mkdir(parents=True)
+    stand_in.write_text(textwrap.dedent(ADMITTED_STAND_IN), encoding="utf-8")
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("PYTEST_", "ACT_VERIFY_"))}
+    env.update({context.CONTEXT_ENV: context.ROUTINE, context.ROOT_ENV: str(tree), context.DISPOSABLE_ENV: str(tmp_path)})
+
+    def start(admission, *extra, root=tree):
+        return subprocess.run([sys.executable, "-I", str(stand_in), str(effects.CONTEXT_PATH), str(admission), *extra],
+                              env={**env, context.ROOT_ENV: str(root)}, capture_output=True, text=True, timeout=120)
+
+    refused = start("")
+    assert refused.returncode == context.REFUSED_EXIT and "STARTED" not in refused.stdout, refused.stderr
+    foreign = _admission(tmp_path, stand_in, parent=os.getpid() + 100000)
+    refused = start(foreign)
+    assert refused.returncode == context.REFUSED_EXIT and "another driver, effect or process" in refused.stderr
+    assert foreign.exists(), "an admission that admits nothing is not consumed"
+    elsewhere = _admission(tmp_path, stand_in)
+    refused = start(elsewhere, root=tmp_path / "other-tree")
+    assert refused.returncode == context.REFUSED_EXIT and "not the marked checkout's own driver" in refused.stderr
+    admitted = _admission(tmp_path, stand_in)
+    started = start(admitted, "pass-it-on")
+    assert started.returncode == 0, started.stderr
+    assert started.stdout.split() == ["STARTED", "CHILD", str(context.REFUSED_EXIT)], "its own child is refused"
+    assert not admitted.exists(), "consumed by its one start"
+    again = start(admitted)
+    assert again.returncode == context.REFUSED_EXIT and "STARTED" not in again.stdout, "one start per admission"
 
 
 def test_the_real_gate_refuses_to_execute_a_run_inside_routine_verification_but_plans():

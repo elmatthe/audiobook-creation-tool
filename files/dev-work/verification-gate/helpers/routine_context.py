@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 CONTEXT_ENV = "ACT_VERIFY_CONTEXT"
@@ -77,6 +78,16 @@ LAUNCH_ROOTS = {
     "Setup_and_Run-audiobook-creation-tool.bat": "install",
     "Setup_and_Run-audiobook-creation-tool.command": "install",
 }
+#: v0.9.0 P04-B/C-R5-A (D-R4-7): the registered test drivers a granted pytest node may start as its own direct child, each
+#: with the one effect it needs. A gate full run grants a node's declared effects to that pytest process alone (never
+#: inherited), while the routine marker reaches every child, so the driver's own check refused it in every route. The
+#: granted node now hands that one child a one-time admission (``routine_effects.admit_child``); the marker stays on the
+#: driver and on everything it starts.
+ADMISSIBLE_DRIVERS = {"files/tests/macos_gui_driver" + _PY: "real-app-launch"}
+ADMISSION_FORMAT = "act-child-admission/1"
+ADMISSION_PREFIX = "act-admission-"
+#: How long an admission waits for its driver to consume it.
+ADMISSION_TTL_S = 120.0
 
 
 def in_routine(environ=None) -> bool:
@@ -174,10 +185,51 @@ def _refuse(entry: str, effect: str, detail: str) -> None:
     raise SystemExit(REFUSED_EXIT)
 
 
+def admission_problem(origin, effect: str, admission, *, parent: int, environ=None, now: float | None = None) -> str | None:
+    """Why *admission* does not admit the driver at *origin* to start (None when it does; ``ADMISSIBLE_DRIVERS``). Only
+    inside routine verification, only the marked checkout's own copy of a registered driver of exactly *effect*, and only
+    with an unexpired admission inside the session's disposable roots that names that driver, that effect and *parent*:
+    the process that issued it, which must be the driver's own parent."""
+    environ = os.environ if environ is None else environ
+    if not in_routine(environ):
+        return "not inside routine verification"
+    marked, disposable = environ.get(ROOT_ENV), environ.get(DISPOSABLE_ENV)
+    if not marked or not disposable or not admission or not origin:
+        return "no marked checkout, disposable root, admission or driver"
+    role = launch_role(os.fspath(origin))
+    if role is None or role[0] != role[2] or ADMISSIBLE_DRIVERS.get(role[0]) != effect or LAUNCH_ROOTS.get(role[0]) != effect:
+        return f"not a registered driver of {effect}"
+    program = _norm(origin)
+    if program != _norm(Path(marked) / role[0]):
+        return "not the marked checkout's own driver"
+    path = Path(admission)
+    if not (path.name.startswith(ADMISSION_PREFIX) and path.name.endswith(".json")):
+        return "not an admission"
+    if not any(_within(path, part) for part in disposable.split(os.pathsep) if part):
+        return "outside the session's disposable roots"
+    try:
+        if path.is_symlink() or not path.is_file():
+            return "not a regular file (or already used)"
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "unreadable"
+    token = path.name[len(ADMISSION_PREFIX):-len(".json")]
+    if not isinstance(data, dict) or data.get("format") != ADMISSION_FORMAT or data.get("token") != token \
+            or data.get("entry") != role[0] or data.get("effect") != effect or data.get("parent") != parent \
+            or not isinstance(data.get("program"), str) or _norm(data["program"]) != program:
+        return "issued for another driver, effect or process"
+    issued, now = data.get("issued"), time.time() if now is None else now
+    if not isinstance(issued, (int, float)) or not issued <= now <= issued + ADMISSION_TTL_S:
+        return "expired"
+    return None
+
+
 def refuse_under_routine(entry: str, effect: str, argv=None, *, data_only=frozenset(), anywhere=frozenset(), origin=None,
-                         root=None) -> None:
+                         root=None, admission=None) -> None:
     """For a maintained heavyweight root, first thing: refuse to start inside routine verification, wherever the root lies.
-    A data-only invocation stays usable; a synthetic fixture's own ``verify.py`` may orchestrate. Exits ``REFUSED_EXIT``."""
+    A data-only invocation stays usable; a synthetic fixture's own ``verify.py`` may orchestrate; a registered driver may
+    start once on the *admission* its granted parent issued (:func:`admission_problem`), which it consumes here. Exits
+    ``REFUSED_EXIT``."""
     if effect not in EFFECTS:
         raise ValueError(f"unknown effect {effect!r}")
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -186,6 +238,15 @@ def refuse_under_routine(entry: str, effect: str, argv=None, *, data_only=frozen
     if data_only_shape(argv, data_only, anywhere):
         return
     origin = os.fspath(origin if origin is not None else (sys.argv[0] if sys.argv else ""))
+    if admission is not None:
+        problem = admission_problem(origin, effect, admission, parent=os.getppid())
+        if problem is None:
+            try:
+                os.unlink(admission)  # one use: a second start, or anything the driver starts, finds nothing
+                return
+            except OSError as exc:
+                problem = f"it could not be consumed ({exc.strerror or exc})"
+        _refuse(entry, effect, f"its admission does not admit it: {problem}")
     tree = Path(root) if root is not None else _own_root()
     if origin and origin not in ("-c", "-m", "-"):
         try:

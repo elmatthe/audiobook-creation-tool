@@ -91,11 +91,13 @@ class App:
         self.runtime = tmp_path / "runtime"
         output = tmp_path / "output"
         output.mkdir()
+        # The gate's grant holds in this test's process alone; the driver, under the routine marker like every child,
+        # starts only on this one-time admission (v0.9.0 P04-B/C-R5-A, D-R4-7). Refused here unless the test was granted.
+        admission = routine_effects.admit_child("real-app-launch", DRIVER, tmp_path)
         config = {"out": str(self.out), "requests": str(self.requests), "runtime": str(self.runtime),
-                  "output": str(output), "scenario": scenario, **options}
+                  "output": str(output), "scenario": scenario, "admission": admission, **options}
         path = tmp_path / "driver.json"
         path.write_text(json.dumps(config), encoding="utf-8")
-        routine_effects.require("real-app-launch", "the real launcher window through macos_gui_driver.py")
         self.stderr = open(tmp_path / "driver.stderr", "wb")
         # Its own session, so no signal meant for it can reach the test run, and the negative control's orphan is
         # never in pytest's own group.

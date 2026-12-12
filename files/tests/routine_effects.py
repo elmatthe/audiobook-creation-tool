@@ -27,10 +27,12 @@ from __future__ import annotations
 
 import contextlib
 import importlib.util
+import json
 import os
 import re
 import sys
 import threading
+import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -140,6 +142,30 @@ def require(effect: str, detail: str) -> None:
     if admitted(effect):
         return
     refuse(effect, detail, origin="declared boundary")
+
+
+def admit_child(effect: str, program, folder) -> str:
+    """v0.9.0 P04-B/C-R5-A (D-R4-7): for a test the gate granted ``effect`` (:func:`require`), a one-time admission for the
+    one registered test driver it starts next as its own direct child (``routine_context.ADMISSIBLE_DRIVERS``: the marked
+    checkout's own copy only). The grant is never passed on and the routine marker stays: the driver's own check consumes
+    the admission once, and everything the driver starts is routine as before. ``folder`` must be one of this session's
+    disposable folders (the test's ``tmp_path``). Returns the admission's path, for that driver's own configuration."""
+    require(effect, f"a registered driver started as this test's own child ({os.path.basename(os.fspath(program))})")
+    role = context.launch_role(os.fspath(program))
+    marked = os.environ.get(ROOT_ENV)
+    if role is None or role[0] != role[2] or context.ADMISSIBLE_DRIVERS.get(role[0]) != effect or not marked \
+            or _norm(program) != _norm(Path(marked) / role[0]):
+        refuse(effect, f"{os.fspath(program)} is not a registered driver of this checkout for {effect}", origin="admission")
+    if not disposable(folder):
+        refuse(effect, "an admission is written only into this session's disposable folders", origin="admission")
+    token = os.urandom(16).hex()
+    path = Path(folder) / f"{context.ADMISSION_PREFIX}{token}.json"
+    record = {"format": context.ADMISSION_FORMAT, "token": token, "entry": role[0], "effect": effect,
+              "program": _norm(program), "parent": os.getpid(), "issued": time.time(),
+              "node": os.environ.get("PYTEST_CURRENT_TEST", "").rsplit(" (", 1)[0]}
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as out:
+        json.dump(record, out)
+    return str(path)
 
 
 def _scopes() -> list:
@@ -285,10 +311,11 @@ def in_routine_context(environ=None) -> bool:
     return context.in_routine(environ)
 
 
-def refuse_under_routine(entry: str, argv=None, *, data_only=frozenset(), origin=None) -> None:
+def refuse_under_routine(entry: str, argv=None, *, data_only=frozenset(), origin=None, admission=None) -> None:
     """For a real test driver's ``__main__``: refuse to start inside routine verification, wherever it lies. Data-only
-    shapes stay usable. Exits ``REFUSED_EXIT``."""
+    shapes stay usable; a registered driver may start once on its granted parent's *admission* (:func:`admit_child`).
+    Exits ``REFUSED_EXIT``."""
     origin = sys.argv[0] if origin is None else origin
     role = context.launch_role(origin) if origin else None
     context.refuse_under_routine(entry, role[1] if role else "real-app-launch", argv, data_only=data_only, origin=origin,
-                                 root=REPO_ROOT)
+                                 root=REPO_ROOT, admission=admission)

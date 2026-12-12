@@ -265,9 +265,10 @@ def _init(self, root, *args, **kwargs):
 launcher.LauncherApp.__init__ = _init
 
 if __name__ == "__main__":
-    import routine_effects  # v0.8.2 Phase 1A-1: a real driver never starts inside routine verification
+    import routine_effects  # v0.8.2 Phase 1A-1: a real driver never starts inside routine verification ...
 
-    routine_effects.refuse_under_routine("macos_gui_driver.py")
+    # ... unless its granted test issued it a one-time admission (v0.9.0 P04-B/C-R5-A, D-R4-7: routine_effects.admit_child).
+    routine_effects.refuse_under_routine("macos_gui_driver.py", admission=CONFIG.get("admission"))
     code = launcher.main()
     note("MAIN_RETURNED", code, time.time())
     sys.exit(code)
