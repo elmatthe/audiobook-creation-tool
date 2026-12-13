@@ -6,6 +6,214 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-E2 (native macOS verification and POSIX gate signal cleanup) — 2026-12-13, Claude Code on HOME-MacOS,
+  branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 66.7%.**
+  - **Planning's decision on P04-E1 (recorded from the assignment): QUALIFIED PASS as an intermediate implementation
+    assignment.** P04-E stays incomplete. Planning verified start `97c85f9`, archive source `4f0b4c4` (tree `34fe59a6`),
+    tested `041bff6` (tree `e7523d6d`) and the documents tip `7691600` (tree `d3cd0d97`). Inherited (not re-measured
+    here): Windows focused `59de` PASS (29 modules plus the guard; 2,531 passed, 1 approved skip). Windows quick `9eb5`
+    stays FAIL on owner-local document links.
+  - **Start.** The canonical Mac checkout was at `97c85f9` and was fast-forwarded from GitHub to `7691600` (tree
+    `d3cd0d97`). The owner's 9 local deletions and 4 untracked paths were left as found, and the porcelain listing was
+    identical before and after. Owned `env/.venv`: CPython 3.12.15, uv 0.13.10, pytest 9.1.1. Protected refs were
+    checked against GitHub: `0.9.0` `45785a3`, `master` `cf2ab5b`, `0.8.2` `e5433d0`, `v0.8.1` `6a7be75`, `v0.8.2`
+    `7f7ffc9`. The local `master` branch stays at `bcd9061` (stale, untouched).
+  - **Checkpoint A (native macOS relocation): PASS, with one qualification.**
+    - The exact `59de` selector list is not retained in any tracked document, commit or Mac evidence. The reconstruction
+      is 32 modules plus the guard (`files/dev-work/p04e2m/evidence/a-selectors.txt`): the 30 test modules E1 changed
+      (`97c85f9..041bff6`), `test_execution_plan.py` (the entrypoint-table test that failed `26ab`) and
+      `test_routine_guard.py` (the only module exercising the changed `routine_context.LAUNCH_ROOTS`). Windows ran 29
+      modules; which two of these 32 it left out, or whether it chose differently, is unknown. No exact parity is
+      claimed.
+    - Focused `2026-12-13_135838_focused_a8bc` on `7691600`: **PASS**. 3,333 collected and executed, 3,218 passed,
+      115 skipped, all within darwin rules (`windows-gate-harness` 96, `windows-launch-layout` 5, `windows-cmd-shell` 5,
+      `windows-design-shell` 5, and 1 each for `windows-filesystem-mechanics`, `empty-parameter-set`,
+      `optional-analysis-library-absent` and `work-area-process-creation-time-windows-only`). Requested scope 32/32,
+      0 withheld, coverage inventory 270, cleanup PASS, tree unchanged. 407 s.
+    - Quick `2026-12-13_140537_quick_7268`: **PASS**, every check (doc-links included: this Mac still holds the two
+      plans HOME-PC's owner deleted; the Windows `9eb5` verdict is not changed by this).
+    - Direct native checks (`evidence/a-checks.txt`, `a-pytest-forms.txt`):
+      - The root `config.toml` is untracked and absent; `files/config/config.toml` is tracked.
+      - The bare managed CPython with `-I -S -B`, started outside the repository, resolves the root, the file and the
+        entry point (`src/act/__main__.py`, present). It reports 0 diagnostics, no site-packages on the path and no
+        foreign module.
+      - The entry prologue imports only `sys` and `pathlib` before `act`.
+      - `maintenance.PROTECTED_RELATIVE` holds `files/config` and `tests`, and still holds the old names
+        (`config.toml`, `files/tests`, `scripts`). `dist/`, `files/plans`, `files/release-history` and `files/Archives`
+        are not listed, and none of the four catalog targets (`env/.venv`, `files/bin`,
+        `files/runtime-data/models`, `files/runtime-data/logs`) can reach them.
+      - Both moved tools resolve their own root from another directory.
+      - `generate_voice_samples.py --help` exits 0 from outside; no file anywhere in the checkout was newer than a
+        marker set before it.
+      - Both documented pytest forms report `rootdir: tests`, `configfile: pytest.ini`; `test_config.py` 84 passed
+        each way.
+      - The gate's entrypoint table classifies the packager `release-build` and the samples `real-engine` and
+        `external-network`, both `routine: refused`.
+    - **Qualification (pre-existing design, not changed).** "Refused in routine processes" is the plan-time
+      classification only for `files/dev-tools/`. The tools do not check the routine marker themselves:
+      `test_every_refused_entrypoint_guards_itself_before_it_does_anything` exempts `files/dev-tools/`. Measured:
+      `ACT_VERIFY_CONTEXT=routine release.py build --dist <scratch>` built a full candidate (exit 0). Before P04-E
+      neither tool was classified or self-guarding either. The smallest correction, if wanted: `refuse_under_routine` in
+      both tools' `__main__` (`--help` data-only), and that test no longer exempting them. Owner/planning decision.
+  - **Checkpoint B (candidate reproduction on macOS): PASS.**
+    - Git first: over the packaged scope (README, LICENSE, configuration, the six `env/` files, both launchers,
+      `src/act`, `.gitattributes`), `4f0b4c4`, `041bff6` and `7691600` list the same 189 entries
+      (`git diff --quiet` 0).
+    - Candidate `files/releases/candidates/v0.8.2-7691600e0ef0/` (ignored; not promoted). Manifest: commit `7691600…`,
+      tree `d3cd0d97`, manifest SHA-256 `0d811370…`. Toolchain: Python 3.12.15, zlib 1.2.12, git 2.54.0 (Apple Git-157),
+      darwin arm64.
+      - `AudiobookTool-Windows-v0.8.2.zip`: 187 members, 4,958,699 bytes, SHA-256 `bbdf82e0…46a1`.
+      - `AudiobookTool-MacOS-v0.8.2.zip`: 187 members, 4,959,218 bytes, SHA-256 `ce7ffc4f…4c85`.
+      - **Both equal HOME-PC's E1 hashes byte for byte**, although HOME-PC used zlib 1.3.2. No member-level
+        difference exists to attribute. Provenance stays distinct: HOME-PC's candidate is `v0.8.2-4f0b4c4e419d`
+        (manifest `364f9a04…`, zlib 1.3.2, Git for Windows); this one names `7691600` and this Mac's toolchain.
+    - Independent check (`tools/verify_zip.py`: git, zipfile and zlib only), 0 problems for each archive.
+      - Order: the three named files, the base project then the engines', the launcher, then `src/act` in Git order.
+      - Members: 2 root, 1 configuration, 6 `env/`, 1 launcher and 177 `src/act` (6 WAVs).
+      - Every member is its committed blob. Only `.bat` and `bootstrap_host_fallback.cmd` are CRLF-converted, and no
+        other text member carries CRLF.
+      - Sizes and CRCs match. Every member has date 1980-02-01, create_system Unix, DEFLATE, no extra field and no
+        comment.
+      - Mode 0755 only for the launcher and `bootstrap_host_macos.sh`.
+      - All 187 members recompress byte-identically with the local zlib at level 9.
+      - No test, developer tool, environment, cache or scratch member.
+    - A second isolated build (`--dist files/dev-work/p04e2m/rebuild`, since removed) is byte-identical, manifest included.
+      `release.build_archives` of `4f0b4c4` (Git blobs, no checkout) gives the same two ZIPs.
+    - A repeat build into `files/releases` is refused ("a candidate of this commit already exists"). `files/releases`
+      was unchanged in names, sizes, mtimes, inodes and hashes.
+    - Refusal before output, on disposable fixture repositories (git archive of the packaged scope): a dirty packaged
+      file, committed bytecode under `src/act` and a missing `LICENSE` are each refused, with nothing written.
+    - **Extracted copy** (one extraction of the macOS ZIP into `files/dev-work/p04e2m/x`, since removed).
+      - Structure: 187 files, equal to the member set. The launcher and `bootstrap_host_macos.sh` are `-rwxr-xr-x`,
+        every other file 0644. The `.command` has 0 CR bytes and a `#!/bin/bash` first line. The configuration is
+        byte-equal to its blob.
+      - Configuration from outside, bare CPython `-I -S -B`: the copy's own root, file and entry point; 0 diagnostics;
+        no foreign module.
+      - `bootstrap --self-test` (this checkout's managed CPython, only as the interpreter; network denied by
+        `sandbox-exec`; PATH sanitized): exit 0. It found the copy's own root, `env/uv.lock` and launch target, and no
+        app Python, FFmpeg or Kokoro.
+      - `--venv-check`: exit 3, "absent".
+      - The real `.command` (stdin `/dev/null`, network denied) reached stage 0's consent ("No answer can be typed
+        here, so nothing was downloaded") and exited 2, writing nothing.
+      - The only file the copy ever gained was its setup log.
+      - **Native first-run setup: PENDING, needs consent.** Stage 0 would download uv 0.13.10 (about 15 MB) and CPython
+        3.12.15 (about 25 MB, python-build-standalone `20261009`), then `uv sync --locked` the base project into a second
+        environment inside the copy. No owned environment was copied, linked or borrowed into it.
+  - **Checkpoint C (POSIX SIGTERM/SIGHUP gate cleanup): implemented, verified natively.**
+    - Defect, reproduced before any change, by the new process-level test on the unchanged gate
+      (`evidence/c-red-before.txt`, `c-red-orphans.jsonl`).
+      - SIGINT: the gate exits 130 and its stage child is already gone.
+      - SIGTERM: the gate died with -15. SIGHUP: it died with -1. Neither recorded anything, and their stage child
+        (leader of its own session) was still running, so the identity cleanup had to end its group.
+      - Cause: the gate installed no SIGTERM/SIGHUP handler. Python's default action skipped `run_supervised`'s tree
+        stop and `_execute_run`'s interruption record.
+    - Correction (`verify.py` only; `winproc`, `runstore` and every contract unchanged):
+      - While a run executes on the main thread, the gate holds its own SIGTERM and SIGHUP handlers (`TERMINATION_SIGNALS`;
+        none on Windows).
+      - The first such signal raises `GateInterrupted`, which is not a KeyboardInterrupt, so one could never end the
+        process as SIGINT. It reaches the same stop and record as Ctrl-C: INCOMPLETE, lifecycle `interrupted`, reason
+        `interrupted (SIGTERM)` or `(SIGHUP)`, partial logs and scratch kept.
+      - The exit status is 143 for SIGTERM and 129 for SIGHUP; Ctrl-C keeps 130 and its reason.
+      - A further SIGTERM/SIGHUP while a stop (its own or Ctrl-C's) is under way, or after the result is sealed, is
+        noted in `verify.log` and ignored.
+      - The handlers are installed inside the run's `try` (a signal during installation is already an interruption)
+        and restored in its `finally`.
+      - The stderr line survives a vanished terminal.
+      - Ctrl-C's handler is untouched.
+    - Regression controls, all RED on the unchanged gate, then GREEN:
+      - `test_verification_gate_contract.py::test_a_signalled_gate_stops_its_tree_records_the_interruption_and_spares_a_stranger`
+        (SIGINT, SIGTERM, SIGHUP; real processes; a stranger survives).
+      - `test_verify_evidence.py`, five in-process controls: TERM/HUP recorded; a second signal inside the stop for
+        both a Ctrl-C-first and a SIGTERM-first interruption; SIGTERM before any stage (partial initialization); and
+        normal completion with the handlers restored.
+      - Targeted, 116 passed; no surviving process.
+    - Native real-gate check (`tools/signal_real_gate.py`, focused runs on `test_verify_evidence.py`):
+      - SIGTERM: run `2026-12-13_141435_focused_ab10`, exit 143.
+      - SIGHUP: run `2026-12-13_141442_focused_18ff`, exit 129.
+      - Each run: INCOMPLETE `interrupted (<signal>)` during pytest, `--status` 3, the stage pid gone and its process
+        group empty, and the scratch listed `abandoned` by `--audit-scratch` (`ccd5`, `e460`; both removed afterwards).
+      - The SIGHUP stop took 20 s: its stage was at that moment in one of `test_verify_evidence.py`'s in-process gate
+        runs, which now takes a TERM as an interruption of its own inner run, so the outer stop escalated to KILL after
+        `kill_wait` (documented in GATE.md).
+    - **SIGKILL stays a documented limitation** (GATE.md "Interruptions"): no process can handle it, and a gate killed
+      that way still leaves its POSIX stage group (`test_killing_the_gate_…` still ends it by identity).
+  - **Checkpoint D (read-only investigations, nothing changed).**
+    - **D1, clone-reference completeness: gap confirmed.** Thirteen disposable fixture repositories
+      (`tools/fixtures_bd1.py`, `evidence/bd1-fixtures.json`).
+      - Guaranteed by the packager: every listed recording is present with its bound SHA-256 (an altered recording is
+        refused), and the list must parse and name at least one usable file and SHA-256. Malformed JSON, a missing
+        `wav_sha256` and an empty list are refused.
+      - Not guaranteed by the packager: the count, the voice identities, duplicates, or completeness. It **built
+        complete-looking candidates** for six damaged lists:
+        - one entry and its recording removed (186 members, 5 WAVs);
+        - one entry removed, recording kept;
+        - an entry duplicated (7 entries);
+        - a duplicate replacing Male 4 (5 WAVs);
+        - two identities swapped;
+        - a recording altered with the list re-bound to its new hash.
+      - The application refuses every one at runtime, fail-closed. `clone_references.load` requires exactly 6 entries
+        matching the registry; the OmniVoice runtime pins each voice's own SHA-256. OmniVoice would be unavailable in
+        such a build rather than wrong.
+      - Pre-release, completeness is held only by tests: `test_clone_references.py`, and `test_release_packaging.py`'s
+        closed allowlist and bundled-WAV tests. They run in a full gate or when selected; the packager never runs
+        them, and the release checklist's "required gates PASS" step is a manual instruction, not an enforced control.
+      - Smallest correction: `release.select` validates the committed list with the application's own rules (a
+        bytes-reading form of `clone_references.load` plus the engine pins via `omnivoice.runtime.load_references`),
+        refusing before output, with fixture tests for the six cases.
+    - **D2, historical version collision: regression confirmed.**
+      - `promote` checks only its releases root (`files/releases/` since E1, `dist/` before) for
+        `AudiobookTool-<tag>/` and both loose archives. It never reads `dist/` or tags.
+      - On this Mac `dist/AudiobookTool-v0.8.2/` holds the published v0.8.2 pair (12.8 MB ZIPs); HOME-PC's `dist/`
+        holds the loose pair. Before E1 either one refused a v0.8.2 promotion. Now
+        `promote files/releases/candidates/v0.8.2-7691600e0ef0` would publish a second, different "v0.8.2" pair
+        (4.96 MB ZIPs) as `files/releases/AudiobookTool-v0.8.2/`.
+      - Shown on synthetic paths only (`files/dev-work/p04e2m/d2`, since removed; `evidence/d2-collision.txt`): promoted in the new
+        layout, refused with the pre-move root. The real `dist/` and `files/releases/` were not touched, and nothing
+        was promoted.
+      - Significance: a provenance hazard at a manual, authorization-gated step, while the version constant is still
+        0.8.2.
+      - Smallest correction: `promote` also refuses when the historical root `<repo>/dist` (read-only) holds the
+        same release folder or either archive name, with a synthetic-`dist/` test. Optionally also refuse an existing
+        `v<version>` tag.
+  - **Commits** (Elijah Matthew, no AI trailers): the implementation (`verify.py`, `GATE.md`, the two test modules),
+    then this record (documents only).
+  - **Final verification on the implementation commit `b9684c9`** (tree `8e571e11`):
+    - Focused `2026-12-13_141856_focused_5f48`: **PASS** on exactly this tree (gate tree digest `a0ad029d`). 9 modules
+      plus the guard: `test_verification_gate_contract`, `test_verify_evidence`, `test_r3_privacy`,
+      `test_execution_plan`, `test_gate_scratch_exception`, `test_quick_run_reader`, `test_dev_work_isolation`,
+      `test_routine_guard` and `test_verification_coverage`. 731 executed, 632 passed, 99 skipped within darwin rules
+      (`windows-gate-harness` 96, `windows-filesystem-mechanics` 2, `local-fixture-absent` 1); cleanup PASS; 272 s.
+    - Packaging and configuration controls were not rerun: no packaging or configuration file changed, and focused
+      `a8bc` holds them at `7691600`.
+    - Quick `2026-12-13_142357_quick_3c49` on `b9684c9`: **PASS**, same tree digest.
+    - Every planned selector resolved (`--plan` COMPLETE, 0 withheld, 0 gaps). The source-boundary guard (source and
+      test isolation) passed in both focused runs. Inventory check: 0 problems, 270 features.
+    - Document links in the committed tree: `b9684c9` has 7 documents, 59 relative links, 0 broken in its own Git tree
+      (`tools/committed_links.py`). None is missing from this Mac's working tree; HOME-PC's owner-local deletions
+      break two of them there (`9eb5`).
+  - **Carry-forward (unchanged; none resolved, waived or reclassified):**
+    - Historical Windows `e9a7` and macOS `23fb` stay FAIL.
+    - Windows E2 decoded-chunk cleanup is open and unclassified.
+    - Low-integrity Kokoro engine-lock access.
+    - Windows: skip ceilings, num2words, the missing sealed `e12e` (D-90-6).
+    - macOS: D11b work-area recovery, and D11c genuine continuous-route FFmpeg qualification.
+    - Owner visual review.
+    - The relocated macOS driver's admitted native execution.
+    - Kokoro network-proof limitations.
+    - P04-D's changed-router old-path gaps (canonical changed stays NOT RUN).
+    - Windows routine `deps` uv-cache isolation (P04-E, not started).
+    - Consent-dependent extracted-copy native first-run setup (both platforms).
+    - Historical archive and owner-local tool relocation decisions (`dist/`, `Map-Repo-Structure.bat`,
+      `REPO-STRUCTURE.md`, D-90-4).
+    - New from this checkpoint: the dev-tools routine self-refusal (A), D1 and D2 (proposed, not made).
+    - P04-F.
+  - **Kept (ignored):** the candidate `files/releases/candidates/v0.8.2-7691600e0ef0/`; `files/dev-work/p04e2m/`
+    (tools, evidence and the probe plugin); the gate run folders. Removed after their facts were recorded: the
+    extraction, the D1 fixtures, the synthetic D2 tree, the rebuild and the `4f0b4c4` build (hashes in
+    `evidence/b-repro.txt`), my two interrupted runs' scratch, and every pytest basetemp. The older `$TMPDIR/act-gate`
+    folders `1d5c` and `35a4` are not mine and were left.
+  - **Next action:** STOP for independent planning review. Do not start the Windows uv-cache correction or P04-F.
+
 - **v0.9.0 P04-E1 (configuration, developer tools and candidate packaging) — 2026-12-13, Claude Code on HOME-PC, branch
   `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 66.7%.**
   - **Planning's decision on P04-D (recorded from the assignment): QUALIFIED PASS / ACCEPTED (P04 66.7%).** The
@@ -3417,6 +3625,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P04-E2 native macOS verification and POSIX gate signal cleanup (Claude Code, HOME-MacOS, 2026-12-13): relocation focused `a8bc` and quick `7268` PASS on `7691600`; the candidate pair rebuilt byte-identical to HOME-PC's; SIGTERM/SIGHUP stop the gate's tree like Ctrl-C (`b9684c9`, focused `5f48`, quick `3c49`); D1 and D2 gaps confirmed and proposed; STOP for review.
 - v0.9.0 D-90-1-R1 native macOS replacement verification (Claude Code, HOME-MacOS, 2026-12-08): E2/E4/E5 assertion gaps closed, native macOS close proof for Converter and Maker, gate scenarios for the heavy close nodes; P04-A recorded as accepted; nothing retired; awaits independent review (plan §16.51)
 - v0.9.0 PRE-P04-WIN native Windows regression closeout (Claude Code, HOME-PC, 2026-12-08): P03-D-R1 and PRE-P04-R1 cases 0 failed natively; focused gate FAIL on a stale P03-C Windows skip ceiling (58 over 56), correction proposed; no runner survivor on Windows; PRE-P04-R1 recorded as accepted; awaits independent review (plan §16.45)
 - v0.9.0 PRE-P04-R1 historical verification contract correction (Claude Code, HOME-MacOS, 2026-12-08): three stale gate self-tests follow the stage record P01-A left; P03 recorded as accepted (100%, overall 40%); P04-A readiness assessed; reviewed QUALIFIED PASS / ACCEPTED (plan §16.43)

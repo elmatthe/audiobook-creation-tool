@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-13 — v0.9.0 P04-E2: P04-E1 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); on POSIX the gate handles SIGTERM and SIGHUP as an interruption (its stage's tree stopped, INCOMPLETE `interrupted (SIGTERM|SIGHUP)`, exit 143/129; Ctrl-C unchanged; SIGKILL a documented limitation); equal archive bytes from different commits stay separate candidates; the packager's clone-reference completeness (D1), `promote`'s blindness to `dist/` (D2) and the dev tools' routine self-refusal are proposed corrections, not made
 - 2026-12-13 — v0.9.0 P04-E1: `config.toml` is `files/config/config.toml` (`act.core.config.CONFIG_RELATIVE`, `paths.CONFIG_FILE`; entry point still relative to the app folder; no migration); `release.py` and `generate_voice_samples.py` are developer tools in `files/dev-tools/`; the packager's closed allowlist is README, LICENSE, the configuration, `env/`'s six manifests and locks, the launcher and `src/act` (clone references required by the app's own list and SHA-256); candidates go to ignored `files/releases/`; `files/Dockerfile` removed; P04-D accepted with qualifications
 - 2026-12-13 — v0.9.0 P04-D: the test suite is `tests/` by area (mirroring `src/act`, plus `verification/` and `repository/`; helpers in `tests/support/`), `tests/pytest.ini` its one configuration and rootdir; the gate names that configuration and records repository paths; P04-B/C accepted with qualifications (overall 40%, P04 50%)
 - 2026-12-12 — v0.9.0 P04-B/C-R5-A4: the coverage exclusion validator reports a skip rule id that is not a string as a policy problem, never a crash (gate); the four outstanding native macOS scenarios pass on the candidate; `23fb`'s coverage replay on the current evaluator matches R5-B1's reconstruction (258 of 267); the offline Kokoro worker's network boundary is kernel-observed sandbox membership, not a worker-exercised denial (open for planning).
@@ -165,6 +166,45 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-13 — v0.9.0 P04-E2 native macOS verification and POSIX gate signal cleanup: SIGTERM and SIGHUP interrupt a gate run as Ctrl-C does; the candidate pair reproduces byte for byte on macOS; P04-E1 accepted with qualifications as an intermediate assignment
+
+**Decision.**
+1. **P04-E1 (recorded from planning).** It is a QUALIFIED PASS as an intermediate implementation assignment. P04-E stays
+   incomplete. Overall progress stays 40% and P04 66.7%.
+2. **Signals (verification gate only; plan 16.57 C, D-90-1-R4 (4)).**
+   - On POSIX the gate holds its own SIGTERM and SIGHUP handlers while a run executes on the main thread
+     (`verify.TERMINATION_SIGNALS`; none on Windows).
+   - The first such signal raises `GateInterrupted` (a BaseException, not a KeyboardInterrupt). It reaches Ctrl-C's
+     path: the stage's tree is stopped and the run is INCOMPLETE with lifecycle `interrupted` and reason
+     `interrupted (SIGTERM)` or `(SIGHUP)`. Partial logs and scratch are kept.
+   - Exit status: 143 for SIGTERM, 129 for SIGHUP (128 plus the signal); Ctrl-C keeps 130.
+   - A later SIGTERM or SIGHUP is noted and ignored while a stop is under way (Ctrl-C's included) or after the result is
+     sealed.
+   - Ctrl-C's handler, `winproc`, `runstore` and every verdict distinction are unchanged.
+   - SIGKILL stays a documented limitation.
+3. **Candidate provenance.** Equal archive bytes from different commits are separate candidates. HOME-PC's
+   `v0.8.2-4f0b4c4e419d` and this Mac's `v0.8.2-7691600e0ef0` hold byte-identical ZIPs; their manifests name their own
+   commit, tree and toolchain. Neither was promoted.
+4. **Investigations (proposed, not made; owner/planning decisions).**
+   - D1: the packager does not refuse an incomplete, duplicated or mis-identified clone-reference list; the
+     application refuses all of them at runtime. Proposed: validate the committed list with the application's own
+     loader and engine pins before output.
+   - D2: same-version collision protection no longer sees `dist/`. Proposed: `promote` also refuses a same-version name
+     in the historical `dist/` (read-only).
+   - A: `files/dev-tools/` tools are "refused in routine" only by classification. Proposed: their `__main__` checks the
+     marker.
+
+**Why.** A gate stopped by `kill` or a closed terminal left its stage working on unowned, possibly for hours in a scaling
+or close scenario. Handling the two catchable signals as the interruption they are closes that with the existing stop
+and record, and no new mechanism (AGENTS.md section 4).
+
+**Consequences.**
+- A stage that is itself running an in-process gate (the gate's self-tests) takes the stop's TERM as an interruption of
+  its own inner run, so stopping it can take until the KILL (`kill_wait`).
+- Native first-run setup of an extracted copy still needs consent.
+
+Outcome and runs: Handoff, P04-E2. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-13 — v0.9.0 P04-E1 configuration, developer tools and candidate packaging: `files/config/config.toml`; `files/dev-tools/release.py` and `generate_voice_samples.py`; the packager ships the closed allowlist over `src/act` into `files/releases/`; P04-D accepted with qualifications
 
