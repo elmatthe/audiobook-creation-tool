@@ -387,7 +387,79 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
         `real_clone_proof` and the extracted-copy setup proof (P04-E).
       - Owner visual review of `10a2`'s contact sheet.
       - The changed gate (NOT RUN); P04-D and P04-E. `23fb` and `e9a7` stay FAIL.
-  - **Next action:** STOP for independent review of R5-A4.
+  - **Next action:** STOP for independent review of R5-A4 (superseded by R5-B2 below).
+  - **R5-B2 (2026-12-12, HOME-PC): final Windows targeted recheck and acceptance recommendation; no code or policy change.**
+    - Started from `fa265ee` (tree `1d2a83ed`), fetched from GitHub and fast-forwarded from `d3b2ea1`. No owner-local
+      path collided; the owner's 19 tracked changes and 4 untracked paths were unchanged. Executable delta from R5-B1's
+      `6addb4b`: R5-A4's validator (`coverage_model.py` +4/−1) and its three controls.
+    - **Focused `2026-12-12_211040_focused_870a` PASS on `fa265ee`.**
+      - Command: `env\.venv\Scripts\python.exe files/dev-work/verification-gate/verify.py --mode focused` with
+        `--test=files/tests/test_verification_coverage.py` and
+        `--test=files/tests/test_verification_gate_contract.py::test_a_rule_id_that_is_not_a_string_is_an_invalid_configuration_with_a_record`.
+      - 76 passed and 0 skipped: coverage 49, the gate-contract node, and the source-boundary guard's 26.
+      - The plan withheld nothing, and inventory reported 0 problems (270).
+      - The node's synthetic gate exited 64 with both "not a skip rule id string" problems in its `policy` check. The
+        real policy's `policy` check passed.
+    - **Reconciliation to `fa265ee` by executable delta** (in `files/dev-work/r5b/`, ignored):
+      - Production (`src/`, `scripts/`, both launchers, config and ignore rules) is identical since `18a19bf`.
+      - Since `4eaf31e`, and R3's staged tree `4b76161a`, only `src/act/app/launcher.py` changed (D-R4-6, +16/−1).
+      - Windows `8ef0d01` (the launches, `49dd`, `d776`, `02d6`, `e9a7`, `8cd2`) and macOS `46bcef6` (`23fb`) differ
+        only by gate and test files and by the added `coverage.platform_exclusive` block. Skip rules and ceilings are
+        unchanged.
+      - macOS `205d204` (`a6c8`, `4daf`, the four scenarios, the Kokoro proof) differs by documents only.
+      - Collection, derived and not measured: +14 nodes since `8ef0d01`/`46bcef6`, giving Windows 16,069 and macOS
+        16,072. The 3-node platform difference stands.
+    - **Migration handoff criteria against retained evidence:**
+      - Step 0: Windows `shared` `0782`.
+      - Steps 1 and 2: the atomic `4eaf31e`. Both machines took the same GitHub commits.
+      - Step 3, Windows: `.bat` and `python -m act` on `8ef0d01`. Engines: `e9a7`'s real Kokoro proof, 32 local-worker
+        and 93 OmniVoice nodes, and entry contract 18/18.
+      - Step 3, macOS: Finder `.command` and `python -m act` (R4, `4eaf31e`). Engines: `23fb`'s 12 real-Kokoro nodes,
+        plus R5-A4's local synthesis with kernel-observed sandbox membership.
+      - Step 3, both: setup and first-run journeys passed (`e9a7`, `23fb`), and the packager refused before writing.
+      - Step 4, Windows: by id, `49dd`/`0f5d` and `d776`/`0782` show 0 outcome changes; close `8cd2` matches `6874`.
+      - Step 4, macOS: `6d90`/`0d43` and `383e`/`b356` show 0 outcome changes, as does `23fb` on common ids; close
+        `a6b2` matches `4c38`.
+      - Step 5: collection reconciled by id (R4, `02d6`), inventory 0 problems, and 0 of 59 doc links broken in the
+        committed tree.
+      - The D-R4-6 hand-back in `launcher.py` is exercised natively on macOS by `23fb`'s journeys, `a6b2` and the
+        hand-back tests. The Finder launch itself was not repeated after it.
+    - **Read-only changed plan, reported separately from execution:** `--mode changed --base 45785a3 --plan` is
+      INCOMPLETE, and nothing ran.
+      - Routing: 580 changes and 726 routings; 0 violations or problems; 372 selectors; 5 static checks.
+      - Gaps: 211 over-budget (suite-wide infrastructure and legacy roots), 3 unmapped macOS P4A dev tools (their
+        ported imports resolve in the tree) and 7 withheld heavyweight nodes.
+      - Obligations: 9 components, 56 journeys and 11 qualification nodes. Apart from `real_clone_proof` and the
+        extracted copy, each falls within `e9a7`'s or `23fb`'s full collection, or within a scenario run on
+        production-identical source. `23fb`'s per-node record is on the Mac. Canonical changed stays NOT RUN.
+    - **E2 (open):**
+      - A read-only AST comparison against `45785a3` found the cleanup path, `test_macos_p5h_r1_assembly.py` and
+        `test_assembly_on_disk.py` identical apart from imports and docstrings. Only import-root plumbing differs, in
+        `batch_convert`, `epub2tts_edge` and `runner`, plus one `nltk_store` hint string.
+      - Visible: 2 of 60 candidate direct runs failed (a1 #10, a2 #18), and R3's `8662` failed. Each left
+        `.tmp_chunks/…/chunk_001.mp3` behind.
+      - Base: three pre-move gate passes. Classification by execution is still open.
+    - **Recommendation: P04-B/C qualified acceptance with named carry-forward obligations; no blocking condition
+      found.**
+      - Every migration criterion has execution evidence on production-identical source on both platforms.
+      - The pre-move node comparisons are unchanged.
+      - No migration-attributable application defect is open.
+      - `e9a7` and `23fb` stay FAIL. Their causes are either corrected since (admission tests, Cover, coverage) or
+        listed below.
+    - **Carry-forward:**
+      - B/C policy debt: the two Windows skip ceilings (66/62, 37/36). Planning must decide them before the next
+        Windows full gate.
+      - E2 needs one of two decisions:
+        - Planning accepts code identity as classifying it inherited.
+        - Or the owner approves a bounded base arm of at least 89 runs on the canonical interpreter (the in-place swap
+          stays refused). Any base failure means inherited; 0 in 89 rejects the candidate's 3.3 % at 5 %.
+      - Inherited, owner or planning: num2words, D-90-6 `e12e`, `tts.kokoro-local`'s `engine.lock`, the
+        `real_clone_proof` route gap, D11b (work-area) and D11c (deferred build).
+      - Release: both platforms' applicable full-run evidence on one source; owner visual review of `10a2`.
+      - Release, continued: the untested worker/FFmpeg connection attempts and system DNS behaviour as limitations;
+        one optional post-D-R4-6 Finder launch on macOS.
+      - P04-E: the extracted-copy setup proof and the packager. P04-D and P04-E are not started.
+  - **Next action:** STOP for independent review of R5-B2; planning decides P04-B/C acceptance.
 
 - **v0.9.0 D-90-1-R5 (macOS pre-migration baseline and final closeout) DONE — 2026-12-09, Claude Code on HOME-MacOS,
   branch `0.9.0`. STOP: awaits independent final closeout review of D-90-1; nothing retired; P04-B/C not authorized.**
