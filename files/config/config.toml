@@ -2,7 +2,8 @@
 #  Audiobook Creation Tool — project configuration
 # =============================================================================
 #
-#  This file is COMMITTED and ships inside the release archives, so keep it
+#  This file (files/config/config.toml) is COMMITTED and ships inside the
+#  release archives at that same path, so keep it
 #  machine-agnostic: no absolute path from your own PC, no user name, no secret.
 #
 #  It holds the project's documented defaults. Your own choices — the last tool
@@ -42,7 +43,8 @@ version = "0.8.2"
 # wheels require Python older than 3.13.)
 python_min = "3.11"
 
-# The GUI entry point, relative to this file. Must stay inside the repository.
+# The GUI entry point, relative to the app folder (the folder that holds src/
+# and files/), not to this file. Must stay inside that folder.
 entry_point = "src/act/__main__.py"
 
 # Platforms this build supports. Recognised values: "Windows", "MacOS".

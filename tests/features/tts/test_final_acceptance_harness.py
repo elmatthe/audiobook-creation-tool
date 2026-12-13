@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 
-from scripts.tts import generate_voice_samples as gvs
+import generate_voice_samples as gvs
 from scripts.tts import quality_corpus as qc
 from act.features.tts.voices import VOICES
 

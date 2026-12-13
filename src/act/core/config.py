@@ -3,7 +3,8 @@
 Precedence, highest last:
 
 1. immutable code defaults (:data:`DEFAULTS`);
-2. individually valid values from the committed root ``config.toml``;
+2. individually valid values from the committed ``files/config/config.toml``
+   (:data:`CONFIG_RELATIVE`; at the repository root until v0.9.0 P04-E);
 3. valid values for the explicitly allowlisted mutable settings stored in
    ``files/runtime-data/settings.json`` (see :data:`SETTINGS_OVERLAY`).
 
@@ -46,6 +47,10 @@ SOURCE_TOML = "config.toml"
 SOURCE_SETTINGS = "settings.json"
 
 CONFIG_FILENAME = "config.toml"
+#: Where the shipped defaults live, relative to the app folder (v0.9.0 P04-E moved them from the root into
+#: ``files/config/``). ``project.entry_point`` stays relative to the app folder, not to this file. Nothing migrates
+#: or reads an earlier copy's root ``config.toml``: a copy is installed fresh (v0.9.0).
+CONFIG_RELATIVE = "files/config/" + CONFIG_FILENAME
 
 #: The folder created under the user's Downloads directory when no base is set.
 OUTPUT_BASE_FOLDER_NAME = "Audiobook-Creation-Tool-Outputs"
@@ -596,7 +601,7 @@ def load(
     touching the maintainer's real repository, settings or home directory.
     """
     root = Path(repo_root) if repo_root is not None else paths.REPO_ROOT
-    path = Path(config_path) if config_path is not None else root / CONFIG_FILENAME
+    path = Path(config_path) if config_path is not None else root / CONFIG_RELATIVE
 
     builder = _Builder(root, home)
 

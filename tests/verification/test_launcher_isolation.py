@@ -61,7 +61,8 @@ def _disposable_checkout(root: Path, *, settings: bytes | None) -> Path:
     """A throwaway repo root holding the application code, the launcher test, and seeded synthetic runtime data."""
     copy = root / "checkout"
     shutil.copytree(REPO_ROOT / "src", copy / "src", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    shutil.copy2(REPO_ROOT / "config.toml", copy / "config.toml")
+    (copy / "files" / "config").mkdir(parents=True)  # v0.9.0 P04-E: the shipped defaults' place
+    shutil.copy2(REPO_ROOT / "files" / "config" / "config.toml", copy / "files" / "config" / "config.toml")
     # v0.9.0 P04-D: the suite's one configuration, its conftest, the helpers conftest imports and the launcher test, each
     # where it lives in tests/ (the configuration's pythonpath names the helpers' and the tests' folders).
     for relative in ("pytest.ini", "conftest.py", "support/cache_sandbox.py", "support/gate_session_probe.py",

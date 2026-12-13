@@ -9,8 +9,8 @@ optional-setup choices that install it. The app's scattered engine tables are **
 * ``act.runtime.setup.protocol`` -- ``COMPONENTS``, ``LABELS``, ``WIZARD_DEFAULTS``;
 * ``act.runtime.bootstrap.bootstrap.WINDOWS_OPTIONAL_CHOICES`` (the first-run wizard's choices, Windows wording);
 * ``act.features.tts.engines.local_host.ENGINE_NAMES`` (the engines served by the local worker);
-* ``act.runtime.env.venv_layout``'s engine locations and ``scripts.shared.release``'s excluded environment folders and required
-  engine projects.
+* ``act.runtime.env.venv_layout``'s engine locations and the packager's (``files/dev-tools/release.py``) excluded
+  environment folders and required engine projects.
 
 Adding an engine is one :class:`EngineDefinition` here plus its own modules (installer, worker, synthesis); removing
 one is deleting its definition (``files/tests/test_engine_registry.py`` proves both on a disposable list). The steps

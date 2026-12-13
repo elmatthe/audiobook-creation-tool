@@ -230,7 +230,7 @@ class Scenario:
         record = {"scenario": self.name, "head": git("rev-parse", "HEAD"), "tree": git("rev-parse", "HEAD^{tree}"),
                   "policy_sha256": sha256(GATE_DIR / "verification.json"),
                   "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
-                  "dirty": git("status", "--porcelain=v1", "--", "src", "files/dev-work/verification-gate", "config.toml"),
+                  "dirty": git("status", "--porcelain=v1", "--", "src", "files/dev-work/verification-gate", "files/config/config.toml"),
                   "code_scope": "src", "code_digest": code_digest(), "python": sys.version.split()[0], "platform": sys.platform,
                   "windows": " ".join(os.popen("ver").read().split()) if sys.platform == "win32" else "", "network": self.args.network, **more}
         (self.root / "identity.json").write_text(json.dumps(record, indent=1), encoding="utf-8")

@@ -63,7 +63,7 @@ import soundfile as sf  # noqa: E402
 
 from act.runtime.process import ownership as child_ownership  # noqa: E402
 from act.core.cancellation import ConversionCancelled  # noqa: E402
-from scripts.tts import generate_voice_samples as gvs  # noqa: E402
+import generate_voice_samples as gvs  # noqa: E402
 from act.features.tts.engines.omnivoice import runtime as ov  # noqa: E402
 from act.features.tts.engines.omnivoice import synth as osy  # noqa: E402
 
@@ -525,7 +525,7 @@ sys.path[:0] = [sys.argv[1] + "/src", sys.argv[1]]
 sys.path.insert(0, sys.argv[1] + "/files/dev-tools")
 from act.runtime.process import ownership as child_ownership, subprocess_utils
 subprocess_utils.enable_containment()  # exactly what the app window does at start
-from scripts.tts import generate_voice_samples as gvs
+import generate_voice_samples as gvs
 from act.features.tts.engines.omnivoice import synth as osy
 report = Path(sys.argv[2])
 original_spawn, original_run = osy.spawn_worker, osy.run_worker

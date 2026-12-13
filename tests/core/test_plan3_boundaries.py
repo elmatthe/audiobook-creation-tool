@@ -18,7 +18,7 @@ import os
 from pathlib import Path
 
 import pytest
-from source_probe import RETAINED_SCRIPT_SOURCES, pre_move_id
+from source_probe import RETAINED_SCRIPT_SOURCES, pre_move_id, retained_source_id
 
 from source_probe import application_python_files
 
@@ -39,7 +39,7 @@ SHARED_SOURCE = {
     "numbering.py": "src/act/core/numbering.py",
     "output_paths.py": "src/act/core/output_paths.py",
     "paths.py": "src/act/core/paths.py",
-    "release.py": "scripts/shared/release.py",
+    "release.py": "files/dev-tools/release.py",  # v0.9.0 P04-E (scripts/shared/release.py before)
     "ui_theme.py": "src/act/ui/theme.py",
 }
 
@@ -149,8 +149,9 @@ ADOPTED = ("act/features/cover_image/panel.py", "act/features/tts/panel.py",
 
 
 def relative_name(path: Path) -> str:
-    root = UNIVERSAL if path.is_relative_to(UNIVERSAL) else REPO_ROOT / "scripts"
-    return path.relative_to(root).as_posix()
+    if path.is_relative_to(UNIVERSAL):
+        return path.relative_to(UNIVERSAL).as_posix()
+    return retained_source_id(path)  # v0.9.0 P04-E: two of them moved to files/dev-tools/, their ids did not
 
 
 #: Everything still required to know nothing of Plan 3.
@@ -600,7 +601,7 @@ def test_a_plan3_module_reimplements_no_plan2_service(plan3_trees, name):
         "tomllib", "subprocess", "logging", "shutil", "socket", "urllib", "http",
         "act.core.output_paths", "act.core.settings", "act.ui.preferences",
         "act.runtime.maintenance.cleanup_state", "act.runtime.maintenance.cleanup_worker",
-        "scripts.shared.release", "act.runtime.process.subprocess_utils",
+        "scripts.shared.release", "release", "act.runtime.process.subprocess_utils",
         "act.ui.theme", "act.media.ffmpeg.utils", "act.media.metadata", "act.runtime.bootstrap.bootstrap",
     ]
     if name != "job_control.py":
@@ -1737,7 +1738,7 @@ def test_the_adapter_neither_creates_nor_inspects_an_output():
     assert "os" not in {entry.split(".")[0] for entry in modules}
     for service in ("act.core.output_paths", "act.core.settings", "act.runtime.maintenance.maintenance",
                     "act.runtime.process.subprocess_utils", "act.runtime.maintenance.cleanup_worker",
-                    "act.runtime.maintenance.cleanup_state", "scripts.shared.release", "act.core.config",
+                    "act.runtime.maintenance.cleanup_state", "scripts.shared.release", "release", "act.core.config",
                     "act.core.logging_setup", "subprocess", "logging", "shutil"):
         assert not any(entry == service or entry.startswith(service + ".")
                        for entry in modules), service
@@ -1867,14 +1868,15 @@ def test_the_version_is_untouched():
 
 
 def test_the_root_config_template_remains_absent():
-    """The v0.6.0 Drop 3 contract. ``os.listdir`` because NTFS lookups are case-blind."""
+    """The v0.6.0 Drop 3 contract. ``os.listdir`` because NTFS lookups are case-blind. v0.9.0 P04-E moved
+    ``config.toml`` into ``files/config/``; no template is beside it there or at the root."""
     entries = os.listdir(REPO_ROOT)
-    assert "config.toml" in entries
-    assert "config-template.toml" not in entries
+    assert "config.toml" not in entries and "config-template.toml" not in entries
+    assert os.listdir(REPO_ROOT / "files" / "config") == ["config.toml"]
 
 
 def test_the_committed_configuration_and_requirements_are_unchanged_in_shape():
-    text = (REPO_ROOT / "config.toml").read_text(encoding="utf-8")
+    text = (REPO_ROOT / "files" / "config" / "config.toml").read_text(encoding="utf-8")
     for key in ("base_directory", "max_sessions", "large_result_warning_threshold"):
         assert key in text
     import tomllib

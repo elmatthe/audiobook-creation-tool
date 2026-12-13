@@ -398,7 +398,7 @@ def test_a_selection_of_any_registered_voice_is_kept_on_every_platform(make_pane
 # =========================================================================== #
 @pytest.mark.parametrize("platform", [MAC, WINDOWS])
 def test_samples_cover_the_twenty_voices_and_no_removed_one(on_platform, monkeypatch, capsys, platform):
-    from scripts.tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
 
     on_platform(platform)
     assert [v.key for v in gvs._select([])] == [(b, v) for b, v, _l in ROSTER]
@@ -425,7 +425,7 @@ def test_the_sample_dispatch_refuses_an_identity_that_is_not_a_registered_voice(
     """The one dispatch the sample helper's modes share asks the registry before anything is imported or written."""
     from dataclasses import replace
 
-    from scripts.tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
 
     on_platform(platform)
     for engine_module in ("act.features.tts.engines.kokoro", "act.features.tts.engines.omnivoice.synth"):
@@ -519,7 +519,7 @@ def sample_cli(monkeypatch, tmp_path, capsys):
     final-acceptance folders are made in *tmp_path* only when the code asks for them (as the real ones are), and the
     two synthesis routes -- ``_synthesize_for_voice`` and the production run -- are recorders that keep the policy's
     own guard in front of them. No engine, network, FFmpeg or Tk window is touched."""
-    from scripts.tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
 
     cli = _SampleCli(gvs, tmp_path, capsys, monkeypatch)
 

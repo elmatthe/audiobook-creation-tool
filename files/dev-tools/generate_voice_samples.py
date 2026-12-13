@@ -6,7 +6,8 @@ samples need the local model (~300 MB); OmniVoice samples need its installed
 engine and model. A missing dependency fails that voice's row and the run
 continues — the application itself is unaffected either way.
 
-Usage:
+Usage (a developer tool in files/dev-tools/ since v0.9.0 P04-E; scripts/tts/ before; run it with the base
+environment's Python, from any folder):
     python generate_voice_samples.py                 # every registered voice
     python generate_voice_samples.py Jenny           # only voices matching "Jenny"
     python generate_voice_samples.py Jenny Michelle  # any voice matching either
@@ -31,7 +32,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = Path(__file__).resolve().parents[2]  # <repo>/files/dev-tools/generate_voice_samples.py
 _SOURCE_ROOT = _REPO_ROOT / "src"
 if str(_SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(_SOURCE_ROOT))

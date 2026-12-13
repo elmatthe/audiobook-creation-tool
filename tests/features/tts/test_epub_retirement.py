@@ -37,13 +37,18 @@ from source_probe import production_python_files  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[3]
 UNIVERSAL = REPO_ROOT / "src"
 TTS = UNIVERSAL / "act/features/tts"
-DEV_TTS_SOURCES = {REPO_ROOT / "scripts/tts" / name for name in ("generate_voice_samples.py", "quality_corpus.py")}
+#: The two developer TTS sources the guards also read: the voice-sample tool (files/dev-tools/ since v0.9.0 P04-E,
+#: scripts/tts/ before; its guard id keeps the pre-move ``tts/`` name) and the QA corpus (still scripts/tts/).
+DEV_TTS_SOURCES = {REPO_ROOT / "files/dev-tools/generate_voice_samples.py", REPO_ROOT / "scripts/tts/quality_corpus.py"}
 
 
 def guarded_source(relative):
+    if relative == "tts/generate_voice_samples.py":
+        return REPO_ROOT / "files/dev-tools/generate_voice_samples.py"
     return (REPO_ROOT / "scripts" if relative.startswith("tts/") else UNIVERSAL) / relative
 
-SHARED = REPO_ROOT / "scripts/shared"
+#: The packager's folder (scripts/shared/ until v0.9.0 P04-E).
+DEV_TOOLS = REPO_ROOT / "files/dev-tools"
 FILES = REPO_ROOT / "files"
 ARCHIVE = FILES / "Archives" / "archived-code" / "epub-tts"
 #: Every uv project the app installs from (v0.8.2 Phase 6 retired scripts/requirements.txt and its hash locks).
@@ -751,22 +756,23 @@ def test_the_archive_is_not_importable_through_production():
 
 
 def test_the_release_packager_can_never_reach_the_archive():
-    from scripts.shared import release
+    import release  # files/dev-tools/release.py since v0.9.0 P04-E
 
-    # v0.8.2 Phase 4: the base project and its lock ship at the root (uv syncs from them); nothing else was added.
-    assert release.ROOT_FILES == ("README.md", "config.toml", "LICENSE")
+    # v0.8.2 Phase 4: the base project and its lock ship (uv syncs from them); v0.9.0 P04-E: config.toml ships from
+    # files/config/, the one named file of files/, and the one walked tree is src/act.
+    assert release.ROOT_FILES == ("README.md", "LICENSE") and release.CONFIG_FILE == "files/config/config.toml"
     assert release.BASE_PROJECT_FILES == ("env/pyproject.toml", "env/uv.lock")
-    assert release.SCRIPTS_DIR.name == "scripts"
-    assert not str(ARCHIVE).startswith(str(release.SCRIPTS_DIR))
-    text = (SHARED / "release.py").read_text(encoding="utf-8")
-    assert "archived-code" not in text
+    assert release.PACKAGED_TREE == "src/act" and release.DEV_TOOLS_DIR == DEV_TOOLS
+    assert not ARCHIVE.is_relative_to(REPO_ROOT / release.PACKAGED_TREE)
+    text = (DEV_TOOLS / "release.py").read_text(encoding="utf-8")
+    assert "archived-code" not in text and "Archives" not in text
     assert "FILES_DIR" not in text
 
 
 def test_no_archived_path_appears_in_the_built_release_file_list(tmp_path):
     """Check the committed release selection, including a tracked copy of the retired layout."""
-    from scripts.shared import release
-    from test_release_packaging import LEGACY_COMMIT, fake_repo, git
+    import release
+    from test_release_packaging import FAKE_ENTRY, fake_repo, git, packaged_commit
 
     root = fake_repo(tmp_path / "repo")
     retired = f"{ARCHIVE.relative_to(REPO_ROOT).as_posix()}/epub2tts.py"
@@ -778,10 +784,10 @@ def test_no_archived_path_appears_in_the_built_release_file_list(tmp_path):
     assert git(root, "ls-files", "--", retired).strip() == retired
 
     for repo in (REPO_ROOT, root):
-        selection = release.select(repo, LEGACY_COMMIT if repo == REPO_ROOT else release.resolve_commit(repo))
+        selection = release.select(repo, packaged_commit() if repo == REPO_ROOT else release.resolve_commit(repo))
         for members in selection.members.values():
             names = {member.name for member in members}
-            assert "scripts/launcher.py" in names
+            assert "src/act/__main__.py" in names and FAKE_ENTRY == "src/act/__main__.py"
             assert not [name for name in names if "archived-code" in name.split("/")], names
 
 
@@ -952,7 +958,7 @@ def test_every_guarded_path_is_production_source_and_nothing_else():
         target = guarded_source(relative)
         assert target.is_file(), relative
         assert target.is_relative_to(UNIVERSAL) or target in DEV_TTS_SOURCES, relative
-        assert not target.is_relative_to(FILES), relative
+        assert not target.is_relative_to(FILES) or target in DEV_TTS_SOURCES, relative
     for excluded in (
         REPO_ROOT / "md-instructions" / "Changelog.md",
         REPO_ROOT / "md-instructions" / "Decisions.md",

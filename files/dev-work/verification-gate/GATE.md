@@ -302,7 +302,7 @@ Simple rules, applied by hand; nothing deletes historical evidence automatically
   `files/dev-work/p05b-stage4c/`) are kept while a permanent document, the plan or a review cites them, and the newest run
   of each mode is always kept. Any other run folder is eligible for manual removal after 7 days. Soft budget: 2 GiB for
   those folders together; over budget, report it at the checkpoint and remove only eligible folders of finished runs.
-- **Never removed by an agent:** `dist/`, `files/Archives/`, `.venv/`, `.venv-engines/`, `env/.venv/`,
+- **Never removed by an agent:** `dist/`, `files/releases/`, `files/Archives/`, `.venv/`, `.venv-engines/`, `env/.venv/`,
   `env/.venv-engines/`, `env/python/`, `env/uv/`, `env/cache/`, `files/runtime-data/`, `files/bin/`, user data and
   outputs, `files/test-files/`, the old worktree `files/dev-work/wt082` and the owner's listening evidence, another agent's
   scratch, an unknown path, an unreadable (ACL-locked) folder, a link or junction target. Unknown or unreadable means leave

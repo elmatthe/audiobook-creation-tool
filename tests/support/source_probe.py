@@ -26,12 +26,24 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 UNIVERSAL = REPO_ROOT / "src"
-# The old whole-tree guards covered these files. They remain under scripts/ until release-tool work.
+# The old whole-tree guards covered these files, which are not application source. v0.9.0 P04-E moved the packager and
+# the voice-sample tool to files/dev-tools/ (scripts/shared/ and scripts/tts/ before); the corpus stays in scripts/tts/.
 RETAINED_SCRIPT_SOURCES = (
-    REPO_ROOT / "scripts/shared/release.py",
-    REPO_ROOT / "scripts/tts/generate_voice_samples.py",
+    REPO_ROOT / "files/dev-tools/release.py",
+    REPO_ROOT / "files/dev-tools/generate_voice_samples.py",
     REPO_ROOT / "scripts/tts/quality_corpus.py",
 )
+#: Each retained source's id, relative to the old scripts/ root, wherever it lives now: guard ids stay what they were.
+_RETAINED_IDS = {
+    REPO_ROOT / "files/dev-tools/release.py": "shared/release.py",
+    REPO_ROOT / "files/dev-tools/generate_voice_samples.py": "tts/generate_voice_samples.py",
+    REPO_ROOT / "scripts/tts/quality_corpus.py": "tts/quality_corpus.py",
+}
+
+
+def retained_source_id(path: Path) -> str:
+    """The pre-move id of one of :data:`RETAINED_SCRIPT_SOURCES` (``shared/release.py``); KeyError for any other path."""
+    return _RETAINED_IDS[Path(path)]
 
 #: The application's packages: an explicit, authoritative registry. ``scripts/`` also holds the verification gate and
 #: developer-local files (untracked helper packages included), which are not application source, so nothing is discovered

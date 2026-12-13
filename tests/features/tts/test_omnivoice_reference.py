@@ -501,7 +501,7 @@ def test_on_a_mac_the_configured_device_is_validated_and_reaches_the_policy(tmp_
 
     assert load("").tts.omnivoice_device == "mps"
     # The committed config.toml's own instructions ("remove the '# ' in front of the two lines") give a valid choice.
-    shipped = (Path(__file__).resolve().parents[3] / "config.toml").read_text(encoding="utf-8")
+    shipped = (Path(__file__).resolve().parents[3] / shared_config.CONFIG_RELATIVE).read_text(encoding="utf-8")
     assert load(shipped).tts.omnivoice_device == "mps"
     followed = load(shipped.replace('# [tts]\n# omnivoice_device = "cpu"\n', '[tts]\nomnivoice_device = "cpu"\n', 1))
     assert followed.tts.omnivoice_device == "cpu"

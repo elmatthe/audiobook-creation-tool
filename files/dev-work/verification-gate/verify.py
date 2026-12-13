@@ -52,8 +52,8 @@ The gates of a full run, always in this order and all of them even after a failu
   docs      Changelog.md and Briefing.md are de-templated, with a real version entry.
   docnames  md-instructions/ holds the five canonical documents under their exact names and nothing else (active plans
             live in files/plans/).
-  config    the committed root config.toml parses, every key validates and its version matches (v0.9.0 P01-C removed
-            the [development] developer_mode check with that setting).
+  config    the committed files/config/config.toml (the root until v0.9.0 P04-E) parses, every key validates and its
+            version matches (v0.9.0 P01-C removed the [development] developer_mode check with that setting).
 
 Every executed invocation owns one new directory below outputs/, and no other. See results.json, summary.md, start.json,
 selection.json (the execution plan), logs/ and reports/ there. outputs/ is ignored and disposable; the next run recreates
@@ -108,7 +108,8 @@ TEST_ID_ROOT = TESTS_DIR.relative_to(REPO_ROOT).as_posix()
 MD_DIR = REPO_ROOT / "md-instructions"
 CHANGELOG = MD_DIR / "Changelog.md"
 BRIEFING = MD_DIR / "Briefing.md"
-CONFIG_FILE = REPO_ROOT / "config.toml"
+# v0.9.0 P04-E: the shipped defaults moved from the root (act.core.config.CONFIG_RELATIVE).
+CONFIG_FILE = REPO_ROOT / "files" / "config" / "config.toml"
 # Application imports resolve from this checkout's src directory.
 IMPORT_ROOT = SOURCE_ROOT
 # Every run owns one new child of this folder (ignored).
@@ -139,7 +140,7 @@ DIGEST_CLASSES: tuple[tuple[str, tuple[str, ...]], ...] = (
                 ".gitattributes")),
     ("tests", ("tests/", "files/test-files/")),
     ("locks", ("env/",)),
-    ("source", ("scripts/", "src/", "config.toml", "Setup_and_Run-")),
+    ("source", ("scripts/", "src/", "files/config/", "config.toml", "Setup_and_Run-")),
     ("docs", ("md-instructions/", "files/plans/", "files/release-history/", "files/documentation-history/", "README.md",
               "REPO-STRUCTURE.md")),
 )
@@ -397,7 +398,7 @@ def check_doc_names(md_dir: Path | None = None) -> tuple[str, bool, str]:
 def check_config(
     config_file: Path | None = None, repo_root: Path | None = None
 ) -> tuple[str, bool, str]:
-    """The committed root config.toml parses and every key validates.
+    """The committed files/config/config.toml parses and every key validates.
 
     Reuses the application's own loader so there is one set of rules rather than
     two that can drift. The runtime *tolerates* a bad value (it falls back and
@@ -477,7 +478,7 @@ def check_json_validity() -> tuple[str, bool, str]:
         except (OSError, ValueError) as exc:
             problems.append(f"{path.name}: {exc}")
     try:
-        tomllib.loads((REPO_ROOT / "config.toml").read_text(encoding="utf-8"))
+        tomllib.loads(CONFIG_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         problems.append(f"config.toml: {exc}")
     return ("json-validity", not problems, "; ".join(problems) if problems else "policy JSON and config.toml parse")

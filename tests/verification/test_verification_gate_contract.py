@@ -86,7 +86,8 @@ class Tree:
                         ignore=shutil.ignore_patterns("__pycache__"))
         # v0.8.2 Phase 4: the gate's pytest pin is the base project's dev group (env/pyproject.toml), its lock beside it.
         (root / "env").mkdir()
-        for name in ("config.toml", "env/pyproject.toml", "env/uv.lock"):
+        (root / "files" / "config").mkdir(parents=True, exist_ok=True)  # v0.9.0 P04-E: config.toml moved here
+        for name in ("files/config/config.toml", "env/pyproject.toml", "env/uv.lock"):
             shutil.copyfile(REPO_ROOT / name, root / name)
         self.write("src/act/__main__.py", "# the entry point config.toml names\n")
         for name in ("Briefing.md", "Decisions.md", "Feature-Map.md", "Handoff.md"):

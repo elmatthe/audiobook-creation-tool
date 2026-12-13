@@ -317,7 +317,7 @@ def host_events(since: float = 0.0) -> list:
 
 def screen(path: Path, chars: int) -> dict:
     """ACT's automated correctness screen for one produced file (decode, durations, loudness, clipping, silences)."""
-    from scripts.tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
 
     measured = gvs.measure_final_artifact(path)
     problems, derived = gvs.judge_final_artifact(measured, chars)

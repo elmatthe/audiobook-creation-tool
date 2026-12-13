@@ -141,7 +141,7 @@ def test_kokoro_keeps_its_own_currency_reading_and_expands_the_rest(production):
 
 
 def test_trigger_free_and_approved_passages_are_unchanged_under_production(production):
-    from scripts.tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
 
     for route in profiles.ROUTES:
         for item in (v for v in vars(qc).values() if isinstance(v, qc.CorpusItem) and v.name != "difficult_short"):

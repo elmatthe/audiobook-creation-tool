@@ -2,8 +2,11 @@
 
 Run this by hand from a dev checkout (it needs Git; the application never does):
 
-    python scripts/shared/release.py build              # a candidate pair from HEAD, under dist/candidates/
-    python scripts/shared/release.py promote <folder>    # publish one qualified candidate pair, all or nothing
+    python files/dev-tools/release.py build              # a candidate pair from HEAD, under files/releases/candidates/
+    python files/dev-tools/release.py promote <folder>    # publish one qualified candidate pair, all or nothing
+
+(v0.9.0 P04-E moved this tool from ``scripts/shared/release.py`` and its output from ``dist/`` to ``files/releases/``;
+the historical archives already in ``dist/`` are never touched by it.)
 
 ``build`` (also what the script does with no arguments) packages **one exact commit**: HEAD, resolved once. Every
 member is read from that commit's Git tree -- the blob bytes, never the working tree's -- so a checkout with CRLF
@@ -19,44 +22,51 @@ Two archives per candidate:
     AudiobookTool-Windows-vX.Y.Z.zip
     AudiobookTool-MacOS-vX.Y.Z.zip
 
-(``vX.Y.Z`` is :func:`release_tag` of the **committed** ``scripts/shared/version.py``: a version with build metadata,
+(``vX.Y.Z`` is :func:`release_tag` of the **committed** ``src/act/core/version.py``: a version with build metadata,
 ``0.8.0+macos.1``, is named after its tag, ``v0.8.0-macos.1``, because GitHub rewrites ``+`` in release asset names.)
-Both carry the same ``scripts/`` tree; they differ only in which double-click launcher sits at the archive root
-(``.bat`` vs ``.command``). Exactly 6 named clone reference WAVs (OmniVoice's) ship from ``files/Cloned-Voice-Uploads/<Engine>/``;
-no other ``files/`` content ships.
+Both carry the same ``src/act/`` tree; they differ only in which double-click launcher sits at the archive root
+(``.bat`` vs ``.command``).
 
-**Deterministic archives.** Members are written in a fixed order (the root files as named, the launcher, the
-reference WAVs as named, then ``scripts/`` in Git's own path order), every member with the same timestamp
+**The closed allowlist (v0.9.0 P04-E).** ``README.md`` and ``LICENSE``; ``files/config/config.toml``; the base
+environment's project and lock (``env/pyproject.toml``, ``env/uv.lock``) and each engine's (``env/projects/<engine>/``);
+the platform's launcher; and the ``src/act/`` tree, which holds the application, its workers, its stage-0 files, its
+data and the six OmniVoice clone references (``src/act/resources/voices/omnivoice/``; until P04-C they were a separate
+named list under ``files/Cloned-Voice-Uploads/``). Nothing else of ``files/`` or ``env/`` ships, and no test, developer
+tool, environment, cache, scratch folder, setting or owner file.
+
+**Deterministic archives.** Members are written in a fixed order (the root files as named, the configuration, the
+projects, the launcher, then ``src/act/`` in Git's own path order), every member with the same timestamp
 (:data:`ZIP_DATE_TIME`), Unix as the originating system and an explicit mode (``0755`` for the launchers and for a
 file Git records as executable, ``0644`` otherwise), DEFLATE at level :data:`COMPRESS_LEVEL`, UTF-8 names, no
 directory entries, no extra fields and no comment. The same commit built again with the same Python and zlib gives
 byte-identical archives; other zlib versions may compress differently (the names, order, sizes, CRCs and contents
 stay the same), and the manifest records the toolchain.
 
-**Packaging by explicit scope.** The root files are a named list, the clone references are a named list, and exactly
-one tree (``scripts/``) is walked -- in the commit, not on disk. Nothing is copied wholesale and then pruned, so a file
-this module does not name cannot leak because somebody forgot an exclusion. Inside ``scripts/`` the two developer
-entry points (:data:`DEVELOPER_ONLY_SCRIPTS`) stay behind by name; anything committed there that must never ship (an
+**Packaging by explicit scope.** The named files are a closed list, and exactly one tree (``src/act/``) is walked --
+in the commit, not on disk. Nothing is copied wholesale and then pruned, so a file this module does not name cannot
+leak because somebody forgot an exclusion. Anything committed under ``src/act/`` that must never ship (an
 environment, bytecode, a binary, a nested archive, folder metadata) **stops the build** rather than being dropped
 silently, as does a link, a submodule, an unsafe member name, two members that would collide once extracted (the same
 file, or a file where another needs a folder, or one folder spelled two ways, on a case-insensitive or
-Unicode-normalising file system), or a missing required file or engine project. (Until v0.9.0 P01-C it also refused a
-``config.toml`` that did not say ``developer_mode = false``; that setting went with the Qwen3 voices.)
+Unicode-normalising file system), or a missing required file or engine project. ``config.toml`` ships as committed,
+whatever it says: the release check of ``[development] developer_mode`` went with that setting in v0.9.0 P01-C.
 
-**Candidates and promotion.** A build writes into a fresh ``dist/candidates/.building-*`` folder, checks every member
-of each archive against the committed bytes, writes ``manifest.json`` (commit, version, archive names, sizes, SHA-256,
-member counts, ZIP settings, toolchain) and only then renames that folder to ``dist/candidates/<tag>-<commit[:12]>``.
-A folder rename is atomic, so a candidate folder is always complete; an interrupted build leaves only a
-``.building-*`` folder, which is never a candidate (an ordinary failure removes its own). Every publishing rename is
-one that refuses an existing destination in the same system call (:func:`rename_no_replace`): a plain POSIX rename
-would silently replace an *empty* folder that appeared after the existence check. ``promote`` checks a
-candidate's manifest against its archives and renames the whole folder to ``dist/AudiobookTool-<tag>/``: one atomic
-rename publishes both archives or neither, and the published pair is exactly the bytes that were qualified, never a
-rebuild. Nothing in ``dist/`` is ever overwritten or deleted: an existing candidate, release folder or same-version
-archive refuses the step and is left as it was. Historical archives at the root of ``dist/`` are never touched.
+**Candidates and promotion.** A build writes into a fresh ``files/releases/candidates/.building-*`` folder, checks
+every member of each archive against the committed bytes, writes ``manifest.json`` (commit, tree, version, archive
+names, sizes, SHA-256, member counts, ZIP settings, toolchain) and only then renames that folder to
+``files/releases/candidates/<tag>-<commit[:12]>``. A folder rename is atomic, so a candidate folder is always complete;
+an interrupted build leaves only a ``.building-*`` folder, which is never a candidate (an ordinary failure removes its
+own). Every publishing rename is one that refuses an existing destination in the same system call
+(:func:`rename_no_replace`): a plain POSIX rename would silently replace an *empty* folder that appeared after the
+existence check. ``promote`` checks a candidate's manifest against its archives and renames the whole folder to
+``files/releases/AudiobookTool-<tag>/``: one atomic rename publishes both archives or neither, and the published pair
+is exactly the bytes that were qualified, never a rebuild. Nothing in the releases folder is ever overwritten or
+deleted: an existing candidate, release folder or same-version archive refuses the step and is left as it was.
+Historical archives are never touched.
 
 This module must never be imported by the launcher or any tool — it is a build-time developer utility only and
-depends on nothing inside the app (the engine registry aside, standard library only).
+depends on nothing inside the app (the version, the environment paths and the engine registry aside, standard library
+only).
 """
 
 from __future__ import annotations
@@ -79,12 +89,13 @@ import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
-# release.py lives at <repo>/scripts/shared/release.py
+# release.py lives at <repo>/files/dev-tools/release.py (v0.9.0 P04-E; scripts/shared/release.py before)
 _THIS = Path(__file__).resolve()
-SHARED_DIR = _THIS.parent
-SCRIPTS_DIR = SHARED_DIR.parent             # <repo>/scripts
-REPO_ROOT = SCRIPTS_DIR.parent
-DIST_DIR = REPO_ROOT / "dist"
+DEV_TOOLS_DIR = _THIS.parent                 # <repo>/files/dev-tools
+REPO_ROOT = DEV_TOOLS_DIR.parent.parent
+#: Where candidates and published pairs are written (ignored by Git). ``dist/`` until v0.9.0 P04-E; the archives an
+#: earlier version left there stay where they are.
+DIST_DIR = REPO_ROOT / "files" / "releases"
 
 SOURCE_ROOT = REPO_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
@@ -104,9 +115,12 @@ ENTRY_FILES = {
 }
 
 # Root files shipped in both archives, in the order they are written, each the committed blob byte for byte.
-# ``config.toml`` is never generated or edited; ``LICENSE`` is the complete GNU GPL v3 text (the project inherits
-# GPL-3.0 from epub2tts-edge, and a distributed copy carries the licence itself).
-ROOT_FILES = ("README.md", "config.toml", "LICENSE")
+# ``LICENSE`` is the complete GNU GPL v3 text (the project inherits GPL-3.0 from epub2tts-edge, and a distributed copy
+# carries the licence itself).
+ROOT_FILES = ("README.md", "LICENSE")
+# The shipped defaults, at the path the application reads (``act.core.config.CONFIG_RELATIVE``; the root until v0.9.0
+# P04-E). Never generated or edited: the committed blob, whatever it says.
+CONFIG_FILE = "files/config/config.toml"
 # The dependency projects, by exact name (``env/`` is never walked; v0.9.0 P03-A): the base environment's project and
 # lock, and (v0.8.2 Phase 5A, transitional rule 8) those of each engine that installs into its own
 # ``env/.venv-engines/<engine>``. Without them a copy cannot build its environments, so a commit missing any is refused.
@@ -115,45 +129,43 @@ ENGINE_PROJECT_FILES = tuple(name for project in _engines.TABLES.engine_projects
                              for name in env_paths.project_files_relative(project))
 PROJECT_FILES = (*BASE_PROJECT_FILES, *ENGINE_PROJECT_FILES)
 
-# CLOSED ALLOWLIST: never walk files/ or the reference directory. v0.8.0 (owner decision 2026-11-13): each cloned
-# engine's own six recordings, by exact name, in its own folder (Qwen3-TTS's six were removed in v0.9.0 P01-C and
-# Chatterbox Turbo's six in P01-D: OmniVoice's are the six left).
-REFERENCE_ASSETS = (
-    "files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Female 1.wav",
-    "files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Female 2.wav",
-    "files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Male 1.wav",
-    "files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Male 2.wav",
-    "files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Male 3.wav",
-    "files/Cloned-Voice-Uploads/OmniVoice/OmniVoice - Male 4.wav",
-)
+# CLOSED ALLOWLIST: files/ is never walked. Since v0.9.0 P04-C the six OmniVoice clone references live in
+# src/act/resources/voices/omnivoice/ and ship with the tree below, so the separate list of recordings (six named WAVs
+# under files/Cloned-Voice-Uploads/ until then) is gone. What it guaranteed stays: the application's own committed list
+# of its clone references names each recording and its SHA-256, and a commit missing one, or holding other bytes under
+# its name, is refused (see :func:`clone_references`).
+CLONE_REFERENCE_LIST = "src/act/features/tts/engines/clone_references.json"
+#: The folder each entry's ``file`` is relative to (``act.features.tts.voices.REFERENCE_DIRECTORY``).
+CLONE_REFERENCE_ROOT = "src/act/resources/voices"
 
 # The only tree walked, and the only one Git is asked about besides the named files.
-PACKAGED_TREE = "scripts"
-RELOCATED_LAUNCHER = "src/act/app/launcher.py"
-RELOCATED_LAYOUT = "Release builds for the relocated ACT source require the P04-E packager."
-VERSION_FILE = "scripts/shared/version.py"
+PACKAGED_TREE = "src/act"
+# Required inside it: the version the archives are named after, and the GUI entry ``config.toml`` names.
+VERSION_FILE = "src/act/core/version.py"
+APP_ENTRY = "src/act/__main__.py"
 # The committed attributes whose checkout form the packager reproduces (see the module docstring).
 ATTRIBUTES_FILE = ".gitattributes"
 CRLF_SUFFIXES = (".bat", ".cmd")
 CRLF_ATTRIBUTE_LINES = ("*.bat text eol=crlf", "*.cmd text eol=crlf")
 
-# What must never be committed under ``scripts/`` for a release: a committed one stops the build. Every Python
-# environment lives outside ``scripts/`` -- the app's ``env/.venv`` and the engines' ``env/.venv-engines`` (v0.9.0 P03-C;
-# at the repository root before), any earlier version's ``.venv-*`` (by the prefix rule below) and the bootstrap's
-# set-aside ``.venv.*`` -- so none is reached by the walk in the first place (``env/`` is never walked: only its six
-# named project files are packaged); they are named here so that a copy force-committed under ``scripts/`` can
+# What must never be committed under ``src/act/`` for a release: a committed one stops the build. Every Python
+# environment lives outside ``src/act/`` -- the app's ``env/.venv`` and the engines' ``env/.venv-engines`` (v0.9.0
+# P03-C; at the repository root before), any earlier version's ``.venv-*`` (by the prefix rule below) and the
+# bootstrap's set-aside ``.venv.*`` -- so none is reached by the walk in the first place (``env/`` is never walked: only
+# its six named project files are packaged); they are named here so that a copy force-committed under ``src/act/`` can
 # never package a multi-gigabyte environment by accident.
 EXCLUDED_DIR_NAMES = {*_engines.TABLES.environment_folders, "__pycache__", ".pytest_cache"}
 EXCLUDED_DIR_PREFIXES = (".venv.", ".venv-")
 EXCLUDED_SUFFIXES = {".pyc", ".pyo", ".pyd", ".exe", ".dll", ".so", ".dylib",
                      ".zip", ".whl", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar"}
 EXCLUDED_FILE_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
-# Tracked developer entry points under scripts/ that the application never imports or runs (v0.6.7, audit
-# ACT67-AUD-012): this packager (needs Git) and the voice-sample evaluation helper (needs files/dev-tools). Named
-# exactly, so nothing else can be dropped by accident; each is repo-relative POSIX.
-DEVELOPER_ONLY_SCRIPTS = frozenset({
-    "scripts/shared/release.py",
-    "scripts/tts/generate_voice_samples.py",
+# The tracked developer entry points the application never imports or runs (v0.6.7, audit ACT67-AUD-012): this
+# packager (needs Git) and the voice-sample evaluation helper. Until v0.9.0 P04-E they sat inside the packaged tree
+# (scripts/) and were left behind by name; since then they live in files/dev-tools/, which is never walked, so nothing
+# is dropped from the walk at all. Named for the checks that prove they never ship; each is repo-relative POSIX.
+DEVELOPER_TOOLS = frozenset({
+    "files/dev-tools/release.py",
+    "files/dev-tools/generate_voice_samples.py",
 })
 
 # Git tree modes: a regular file and an executable one are packaged; a link (120000) or a submodule (160000) is not.
@@ -271,16 +283,12 @@ def _read_blobs(repo_root: Path, oids) -> dict[str, bytes]:
 
 def uncommitted_changes(repo_root: Path) -> list[str]:
     """Packaged paths whose working tree or index differs from HEAD (untracked files are never packaged)."""
-    scope = [PACKAGED_TREE, "src/act", ATTRIBUTES_FILE, *ROOT_FILES, *PROJECT_FILES, *ENTRY_FILES.values(), *REFERENCE_ASSETS]
+    scope = [PACKAGED_TREE, ATTRIBUTES_FILE, *ROOT_FILES, CONFIG_FILE, *PROJECT_FILES, *ENTRY_FILES.values()]
     status = _git(repo_root, "status", "--porcelain=v1", "-z", "--untracked-files=no", "--", *scope)
-    changed = [entry[3:].decode("utf-8", "replace") for entry in status.split(b"\0") if len(entry) > 3]
-    untracked_entry = _git(repo_root, "ls-files", "--others", "--exclude-standard", "--", RELOCATED_LAUNCHER)
-    if untracked_entry:
-        changed.append(RELOCATED_LAUNCHER)
-    return changed
+    return [entry[3:].decode("utf-8", "replace") for entry in status.split(b"\0") if len(entry) > 3]
 
 
-def untracked_under_scripts(repo_root: Path) -> list[str]:
+def untracked_in_packaged_tree(repo_root: Path) -> list[str]:
     status = _git(repo_root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", PACKAGED_TREE)
     return [entry[3:].decode("utf-8", "replace") for entry in status.split(b"\0") if entry.startswith(b"?? ")]
 
@@ -302,6 +310,19 @@ def committed_version(source: bytes) -> str:
                 return version
             raise ReleaseError(f"{VERSION_FILE} holds an unusable version {version!r}")
     raise ReleaseError(f"{VERSION_FILE} does not assign VERSION a string")
+
+
+def clone_references(source: bytes) -> list[tuple[str, str]]:
+    """``(repository path, SHA-256)`` of every recording the committed ``clone_references.json`` names, read as data."""
+    try:
+        pairs = [(entry["file"], entry["wav_sha256"]) for entry in json.loads(source.decode("utf-8"))["entries"]]
+    except (UnicodeDecodeError, ValueError, KeyError, TypeError) as exc:
+        raise ReleaseError(f"{CLONE_REFERENCE_LIST} cannot be read ({exc!r})") from exc
+    usable = [isinstance(file, str) and isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)
+              for file, digest in pairs]
+    if not pairs or not all(usable):
+        raise ReleaseError(f"{CLONE_REFERENCE_LIST} names no usable recording and SHA-256")
+    return [(f"{CLONE_REFERENCE_ROOT}/{file}", digest) for file, digest in pairs]
 
 
 def check_member_name(name: str) -> None:
@@ -348,7 +369,7 @@ def _claim_extraction_path(name: str, files: dict, folders: dict) -> None:
 
 
 def _never_packaged(name: str) -> str:
-    """Why a committed path under ``scripts/`` must not ship, or ``""``."""
+    """Why a committed path under ``src/act/`` must not ship, or ``""``."""
     parts = name.split("/")
     if set(parts[:-1]) & EXCLUDED_DIR_NAMES or any(p.startswith(EXCLUDED_DIR_PREFIXES) for p in parts[:-1]):
         return "an environment or cache folder"
@@ -383,11 +404,8 @@ class Selection:
 
 def select(repo_root: Path, commit: str, os_names=None) -> Selection:
     """Every member of each archive, read from *commit*, checked before anything is written."""
-    if _tree_entries(repo_root, commit, [RELOCATED_LAUNCHER]):
-        raise ReleaseError(RELOCATED_LAYOUT)
     os_names = list(os_names or RELEASE_OS_NAMES)
-    named = [*ROOT_FILES, *BASE_PROJECT_FILES, *(ENTRY_FILES[n] for n in os_names), *REFERENCE_ASSETS, VERSION_FILE,
-             ATTRIBUTES_FILE]
+    named = [*ROOT_FILES, CONFIG_FILE, *BASE_PROJECT_FILES, *(ENTRY_FILES[n] for n in os_names), ATTRIBUTES_FILE]
     entries = _tree_entries(repo_root, commit, [*named, *ENGINE_PROJECT_FILES, PACKAGED_TREE])
     by_name = {}
     for mode, kind, oid, name in entries:
@@ -395,32 +413,37 @@ def select(repo_root: Path, commit: str, os_names=None) -> Selection:
             raise ReleaseError(f"{name} is {'a submodule' if kind == 'commit' else kind} in the commit; "
                                "only regular files are packaged")
         by_name[name] = (mode, oid)
-    for name in named:
+    for name in (*named, VERSION_FILE, APP_ENTRY, CLONE_REFERENCE_LIST):
         if name not in by_name:
             raise ReleaseError(f"Required file missing from commit {commit[:12]}: {name}")
-    scripts = [name for _, _, _, name in entries if name.startswith(PACKAGED_TREE + "/")
-               and name not in DEVELOPER_ONLY_SCRIPTS]
-    for name in scripts:
+    tree = [name for _, _, _, name in entries if name.startswith(PACKAGED_TREE + "/")]
+    for name in tree:
         why = _never_packaged(name)
         if why:
-            raise ReleaseError(f"{name} is committed under scripts/ but is {why}, which a release never ships; "
-                               "remove it from the commit")
+            raise ReleaseError(f"{name} is committed under {PACKAGED_TREE}/ but is {why}, which a release never "
+                               "ships; remove it from the commit")
     for name in ENGINE_PROJECT_FILES:
         if name not in by_name:
             raise ReleaseError(f"Required engine project file missing from commit {commit[:12]}: {name}")
 
-    blobs = _read_blobs(repo_root, [by_name[n][1] for n in [*named, *ENGINE_PROJECT_FILES, *scripts]])
+    blobs = _read_blobs(repo_root, [by_name[n][1] for n in [*named, *ENGINE_PROJECT_FILES, *tree]])
     attributes = blobs[by_name[ATTRIBUTES_FILE][1]].decode("utf-8", "replace").splitlines()
     for line in CRLF_ATTRIBUTE_LINES:
         if line not in (a.strip() for a in attributes):
             raise ReleaseError(f"the committed {ATTRIBUTES_FILE} no longer says {line!r}; the packager writes batch "
                                "files with CRLF as that rule's checkout does, so the two must change together")
     version = committed_version(blobs[by_name[VERSION_FILE][1]])
+    for name, digest in clone_references(blobs[by_name[CLONE_REFERENCE_LIST][1]]):
+        if name not in by_name:
+            raise ReleaseError(f"Required clone reference missing from commit {commit[:12]}: {name}")
+        if hashlib.sha256(blobs[by_name[name][1]]).hexdigest() != digest:
+            raise ReleaseError(f"{name} in commit {commit[:12]} is not the recording {CLONE_REFERENCE_LIST} binds "
+                               f"(SHA-256 {digest})")
 
     members: dict[str, list[Member]] = {}
     for os_name in os_names:
         launcher = ENTRY_FILES[os_name]
-        order = [*ROOT_FILES, *PROJECT_FILES, launcher, *REFERENCE_ASSETS, *scripts]
+        order = [*ROOT_FILES, CONFIG_FILE, *PROJECT_FILES, launcher, *tree]
         chosen = []
         files: dict[str, str] = {}
         folders: dict[str, str] = {}
@@ -554,7 +577,7 @@ def build_candidate(repo_root: Path = None, dist_dir: Path = None, os_names=None
     final = candidates / candidate_dir_name(version, commit)
     if os.path.lexists(final):
         raise ReleaseError(f"a candidate of this commit already exists: {final}. Candidates are never replaced; "
-                           "build into another dist folder (--dist) or move it aside by hand.")
+                           "build into another releases folder (--dist) or move it aside by hand.")
     candidates.mkdir(parents=True, exist_ok=True)
     building = Path(tempfile.mkdtemp(prefix=BUILDING_PREFIX, dir=candidates))
     created: list[Path] = []
@@ -679,7 +702,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="release.py", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command")
     build = sub.add_parser("build", help="package HEAD into a candidate pair (the default)")
-    build.add_argument("--dist", type=Path, default=None, help="the dist folder (default: <repo>/dist)")
+    build.add_argument("--dist", type=Path, default=None,
+                       help="the releases folder (default: <repo>/files/releases)")
     prom = sub.add_parser("promote", help="publish one qualified candidate pair")
     prom.add_argument("candidate", type=Path)
     prom.add_argument("--dist", type=Path, default=None)
@@ -705,7 +729,7 @@ def main(argv=None) -> int:
     for archive in manifest["archives"]:
         print(f"  [{archive['platform']}] {archive['name']}  {archive['members']} members, {archive['size']} bytes, "
               f"sha256 {archive['sha256']}")
-    for rel in untracked_under_scripts(REPO_ROOT):
+    for rel in untracked_in_packaged_tree(REPO_ROOT):
         print(f"      not packaged (untracked): {rel}")
     _print_checklist(manifest["version"])
     return 0

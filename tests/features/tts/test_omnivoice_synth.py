@@ -1112,7 +1112,7 @@ def test_the_panel_asks_the_omnivoice_seam_and_never_crashes_on_it(monkeypatch):
 # v0.8.0 Phase 4: the manual-listening sample helper's OmniVoice route
 # --------------------------------------------------------------------------- #
 def test_the_sample_helper_narrates_an_omnivoice_voice_through_the_production_path_with_v1(tmp_path, monkeypatch):
-    from scripts.tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
     from act.features.tts.voices import VOICES
 
     voice = next(v for v in VOICES if v.voice_id == "omnivoice-female-2")
@@ -1139,7 +1139,7 @@ def test_the_sample_helper_narrates_an_omnivoice_voice_through_the_production_pa
 
 
 def test_the_sample_helper_removes_its_source_text_when_the_engine_fails(tmp_path, monkeypatch):
-    from scripts.tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
     from act.features.tts.voices import VOICES
 
     voice = next(v for v in VOICES if v.voice_id == "omnivoice-male-4")

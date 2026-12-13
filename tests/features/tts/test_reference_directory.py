@@ -231,11 +231,13 @@ def test_no_application_code_names_the_pre_v070_folder():
 
 
 def test_only_the_registry_and_the_packager_name_the_canonical_folder():
-    """The production registry owns the current path and the legacy builder owns its historical allowlist."""
-    from scripts.shared import release
+    """The production registry owns the current path, and the packager names the same folder only to read the
+    application's own list of the recordings in it (v0.9.0 P04-E: its historical named allowlist under
+    ``files/Cloned-Voice-Uploads/OmniVoice`` is gone; the recordings ship with ``src/act``)."""
+    import release  # files/dev-tools/release.py since v0.9.0 P04-E
 
     assert vr.REFERENCE_DIRECTORY == CANONICAL
-    assert all(Path(asset).parent.as_posix() == "files/Cloned-Voice-Uploads/OmniVoice"
-               for asset in release.REFERENCE_ASSETS)
+    assert release.CLONE_REFERENCE_ROOT == "/".join(CANONICAL) and not hasattr(release, "REFERENCE_ASSETS")
+    assert "Cloned-Voice-Uploads" not in Path(release.__file__).read_text(encoding="utf-8")
     assert not [p for p in application_python_files()
                 if any("Cloned-Voice-Uploads" in s for s in _code_strings(p))]

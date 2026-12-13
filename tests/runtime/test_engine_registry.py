@@ -25,7 +25,7 @@ from source_probe import pre_move_id
 from act.runtime.bootstrap import bootstrap
 from act.runtime import engine_policy
 from act.runtime.setup import protocol as proto
-from scripts.shared import release
+import release  # files/dev-tools/release.py since v0.9.0 P04-E (conftest.py puts that folder on sys.path)
 from act.runtime.env import venv_layout
 from act.features.tts.engines import local_host as local_engine_host
 from act.features.tts import voices as voice_registry

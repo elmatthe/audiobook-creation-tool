@@ -9,6 +9,7 @@ Layout (repo root)::
         env/                      <- the dependency projects (``act.runtime.env.env_paths`` is their one authority)
         src/act/                  <- the application package
         files/
+            config/config.toml    <- the shipped defaults (``act.core.config`` reads it; v0.9.0 P04-E)
             bin/                  <- portable ffmpeg, if bundled
             runtime-data/
                 logs/
@@ -29,6 +30,8 @@ RESOURCES_DIR: Path = FILES_DIR / "runtime-data"
 LOGS_DIR: Path = RESOURCES_DIR / "logs"
 BIN_DIR: Path = FILES_DIR / "bin"
 SETTINGS_FILE: Path = RESOURCES_DIR / "settings.json"
+#: v0.9.0 P04-E: the shipped defaults, at the repository root until then (``act.core.config.CONFIG_RELATIVE``).
+CONFIG_FILE: Path = FILES_DIR / "config" / "config.toml"
 
 
 def ensure_dir(path: Path) -> Path:

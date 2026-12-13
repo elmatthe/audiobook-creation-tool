@@ -2117,13 +2117,14 @@ def release_tree() -> ast.Module:
 
 
 def test_the_packager_walks_exactly_one_tree_and_it_is_not_files():
-    """``scripts/`` is the one packaged tree; bundled references use a closed named allowlist.
+    """``src/act/`` is the one packaged tree (``scripts/`` until v0.9.0 P04-E); the clone references ship inside it.
 
     Revision 51: since v0.8.2 Phase 7 the packager reads the committed tree (``git ls-tree`` and ``cat-file``), never the
     working tree, so nothing on disk is walked to find what to package: its one listing names the root files, the
-    engine projects' named manifests and locks (``ENGINE_PROJECT_FILES``, since v0.9.0 P03-A) and ``PACKAGED_TREE``.
-    ``scripts/`` stays the only tree; ``env/`` contributes only its six named permanent files, never a folder."""
-    from scripts.shared import release
+    configuration (``files/config/config.toml``, its one named file of ``files/``), the engine projects' named
+    manifests and locks (``ENGINE_PROJECT_FILES``, since v0.9.0 P03-A) and ``PACKAGED_TREE``. ``env/`` contributes only
+    its six named permanent files, never a folder."""
+    import release  # files/dev-tools/release.py since v0.9.0 P04-E
 
     tree = release_tree()
     walked = {ast.unparse(node.func.value) for node in ast.walk(tree)
@@ -2132,8 +2133,9 @@ def test_the_packager_walks_exactly_one_tree_and_it_is_not_files():
     assert walked == set(), walked
     listed = [ast.unparse(node) for node in ast.walk(tree)
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_tree_entries"]
-    assert listed == ["_tree_entries(repo_root, commit, [RELOCATED_LAUNCHER])",
-                      "_tree_entries(repo_root, commit, [*named, *ENGINE_PROJECT_FILES, PACKAGED_TREE])"], listed
+    assert listed == ["_tree_entries(repo_root, commit, [*named, *ENGINE_PROJECT_FILES, PACKAGED_TREE])"], listed
+    assert release.PACKAGED_TREE == "src/act" and release.CONFIG_FILE == "files/config/config.toml"
+    assert not release.PACKAGED_TREE.startswith("files")
     # The engine entries are named files, not trees: exactly each engine project's manifest and lock below env/projects.
     assert release.ENGINE_PROJECT_FILES == ("env/projects/kokoro/pyproject.toml", "env/projects/kokoro/uv.lock",
                                             "env/projects/omnivoice/pyproject.toml",
@@ -2145,7 +2147,7 @@ def test_the_packager_walks_exactly_one_tree_and_it_is_not_files():
         if isinstance(node, ast.Assign) and len(node.targets) == 1 \
                 and isinstance(node.targets[0], ast.Name):
             assigned[node.targets[0].id] = ast.unparse(node.value)
-    assert assigned.get("PACKAGED_TREE") == "'scripts'", assigned.get("PACKAGED_TREE")
+    assert assigned.get("PACKAGED_TREE") == "'src/act'", assigned.get("PACKAGED_TREE")
     assert "FILES_DIR" not in assigned, "the dev tree is not a packaging source"
 
 
@@ -2166,16 +2168,16 @@ def test_no_release_root_file_is_the_harness_or_lives_under_files():
 def test_the_harness_would_not_be_reached_by_the_packagers_scope():
     """Mechanically: the harness path is not under the one tree that is walked."""
     harness = REPO_ROOT / "tests" / "support" / HARNESS
-    scripts_dir = REPO_ROOT / "scripts"
-    assert scripts_dir not in harness.parents, harness
-    assert harness not in set(scripts_dir.rglob("*"))
+    for walked in (REPO_ROOT / "src" / "act", REPO_ROOT / "scripts"):  # src/act since v0.9.0 P04-E, scripts/ before
+        assert walked not in harness.parents, harness
+        assert harness not in set(walked.rglob("*"))
 
 
 def test_the_plan3_harness_is_excluded_the_same_way_and_always_was():
     """The precedent this relies on. If it ever changed, this fails too."""
     plan3 = REPO_ROOT / "tests" / "support" / "manual_plan3_harness.py"
     assert plan3.is_file(), "the Plan 3 harness is the precedent"
-    assert (REPO_ROOT / "scripts") not in plan3.parents
+    assert (REPO_ROOT / "scripts") not in plan3.parents and (REPO_ROOT / "src" / "act") not in plan3.parents
 
 
 def test_the_adapter_by_contrast_does_ship():

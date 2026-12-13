@@ -17,6 +17,8 @@ from act.core import config, logging_setup
 from act.core.version import VERSION
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+#: The committed defaults: files/config/config.toml since v0.9.0 P04-E (the repository root before).
+COMMITTED_CONFIG = REPO_ROOT / "files" / "config" / "config.toml"
 
 
 # --------------------------------------------------------------------------- #
@@ -77,7 +79,7 @@ def keys_with_diagnostics(effective) -> set[str]:
 
 def test_the_committed_root_config_is_valid_with_no_diagnostics():
     effective = config.load(
-        config_path=REPO_ROOT / "config.toml",
+        config_path=COMMITTED_CONFIG,
         settings_data={},
         repo_root=REPO_ROOT,
     )
@@ -92,8 +94,62 @@ def test_the_committed_root_config_is_valid_with_no_diagnostics():
     assert effective.output.is_default is True
 
 
+# --------------------------------------------------------------------------- #
+# v0.9.0 P04-E: the shipped defaults live in files/config/
+# --------------------------------------------------------------------------- #
+def test_the_loader_reads_files_config_by_default_and_never_a_root_config_toml(tmp_path):
+    """With no explicit path the loader reads ``<app folder>/files/config/config.toml``. A root ``config.toml`` (where an
+    earlier version kept it) is not read, migrated or reported; ``entry_point`` stays relative to the app folder."""
+    root = fake_repo(tmp_path)
+    assert config.CONFIG_RELATIVE == "files/config/config.toml"
+    (root / "files" / "config").mkdir(parents=True)
+    (root / "files" / "config" / "config.toml").write_text(
+        VALID_BODY.format(version=VERSION).replace("max_sessions = 30", "max_sessions = 7"), encoding="utf-8")
+    (root / "config.toml").write_text("[logging]\nmax_sessions = 0\n[project]\nname = \"\"\n", encoding="utf-8")
+    effective = config.load(settings_data={}, repo_root=root, home=tmp_path / "home")
+    assert effective.diagnostics == ()
+    assert effective.logging.max_sessions == 7 and effective.source_of("logging.max_sessions") == config.SOURCE_TOML
+    assert effective.project.entry_point == "src/act/app/launcher.py"
+
+
+def test_a_copy_without_files_config_falls_back_to_the_code_defaults_and_says_so(tmp_path):
+    root = fake_repo(tmp_path)
+    (root / "config.toml").write_text(VALID_BODY.format(version=VERSION), encoding="utf-8")  # the pre-move place
+    effective = config.load(settings_data={}, repo_root=root, home=tmp_path / "home")
+    assert effective.logging.max_sessions == config.DEFAULTS["logging.max_sessions"]
+    assert effective.project.entry_point == config.DEFAULT_ENTRY_POINT
+    assert [d.source for d in effective.diagnostics] == [config.SOURCE_TOML]
+    assert "files" in effective.diagnostics[0].detail and "config.toml" in effective.diagnostics[0].detail
+
+
+def test_the_committed_config_resolves_before_the_base_environment_and_from_outside_the_repository(tmp_path):
+    """The app folder, its configuration and the entry point it names resolve from the source alone: the base
+    interpreter with no site-packages at all (as before ``env/.venv`` exists), started in a folder outside the
+    repository, imports nothing beyond the standard library and finds the committed file with no diagnostic."""
+    import subprocess
+
+    base = getattr(sys, "_base_executable", None) or sys.executable
+    probe = (
+        "import json, sys; sys.path.insert(0, sys.argv[1]); "
+        "from act.core import config, paths; c = config.load(settings_data={}); "
+        "print(json.dumps({'root': str(paths.REPO_ROOT), 'file': str(paths.CONFIG_FILE), 'entry': c.project.entry_point, "
+        "'diagnostics': len(c.diagnostics), 'source': c.source_of('project.name'), "
+        "'foreign': sorted(m for m in sys.modules if m.split('.')[0] not in sys.stdlib_module_names "
+        "and m.split('.')[0] not in ('act', '__main__'))}))"
+    )
+    result = subprocess.run([base, "-I", "-S", "-c", probe, str(REPO_ROOT / "src")], cwd=tmp_path,
+                            capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    import json
+
+    facts = json.loads(result.stdout)
+    assert Path(facts["root"]) == REPO_ROOT and Path(facts["file"]) == COMMITTED_CONFIG
+    assert facts["entry"] == config.DEFAULT_ENTRY_POINT == "src/act/__main__.py"
+    assert facts["diagnostics"] == 0 and facts["source"] == config.SOURCE_TOML and facts["foreign"] == []
+
+
 def test_the_committed_config_keeps_its_explanatory_comments():
-    text = (REPO_ROOT / "config.toml").read_text(encoding="utf-8")
+    text = (COMMITTED_CONFIG).read_text(encoding="utf-8")
     assert text.count("#") > 20, "the committed file must stay documented for hand-editing"
     for key in ("base_directory", "max_sessions", "large_result_warning_threshold"):
         assert key in text
@@ -101,7 +157,7 @@ def test_the_committed_config_keeps_its_explanatory_comments():
 
 def test_the_committed_config_is_machine_agnostic():
     """No absolute path, drive letter or user name may be committed."""
-    text = (REPO_ROOT / "config.toml").read_text(encoding="utf-8")
+    text = (COMMITTED_CONFIG).read_text(encoding="utf-8")
     values = [
         line.split("=", 1)[1].strip()
         for line in text.splitlines()
@@ -662,7 +718,7 @@ def test_an_old_developer_mode_entry_is_ignored_and_reported_like_any_unknown_en
 def test_the_tracked_config_toml_no_longer_has_a_development_section():
     import tomllib
 
-    assert "development" not in tomllib.loads((REPO_ROOT / "config.toml").read_text(encoding="utf-8"))
+    assert "development" not in tomllib.loads((COMMITTED_CONFIG).read_text(encoding="utf-8"))
 
 
 def test_the_configuration_loader_never_reads_the_environment():
@@ -677,7 +733,7 @@ def test_the_configuration_loader_never_reads_the_environment():
 
 def test_loading_reloading_and_saving_preferences_never_write_config_toml(tmp_path):
     """Moved from test_developer_mode.py (deleted in v0.9.0 P01-C): the app never writes the tracked config.toml."""
-    root_config = REPO_ROOT / "config.toml"
+    root_config = COMMITTED_CONFIG
     before = (root_config.read_bytes(), root_config.stat().st_mtime_ns)
     config.reload()
     config.get_effective()

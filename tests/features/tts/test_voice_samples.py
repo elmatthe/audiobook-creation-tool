@@ -1,4 +1,4 @@
-"""Ordinary registered-voice sampling (``scripts.tts.generate_voice_samples``): one sample per voice, each through its own engine.
+"""Ordinary registered-voice sampling (``files/dev-tools/generate_voice_samples.py``): one sample per voice, each through its own engine.
 
 Moved here in v0.9.0 P01-D from the Chatterbox evaluation suite (section R, the v0.6.1 Plan 4 Phase 10 remediation),
 which was removed with that engine. The rule it proves is shared: ordinary mode dispatches on ``VoiceEntry.backend``
@@ -18,9 +18,10 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+# v0.9.0 P04-E: the voice-sample tool is a developer tool in files/dev-tools/ (scripts/tts/ before); conftest.py puts
+# that folder on sys.path.
 
-from scripts.tts import generate_voice_samples as gvs  # noqa: E402
+import generate_voice_samples as gvs  # noqa: E402
 
 #: Written out literally, in registry order (never read from the code under test).
 EDGE_IDS = ("en-US-SteffanNeural", "en-US-AndrewNeural", "en-US-AriaNeural", "en-US-AvaNeural", "en-US-JennyNeural")

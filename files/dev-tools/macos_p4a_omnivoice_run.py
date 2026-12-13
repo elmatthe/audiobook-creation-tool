@@ -304,7 +304,7 @@ def worker_env() -> dict:
 
 
 def snapshot():
-    from scripts.tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
 
     return gvs.omnivoice_speech_prep()
 
@@ -597,7 +597,7 @@ def cmd_s1(args) -> int:
 # S2: the owner listening pack through the production source-to-MP3 path
 # --------------------------------------------------------------------------- #
 def production_sample(cfg: str, voice_id: str, text: str, dest: Path, snap) -> dict:
-    from scripts.tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
 
     configure(cfg)
     voice = next(v for v in gvs.VOICES if v.backend == "omnivoice" and v.voice_id == voice_id)

@@ -41,7 +41,8 @@ GATE_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = GATE_DIR.parents[2]
 SETUP_LAUNCHER = GATE_DIR / "adapters" / "windows" / "setup_launcher.py"
 MACOS_SETUP_LAUNCHER = GATE_DIR / "adapters" / "macos" / "setup_launcher.py"
-ROOT_FILES = ("config.toml", "README.md", "Setup_and_Run-audiobook-creation-tool.bat")
+#: The named files beside ``src/`` and ``env/`` (v0.9.0 P04-E: the shipped defaults moved from the root to ``files/config/``).
+ROOT_FILES = ("files/config/config.toml", "README.md", "Setup_and_Run-audiobook-creation-tool.bat")
 #: The tracked files of ``env/`` a copy carries: the base and engine project definitions only (never an environment, interpreter,
 #: cache or model, which are untracked and generated; architecture plan 8.1).
 ENV_PROJECT_FILE = re.compile(r"env/(projects/[a-z0-9_-]+/)?(pyproject\.toml|uv\.lock)")

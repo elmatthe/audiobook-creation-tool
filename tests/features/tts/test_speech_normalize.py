@@ -66,7 +66,7 @@ def test_unchanged_cases_are_byte_identical_and_produce_no_edit():
 
 def test_approved_passages_are_identical_except_the_difficult_short_text():
     """The preview sentence and the sustained/structural evaluation passages have no trigger (no audio can change)."""
-    from scripts.tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
 
     for item in (v for v in vars(qc).values() if isinstance(v, qc.CorpusItem)):
         result = normalize(item.text)

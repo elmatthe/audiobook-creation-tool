@@ -64,6 +64,8 @@ LAUNCH_ROOTS = {
     GATE + "qualification/": "real-app-launch",
     GATE + "scaling/": "scaling",
     GATE + "adapters/": "native-desktop",
+    # v0.9.0 P04-E: the packager moved here from scripts/shared/; listed before its folder, as the first match wins.
+    "files/dev-tools/release" + _PY: "release-build",
     "files/dev-tools/": "real-engine",
     "tests/support/macos_gui_driver" + _PY: "real-app-launch",
     "tests/support/manual_plan3_harness" + _PY: "native-desktop",

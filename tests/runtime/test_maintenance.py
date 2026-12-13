@@ -265,6 +265,8 @@ def test_assert_authorized_accepts_only_the_compiled_target(tmp_path):
 @pytest.mark.parametrize("relative", [
     "", "scripts", "md-instructions", "files/tests", "config.toml",
     "config-template.toml", "files/runtime-data/settings.json",
+    # v0.9.0 P04-D/E: the suite's folder and the shipped defaults' folder in the relocated layout.
+    "tests", "files/config", "files/config/config.toml",
     "Setup_and_Run-audiobook-creation-tool.bat", "files/runtime-data",
 ])
 def test_a_protected_or_root_path_is_never_an_authorized_target(tmp_path, relative):

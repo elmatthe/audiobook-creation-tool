@@ -48,7 +48,7 @@ def test_the_edge_tts_api_act_calls_is_still_there():
 def test_the_production_callers_use_only_that_api():
     repo = SCRIPTS.parent
     calls = []
-    for relative in ("src/act/features/tts/edge/batch_convert.py", "src/act/features/tts/edge/epub2tts_edge.py", "scripts/tts/generate_voice_samples.py"):
+    for relative in ("src/act/features/tts/edge/batch_convert.py", "src/act/features/tts/edge/epub2tts_edge.py", "files/dev-tools/generate_voice_samples.py"):
         calls += re.findall(r"edge_tts\.(\w+)", (repo / relative).read_text(encoding="utf-8"))
     assert set(calls) == {"Communicate"}
 

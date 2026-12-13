@@ -1091,6 +1091,10 @@
       "config.toml": [
         "tests/repository/test_repository_contract.py"
       ],
+      "files/config/config.toml": [
+        "tests/repository/test_repository_contract.py",
+        "tests/core/test_config.py"
+      ],
       "scripts/README.md": [
         "tests/repository/test_layout_canary.py"
       ],
@@ -1116,6 +1120,9 @@
         "tests/core/test_plan6_boundaries.py::test_the_legacy_path_is_a_re_export_and_not_a_second_implementation"
       ],
       "scripts/shared/release.py": [
+        "tests/repository/test_release_packaging.py"
+      ],
+      "files/dev-tools/release.py": [
         "tests/repository/test_release_packaging.py"
       ],
       ".gitattributes": [
@@ -1163,6 +1170,10 @@
         "tests/features/tts/test_speech_glossary.py"
       ],
       "scripts/tts/generate_voice_samples.py": [
+        "tests/features/tts/test_voice_samples.py",
+        "tests/runtime/test_engine_policy.py"
+      ],
+      "files/dev-tools/generate_voice_samples.py": [
         "tests/features/tts/test_voice_samples.py",
         "tests/runtime/test_engine_policy.py"
       ],
@@ -1239,6 +1250,9 @@
         "json-validity"
       ],
       "config.toml": [
+        "config"
+      ],
+      "files/config/config.toml": [
         "config"
       ],
       "env/pyproject.toml": [

@@ -39,7 +39,7 @@ import pytest
 
 from act.runtime.bootstrap import bootstrap
 from act.media.ffmpeg import health as ffmpeg_health, portable as ffmpeg_portable, utils as ffmpeg_utils
-from source_probe import RETAINED_SCRIPT_SOURCES, application_python_files, pre_move_id
+from source_probe import RETAINED_SCRIPT_SOURCES, application_python_files, pre_move_id, retained_source_id
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 UNIVERSAL = REPO_ROOT / "src"
@@ -901,8 +901,9 @@ def test_no_production_install_asks_for_machine_scope():
 # I. No "run it again" loop left in active user-facing text
 # =========================================================================== #
 def _active_source_id(path):
-    root = UNIVERSAL if path.is_relative_to(UNIVERSAL) else REPO_ROOT / "scripts"
-    return pre_move_id(path.relative_to(root).as_posix())
+    if path.is_relative_to(UNIVERSAL):
+        return pre_move_id(path.relative_to(UNIVERSAL).as_posix())
+    return retained_source_id(path)  # v0.9.0 P04-E: two retained sources moved to files/dev-tools/, ids unchanged
 
 
 _ACTIVE_SOURCES = sorted([*application_python_files(UNIVERSAL), *RETAINED_SCRIPT_SOURCES], key=_active_source_id)

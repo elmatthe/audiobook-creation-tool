@@ -628,7 +628,7 @@ def _sample_voice(voice_id: str):
 
 
 def test_the_sample_helpers_kokoro_route_adds_nothing(local_engine):
-    from scripts.tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
 
     speech = _tone(1.1)
     local_engine.queue([speech])
@@ -646,7 +646,7 @@ def test_the_sample_helpers_kokoro_route_adds_nothing(local_engine):
 ])
 def test_the_sample_helpers_local_routes_add_no_closing_pause(local_engine, voice_id, chunks):
     """``generate_voice_samples`` calls the file converters with their own defaults (3000 ms end at v0.6.6)."""
-    from scripts.tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
 
     engine = _sample_voice(voice_id).backend
     text = local_engine.text(engine, chunks)

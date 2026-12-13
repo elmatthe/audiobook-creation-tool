@@ -2541,7 +2541,8 @@ def test_the_harness_starts_no_real_work_and_reaches_no_real_service():
         assert forbidden not in heads, forbidden
     for service in ("act.core.output_paths", "act.core.settings", "act.runtime.maintenance.maintenance",
                     "act.runtime.maintenance.cleanup_worker", "act.runtime.maintenance.cleanup_state",
-                    "act.runtime.process.subprocess_utils", "scripts.shared.release", "act.media.ffmpeg.utils"):
+                    "act.runtime.process.subprocess_utils", "scripts.shared.release", "release",
+                    "act.media.ffmpeg.utils"):
         assert service not in modules, service
 
     called = {

@@ -17,6 +17,7 @@ gate's injectable parameters.
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -309,8 +310,23 @@ def test_the_gate_fails_when_a_canonical_name_is_a_directory(tmp_path):
 # --------------------------------------------------------------------------- #
 
 
-def test_the_committed_config_file_exists_at_the_repository_root():
-    assert "config.toml" in os.listdir(REPO_ROOT)
+def test_the_committed_config_file_exists_in_files_config():
+    """v0.9.0 P04-E moved it from the repository root; the loader, the gate and the packager name the same path."""
+    from act.core import config, paths
+
+    assert os.listdir(REPO_ROOT / "files" / "config") == ["config.toml"]
+    assert "config.toml" not in os.listdir(REPO_ROOT)
+    assert config.CONFIG_RELATIVE == "files/config/config.toml"
+    verify = load_verify()
+    assert verify.CONFIG_FILE == REPO_ROOT / config.CONFIG_RELATIVE
+    spec = importlib.util.spec_from_file_location("_production_paths_contract", REPO_ROOT / "src/act/core/paths.py")
+    production = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(production)
+    assert production.CONFIG_FILE == REPO_ROOT / config.CONFIG_RELATIVE
+    assert paths.CONFIG_FILE.relative_to(paths.REPO_ROOT).as_posix() == config.CONFIG_RELATIVE
+    tracked = subprocess.run(["git", "ls-files", "--", "config.toml", "files/config"], cwd=REPO_ROOT,
+                             capture_output=True, text=True, check=True).stdout.split()
+    assert tracked == ["files/config/config.toml"]
 
 
 def test_config_template_toml_is_not_the_projects_config():

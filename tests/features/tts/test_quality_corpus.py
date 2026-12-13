@@ -89,7 +89,7 @@ def test_all_items_have_unique_names():
 
 
 def test_manifest_writer_produces_valid_jsonl_and_markdown(tmp_path):
-    from scripts.tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
 
     rows = [
         gvs.QualitySample(

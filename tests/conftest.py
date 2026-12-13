@@ -41,6 +41,12 @@ SOURCE_ROOT = REPO_ROOT / "src"
 for import_root in (REPO_ROOT, SOURCE_ROOT):
     if str(import_root) not in sys.path:
         sys.path.insert(0, str(import_root))
+#: v0.9.0 P04-E: the developer tools a test imports by name (``import release``, ``import generate_voice_samples``),
+#: which lived in ``scripts/`` (``scripts.shared.release``, ``scripts.tts.generate_voice_samples``) until then. Appended,
+#: so a tool's name never shadows the application, a helper or a test module.
+DEV_TOOLS = REPO_ROOT / "files" / "dev-tools"
+if str(DEV_TOOLS) not in sys.path:
+    sys.path.append(str(DEV_TOOLS))
 
 
 def _unexpected_effects() -> list[str]:
@@ -1219,6 +1225,7 @@ PRODUCTION_WRITE_ROOTS = (
     SOURCE_ROOT / "act" / "resources" / "voices",
     SOURCE_ROOT / "act" / "features" / "tts" / "engines",
     REPO_ROOT / "config.toml",
+    REPO_ROOT / "files" / "config",  # v0.9.0 P04-E: the shipped defaults' folder (config.toml at the root before)
 )
 
 

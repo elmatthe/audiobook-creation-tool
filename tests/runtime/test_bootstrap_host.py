@@ -179,7 +179,7 @@ def test_the_fallback_uses_only_windows_own_programs_and_says_what_is_missing():
 
 
 def test_stage_zero_ships_and_its_downloads_uv_and_the_python_never_do():
-    from scripts.shared import release
+    import release  # files/dev-tools/release.py since v0.9.0 P04-E
 
     shipped = {"src/act/runtime/stage0/bootstrap_host.ps1", "src/act/runtime/stage0/bootstrap_host_fallback.cmd",
                "src/act/runtime/stage0/python-downloads.json"}
@@ -190,13 +190,12 @@ def test_stage_zero_ships_and_its_downloads_uv_and_the_python_never_do():
                  # what earlier versions kept stays ignored too (v0.9.0 P03-B leaves it where it is)
                  "files/runtime-data/uv/uv.exe", "files/runtime-data/uvc/CACHEDIR.TAG",
                  "files/runtime-data/python/python.exe"}
-    from test_release_packaging import LEGACY_COMMIT
+    from test_release_packaging import packaged_commit
 
-    legacy_shipped = {f"scripts/shared/{Path(path).name}" for path in shipped}
-    selection = release.select(REPO_ROOT, LEGACY_COMMIT, ["Windows"])
+    selection = release.select(REPO_ROOT, packaged_commit(), ["Windows"])
     names = {member.name for member in selection.members["Windows"]}
     assert all((REPO_ROOT / path).is_file() for path in shipped)
-    assert legacy_shipped <= names and names.isdisjoint(downloads)
+    assert shipped <= names and names.isdisjoint(downloads)
     for ignored in sorted(downloads):
         assert subprocess.run(["git", "check-ignore", "-q", ignored], cwd=REPO_ROOT).returncode == 0, ignored
 

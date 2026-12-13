@@ -23,7 +23,7 @@ import pytest
 
 import source_probe
 from act.runtime.env import env_paths, uv as uv_runner
-from scripts.shared import release
+import release  # files/dev-tools/release.py since v0.9.0 P04-E (conftest.py puts that folder on sys.path)
 
 REPO = Path(__file__).resolve().parents[2]
 SHARED = REPO / "src/act/runtime/stage0"
@@ -547,14 +547,12 @@ def test_the_generated_tooling_is_ignored_folder_by_folder_and_the_projects_are_
     assert sorted(tracked.stdout.split()) == sorted(release.PROJECT_FILES)
 
 
-#: The named pre-move commit the legacy packager still builds: HEAD carries the relocated layout once the P04-B/C candidate is
-#: committed, which that packager refuses by design (the release packaging tests read the same commit).
-LEGACY_COMMIT = "45785a38661a8aa65850e0bee8791a8693667c7e"
-
-
 @pytest.mark.parametrize("os_name", ["Windows", "MacOS"])
 def test_a_release_carries_the_six_projects_and_no_generated_tool(os_name):
-    selection = release.select(REPO, LEGACY_COMMIT, [os_name])
+    """HEAD's selection, as the release packaging tests build it (v0.9.0 P04-E; the pre-move commit until then)."""
+    from test_release_packaging import packaged_commit
+
+    selection = release.select(REPO, packaged_commit(), [os_name])
     names = [member.name for member in selection.members[os_name]]
     under_env = sorted(name for name in names if name.startswith("env/"))
     assert under_env == sorted(release.PROJECT_FILES)

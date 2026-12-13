@@ -528,7 +528,7 @@ def test_a_failed_reset_is_reported_and_leaves_settings_intact(fresh_root, monke
 
 
 def test_reset_never_touches_the_committed_config_toml(fresh_root, tmp_path):
-    committed = REPO_ROOT / "config.toml"
+    committed = REPO_ROOT / config.CONFIG_RELATIVE  # files/config/config.toml since v0.9.0 P04-E
     before = committed.read_bytes()
     dialog = make_dialog(fresh_root, answer=True)
     dialog.var_mode.set("custom")
@@ -645,7 +645,7 @@ def recorded_warnings():
 
 def _force_diagnostics(monkeypatch, *diagnostics):
     snapshot = config.load(
-        config_path=REPO_ROOT / "config.toml", settings_data={}, repo_root=REPO_ROOT
+        config_path=REPO_ROOT / config.CONFIG_RELATIVE, settings_data={}, repo_root=REPO_ROOT
     )
     patched = config.EffectiveConfig(
         project=snapshot.project, output=snapshot.output, logging=snapshot.logging,

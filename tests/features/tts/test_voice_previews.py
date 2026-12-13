@@ -435,11 +435,12 @@ def test_no_private_path_or_account_name_is_in_the_published_record():
 
 
 def test_the_previews_are_not_part_of_the_release_archive_or_bundled_anywhere():
-    from scripts.shared import release
+    import release  # files/dev-tools/release.py since v0.9.0 P04-E (it named the clone references until then)
 
-    assert not any("voice-previews" in asset for asset in release.REFERENCE_ASSETS)
-    assert "voice-previews" not in " ".join(release.ROOT_FILES)
-    tracked = subprocess.run(["git", "ls-files", "scripts"], cwd=REPO_ROOT, capture_output=True, text=True).stdout
+    assert release.PACKAGED_TREE == "src/act" and "voice-previews" not in release.CLONE_REFERENCE_ROOT
+    assert "voice-previews" not in " ".join((*release.ROOT_FILES, release.CONFIG_FILE, *release.PROJECT_FILES))
+    tracked = subprocess.run(["git", "ls-files", release.PACKAGED_TREE], cwd=REPO_ROOT, capture_output=True,
+                             text=True).stdout
     assert "voice-previews" not in tracked
 
 

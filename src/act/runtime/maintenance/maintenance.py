@@ -203,10 +203,14 @@ PROTECTED_RELATIVE: tuple[str, ...] = (
     *env_paths.GENERATED_TOOLING,
     env_paths.ENGINE_ENVS,
     "md-instructions",
+    # v0.9.0 P04-D/E: the suite's folder since the relocation (``files/tests`` before; kept, as a copy may still hold it).
+    "tests",
     "files/tests",
     "files/UI-Current-Screenshots",
     "files/UI-Prototype-Screenshots",
     "files/runtime-data/settings.json",
+    # v0.9.0 P04-E: the shipped defaults' folder (``files/config/config.toml``); the root name stays protected too.
+    "files/config",
     "config.toml",
     "config-template.toml",
     "README.md",

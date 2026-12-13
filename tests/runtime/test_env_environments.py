@@ -478,7 +478,8 @@ def test_no_catalog_item_names_an_earlier_versions_place_or_reaches_env_beyond_t
 
 def test_clear_downloaded_data_removes_exactly_env_venv(tmp_path):
     root = tmp_path / "ACT"
-    for name in ("config.toml", "README.md", "files/runtime-data/settings.json", "md-instructions/Briefing.md"):
+    for name in ("config.toml", "files/config/config.toml", "README.md", "files/runtime-data/settings.json",
+                 "md-instructions/Briefing.md"):
         _write(root.joinpath(*name.split("/")))
     (root / "src" / "act" / "runtime" / "maintenance").mkdir(parents=True)  # the app's source (P04-B/C layout)
     (root / "files" / "tests").mkdir(parents=True)

@@ -494,10 +494,10 @@ def test_bootstrap_runs_uv_only_through_the_one_wrapper():
 
     subjects = [path for path in application_python_files()
                 if pre_move_id(path.relative_to(SOURCE_ROOT).as_posix()).startswith("shared/")]
-    # Every *.py of scripts/shared was a subject; release.py is still there (P04-B/C keeps it until the release-tool work).
-    subjects += [path for path in source_probe.RETAINED_SCRIPT_SOURCES if path.parent == REPO_ROOT / "scripts" / "shared"]
+    # Every *.py of scripts/shared was a subject; release.py stays one in files/dev-tools/ (v0.9.0 P04-E moved it).
+    subjects += [path for path in source_probe.RETAINED_SCRIPT_SOURCES if path.name == "release.py"]
     assert SOURCE_ROOT / "act/runtime/env/env_paths.py" in subjects
-    assert REPO_ROOT / "scripts/shared/release.py" in subjects
+    assert REPO_ROOT / "files/dev-tools/release.py" in subjects
     for module in subjects:
         if module in (SOURCE_ROOT / "act/runtime/env/uv.py", SOURCE_ROOT / "act/runtime/bootstrap/bootstrap.py"):
             continue

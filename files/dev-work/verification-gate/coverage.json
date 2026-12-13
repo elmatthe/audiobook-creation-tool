@@ -29203,7 +29203,7 @@
           },
           {
             "kind": "behavior",
-            "test": "tests/repository/test_release_packaging.py::test_the_release_build_refuses_uncommitted_changes[scripts/launcher.py]"
+            "test": "tests/repository/test_release_packaging.py::test_the_release_build_refuses_uncommitted_changes[src/act/app/launcher.py]"
           },
           {
             "kind": "behavior",
@@ -29259,7 +29259,7 @@
           },
           {
             "kind": "behavior",
-            "test": "tests/repository/test_release_packaging.py::test_a_committed_file_that_must_never_ship_stops_the_build[scripts/vendor/nested.zip]"
+            "test": "tests/repository/test_release_packaging.py::test_a_committed_file_that_must_never_ship_stops_the_build[src/act/vendor/nested.zip]"
           },
           {
             "kind": "behavior",

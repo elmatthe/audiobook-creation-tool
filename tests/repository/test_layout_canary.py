@@ -59,7 +59,7 @@ def derived_roots() -> dict[str, Path]:
     from act.runtime.maintenance import cleanup_state, cleanup_worker
     from act.media.ffmpeg import health as ffmpeg_health, portable as ffmpeg_portable
     from act.core import paths
-    from scripts.shared import release
+    import release  # files/dev-tools/release.py since v0.9.0 P04-E
     from act.features.tts.engines import kokoro as kokoro_synth
     from act.runtime import support as runtime_support
 
@@ -67,7 +67,7 @@ def derived_roots() -> dict[str, Path]:
     return {
         "act.core.paths": paths.REPO_ROOT, "act.runtime.bootstrap.bootstrap": bootstrap.REPO_ROOT,
         "act.media.ffmpeg.health": ffmpeg_health.REPO_ROOT, "act.media.ffmpeg.portable": ffmpeg_portable.REPO_ROOT,
-        "scripts.shared.release": release.REPO_ROOT, "act.runtime.maintenance.cleanup_state": cleanup_state.default_repo_root(),
+        "files/dev-tools/release.py": release.REPO_ROOT, "act.runtime.maintenance.cleanup_state": cleanup_state.default_repo_root(),
         "act.runtime.maintenance.cleanup_worker": cleanup_worker.repository_root(), "act.runtime.support": runtime_support.repo_root(),
         # tts.chatterbox_synth's root search went with that module in v0.9.0 P01-D; Kokoro's own derivation is checked.
         "act.features.tts.engines.kokoro": kokoro_synth._repo_root(), "verify": verify.REPO_ROOT,
@@ -98,11 +98,11 @@ def test_scripts_is_the_import_root_and_the_packages_import_under_their_plain_na
     """The former scripts root is now a developer tree; application imports resolve underneath src."""
     from act.core import paths
     from act.runtime.bootstrap import bootstrap
-    from scripts.shared import release
+    import release  # files/dev-tools/release.py since v0.9.0 P04-E (scripts/shared/ before)
 
     verify = gate_locator.load_gate("act_verify_canary")
     assert paths.SOURCE_ROOT == bootstrap.SOURCE_ROOT == verify.IMPORT_ROOT == REPO_ROOT / "src"
-    assert release.SCRIPTS_DIR == SCRIPTS and release.SOURCE_ROOT == paths.SOURCE_ROOT
+    assert release.DEV_TOOLS_DIR == REPO_ROOT / "files" / "dev-tools" and release.SOURCE_ROOT == paths.SOURCE_ROOT
     for package in ("app", "core", "features", "media", "resources", "runtime", "ui"):
         module = importlib.import_module(f"act.{package}")
         assert Path(module.__file__).resolve().parent == paths.ACT_DIR / package
@@ -128,7 +128,6 @@ def test_the_bundled_reference_recordings_are_where_they_were_and_bit_identical(
     Qwen3's six, 6 since v0.9.0 P01-D removed Chatterbox Turbo's -- each bit-identical to the hash its engine pins."""
     import hashlib
 
-    from scripts.shared import release
     from act.features.tts.engines.omnivoice import runtime as ov
 
     expected = {v.reference_sha256 for v in ov.OMNIVOICE_VOICES}
@@ -159,7 +158,8 @@ def test_the_entry_point_and_both_launchers_name_files_that_exist():
     from act.core import config
 
     assert config.DEFAULT_ENTRY_POINT == "src/act/__main__.py"
-    entry = tomllib.loads((REPO_ROOT / "config.toml").read_text(encoding="utf-8"))["project"]["entry_point"]
+    entry = tomllib.loads((REPO_ROOT / config.CONFIG_RELATIVE).read_text(encoding="utf-8"))["project"]["entry_point"]
+    assert config.CONFIG_RELATIVE == "files/config/config.toml" and not (REPO_ROOT / "config.toml").exists()
     assert entry == "src/act/__main__.py" and (REPO_ROOT / entry).is_file()
 
     bat = (REPO_ROOT / "Setup_and_Run-audiobook-creation-tool.bat").read_text(encoding="utf-8", errors="replace")
@@ -279,8 +279,8 @@ def readme(relative: str) -> str:
 @pytest.mark.parametrize("package", PACKAGES)
 def test_each_package_readme_names_every_module_and_only_real_files(package):
     """Check the recorded legacy module maps against their own source tree."""
-    from test_release_packaging import _repository_blobs
-    paths = _repository_blobs()
+    from test_release_packaging import legacy_repository_blobs  # the pre-move commit, on purpose (v0.9.0 P04-E)
+    paths = legacy_repository_blobs()
     parent = Path("scripts") / package
     text = paths[(parent / "README.md").as_posix()].decode("utf-8")
     mentioned = set(README_PATH.findall(text))
