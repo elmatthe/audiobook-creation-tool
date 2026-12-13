@@ -6,6 +6,95 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-D (test suite relocation) — 2026-12-13, Claude Code on HOME-PC, branch `feature/p04-bc-candidate`. STOP
+  for independent review of P04-D; P04 stays 50% until it is accepted.**
+  - **Planning's decision on P04-B/C (recorded from the assignment): QUALIFIED PASS / ACCEPTED; overall 40%, P04 50%.**
+    Carried forward, not reopened by P04-D:
+    - `e9a7` and `23fb` stay FAIL. E2 stays open and unclassified.
+    - The two Windows skip ceilings (66/62, 37/36), for planning before the next Windows full gate.
+    - `num2words`; the missing `e12e`; the Windows Low-integrity Kokoro journey failure (`tts.kokoro-local`'s
+      `engine.lock`); the `real_clone_proof` route gap; D11b; D11c.
+    - Owner visual review of `10a2`, and the remaining release evidence.
+    - P04-E (packager, extracted-copy proof) and P04-F (final cleanup, acceptance) are not started.
+  - **Commits.** Start `6c60828` (tree `cfc5e353`), fetched from GitHub; `0.9.0` at `45785a3`.
+    - `3e1bc6d` (tree `24771a79`): the atomic relocation.
+    - `7a2e730` (tree `6be806b1`): one source-boundary inventory entry that focused run `48b1` caught (below).
+    - This record follows as a documents-only commit. The owner's 19 tracked changes and 4 untracked paths were left
+      as found.
+  - **Layout.** 356 tracked moves out of `files/tests/`; nothing is left there.
+    - 320 test modules by area: `app/` 14, `core/` 34, `media/` 24, `runtime/` 73, `ui/` 12, `features/` (tts 63,
+      mp3 20, m4b_converter 14, m4b_maker 12, m4b_metadata 10, cover_image 12), `verification/` 28 (the gate's own
+      contracts) and `repository/` 4.
+    - `support/` holds the 21 helpers and stand-ins plus `routine_recipes/`; `golden/` holds the 10 speech goldens;
+      `conftest.py` and `pytest.ini` sit at `tests/`.
+    - Module basenames stay unique across the tree, which a test pins.
+  - **Configuration.** `tests/pytest.ini` is the only pytest configuration and its folder is the rootdir. There is none at
+    the repository root, which a test pins.
+    - `pythonpath` names `support` and every test folder, so bare-name imports do not depend on collection order.
+    - `norecursedirs` adds `env` and `run-temp`.
+    - A bare `pytest` at the repository root with no path is no longer configured. The documented commands name
+      `tests/...` or `-c tests/pytest.ini` (`GATE.md`).
+  - **Gate.** Every pytest stage runs with `-c tests/pytest.ini`. Probe and JUnit ids are read back under `tests/`, so
+    coverage, policy, skip rules and records keep repository paths (`tests/<area>/test_x.py::t`). Admission scope and
+    refusal semantics are unchanged; the registered driver is `tests/support/macos_gui_driver.py`.
+  - **Measured on HOME-PC** (owned `env/.venv`, CPython 3.12.15, pytest 9.1.1):
+    - Baseline on untouched `6c60828`: `2026-12-13_000557_full_fac4` (collect-only), partition PASS, 16,069 tests over
+      320 modules. R5-B2's derived Windows figure holds; the macOS 16,072 is still derived.
+    - Final: `2026-12-13_010802_full_4a6e` (collect-only on `3e1bc6d`), partition PASS, 16,071 over 320. The gate's
+      recorded ids
+      equal a direct collection's.
+    - Ledger by id: 16,051 moved, 18 renamed parameters (ids that spell a test path: 12 in `test_execution_plan`, 2 in
+      `test_verification_gate_contract`, 4 in `test_verify_evidence`), 0 missing, 0 duplicated, and 2 added (the new
+      configuration guards in `test_dev_work_isolation.py`). One `coverage.json` id followed its renamed parameter.
+    - Inventory 0 problems (270). The 14 declared-effect nodes and the 50 skip rules are identical under the move map.
+    - Every exact id in `coverage.json` (3,565) and `verification.json` (536) resolves. The exception is the 37
+      macOS-only ids that a Windows collection never held, before or after the move.
+    - Plans (captured on `3e1bc6d`; `7a2e730` changes one test's allowlist only): full, `tts`, `shared`, Windows close,
+      macOS close, two focused plans and a feature plan equal their pre-move plans under the move map; only the
+      candidate identity fields differ.
+    - Direct targeted runs:
+      - The 93 changed test modules: 5,634 passed, 133 skipped, 2 failed, both in `test_plan6_boundaries.py`. A
+        historical `git show 45785a3:` pin had been renamed by the path rewrite, and the harness-location check still
+        expected `files/`. Both were corrected and the module passed (466).
+      - The tree-walking and remaining gate modules: 899 passed, 15 skipped, 0 failed.
+    - Focused `2026-12-13_011059_focused_48b1` on `3e1bc6d`: **FAIL**. 1,898 passed, 1 failed, 3 skipped.
+      - The failure was the source-boundary inventory: the ported removed-dependency check walks `tests/` with a second
+        deliberate `rglob("*.py")`. `7a2e730` lists it with its reason.
+      - The skips check failed on the known `e12e` skip.
+    - Focused `2026-12-13_012222_focused_2314` on `7a2e730`: **FAIL by the known `e12e` skip only.** pytest PASS (1,899
+      passed, 3 skipped); requested-scope PASS (all 23 requested items executed, read back under `tests/`);
+      coverage-inventory PASS (270); tree unchanged.
+    - Quick `2026-12-13_013230_quick_c250`: **FAIL on doc-links only.** Briefing and Changelog link two plans that the
+      owner deleted locally (`ACT-v0.8.2-Phase9A-Review.md`, `ACT-v0.8.2-Application-Closeout.md`); every other check
+      passed. Checked separately in the committed tree `7a2e730`, all 59 relative links of the 7 checked documents
+      resolve.
+    - Changed plan (read-only; canonical changed stays NOT RUN): on `7a2e730` against `45785a3`, INCOMPLETE and nothing
+      ran: 618 changes, 372 selectors, 5 static checks, 79 obligations, 7 withheld and 592 gaps. The gaps are 217
+      over-budget (211 in R5-B2; the relocated helpers all changed), the 7 withheld nodes and 368 unmapped: 354 old
+      `files/tests/...` paths, 10 goldens, the root `pytest.ini` deletion and R5-B2's 3 macOS P4A dev tools. The
+      relocated paths themselves route: each module to itself, `tests/pytest.ini` to its policy route, and the helpers
+      to their representative controls.
+  - **Kept as history, not rewritten:** paths read from older commits (the Plan 6 `git show` pin; the release tests'
+    pre-move commit), the synthetic protected `files/tests` that mirrors production `PROTECTED_RELATIVE`, dated
+    records, evidence, and the goldens' contents.
+  - **Unresolved / follow-ups:**
+    - Production `maintenance.PROTECTED_RELATIVE` still names `files/tests`, which no longer exists. Comments in
+      `src/act` and `env/projects/*/pyproject.toml`, and the legacy `scripts/*/README.md`, still name it. These are
+      out of P04-D's scope, for P04-E/F.
+    - Changed routing: the rename reconciliation covers only `scripts/` to `src/act/`. Against a pre-P04-D base, each
+      old `files/tests/...` path is an unmapped gap (354). The root `pytest.ini` deletion is a further gap, and so are
+      the 10 goldens, which no route ever covered.
+    - Collection order now groups modules by area folder, so order-dependent interactions show only in a full run.
+  - **Smallest macOS confirmation** (next platform handoff):
+    - Fetch `feature/p04-bc-candidate`.
+    - `verify.py --mode full --collect-only`: expect partition PASS and 16,074 ids. Compare them by id with the same
+      ledger rules against a pre-move macOS collection.
+    - The same 24-selector focused run.
+    - The registered GUI driver's admission under its new path (`tests/support/macos_gui_driver.py`) runs natively
+      only in a macOS full run. `test_macos_p1b_gui_containment.py` is declared `real-app-launch` and is withheld from
+      routine modes, so this stays owed to the next macOS full gate.
+  - **Next action:** STOP for independent review of P04-D.
+
 - **v0.9.0 P04-B/C migration candidate** — staged as one checkpoint against 45785a3. The application, bootstrap,
   stage 0, workers and shipped resources live under src/act. Both root launchers use the managed bootstrap entry.
   The GUI entry is shared with python -m act. Tests stay under files/tests. The legacy packager refuses the relocated
@@ -1386,7 +1475,7 @@ unblock guidance and the real screenshots `files/UI-Tool-Screenshots/windows-unb
 independently reviewed), and accepted natively on macOS (2026-11-29; corrections `fe635b3`, `2d3b8c0`; Open Issues).** Nothing is in progress. Each project's `pyproject.toml` +
 `uv.lock` is the only package list: the v0.8.1 requirement files, their generator, the Qwen3 and OmniVoice reference lists, every pip
 path and the never-wired v3 optional-setup stack (owner decision) are gone, and the app reads versions, files and download sizes from
-the locks (`shared/engine_env.py`), pinned by `files/tests/test_dependency_locks.py`. A repair of an earlier version's `.venv` first moves
+the locks (`shared/engine_env.py`), pinned by `tests/runtime/test_dependency_locks.py`. A repair of an earlier version's `.venv` first moves
 Kokoro and Chatterbox Turbo into their own environments, then replaces the base. Remove Earlier-Version Files… (Preferences & Data,
 `shared/legacy_cleanup.py`) lists what earlier versions left and nothing uses, with sizes, and removes it only after a Yes, under the
 environment lease. The earlier interpreter, nested and sibling engines and the v0.8.1 recognition stay as migration capability. Kokoro's
@@ -1767,7 +1856,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
   | `scripts/tts/omnivoice_packages.json` | **Removed.** The lock is the one package list; the download shown is read from it (246,737,206 bytes on a Mac; unchanged) |
   | v0.8.0-v0.8.1 OmniVoice wheel store | As the Qwen3 store |
   | uv scratch under `files/runtime-data/uv/t/` without an `owner.json` | **Consented cleanup:** offered when older than a day |
-  | `scripts/requirements.txt`, the two v0.8.1 hash locks, `base_packages.py`, `lock_base_requirements.py` | **Removed.** `files/tests/test_dependency_locks.py` pins what every lock installs (count and digest per platform) and that no engine package is in the base |
+  | `scripts/requirements.txt`, the two v0.8.1 hash locks, `base_packages.py`, `lock_base_requirements.py` | **Removed.** `tests/runtime/test_dependency_locks.py` pins what every lock installs (count and digest per platform) and that no engine package is in the base |
   | The gate's `deps.uv_lock_check` switch | **Removed.** Only the declared synthetic fixture skips `uv lock --check` |
   | v0.8.1 `python-packages` store and `pip-cache` | **Consented cleanup** (the rehearsal removed a real 528.7 MB store through the removal a Yes runs) |
   | Engine installers' own routes; Chatterbox in the base; spaCy's model in the base | Resolved in 5A/5B, 5D and 5C (unchanged) |

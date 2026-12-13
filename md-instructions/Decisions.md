@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-13 — v0.9.0 P04-D: the test suite is `tests/` by area (mirroring `src/act`, plus `verification/` and `repository/`; helpers in `tests/support/`), `tests/pytest.ini` its one configuration and rootdir; the gate names that configuration and records repository paths; P04-B/C accepted with qualifications (overall 40%, P04 50%)
 - 2026-12-12 — v0.9.0 P04-B/C-R5-A4: the coverage exclusion validator reports a skip rule id that is not a string as a policy problem, never a crash (gate); the four outstanding native macOS scenarios pass on the candidate; `23fb`'s coverage replay on the current evaluator matches R5-B1's reconstruction (258 of 267); the offline Kokoro worker's network boundary is kernel-observed sandbox membership, not a worker-exercised denial (open for planning).
 - 2026-12-12 — v0.9.0 P04-B/C-R5-B1: on Windows the guard's admission controls start their stand-ins on the base interpreter and assert each refusal's reason (test only); coverage satisfaction is judged per platform, setting aside only evidence `coverage.platform_exclusive` or a darwin not-applicable journey declares inapplicable (supersedes R5-B's platform-blind finding); deferrals stay owed, including the work-area gap (ACT72-076, D11b).
 - 2026-12-12 — v0.9.0 P04-B/C-R5-B: on Windows the Cover import-cancel test waits for its released scan (test only); the registered-driver admission fails closed behind the Windows venv launcher and R5-A's darwin-only tests exceed two win32 skip ceilings (both open for planning); E2 stays open (base arm refused, base evidence ambiguous); coverage satisfaction is platform-blind on both platforms (`ACT.SETUP.VENV-HEALTH`).
@@ -163,6 +164,51 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-13 — v0.9.0 P04-D test suite relocation: the suite is `tests/`, by area; `tests/pytest.ini` is its one configuration and its rootdir; the gate names that configuration and keeps repository paths; P04-B/C accepted with qualifications
+
+**Decision.**
+1. **P04-B/C (recorded from planning).** QUALIFIED PASS / ACCEPTED; overall 40%, P04 50%. The carry-forward items stand
+   as planning set them, and P04-D reopens none of them. They are listed in Handoff, P04-D.
+2. **Layout (plan §4, §12 P04-D).** Tracked moves from `files/tests/` to `tests/`:
+   - The test modules sit in area folders that mirror `src/act`: `app/`, `core/`, `media/`, `runtime/`, `ui/` and
+     `features/<tool>/`.
+   - The gate's own contracts are in `verification/`, and the repository's in `repository/`.
+   - The non-test helpers and stand-ins are in `support/` (with `routine_recipes/`), and the goldens in `golden/`.
+   - `conftest.py` sits at `tests/`. Module basenames stay unique across the tree.
+3. **One configuration.** `tests/pytest.ini` is the only pytest configuration, and there is none at the repository root.
+   - Its folder is the rootdir, so pytest prints `core/test_x.py::t`.
+   - `testpaths` is `.`.
+   - `pythonpath` names `support` and every test folder, so a bare-name import resolves to one file whatever the order.
+   - `norecursedirs` keeps pytest's defaults and adds `env` and `run-temp`.
+   - Plugin autoload stays off, and its cache stays inside `tests/`.
+   - A bare `pytest` at the repository root with no path is no longer configured; the documented commands name the tests.
+4. **Gate identity.** Every pytest stage runs with `-c tests/pytest.ini`.
+   - The session probe and the JUnit report are read back under `tests/` (`pytest_reports` `id_root`). Selectors,
+     coverage, policy, skip rules and records therefore keep repository paths (`tests/<area>/test_x.py::t`).
+   - The ordinary partition, the selector grammar, the import closure (which reads `pythonpath`), the effect
+     classifier, the coverage id patterns, the fingerprint scope and the digest classes all follow. `tests/pytest.ini`
+     is policy.
+   - Admission scope and refusal semantics are unchanged.
+5. **History keeps its names.** Paths read from older commits, the synthetic protected `files/tests` that mirrors
+   production, dated records, evidence and the goldens' contents are not rewritten.
+6. **Outside this decision.** Production, environments and packaging are unchanged. The packager's closed include list
+   never takes `tests/`, and a release test now asserts that. `maintenance.PROTECTED_RELATIVE` still names
+   `files/tests`, which is left for P04-E/F.
+
+**Why.** The plan's target tree puts the suite at the root, with an explicit configuration whose rootdir is `tests/`.
+Making `tests/` the rootdir for the gate and for developers alike means one configuration decides every invocation.
+Recording repository paths keeps every reviewed id, ceiling and evidence contract meaningful without a parallel naming
+scheme.
+
+**Consequences.**
+- Node ledger against `fac4` (16,069): 16,051 moved, 18 renamed parameters (path-derived), 0 missing, 0 duplicated,
+  and 2 added, giving 16,071.
+- The changed router does not yet reconcile test-tree renames (Handoff, P04-D). Canonical changed stays NOT RUN.
+- macOS owes the collection and focused confirmation, and its next full run owes the registered driver's native
+  admission under its new path.
+
+Outcome and runs: Handoff, P04-D. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-12 — v0.9.0 P04-B/C-R5-A4 targeted macOS closeout: the exclusion validator reports a skip rule id that is not a string as a policy problem; the outstanding native macOS scenarios pass on the candidate; the offline Kokoro worker's network boundary is kernel-observed, not worker-exercised
 
