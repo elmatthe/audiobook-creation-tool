@@ -7516,7 +7516,7 @@
       },
       "source": [
         {
-          "path": "scripts/tts/generate_voice_samples.py",
+          "path": "files/dev-tools/generate_voice_samples.py",
           "symbols": [
             "main",
             "_synthesize_for_voice",
@@ -29130,7 +29130,7 @@
       },
       "source": [
         {
-          "path": "scripts/shared/release.py",
+          "path": "files/dev-tools/release.py",
           "symbols": [
             "main",
             "resolve_commit",
