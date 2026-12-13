@@ -978,5 +978,35 @@ def main() -> int:
     return 0 if fail == 0 else 1
 
 
+#: v0.9.0 P04-E3: how the gate's entrypoint table names this tool. It is classified real-engine and external-network,
+#: refused in routine processes; as a program it now refuses itself there (``--help`` stays usable). Imported, its
+#: synthesis stays inside the routine session's guard, which refuses network and model loading in-process (GATE.md).
+ROUTINE_ENTRY = "files/dev-tools/generate_voice_samples.py"
+ROUTINE_EFFECT = "real-engine"
+
+
+def _refuse_under_routine() -> None:
+    """First thing as a program: inside routine verification refuse (exit 2) before any engine, network, folder or
+    sample is touched; ``--help``/``-h`` stays usable. The marker helper is the gate's, loaded by path; a copy of this
+    tool with no gate beside it refuses on the marker alone."""
+    import importlib.util
+    import os
+
+    name = "act_gate_routine_context"
+    helper = _REPO_ROOT / "files" / "dev-work" / "verification-gate" / "helpers" / "routine_context.py"
+    context = sys.modules.get(name)
+    if context is None and helper.is_file():
+        spec = importlib.util.spec_from_file_location(name, helper)
+        context = importlib.util.module_from_spec(spec)
+        sys.modules[name] = context
+        spec.loader.exec_module(context)
+    if context is not None:
+        context.refuse_under_routine(ROUTINE_ENTRY, ROUTINE_EFFECT, anywhere=frozenset({"--help", "-h"}))
+    elif os.environ.get("ACT_VERIFY_CONTEXT") == "routine":
+        sys.stderr.write(f"{ROUTINE_ENTRY}: refused ({ROUTINE_EFFECT}) inside routine verification (GATE.md)\n")
+        raise SystemExit(2)
+
+
 if __name__ == "__main__":
+    _refuse_under_routine()
     raise SystemExit(main())

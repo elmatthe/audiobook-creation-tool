@@ -369,3 +369,31 @@ def check_operation(effect: str, detail: str, *, root=None, stand_in: str | None
     if guard is not None:
         guard.refuse(effect, detail, origin="operation")
     raise PermissionError(f"refused in routine verification: {effect}: {detail}")
+
+
+def within_disposable(path, environ=None) -> bool:
+    """Whether *path* lies inside one of the routine session's own disposable roots (:data:`DISPOSABLE_ENV`, its
+    basetemp). False outside routine verification and for a session that declared none."""
+    environ = os.environ if environ is None else environ
+    roots = [part for part in (environ.get(DISPOSABLE_ENV) or "").split(os.pathsep) if part]
+    try:
+        return in_routine(environ) and any(_within(path, root) for root in roots)
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def check_disposable_operation(effect: str, detail: str, paths) -> None:
+    """v0.9.0 P04-E3: at an imported callable whose heavyweight effect is writing into *paths* (the release packager's
+    build and promotion): inside routine verification it may proceed only when every one of *paths* lies inside the
+    session's disposable roots -- a test's own fixture output -- and is refused otherwise exactly as
+    :func:`check_operation` refuses (recorded by the session's guard, PermissionError). Outside routine verification it
+    does nothing."""
+    if effect not in EFFECTS:
+        raise ValueError(f"unknown effect {effect!r}")
+    if not in_routine():
+        return
+    paths = [os.fspath(path) for path in paths]
+    outside = [path for path in paths if not within_disposable(path)]
+    if paths and not outside:
+        return
+    check_operation(effect, f"{detail} (outside the routine session's disposable roots: {', '.join(outside) or 'nothing named'})")

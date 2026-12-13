@@ -75,6 +75,11 @@ commit's clone references are judged -- the application's own reference authorit
 pinned recording and transcript), and each recording it binds must be committed with exactly that SHA-256. A list that
 dropped, duplicated, swapped or re-bound an entry is refused before anything is written, as the application would refuse
 it at run time. The packager runs those rules from its own checkout, so it refuses a commit whose copies of them differ.
+
+**Inside routine verification (v0.9.0 P04-E3).** The gate classifies this tool ``release-build``, refused in routine
+processes (``verification.json`` ``entrypoints``). Run as a program it refuses itself first (exit 2; ``--help`` stays
+usable), and imported, its build and promotion refuse any destination outside the routine session's own disposable
+roots, the real ``files/releases`` above all (``helpers/routine_context.py``).
 """
 
 from __future__ import annotations
@@ -212,6 +217,58 @@ _SHA1 = re.compile(r"[0-9a-f]{40}")
 
 class ReleaseError(RuntimeError):
     """The commit cannot be packaged, or a candidate cannot be promoted, as it stands."""
+
+
+# --------------------------------------------------------------------------------------------------------------------
+#  Routine verification (v0.9.0 P04-E3)
+# --------------------------------------------------------------------------------------------------------------------
+#: How the gate's entrypoint table (``verification.json`` ``entrypoints``) names this tool, and the effect it classifies.
+ROUTINE_ENTRY = "files/dev-tools/release.py"
+ROUTINE_EFFECT = "release-build"
+_ROUTINE_CONTEXT = DEV_TOOLS_DIR.parent / "dev-work" / "verification-gate" / "helpers" / "routine_context.py"
+
+
+def _routine_context():
+    """The gate's routine marker helper, loaded by path as the gate's other refusing roots load it (sharing their module
+    name, so one process holds one copy); None in a copy of this tool with no gate beside it."""
+    import importlib.util
+
+    name = "act_gate_routine_context"
+    if name in sys.modules:
+        return sys.modules[name]
+    if not _ROUTINE_CONTEXT.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location(name, _ROUTINE_CONTEXT)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _in_routine_marker() -> bool:
+    return os.environ.get("ACT_VERIFY_CONTEXT") == "routine"
+
+
+def _refuse_under_routine() -> None:
+    """First thing as a program: inside routine verification this tool refuses (exit 2), whatever it was asked to do,
+    before reading Git or writing anything; ``--help``/``-h`` alone or after a command stays usable (data only)."""
+    context = _routine_context()
+    if context is not None:
+        context.refuse_under_routine(ROUTINE_ENTRY, ROUTINE_EFFECT, anywhere=frozenset({"--help", "-h"}))
+    elif _in_routine_marker():
+        sys.stderr.write(f"{ROUTINE_ENTRY}: refused ({ROUTINE_EFFECT}) inside routine verification (GATE.md)\n")
+        raise SystemExit(2)
+
+
+def _check_routine_destination(action: str, *paths) -> None:
+    """Imported and called inside routine verification, a build or promotion may write only into the routine session's
+    own disposable roots (a test's fixture output); anywhere else -- the real ``files/releases`` above all -- it is
+    refused (PermissionError) before anything is read or written. Outside routine verification: nothing."""
+    context = _routine_context()
+    if context is not None:
+        context.check_disposable_operation(ROUTINE_EFFECT, f"{ROUTINE_ENTRY}: {action}", paths)
+    elif _in_routine_marker():
+        raise PermissionError(f"refused in routine verification: {ROUTINE_EFFECT}: {ROUTINE_ENTRY}: {action}")
 
 
 @dataclass(frozen=True)
@@ -556,6 +613,7 @@ def validate_archive(zip_path: Path, members: list[Member], launcher: str) -> No
 def build_archives(repo_root: Path, commit: str, out_dir: Path, os_names=None,
                    selection: Selection | None = None) -> dict:
     """Write and check one archive per OS from *commit* into the existing folder *out_dir*; return their facts."""
+    _check_routine_destination("build archives", out_dir)
     selection = selection or select(repo_root, commit, os_names)
     facts = {"commit": commit, "version": selection.version, "archives": []}
     for os_name, members in selection.members.items():
@@ -620,6 +678,7 @@ def build_candidate(repo_root: Path = None, dist_dir: Path = None, os_names=None
     and checked; an ordinary failure removes it, an interrupted run leaves it (never a candidate)."""
     repo_root = Path(repo_root or REPO_ROOT)
     dist_dir = Path(dist_dir or DIST_DIR)
+    _check_routine_destination("build a candidate", dist_dir)
     os_names = tuple(os_names or RELEASE_OS_NAMES)
     commit = resolve_commit(repo_root)
     dirty = uncommitted_changes(repo_root)
@@ -726,6 +785,7 @@ def promote(candidate: Path, dist_dir: Path = None, expect_commit: str | None = 
     """Publish one verified candidate pair as ``<dist>/AudiobookTool-<tag>/`` in one atomic rename; return it."""
     dist_dir = Path(dist_dir or DIST_DIR)
     candidate = Path(candidate)
+    _check_routine_destination("promote a candidate", dist_dir, candidate)
     candidates = dist_dir / CANDIDATES_DIRNAME
     if candidate.parent.resolve() != candidates.resolve() or candidate.name.startswith(".") \
             or candidate.is_symlink() or not candidate.is_dir():
@@ -811,4 +871,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    _refuse_under_routine()  # v0.9.0 P04-E3: classified release-build, refused in routine processes (GATE.md)
     raise SystemExit(main())

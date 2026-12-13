@@ -1916,6 +1916,36 @@ def test_the_stale_sha256sums_and_every_historical_archive_are_never_touched(tmp
 
 
 # --------------------------------------------------------------------------- #
+# Inside routine verification (v0.9.0 P04-E3; HOME-MacOS P04-E2 checkpoint A)
+# --------------------------------------------------------------------------- #
+def test_imported_builds_and_promotions_refuse_a_destination_outside_the_routine_session(tmp_path, tmp_path_factory):
+    """The packager's supported in-process paths -- ``main``, ``build_candidate``, ``build_archives`` and ``promote`` --
+    may write only into the routine session's own disposable roots while it is routine (every test above does); the
+    real ``files/releases`` (the default) or any other folder is refused before Git is read or anything is written.
+    (Run as a program it refuses outright: ``test_routine_guard.py``.)"""
+    import routine_effects as effects
+
+    root = fake_repo(tmp_path / "repo")
+    outside = tmp_path_factory.getbasetemp().parent / f"act-p04e3-outside-{os.getpid()}-{time.time_ns()}"
+    assert not effects.disposable(outside) and effects.disposable(tmp_path)
+    real_releases = tree_state(release.DIST_DIR) if release.DIST_DIR.exists() else None
+    attempts = {
+        "build_candidate": lambda: release.build_candidate(root, outside),
+        "build_candidate default": lambda: release.build_candidate(root),
+        "build_archives": lambda: release.build_archives(root, release.resolve_commit(root), outside),
+        "promote": lambda: release.promote(outside / release.CANDIDATES_DIRNAME / "v9.9.9-000000000000", outside),
+        "promote default": lambda: release.promote(release.DIST_DIR / release.CANDIDATES_DIRNAME / "v0.8.2-x"),
+        "main build": lambda: run_main(root, outside),
+    }
+    for name, attempt in attempts.items():
+        with effects.expected_refusals("release-build"), pytest.raises(PermissionError, match="release-build") as refused:
+            attempt()
+        assert "disposable roots" in str(refused.value), name
+    assert not os.path.lexists(outside)
+    assert (tree_state(release.DIST_DIR) if release.DIST_DIR.exists() else None) == real_releases
+
+
+# --------------------------------------------------------------------------- #
 # The releases folder before P04-E still counts (v0.9.0 P04-E3; HOME-MacOS P04-E2 D2)
 # --------------------------------------------------------------------------- #
 def tree_state(folder: Path) -> dict:

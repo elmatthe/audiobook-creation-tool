@@ -89,6 +89,13 @@ process of this checkout (gate stage or direct run):
   `refuse_under_routine` in their `__main__`, `check_operation` inside the callables that start real work: the gate's
   acceptance and scenario stages, the scaling programs, the native adapters, the real test drivers). The check is in their
   own bytes, so a copy anywhere refuses as the original does.
+- **Developer tools (v0.9.0 P04-E3).** The two tools P04-E moved into `files/dev-tools/` refuse themselves too:
+  `release.py` (`release-build`) and `generate_voice_samples.py` (`real-engine`, `external-network`) call
+  `refuse_under_routine` first in their `__main__` (`--help` stays usable), and the packager's imported build and
+  promotion may write only inside the session's disposable roots (`check_disposable_operation`), so a routine process
+  can never build into or promote within the real `files/releases`. The folder's other programs are classified
+  `refused` in the entrypoint table but do not check the marker themselves (the self-guard contract still exempts them,
+  as before P04-E); the samples tool's in-process synthesis stays under the audit hook below.
 - **Scrub.** `ACT_*_REAL` opt-ins and the destination overrides `ACT_P2_EVIDENCE`, `ACT_XHE_PROOF_APPLE_CAF`,
   `ACT_MAC_FFMPEG` are removed.
 - **In-process refusals** (one audit hook): a non-loopback network connection or lookup, a model library reading a weight

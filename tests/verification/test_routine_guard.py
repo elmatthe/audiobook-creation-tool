@@ -652,6 +652,79 @@ def _calls(nodes) -> set[str]:
     return found
 
 
+#: v0.9.0 P04-E3 (HOME-MacOS P04-E2 checkpoint A): the two developer tools P04-E moved into ``files/dev-tools/`` are
+#: classified refused, and they now refuse themselves; the folder's exemption below no longer covers them. (The folder's
+#: other programs keep the exemption they had before P04-E: they are classified, not self-guarding; see GATE.md.)
+SELF_GUARDED_DEV_TOOLS = frozenset({"files/dev-tools/release.py", "files/dev-tools/generate_voice_samples.py"})
+
+
+def test_the_relocated_developer_tools_are_classified_refused_and_not_exempt():
+    table = json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))["entrypoints"]
+    assert table["files/dev-tools/release.py"]["routine"] == "refused"
+    assert table["files/dev-tools/release.py"]["effects"] == ["release-build"]
+    assert table["files/dev-tools/generate_voice_samples.py"]["routine"] == "refused"
+    assert sorted(table["files/dev-tools/generate_voice_samples.py"]["effects"]) == ["external-network", "real-engine"]
+    for relative in SELF_GUARDED_DEV_TOOLS:
+        body = _main_block(REPO_ROOT / relative)
+        assert body and "_refuse_under_routine" in _calls(body[:1]), f"{relative} refuses first in its __main__"
+    assert context.launch_role("files/dev-tools/release.py")[1] == "release-build"
+    assert context.launch_role("files/dev-tools/generate_voice_samples.py")[1] == "real-engine"
+
+
+def _tool_outputs() -> dict:
+    """Where the two tools write in the real checkout, as names and sizes (``files/releases`` and the three sample
+    folders of ``generate_voice_samples.py``); compared before and after their refused runs."""
+    found = {}
+    for folder in ("files/releases", "files/test-for-manual-listen-elmatthe", "files/dev-work/quality-suite",
+                   "files/dev-work/v0.6.5-phase8-final-acceptance"):
+        base = REPO_ROOT / folder
+        found[folder] = sorted((p.relative_to(base).as_posix(), p.stat().st_size if p.is_file() else -1)
+                               for p in base.rglob("*")) if base.exists() else None
+    return found
+
+
+REFUSED_TOOL_RUNS = (
+    ("files/dev-tools/release.py", []),
+    ("files/dev-tools/release.py", ["build"]),
+    ("files/dev-tools/release.py", ["build", "--dist", "{out}"]),
+    ("files/dev-tools/release.py", ["promote", "{out}/candidates/v0.8.2-000000000000", "--dist", "{out}"]),
+    ("files/dev-tools/generate_voice_samples.py", []),
+    ("files/dev-tools/generate_voice_samples.py", ["Jenny"]),
+    ("files/dev-tools/generate_voice_samples.py", ["--quality-suite"]),
+    ("files/dev-tools/generate_voice_samples.py", ["--final-acceptance", "omnivoice"]),
+)
+HELP_TOOL_RUNS = (
+    ("files/dev-tools/release.py", ["--help"]),
+    ("files/dev-tools/release.py", ["build", "--help"]),
+    ("files/dev-tools/release.py", ["promote", "-h"]),
+    ("files/dev-tools/generate_voice_samples.py", ["--help"]),
+)
+
+
+def test_the_relocated_developer_tools_refuse_routine_execution_before_any_effect(tmp_path):
+    """v0.9.0 P04-E3 (HOME-MacOS P04-E2: a routine-marked ``release.py build --dist <scratch>`` built a complete
+    candidate). Started as programs inside routine verification -- the marker inherited, as every child of this
+    session inherits it -- both tools refuse with the routine exit status before anything: no candidate, staging
+    folder, promotion, sample folder or output. ``--help`` stays usable and data-only."""
+    assert context.in_routine()
+    out = tmp_path / "releases"
+    before = _tool_outputs()
+    for relative, args in REFUSED_TOOL_RUNS:
+        argv = [arg.replace("{out}", str(out)) for arg in args]
+        result = subprocess.run([sys.executable, str(REPO_ROOT / relative), *argv], cwd=tmp_path, capture_output=True,
+                                text=True, timeout=120, stdin=subprocess.DEVNULL)
+        assert result.returncode == context.REFUSED_EXIT, (relative, argv, result.stdout[-500:], result.stderr[-1500:])
+        assert f"{relative}: refused (" in result.stderr and "routine verification" in result.stderr, result.stderr
+        assert result.stdout == "", (relative, argv, result.stdout[-500:])
+        assert not out.exists(), (relative, argv)
+    for relative, args in HELP_TOOL_RUNS:
+        result = subprocess.run([sys.executable, str(REPO_ROOT / relative), *args], cwd=tmp_path, capture_output=True,
+                                text=True, timeout=120, stdin=subprocess.DEVNULL)
+        assert result.returncode == 0 and "usage:" in result.stdout, (relative, args, result.stderr[-1500:])
+    assert _tool_outputs() == before
+    assert sorted(os.listdir(tmp_path)) == [], "nothing was written where the tools ran"
+
+
 def test_every_refused_entrypoint_guards_itself_before_it_does_anything():
     """Each maintained root the reviewed table refuses (or allows only data-only) calls the guard in the first statements of
     its ``__main__`` block; a qualification runner does it through ``common.start``; the callables that start real work
@@ -663,7 +736,8 @@ def test_every_refused_entrypoint_guards_itself_before_it_does_anything():
     assert "_refuse_under_routine" in _calls(start.body[:2]), "common.start must refuse first (after its docstring)"
     unguarded = []
     for relative, entry in table.items():
-        if entry.get("routine") == "bounded" or entry.get("class") == "obsolete" or relative.startswith("files/dev-tools/"):
+        if entry.get("routine") == "bounded" or entry.get("class") == "obsolete" or (
+                relative.startswith("files/dev-tools/") and relative not in SELF_GUARDED_DEV_TOOLS):
             continue
         body = _main_block(REPO_ROOT / relative)
         first = _calls(body[:6])
