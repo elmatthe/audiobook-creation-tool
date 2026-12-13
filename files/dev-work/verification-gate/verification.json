@@ -1755,6 +1755,23 @@
       "routine": "refused",
       "why": "the permanent voice previews (owner-gated publication)"
     },
+    "files/dev-tools/release.py": {
+      "class": "maintained",
+      "effects": [
+        "release-build"
+      ],
+      "routine": "refused",
+      "why": "the release packager: a candidate pair from one commit into files/releases (moved from scripts/shared in v0.9.0 P04-E, where this table did not reach)"
+    },
+    "files/dev-tools/generate_voice_samples.py": {
+      "class": "maintained",
+      "effects": [
+        "real-engine",
+        "external-network"
+      ],
+      "routine": "refused",
+      "why": "per-voice listening samples through each engine (Edge needs the network; moved from scripts/tts in v0.9.0 P04-E)"
+    },
     "files/dev-tools/xhe_proof.py": {
       "class": "maintained",
       "effects": [],
