@@ -62,7 +62,9 @@ existence check. ``promote`` checks a candidate's manifest against its archives 
 ``files/releases/AudiobookTool-<tag>/``: one atomic rename publishes both archives or neither, and the published pair
 is exactly the bytes that were qualified, never a rebuild. Nothing in the releases folder is ever overwritten or
 deleted: an existing candidate, release folder or same-version archive refuses the step and is left as it was.
-Historical archives are never touched.
+Historical archives are never touched, but they still count (v0.9.0 P04-E3): promoting into a checkout's
+``files/releases`` also refuses a version that checkout already published in its earlier releases folder ``dist/``
+(the release folder or either loose archive), as the promotion did while it published there.
 
 This module must never be imported by the launcher or any tool — it is a build-time developer utility only and
 depends on nothing inside the app (the version, the environment paths and the engine registry aside, and -- only while a
@@ -102,6 +104,9 @@ REPO_ROOT = DEV_TOOLS_DIR.parent.parent
 #: Where candidates and published pairs are written (ignored by Git). ``dist/`` until v0.9.0 P04-E; the archives an
 #: earlier version left there stay where they are.
 DIST_DIR = REPO_ROOT / "files" / "releases"
+#: The releases folder before v0.9.0 P04-E, beside ``files/`` in the same checkout: read (a promotion never publishes a
+#: version already published there), never written (:func:`historical_release_roots`).
+HISTORICAL_DIST_NAME = "dist"
 
 SOURCE_ROOT = REPO_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
@@ -696,6 +701,27 @@ def verify_pair(folder: Path, expect_commit: str | None = None) -> dict:
     return manifest
 
 
+def historical_release_roots(dist_dir: Path) -> list[Path]:
+    """The releases folder the same checkout used before this one (v0.9.0 P04-E3): when *dist_dir* is a checkout's
+    ``files/releases`` (the default), that checkout's ``dist/``, where every release up to v0.8.2 was published and stays
+    (this tool never writes there). Any other ``--dist`` is a releases folder of its own and has none, so an isolated
+    destination never depends on the maintainer's history."""
+    folder = Path(os.path.abspath(dist_dir))
+    if os.path.normcase(folder.name) == os.path.normcase(DIST_DIR.name) \
+            and os.path.normcase(folder.parent.name) == os.path.normcase(DIST_DIR.parent.name):
+        return [folder.parent.parent / HISTORICAL_DIST_NAME]
+    return []
+
+
+def same_version_releases(dist_dir: Path, version: str) -> list[Path]:
+    """Every existing published artifact of *version* a promotion would collide with: its release folder or either
+    loose archive, in *dist_dir* and in that checkout's historical releases folder (:func:`historical_release_roots`;
+    the same three names the promotion recognized when it published into ``dist/``). Only reads."""
+    names = (release_dir_name(version), *(archive_name(n, version) for n in RELEASE_OS_NAMES))
+    return [root / name for root in (Path(dist_dir), *historical_release_roots(dist_dir)) for name in names
+            if os.path.lexists(root / name)]
+
+
 def promote(candidate: Path, dist_dir: Path = None, expect_commit: str | None = None) -> Path:
     """Publish one verified candidate pair as ``<dist>/AudiobookTool-<tag>/`` in one atomic rename; return it."""
     dist_dir = Path(dist_dir or DIST_DIR)
@@ -709,11 +735,10 @@ def promote(candidate: Path, dist_dir: Path = None, expect_commit: str | None = 
     if candidate.name != candidate_dir_name(version, commit):
         raise ReleaseError(f"{candidate.name} is not named after its manifest ({candidate_dir_name(version, commit)})")
     destination = dist_dir / release_dir_name(version)
-    occupied = [p for p in (destination, *(dist_dir / archive_name(n, version) for n in RELEASE_OS_NAMES))
-                if os.path.lexists(p)]
+    occupied = same_version_releases(dist_dir, version)
     if occupied:
-        raise ReleaseError(f"{', '.join(p.name for p in occupied)} already exist(s) in {dist_dir}. A published or "
-                           "existing same-version artifact is never replaced; nothing was moved.")
+        raise ReleaseError(f"{', '.join(str(p) for p in occupied)} already exist(s). A published or existing "
+                           "same-version artifact is never replaced or duplicated; nothing was moved.")
     try:
         rename_no_replace(candidate, destination)
     except OSError as exc:

@@ -1916,6 +1916,108 @@ def test_the_stale_sha256sums_and_every_historical_archive_are_never_touched(tmp
 
 
 # --------------------------------------------------------------------------- #
+# The releases folder before P04-E still counts (v0.9.0 P04-E3; HOME-MacOS P04-E2 D2)
+# --------------------------------------------------------------------------- #
+def tree_state(folder: Path) -> dict:
+    """Every entry under *folder*: a file's bytes' SHA-256, a folder's marker."""
+    return {path.relative_to(folder).as_posix(): (sha(path) if path.is_file() else "dir")
+            for path in sorted(folder.rglob("*"))}
+
+
+def built_candidate_in_checkout(tmp_path) -> tuple[Path, Path, Path, Path]:
+    """A candidate of the synthetic repository in a disposable checkout-shaped releases folder,
+    ``<tmp>/checkout/files/releases``, beside that checkout's own historical ``<tmp>/checkout/dist`` (never the
+    maintainer's). Returns the repository, the releases folder, the candidate and the historical folder."""
+    root = fake_repo(tmp_path / "repo")
+    checkout = tmp_path / "checkout"
+    dist, historical = checkout / "files" / "releases", checkout / "dist"
+    historical_dist(historical)  # earlier versions' loose pairs and the stale SHA256SUMS.txt
+    assert run_main(root, dist) == 0
+    return root, dist, candidate_of(root, dist), historical
+
+
+def test_the_historical_releases_folder_is_the_same_checkouts_dist_and_only_that():
+    assert release.historical_release_roots(release.DIST_DIR) == [release.REPO_ROOT / "dist"]
+    assert release.historical_release_roots(Path("C:/x/checkout/files/releases")) == [
+        Path(os.path.abspath("C:/x/checkout/dist"))]
+    for isolated in ("C:/x/dist", "C:/x/releases", "C:/x/files/other", "C:/x/scratch/rebuild"):
+        assert release.historical_release_roots(Path(isolated)) == [], isolated
+
+
+@pytest.mark.parametrize("occupant", ["folder", "Windows", "MacOS"])
+def test_a_version_published_in_the_historical_dist_is_never_promoted_again(tmp_path, occupant):
+    """Before P04-E promotion published into ``dist/`` and refused a version already there. The releases folder moved
+    to ``files/releases``, so a second, different pair of an already published version could be published beside the
+    first. Now the same checkout's ``dist/`` -- its release folder (the macOS layout) or either loose archive (HOME-PC's
+    layout) -- refuses the promotion before anything moves, and nothing there is touched."""
+    root, dist, candidate, historical = built_candidate_in_checkout(tmp_path)
+    if occupant == "folder":
+        published = historical / release.release_dir_name(FAKE_VERSION)
+        published.mkdir()
+        (published / fake_archive_name("Windows")).write_bytes(b"published earlier")
+    else:
+        (historical / fake_archive_name(occupant)).write_bytes(b"published earlier")
+    qualified, before_history, before_dist = snapshot(candidate), tree_state(historical), tree_state(dist)
+    with pytest.raises(release.ReleaseError, match="never replaced or duplicated") as refused:
+        release.promote(candidate, dist)
+    assert str(historical) in str(refused.value)
+    assert snapshot(candidate) == qualified
+    assert tree_state(historical) == before_history and tree_state(dist) == before_dist
+    assert not (dist / release.release_dir_name(FAKE_VERSION)).exists()
+    commit = git(root, "rev-parse", "HEAD").strip()
+    assert release.main(["promote", str(candidate), "--dist", str(dist), "--commit", commit]) == 1
+    assert snapshot(candidate) == qualified and tree_state(historical) == before_history
+
+
+@pytest.mark.parametrize("occupant", ["folder", "Windows", "MacOS"])
+def test_a_same_version_release_in_the_current_folder_still_refuses_in_the_checkout_layout(tmp_path, occupant):
+    root, dist, candidate, historical = built_candidate_in_checkout(tmp_path)
+    target = dist / (release.release_dir_name(FAKE_VERSION) if occupant == "folder" else fake_archive_name(occupant))
+    if occupant == "folder":
+        target.mkdir()
+    else:
+        target.write_bytes(b"published earlier")
+    qualified, before = snapshot(candidate), tree_state(historical)
+    with pytest.raises(release.ReleaseError, match="never replaced or duplicated"):
+        release.promote(candidate, dist)
+    assert snapshot(candidate) == qualified and tree_state(historical) == before
+    assert target.exists()
+
+
+def test_other_historical_versions_and_candidates_do_not_block_a_promotion(tmp_path):
+    """Earlier versions, the stale checksum file and even a never-published candidate of the same version in the
+    historical folder are not a publication of this version: the promotion proceeds, and the history is unchanged."""
+    root, dist, candidate, historical = built_candidate_in_checkout(tmp_path)
+    old_candidate = historical / release.CANDIDATES_DIRNAME / "v9.9.9-000000000000"
+    old_candidate.mkdir(parents=True)
+    (old_candidate / fake_archive_name("Windows")).write_bytes(b"an unpromoted candidate")
+    (historical / "AudiobookTool-Windows-v9.9.8.zip").write_bytes(b"an earlier version")
+    (historical / "AudiobookTool-v9.9.10").mkdir()
+    before = tree_state(historical)
+    qualified = snapshot(candidate)
+    published = release.promote(candidate, dist)
+    assert published == dist / release.release_dir_name(FAKE_VERSION) and snapshot(published) == qualified
+    assert tree_state(historical) == before
+
+
+def test_an_isolated_releases_folder_never_consults_anyone_s_history(tmp_path):
+    """``--dist`` naming a folder that is not a checkout's ``files/releases`` (a scratch rebuild, a test's folder) has no
+    historical folder, so a same-version pair in a ``dist/`` beside it does not refuse its promotion -- the isolation
+    custom destinations had before P04-E, kept."""
+    root = fake_repo(tmp_path / "repo")
+    dist = tmp_path / "scratch" / "rebuild"
+    neighbour = tmp_path / "scratch" / "dist"
+    neighbour.mkdir(parents=True)
+    (neighbour / fake_archive_name("Windows")).write_bytes(b"someone else's")
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist" / fake_archive_name("MacOS")).write_bytes(b"someone else's")
+    assert run_main(root, dist) == 0
+    assert release.same_version_releases(dist, FAKE_VERSION) == []
+    published = release.promote(candidate_of(root, dist), dist)
+    assert published.is_dir() and (neighbour / fake_archive_name("Windows")).read_bytes() == b"someone else's"
+
+
+# --------------------------------------------------------------------------- #
 # Developer entry points stay behind; everything the app runs ships (v0.6.7, audit ACT67-AUD-012)
 # --------------------------------------------------------------------------- #
 def test_the_developer_only_exclusion_is_exactly_two_tracked_files():
