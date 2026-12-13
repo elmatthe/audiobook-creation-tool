@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-12 — v0.9.0 P04-B/C-R5-B1: on Windows the guard's admission controls start their stand-ins on the base interpreter and assert each refusal's reason (test only); coverage satisfaction is judged per platform, setting aside only evidence `coverage.platform_exclusive` or a darwin not-applicable journey declares inapplicable (supersedes R5-B's platform-blind finding); deferrals stay owed, including the work-area gap (ACT72-076, D11b).
 - 2026-12-12 — v0.9.0 P04-B/C-R5-B: on Windows the Cover import-cancel test waits for its released scan (test only); the registered-driver admission fails closed behind the Windows venv launcher and R5-A's darwin-only tests exceed two win32 skip ceilings (both open for planning); E2 stays open (base arm refused, base evidence ambiguous); coverage satisfaction is platform-blind on both platforms (`ACT.SETUP.VENV-HEALTH`).
 - 2026-12-12 — v0.9.0 P04-B/C-R5-A3: a journey's second run is judged only after that run has ended, by its own run identity (MP3 Combine, as D-R4-10); the macOS picture register failure is environmental (no capture or threshold change); macOS coverage satisfaction counts Windows-only evidence, so no macOS full run can pass it (open for planning); the Cover import-cancel race is inherited.
 - 2026-12-12 — v0.9.0 P04-B/C-R5-A2: the registered driver's admission binds to a grant captured once at installation, a declared holder (the driver's own parent) and an exclusive per-token claim (accident prevention, not authentication); the owner-approved Kokoro estimate (about 518.1 MB, independently derived) and restricted offline real-Kokoro full-gate route.
@@ -161,6 +162,107 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-12 — v0.9.0 P04-B/C-R5-B1 Windows corrections: the guard's admission controls start their stand-ins on the base interpreter; coverage satisfaction is judged per platform, setting aside only evidence the policy declares inapplicable there
+
+**Decision.**
+1. **Guard test launches (test only; authorized).** On Windows a venv's `python.exe` is a launcher (Decisions R5-B 2).
+   The four admission controls of `test_routine_guard.py` now start their inert stand-ins on the environment's base
+   interpreter (`sys._base_executable`, the owned managed CPython) when they run in a venv on Windows. Elsewhere
+   nothing changes, and every outer and nested pytest process still starts on `sys.executable`. The guard, the
+   admission and `ADMISSIBLE_DRIVERS` are unchanged. Commit `6ae11b9`.
+   - Each control that asserts a refusal now also asserts its reason:
+     - "already used" for a second start, a used copy and every losing contender;
+     - "no grant holder declared" once the token is passed on or forged;
+     - the marked-checkout reason for the empty start.
+   - A refusal that a launcher-changed parent causes ("the grant holder is not this driver's parent") no longer
+     satisfies them.
+   - Mutation control: the stand-ins were put back on the venv launcher (a `launcher_mutant` plugin, scratch). The
+     three outer controls then FAIL on the reason assertions. Without the mutant, 15 of 15 pass.
+2. **Platform coverage (gate; authorized).** Commit `6addb4b`.
+   - **Classification.** The new block is `verification.json` `coverage.platform_exclusive`.
+     - darwin `rules`: ten darwin skip rules with exact node ids, each of whose own text says the mechanism is Windows'.
+       They are `windows-process-and-job-mechanics`, `windows-filesystem-mechanics`, `windows-launch-layout`,
+       `windows-design-shell`, `below-the-aqua-minimum`, `windows-gate-harness`,
+       `windows-engine-stand-ins-and-named-mutex`, `local-engine-windows-only`, `windows-cmd-shell` and
+       `windows-dialog-containment`.
+     - win32 `nodes`: the five macOS-only `ACT.SETUP.VENV-HEALTH` parameters, mapped to the pattern-only rule
+       `posix-venv-interpreter-links`. A pattern-only rule cannot name its items, so each is named here.
+     - Journeys: only `acceptance.darwin_map`'s 7 `not-applicable` journeys. Windows has no such map, so every journey
+       applies there.
+   - **Deliberately not listed (owed evidence):**
+     - `m4b-continuous-darwin-build-deferred`: 16 mapped nodes.
+     - `work-area-recovery-windows-only`: 20 mapped nodes. Its own text and open issue ACT72-076 make it a gap awaiting
+       owner decision D11b ("implement ... or accept the gap"). That is a deferral, not an exclusion.
+   - **Evaluator (`coverage_model.platform_exclusions` and `evaluate`).**
+     - An applicable item is satisfied only by a pass. A failure, any other skip and a missing result all leave it
+       unsatisfied.
+     - A feature is satisfied when at least one routine item applies and every applicable item passed.
+     - A feature with none applicable is platform-inapplicable. It is neither satisfied nor unsatisfied, and earns no
+       credit.
+     - Nothing is inferred from reason text, a generic approved skip, a missing node, a refusal or a deferral.
+     - `load_policy` refuses an unsound classification: an unknown platform, rule or key; a pattern-only rule listed
+       under `rules`; an exact rule's node listed under `nodes`; or an id that is not a test id.
+   - **Records and verdict.**
+     - `results.json` coverage gains `platform`, `platform_inapplicable`, `inapplicable_items` and
+       `platform_exclusions`.
+     - `coverage-report.md` lists the unsatisfied features and each exclusion with its basis.
+     - The `coverage` check's verdict and precedence are unchanged: coverage FAILs only in a full run whose acceptance
+       passed.
+     - When acceptance did not pass, its detail now names what stayed unsatisfied.
+   - **Unchanged:** skip acceptance and ceilings, the 270 features, their mappings, registrations and retained
+     evidence. There is no release aggregator.
+3. **Evidence (synthetic and replayed, labelled).**
+   - **Synthetic controls**, 9 in `test_verification_coverage.py`:
+     - the mixed-platform `VENV-HEALTH` shape on each platform;
+     - zero applicable items;
+     - an explicitly inapplicable journey, and the same journey applicable on Windows;
+     - applicable failed, missing, generically skipped (reason text "Windows only") and deferred evidence, all still
+       unsatisfied;
+     - report and record;
+     - policy validation;
+     - the real policy's exact classification.
+   - **Gate-contract controls**, 2, running the real gate on a synthetic tree:
+     - Control: an approved skip alone FAILs a full run whose acceptance passed. Once declared, the same item is set
+       aside with its basis, and the run passes.
+     - A failed acceptance keeps the coverage verdict and shows the unsatisfied feature.
+   - **Mutation checks:** 8 mutants of evaluator, policy check and gate wiring, each caught. The no-change control
+     stayed green, and both files were restored byte for byte.
+   - **REPLAY of `e9a7`** (native Windows evidence, read-only):
+     - Without exclusions: 266 of 267 (`ACT.SETUP.VENV-HEALTH`).
+     - With exclusions: 267 of 267. 5 items in 1 feature are set aside. All 5 skipped with "the macOS layout's
+       bin/python is a symbolic link ...". 0 features are platform-inapplicable.
+     - `e9a7`'s recorded verdict stays FAIL.
+   - **RECONSTRUCTION of `23fb`** (synthetic; its evidence is on the Mac). Every darwin-ruled node is taken as
+     skipped, the 7 journeys as not applicable, and everything else as passed.
+     - Totals: 51 features; 185 test entries over 175 distinct nodes; 7 journey entries; 16 deferred nodes.
+     - Set aside: 155 entries over 139 nodes plus the 7 journeys. Still owed: 37 entries over 36 nodes (20 work-area
+       and 16 deferred).
+     - Satisfied: 216 of 267 before, 258 of 267 after. 0 features are platform-inapplicable.
+     - Still unsatisfied (9): `ACT.CONVERTER.CORRUPT`, `.PRIMING`, `.SAFE-PUBLISH`, `.CANCEL`, `.PAUSE`, `.RETRY` and
+       `.SCALING` (the deferred build), and `ACT.TTS.CLEANUP` and `ACT.MAKER.STAGING` (work-area).
+     - `23fb`'s real outcomes may differ, for example its Cover failure. Its recorded verdict stays FAIL.
+4. **Runs.**
+   - Guard: focused `2026-12-12_183057_focused_05e9` PASS. 41 passed: 15 guard plus 26 source-boundary. The four
+     former failures passed, and the contenders control ran 20 trials of 3 with exactly one winner each (NTFS `mkdir`
+     claim). No skip-policy failure.
+   - Final source `6addb4b`: focused `2026-12-12_184955_focused_28e1` **PASS**. 549 passed, 0 skipped: guard,
+     coverage, gate-contract, evidence and P1B-gate modules plus the source-boundary guard. Quick
+     `2026-12-12_185820_quick_a115` FAILs on doc-links only. Against the HEAD tree the gate's 7 documents hold 59
+     links and 0 are broken. All 43 broken on disk point at the two owner-deleted plans (not restored).
+
+**Why.** R5-B1 authorized these two corrections only. Inapplicability needs an explicit policy basis, so the
+classification lists only rules whose text makes the mechanism Windows' own. A deferral stays owed.
+
+**Consequences.**
+- A Windows full run whose acceptance passes is no longer failed by `ACT.SETUP.VENV-HEALTH`.
+- A macOS full run on this source whose acceptance passes still FAILs coverage on the 9 owed features. They clear
+  only when the deferred build is qualified (D11c), and when D11b is decided:
+  - Implement it: the 20 work-area nodes run natively.
+  - Accept the gap: one rule is added to darwin `rules`.
+- Release accountability still needs both platforms' applicable evidence on the same source.
+
+Outcome and runs: Handoff, R5-B1. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-12 — v0.9.0 P04-B/C-R5-B Windows verification: the Cover import-cancel test waits for its released scan; on Windows the registered-driver admission fails closed behind the venv launcher; E2 stays open
 

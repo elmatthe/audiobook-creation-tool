@@ -294,7 +294,46 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
         `macos-close-during-work`; 88 visual candidates; the 12 Kokoro gate passes are not worker or descendant
         network-denial proof).
       - The changed gate; P04-D and P04-E.
-  - **Next action:** STOP for independent review of R5-B.
+  - **Next action:** STOP for independent review of R5-B (superseded by R5-B1 below).
+  - **R5-B1 (2026-12-12, HOME-PC): focused Windows corrections; not acceptance.**
+    - Started from `a65d45e` (tree `ad067cd6`), fetched and verified against GitHub. No owner-local path collided, and
+      the owner delta `a97d028f…` (19 paths) was unchanged throughout. Commits: `6ae11b9` (guard test launches, tree
+      `a44b9828`) and `6addb4b` (platform coverage, tree `23da7306`); this record follows them.
+    - **Guard (Decisions R5-B1 1):** focused `2026-12-12_183057_focused_05e9` **PASS** on the guard correction. 41
+      passed: 15 guard plus 26 source-boundary.
+      - The four R5-B failures passed: driver-once, copied admission, contenders (20 trials of 3, exactly one winner
+        each: the NTFS `mkdir` claim) and the nested granted session.
+      - The refusal controls passed: direct parent, original path, expiry, grant isolation, exclusive claim and the
+        ungranted session.
+      - The focused verdict has no skip-policy failure. The two win32 ceilings (66/62 and 37/36) are unchanged and
+        still fail wherever their modules run in full.
+    - **Coverage (Decisions R5-B1 2 and 3):** satisfaction is judged per platform. Only the explicit
+      `coverage.platform_exclusive` classification and `darwin_map`'s not-applicable journeys set evidence aside.
+      - Replay of `e9a7`: 267 of 267, with `ACT.SETUP.VENV-HEALTH`'s 5 macOS-only items set aside.
+      - Reconstruction of `23fb` (synthetic): 258 of 267. The 9 left unsatisfied are owed: 7 Converter features
+        (the deferred build's 16 nodes), and `ACT.TTS.CLEANUP` and `ACT.MAKER.STAGING` (the work-area gap: ACT72-076,
+        D11b).
+      - Both historical verdicts are unchanged.
+    - **Final source (`6addb4b`):**
+      - Focused `2026-12-12_184955_focused_28e1` **PASS**: 549 passed, 0 skipped, 0 failed. The modules were the guard,
+        coverage, gate-contract, evidence and P1B-gate modules plus the required source-boundary guard. The four
+        former guard failures, the 9 new coverage controls and the 2 new gate-contract controls passed by id.
+      - Quick `2026-12-12_185820_quick_a115` FAIL on doc-links only. Read-only against the HEAD tree, the gate's 7
+        documents hold 59 links and 0 are broken. All 43 broken on disk point at the two owner-deleted plans, which
+        are not restored.
+      - Changed: NOT RUN. No full run.
+    - **Still owed:**
+      - Planning on the two Windows skip ceilings.
+      - D11b (work-area, owner) and the deferred macOS build (D11c). Both keep 9 features unsatisfied on macOS.
+      - E2's base arm, by an owner-approved route. The in-place swap stays refused.
+      - num2words (owner); D-90-6 (owner; `e12e` never recreated).
+      - `tts.kokoro-local`'s Low-integrity `engine.lock`.
+      - `real_clone_proof`; the extracted-copy setup proof (P04-E).
+      - The macOS Cover rerun, and a macOS focused run of the guard, coverage and policy modules on this source.
+      - The native macOS scenario gaps (`macos-native-dialogs`, `macos-visual`, `macos-kx10`,
+        `macos-close-during-work`) and worker or descendant network-denial proof.
+      - The changed gate; P04-D and P04-E.
+  - **Next action:** STOP for independent review of R5-B1.
 
 - **v0.9.0 D-90-1-R5 (macOS pre-migration baseline and final closeout) DONE — 2026-12-09, Claude Code on HOME-MacOS,
   branch `0.9.0`. STOP: awaits independent final closeout review of D-90-1; nothing retired; P04-B/C not authorized.**
