@@ -333,7 +333,61 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
       - The native macOS scenario gaps (`macos-native-dialogs`, `macos-visual`, `macos-kx10`,
         `macos-close-during-work`) and worker or descendant network-denial proof.
       - The changed gate; P04-D and P04-E.
-  - **Next action:** STOP for independent review of R5-B1.
+  - **Next action:** STOP for independent review of R5-B1 (superseded by R5-A4 below).
+  - **R5-A4 (2026-12-12, HOME-MacOS): targeted macOS closeout; one gate correction; not acceptance.**
+    - Started from `d3b2ea1` (tree `b7964d3f`), fetched from GitHub and fast-forwarded; no owner-local path collided,
+      and the owner's 9 deletions and untracked files were unchanged throughout. Code commit `205d204` (tree
+      `9aea6b99`); this record follows it.
+    - **Validator (Decisions R5-A4 1):** a list or object where an exclusion's skip rule id belongs raised `TypeError`
+      in `platform_exclusion_problems`, so the gate exited 1 with a traceback instead of its policy error. It is now a
+      policy problem (exit 64, `policy` NOT RUN, a record). The policy content is unchanged.
+    - **Runs on `205d204`:**
+      - Focused `2026-12-12_194104_focused_a6c8` **PASS**: 495 passed, 96 skipped within policy. Modules: Cover 53,
+        import coordination 129, guard 15, coverage 49, gate contract 223 (+96 skips), source boundary 26. The three new
+        controls and the Cover node passed by id.
+      - Quick `..._194530_quick_4daf` **PASS**, doc-links included (this checkout's 7 gate documents all resolve).
+      - Cover diagnostic (direct, not a gate result): the node 30 of 30 alone, the module 53 of 53 three times.
+    - **`23fb` coverage REPLAY** (its retained native evidence, read-only; every file's SHA-256 unchanged):
+      - Fidelity: without exclusions the current evaluator reproduces `23fb`'s recorded 216 of 267 and its 51
+        unsatisfied features exactly.
+      - With the darwin exclusions: 258 of 267. The 9 unsatisfied are R5-B1's: 7 Converter features (the deferred
+        build, D11c) plus `ACT.TTS.CLEANUP` and `ACT.MAKER.STAGING` (work-area, D11b).
+      - Set aside: 155 items, which are 148 test entries over 139 nodes plus the 7 journeys. R5-B1's wording ("155
+        entries ... plus the 7 journeys") counted the journeys twice; its figures agree.
+      - Owed: 37 entries over 36 nodes, all skipped in `23fb`. Work-area: 20 over 20. Deferred build: 17 over 16.
+      - 0 differences between R5-B1's synthetic assumptions and the real outcomes on mapped items. `23fb`'s Cover
+        failure is on an unmapped node. `23fb` stays FAIL.
+    - **Native scenarios on `205d204`**, one at a time on a quiet desktop (after the owner freed it):
+      `env/.venv/bin/python files/dev-work/verification-gate/verify.py --mode qualification --platform macos --scenario <name>`.
+      - `macos-close-during-work` `2026-12-12_205417_qualification_a6b2` **PASS**, 11 checks and 7 runs (contract
+        11/7). Against `4c38`: the same 11 checks and outcomes, 7 arm records and 42 evidence files. Every exit was 0,
+        with no survivor except the bypassed-stops control's FFmpeg, found as designed. This is the scenario's own
+        verdict; the 8 historical full-run pytest passes stay separate.
+      - `macos-native-dialogs` `..._205537_qualification_60f8` **PASS**, 133 checks and 5 runs; families as the contract.
+      - `macos-kx10` `..._205621_qualification_14aa` **PASS**, 31 checks and 1 run. The encoders were gone 1.077 s
+        after the SIGKILL. Book Two's staging was left in place and not reported (D11b, recorded as found).
+      - `macos-visual` `..._205647_qualification_10a2` **PASS**, 186 checks and 10 runs (policy 150/8). 70 of 70
+        pictures were captured by the window server and machine-reviewed PASS, with 0 retakes. `contact-sheet.png`
+        and `index.html` are in that run's ignored folder.
+      - Native observations: real NSOpenPanel and NSAlert objects, real processes and SIGKILL, window-server pictures.
+        Synthetic: every input (the in-process driver, key events posted to the app's own queue, a macOS Quit,
+        the red button's command); no HID device or Accessibility grant. Owner visual review: not done.
+    - **Kokoro offline proof (R5-A4, separate from `23fb`'s 12 gate passes; Decisions R5-A4 3):** R5-A2's unchanged
+      `narrate.py` ran under the unchanged `p03dm/tools/nonet.sb`. It synthesized a 7.63 s MP3 (mean −26.1 dB) on the
+      owned Kokoro interpreter and pinned assets, with a cold load of 4.93 s. Seen from outside, the kernel reported the
+      driver, guardian, real worker (pid as its `hello`) and FFmpeg encode sandboxed on every sample. Both
+      in-sandbox connects were refused. Settings, logs, runtime data and the engine environment were unchanged.
+      - Not shown: the worker or FFmpeg attempting a connection themselves.
+    - **Still owed:**
+      - A Windows focused recheck of the validator change: `test_verification_coverage.py` and the new gate-contract
+        node.
+      - Planning on the worker-level network control.
+      - D11b (work-area, owner) and the deferred macOS build (D11c); the 9 macOS features stay unsatisfied until then.
+      - The two Windows skip ceilings, E2, num2words, D-90-6 `e12e`, `tts.kokoro-local`'s `engine.lock`,
+        `real_clone_proof` and the extracted-copy setup proof (P04-E).
+      - Owner visual review of `10a2`'s contact sheet.
+      - The changed gate (NOT RUN); P04-D and P04-E. `23fb` and `e9a7` stay FAIL.
+  - **Next action:** STOP for independent review of R5-A4.
 
 - **v0.9.0 D-90-1-R5 (macOS pre-migration baseline and final closeout) DONE — 2026-12-09, Claude Code on HOME-MacOS,
   branch `0.9.0`. STOP: awaits independent final closeout review of D-90-1; nothing retired; P04-B/C not authorized.**

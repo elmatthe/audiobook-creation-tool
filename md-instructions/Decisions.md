@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-12 — v0.9.0 P04-B/C-R5-A4: the coverage exclusion validator reports a skip rule id that is not a string as a policy problem, never a crash (gate); the four outstanding native macOS scenarios pass on the candidate; `23fb`'s coverage replay on the current evaluator matches R5-B1's reconstruction (258 of 267); the offline Kokoro worker's network boundary is kernel-observed sandbox membership, not a worker-exercised denial (open for planning).
 - 2026-12-12 — v0.9.0 P04-B/C-R5-B1: on Windows the guard's admission controls start their stand-ins on the base interpreter and assert each refusal's reason (test only); coverage satisfaction is judged per platform, setting aside only evidence `coverage.platform_exclusive` or a darwin not-applicable journey declares inapplicable (supersedes R5-B's platform-blind finding); deferrals stay owed, including the work-area gap (ACT72-076, D11b).
 - 2026-12-12 — v0.9.0 P04-B/C-R5-B: on Windows the Cover import-cancel test waits for its released scan (test only); the registered-driver admission fails closed behind the Windows venv launcher and R5-A's darwin-only tests exceed two win32 skip ceilings (both open for planning); E2 stays open (base arm refused, base evidence ambiguous); coverage satisfaction is platform-blind on both platforms (`ACT.SETUP.VENV-HEALTH`).
 - 2026-12-12 — v0.9.0 P04-B/C-R5-A3: a journey's second run is judged only after that run has ended, by its own run identity (MP3 Combine, as D-R4-10); the macOS picture register failure is environmental (no capture or threshold change); macOS coverage satisfaction counts Windows-only evidence, so no macOS full run can pass it (open for planning); the Cover import-cancel race is inherited.
@@ -162,6 +163,77 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-12 — v0.9.0 P04-B/C-R5-A4 targeted macOS closeout: the exclusion validator reports a skip rule id that is not a string as a policy problem; the outstanding native macOS scenarios pass on the candidate; the offline Kokoro worker's network boundary is kernel-observed, not worker-exercised
+
+**Decision.**
+1. **Validator (gate; authorized).** Commit `205d204`.
+   - `coverage_model.platform_exclusion_problems` now reports any `rules` element or `nodes` value that is not a string
+     ("... is not a skip rule id string"). It does so before the dictionary membership test that raised `TypeError` for
+     a list or object.
+   - `load_policy` therefore raises `PolicyError`, and the gate stops at its existing `policy` NOT RUN check (exit 64,
+     with a record) instead of exiting 1 with a traceback.
+   - Confirmed first on `d3b2ea1`: a list or an object, in `rules` or as a `nodes` value, each raised
+     `TypeError: unhashable type`.
+   - Controls, each failing before the change:
+     - `test_verification_coverage.py`: a list, object, number or null in both places; `load_policy` on the real
+       policy with both malformed.
+     - `test_verification_gate_contract.py`: the real gate on a synthetic tree exits 64 with both problems in its
+       `policy` check.
+   - Mutation: removing either type check alone fails the unit control; the file was restored byte for byte.
+   - Unchanged: the committed exclusions, skip rules, ceilings, mappings and scenarios.
+2. **`23fb` coverage replay (evidence; no change).** `23fb`'s retained native evidence was replayed read-only through
+   the gate's own probe reader and evaluator; every file's SHA-256 was unchanged.
+   - Fidelity: without exclusions it reproduces the recorded 216 of 267 and the same 51 unsatisfied features.
+   - On the current evaluator: 258 of 267. The 9 unsatisfied, the 139 set-aside nodes and the 36 owed nodes (20
+     work-area, 16 deferred build, all skipped) are R5-B1's reconstruction exactly.
+   - The 155 set-aside items are 148 test entries plus the 7 journeys. R5-B1's text ("155 entries ... plus the 7
+     journeys") counted the journeys twice; its figures stand.
+   - No mapped item's real outcome differs from the reconstruction's assumption. `23fb`'s Cover failure is on an
+     unmapped node. `23fb` stays FAIL; D11b stays open and D11c deferred.
+3. **Offline Kokoro boundary (evidence; open for planning).** The existing R5-A2 route ran unchanged: `narrate.py`
+   under `p03dm/tools/nonet.sb` ("allow default", denying IP outbound and inbound). It is labelled separately from
+   `23fb`'s 12 gate passes.
+   - **Proves:**
+     - Local synthesis on the owned Kokoro interpreter and pinned assets: 7.63 s of non-silent MP3.
+     - From outside the sandbox, the kernel (`sandbox_check(pid, NULL, 0)`) reported all four tree members sandboxed
+       on every 0.1 s sample: the driver, the containment guardian, the real worker (its pid matching its own
+       `hello`) and the FFmpeg encode. The observer and its shell read unsandboxed.
+     - The profile's only source in that ancestry is `sandbox-exec`, and Seatbelt inherits it across fork and exec.
+     - The two in-sandbox connects were refused (EPERM): the driver's, and a fresh engine-interpreter child of the
+       driver.
+     - No internet socket appeared at 0.5 s `lsof` samples.
+   - **Misses:**
+     - Neither control runs in the worker or FFmpeg. For them, denial rests on kernel-observed sandbox membership
+       plus inheritance, not on an attempted connection.
+     - The per-operation query for `network-outbound` does not discriminate (the deny is conditional on remote IP),
+       so it is not cited.
+     - The profile denies IP sockets only: a lookup handed to the system resolver over its local socket is not denied
+       by it (not exercised).
+     - A descendant shorter than 0.1 s could be missed; the worker started none that was seen.
+     - The gate's own full-run worker was not under this profile.
+   - **Smallest step:** either planning accepts kernel-observed membership as the descendant boundary, or a
+     worker-side control is approved. The worker starts with `-I`, so only a test-only probe in its own entry
+     (production code) can make it attempt a connection. Narrowing resolver access would be a profile change. None
+     was made.
+4. **Native scenarios (classification).** The four outstanding scenarios ran separately on `205d204` and passed with
+   their contract counts (Handoff R5-A4).
+   - Native observations: real AppKit panels and alerts, real processes and SIGKILL, window-server pictures.
+   - Synthetic: every input (in-process driver, key events posted to the application's own queue, a macOS-delivered
+     Quit, the red button's command). No HID device and no Accessibility grant.
+   - Owner visual review of the contact sheet is still owed.
+   - The close scenario matched `4c38` check for check. The 8 historical full-run pytest passes stay separate evidence.
+
+**Why.** R5-A4 authorized the smallest type correction, focused checks, the outstanding native scenarios and a bounded
+offline proof on existing routes only. It authorized no new sandbox, policy or authorization change.
+
+**Consequences.**
+- Windows owes a focused recheck of the validator change: `test_verification_coverage.py` and
+  `test_verification_gate_contract.py::test_a_rule_id_that_is_not_a_string_is_an_invalid_configuration_with_a_record`.
+- On macOS the nine owed features stay unsatisfied until D11b is decided and the build is qualified (D11c).
+- Canonical changed stays NOT RUN, and both historical full verdicts (`23fb`, `e9a7`) stay FAIL.
+
+Outcome and runs: Handoff, R5-A4. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-12 — v0.9.0 P04-B/C-R5-B1 Windows corrections: the guard's admission controls start their stand-ins on the base interpreter; coverage satisfaction is judged per platform, setting aside only evidence the policy declares inapplicable there
 
