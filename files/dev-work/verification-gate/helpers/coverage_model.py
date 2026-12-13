@@ -15,6 +15,10 @@ place of routine evidence for something the routine gate can check, and none can
 Schema 2 adds what makes the inventory maintainable: the reviewed index of every discovered surface (static and live), a review stamp per
 application source file so a change cannot pass without its mapping being looked at again, the issue ledger, and the feature-map documents
 each tool is described in. ``helpers/inventory.py`` gathers those facts from disk; everything here judges them.
+
+Satisfaction is judged per platform (v0.9.0 P04-B/C-R5-B1). A routine item is inapplicable on a platform only where the policy says so
+explicitly (``platform_exclusions``); every other item is satisfied only by a pass. Release accountability still needs each platform's
+applicable evidence on the same source.
 """
 
 from __future__ import annotations
@@ -56,6 +60,12 @@ class CoverageResult:
     inventory_reviewed: bool = False
     surfaces: dict = field(default_factory=dict)
     issues_open: int = 0
+    #: v0.9.0 P04-B/C-R5-B1: the platform judged, the required features with no routine item applicable on it, how many routine items of
+    #: required features the policy declares inapplicable there, and each such feature's policy basis.
+    platform: str | None = None
+    platform_inapplicable: list[str] = field(default_factory=list)
+    inapplicable_items: int = 0
+    platform_exclusions: dict[str, list[str]] = field(default_factory=dict)
 
     def record(self) -> dict:
         return {"inventory_reviewed": self.inventory_reviewed, "inventoried": self.inventoried, "required": self.required,
@@ -63,6 +73,8 @@ class CoverageResult:
                 "release_satisfied_required": self.release_satisfied_required, "line_coverage": "not collected",
                 "unsatisfied": self.unsatisfied, "unmapped_required": self.unmapped_required,
                 "release_pending": self.release_pending, "surfaces": self.surfaces, "issues_open": self.issues_open,
+                "platform": self.platform, "platform_inapplicable": self.platform_inapplicable,
+                "inapplicable_items": self.inapplicable_items, "platform_exclusions": self.platform_exclusions,
                 "problems": self.problems}
 
 
@@ -271,11 +283,95 @@ def unmapped_source_problems(coverage: dict, paths) -> list[str]:
             for path in sorted(paths) if path not in named]
 
 
+PLATFORM_EXCLUSION_KEYS = ("rules", "nodes")
+
+
+def platform_exclusion_problems(policy: dict) -> list[str]:
+    """What is wrong with verification.json's ``coverage.platform_exclusive`` (v0.9.0 P04-B/C-R5-B1).
+
+    Per platform, ``rules`` lists skip rules of that platform which are platform-exclusive; each must exist there and name its exact
+    node ids, which are the items it makes inapplicable. ``nodes`` maps a single exact test id to a pattern-only skip rule of that
+    platform (one without node ids), which cannot name the item itself. Nothing else is accepted, so nothing can be implied.
+    """
+    declared = (policy.get("coverage") or {}).get("platform_exclusive")
+    if declared is None:
+        return []
+    if not isinstance(declared, dict):
+        return ["coverage.platform_exclusive must map platforms to their explicit exclusions"]
+    problems: list[str] = []
+    skip_policy = policy.get("skip_policy") or {}
+    for platform, block in declared.items():
+        if platform == "about":
+            continue
+        where = f"coverage.platform_exclusive.{platform}"
+        if platform not in skip_policy:
+            problems.append(f"{where}: {platform!r} has no skip policy")
+            continue
+        if not isinstance(block, dict) or set(block) - set(PLATFORM_EXCLUSION_KEYS):
+            problems.append(f"{where}: only {list(PLATFORM_EXCLUSION_KEYS)} are known")
+            continue
+        rules = {rule.get("id"): rule for rule in skip_policy[platform]}
+        listed = block.get("rules", [])
+        if not isinstance(listed, list) or len(set(map(str, listed))) != len(listed):
+            problems.append(f"{where}.rules must be a list of unique skip rule ids")
+            listed = []
+        for rule_id in listed:
+            if rule_id not in rules:
+                problems.append(f"{where}.rules: {rule_id!r} is no {platform} skip rule")
+            elif not rules[rule_id].get("nodeids"):
+                problems.append(f"{where}.rules: {rule_id} names no exact node ids; map its items one by one under nodes")
+        nodes = block.get("nodes", {})
+        if not isinstance(nodes, dict):
+            problems.append(f"{where}.nodes must map exact test ids to a {platform} skip rule")
+            nodes = {}
+        for node, rule_id in nodes.items():
+            if not TEST_ID.match(str(node)):
+                problems.append(f"{where}.nodes: {node!r} is not an exact test id")
+            elif rule_id not in rules:
+                problems.append(f"{where}.nodes: {node} names {rule_id!r}, which is no {platform} skip rule")
+            elif rules[rule_id].get("nodeids"):
+                problems.append(f"{where}.nodes: {node}: {rule_id} names exact node ids; list the rule under rules instead")
+    return problems
+
+
+def platform_exclusions(policy: dict, platform: str) -> dict:
+    """The routine items the policy itself declares inapplicable on ``platform``, each with its policy basis (v0.9.0 P04-B/C-R5-B1).
+
+    A test is inapplicable only when ``coverage.platform_exclusive`` names its platform-exclusive skip rule; a journey only when that
+    platform's acceptance map classes it ``not-applicable`` (``acceptance.darwin_map``; Windows has no such map, so every journey applies
+    there). Nothing is inferred from a reason text, a generic approved skip, a missing node, a runtime refusal or a deferral: such an item
+    stays applicable and unsatisfied unless it passed.
+    """
+    block = ((policy.get("coverage") or {}).get("platform_exclusive") or {}).get(platform) or {}
+    rules = {rule.get("id"): rule for rule in (policy.get("skip_policy") or {}).get(platform, [])}
+    tests: dict[str, str] = {}
+    for rule_id in block.get("rules", []):
+        for node in rules.get(rule_id, {}).get("nodeids") or []:
+            tests[node] = f"skip_policy.{platform}:{rule_id}"
+    for node, rule_id in (block.get("nodes") or {}).items():
+        tests[node] = f"skip_policy.{platform}:{rule_id}"
+    scenarios: dict[str, str] = {}
+    if platform == "darwin":
+        for scenario, entry in ((policy.get("acceptance") or {}).get("darwin_map") or {}).items():
+            if isinstance(entry, dict) and entry.get("class") == "not-applicable":
+                scenarios[scenario] = f"acceptance.darwin_map:{entry.get('reason_id')}"
+    return {"platform": platform, "tests": tests, "scenarios": scenarios}
+
+
 def evaluate(coverage: dict, *, scenarios: dict[str, dict], passed_tests: set[str] | None, passed_scenarios: set[str],
              collected: set[str] | None = None, disk_check=None, required_tools=SIX_TOOLS, qualification_scenarios=(),
-             test_check=None, symbol_check=None) -> CoverageResult:
-    """Everything above, plus what this run really satisfied. A selection that left something out reports it unsatisfied, never satisfied."""
-    result = CoverageResult(inventory_reviewed=bool(coverage.get("inventory_reviewed")))
+             test_check=None, symbol_check=None, exclusions: dict | None = None) -> CoverageResult:
+    """Everything above, plus what this run really satisfied. A selection that left something out reports it unsatisfied, never satisfied.
+
+    ``exclusions`` (``platform_exclusions``) names the routine items the policy declares inapplicable on this run's platform. Such an item
+    earns nothing and asks nothing. Every other routine item is satisfied only by a pass here: a failure, a skip of any other kind and a
+    missing result leave it unsatisfied. A feature is satisfied when at least one routine item applies and every applicable item passed.
+    A feature none of whose routine items applies is platform-inapplicable: neither satisfied nor unsatisfied here, and owed by the other
+    platform's full run of the same source.
+    """
+    excluded_tests = (exclusions or {}).get("tests", {})
+    excluded_scenarios = (exclusions or {}).get("scenarios", {})
+    result = CoverageResult(inventory_reviewed=bool(coverage.get("inventory_reviewed")), platform=(exclusions or {}).get("platform"))
     result.problems = problems_in_inventory(coverage, scenarios=scenarios, collected=collected, disk_check=disk_check,
                                             required_tools=required_tools, qualification_scenarios=qualification_scenarios,
                                             test_check=test_check, symbol_check=symbol_check)
@@ -289,18 +385,31 @@ def evaluate(coverage: dict, *, scenarios: dict[str, dict], passed_tests: set[st
         routine = [item for item in verifications if item.get("kind") in ROUTINE_KINDS]
         pending = [item for item in verifications if item.get("kind") in RELEASE_KINDS]
         row = {"id": feature.get("id"), "tool": feature.get("tool"), "required": bool(feature.get("release_required")), "verifications": []}
-        satisfied = bool(routine)
+        applicable: list[bool] = []
+        bases: list[str] = []
         for item in verifications:
-            if item.get("kind") == "behavior":
+            kind = item.get("kind")
+            basis = (excluded_tests.get(item.get("test")) if kind == "behavior" else
+                     excluded_scenarios.get(item.get("scenario")) if kind in SCENARIO_KINDS else None)
+            if basis:
+                done = False  # inapplicable here: it earns nothing, whatever it did
+            elif kind == "behavior":
                 done = passed_tests is not None and item.get("test") in passed_tests
-            elif item.get("kind") in SCENARIO_KINDS:
+            elif kind in SCENARIO_KINDS:
                 done = item.get("scenario") in passed_scenarios
             else:
                 done = False  # never by a routine run
-            row["verifications"].append({**item, "satisfied": done})
-            if item.get("kind") in ROUTINE_KINDS:
-                satisfied = satisfied and done
+            row["verifications"].append({**item, "satisfied": done, **({"inapplicable": basis} if basis else {})})
+            if kind in ROUTINE_KINDS:
+                if basis:
+                    bases.append(basis)
+                else:
+                    applicable.append(done)
+        satisfied = bool(applicable) and all(applicable)
+        inapplicable_here = bool(routine) and not applicable
         row["satisfied"] = satisfied
+        row["platform_inapplicable"] = inapplicable_here
+        row["excluded"] = sorted(set(bases))
         row["pending"] = [_pending_label(item) for item in pending]
         result.features.append(row)
         if not feature.get("release_required"):
@@ -310,10 +419,15 @@ def evaluate(coverage: dict, *, scenarios: dict[str, dict], passed_tests: set[st
             result.mapped_required += 1
         else:
             result.unmapped_required.append(str(feature.get("id")))
+        if bases:
+            result.inapplicable_items += len(bases)
+            result.platform_exclusions[str(feature.get("id"))] = sorted(set(bases))
         if satisfied:
             result.satisfied_required += 1
             if not pending:
                 result.release_satisfied_required += 1
+        elif inapplicable_here:
+            result.platform_inapplicable.append(str(feature.get("id")))
         elif routine:
             result.unsatisfied.append(str(feature.get("id")))
         for item in pending:
@@ -342,8 +456,23 @@ def report_lines(result: CoverageResult) -> list[str]:
              f"- Required verifications satisfied in this run: **{result.satisfied_required} of {result.required}**",
              f"- Required entries with nothing release-pending, satisfied here: **{result.release_satisfied_required} of {result.required}**",
              "- Line coverage: not collected", ""]
+    if result.platform:
+        lines[-1:-1] = [f"- Platform judged: **{result.platform}**. Routine items of required entries the policy declares inapplicable here: "
+                        f"**{result.inapplicable_items}** in {len(result.platform_exclusions)} entries; required entries with no routine item "
+                        f"applicable here: **{len(result.platform_inapplicable)}** (never credited here: the other platform's full run of the "
+                        "same source owes them)"]
     if result.problems:
         lines += ["## Problems", "", *[f"- {problem}" for problem in result.problems], ""]
+    if result.unsatisfied:
+        lines += ["## Required, not satisfied in this run", "",
+                  "Shown whether or not this run's acceptance passed; only a full run whose acceptance passed is held to it.", "",
+                  *[f"- `{item}`" for item in result.unsatisfied], ""]
+    if result.platform_exclusions:
+        lines += [f"## Not applicable on {result.platform}, by explicit policy", ""]
+        for item, bases in sorted(result.platform_exclusions.items()):
+            state = "no routine item applies here" if item in result.platform_inapplicable else "its other routine items apply"
+            lines.append(f"- `{item}`: {state}; basis {', '.join(bases)}")
+        lines.append("")
     if result.unmapped_required:
         lines += ["## Required, with no routine evidence at all", "", *[f"- `{item}`" for item in result.unmapped_required], ""]
     if result.release_pending:
@@ -353,7 +482,14 @@ def report_lines(result: CoverageResult) -> list[str]:
         lines.append("")
     lines += ["## Features", "", "| Feature | Tool | Required | Satisfied here | Verifications | Pending |", "|---|---|---|---|---|---|"]
     for row in result.features:
-        evidence = ", ".join(f"{item.get('kind')}:{item.get('scenario') or item.get('test')}{'' if item['satisfied'] else ' (not here)'}"
+        evidence = ", ".join(f"{item.get('kind')}:{item.get('scenario') or item.get('test')}{_evidence_note(item, result.platform)}"
                              for item in row["verifications"] if item.get("kind") in ROUTINE_KINDS) or "none mapped"
-        lines.append(f"| `{row['id']}` | {row['tool']} | {row['required']} | {row['satisfied']} | {evidence} | {'; '.join(row['pending'])} |")
+        satisfied = f"not applicable on {result.platform}" if row.get("platform_inapplicable") else row["satisfied"]
+        lines.append(f"| `{row['id']}` | {row['tool']} | {row['required']} | {satisfied} | {evidence} | {'; '.join(row['pending'])} |")
     return lines
+
+
+def _evidence_note(item: dict, platform: str | None) -> str:
+    if item.get("inapplicable"):
+        return f" (not applicable on {platform}: {item['inapplicable']})"
+    return "" if item["satisfied"] else " (not here)"

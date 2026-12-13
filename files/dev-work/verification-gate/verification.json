@@ -122,7 +122,33 @@
   "later_phase_requirements": [],
   "coverage": {
     "about": "Since v0.7.2 Phase 4 the routine gate requires the reviewed inventory: schema 2, inventory_reviewed, every discovered surface mapped, every application source file reviewed as it is now. Required in full and changed runs.",
-    "require_reviewed_inventory": true
+    "require_reviewed_inventory": true,
+    "platform_exclusive": {
+      "about": "v0.9.0 P04-B/C-R5-B1: the routine coverage evidence this policy declares inapplicable on a platform (coverage_model.platform_exclusions). Per platform, rules lists skip rules of that platform that are platform-exclusive, each with exact node ids; nodes maps a single exact test id to a pattern-only skip rule of that platform. A journey is inapplicable only where acceptance.darwin_map classes it not-applicable. Nothing else makes an item inapplicable: not a reason text, a generic approved skip, a missing node, a runtime refusal or a deferral. Skip acceptance and ceilings are unchanged by this block. Deliberately not listed: m4b-continuous-darwin-build-deferred (owed macOS evidence while that build is unqualified) and work-area-recovery-windows-only (the open gap ACT72-076, owner decision D11b deferred). A required feature with no item applicable on a platform earns nothing there; release accountability still needs both platforms' applicable evidence on the same source.",
+      "darwin": {
+        "rules": [
+          "windows-process-and-job-mechanics",
+          "windows-filesystem-mechanics",
+          "windows-launch-layout",
+          "windows-design-shell",
+          "below-the-aqua-minimum",
+          "windows-gate-harness",
+          "windows-engine-stand-ins-and-named-mutex",
+          "local-engine-windows-only",
+          "windows-cmd-shell",
+          "windows-dialog-containment"
+        ]
+      },
+      "win32": {
+        "nodes": {
+          "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[dangling]": "posix-venv-interpreter-links",
+          "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[link-elsewhere]": "posix-venv-interpreter-links",
+          "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[linked-bin]": "posix-venv-interpreter-links",
+          "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[plain-file]": "posix-venv-interpreter-links",
+          "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[uv-link]": "posix-venv-interpreter-links"
+        }
+      }
+    }
   },
   "inventory": {
     "minimum_ordinary": 13000,

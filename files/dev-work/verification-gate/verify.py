@@ -718,6 +718,9 @@ def load_policy(path: Path | None = None) -> dict:
                         or any(not isinstance(nodeid, str) or not nodeid for nodeid in nodeids)
                         or len(set(nodeids)) != len(nodeids)):
                     raise PolicyError(f"{path.name}: skip rule {rule['id']} needs a nonempty list of unique node IDs")
+    exclusion_problems = coverage_model.platform_exclusion_problems(policy)
+    if exclusion_problems:
+        raise PolicyError(f"{path.name}: {'; '.join(exclusion_problems[:5])}")
     return policy
 
 
@@ -1541,9 +1544,12 @@ class GateRun:
                 required_tools=list(policy.get("required_tools", [])))
             if reviewed_required:
                 problems.append(f"schema {coverage.get('schema_version', 1)}: a reviewed inventory is schema 2 or later")
+        # v0.9.0 P04-B/C-R5-B1: satisfaction is judged on this platform; only what the policy explicitly declares inapplicable here is set
+        # aside, and a feature with nothing applicable here earns nothing.
         self.coverage_result = coverage_model.evaluate(
             coverage, scenarios=scenarios, passed_tests=passed, passed_scenarios=passed_scenarios, collected=collected,
-            required_tools=list(policy.get("required_tools", [])), qualification_scenarios=SCENARIO_NAMES)
+            required_tools=list(policy.get("required_tools", [])), qualification_scenarios=SCENARIO_NAMES,
+            exclusions=coverage_model.platform_exclusions(self.policy, sys.platform))
         result = self.coverage_result
         result.problems = problems
         (self.directory / "coverage-report.md").write_text("\n".join(coverage_model.report_lines(result)) + "\n", encoding="utf-8", newline="\n")
@@ -1562,12 +1568,20 @@ class GateRun:
             return
         # A blocked journey is reported as blocked by its own check, and what it would have satisfied stays visible in the report. Only a
         # run whose acceptance stage passed can be held to having satisfied everything.
-        unsatisfied = result.unsatisfied if self.acceptance is not None and self.acceptance.status == "PASS" else []
+        judged = self.acceptance is not None and self.acceptance.status == "PASS"
+        unsatisfied = result.unsatisfied if judged else []
         failing = [*([] if reviewed_required else problems), *(f"required but not satisfied in this full run: {item}" for item in unsatisfied[:20])]
         pending = ", ".join(f"{kind} {len(items)}" for kind, items in sorted(result.release_pending.items())) or "none"
-        self.check("coverage", "FAIL" if failing else "PASS", "; ".join(failing[:8]) if failing else
+        # What this run could not be held to stays visible (v0.9.0 P04-B/C-R5-B1); the verdict and its precedence are unchanged.
+        platform = (f"; on {result.platform} {result.inapplicable_items} routine item(s) of {len(result.platform_exclusions)} entries are "
+                    f"inapplicable by explicit policy and {len(result.platform_inapplicable)} entries have none applicable here "
+                    "(owed by the other platform's full run of the same source)") if result.platform_exclusions else ""
+        not_judged = "" if judged else (
+            f"; satisfaction not judged because acceptance did not pass: {len(result.unsatisfied)} required entries unsatisfied here"
+            + (f" ({', '.join(result.unsatisfied[:5])}{', ...' if len(result.unsatisfied) > 5 else ''})" if result.unsatisfied else ""))
+        self.check("coverage", "FAIL" if failing else "PASS", "; ".join(failing[:8]) + platform if failing else
                    f"{result.mapped_required} of {result.required} required entries mapped and {result.satisfied_required} satisfied here; "
-                   f"{len(result.unmapped_required)} with no routine evidence; release-pending: {pending}")
+                   f"{len(result.unmapped_required)} with no routine evidence; release-pending: {pending}{platform}{not_judged}")
 
     def check_later_requirements(self) -> None:
         for item in self.policy.get("later_phase_requirements", []):

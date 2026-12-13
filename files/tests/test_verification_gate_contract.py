@@ -2008,6 +2008,58 @@ def test_a_sound_mapping_is_satisfied_by_what_really_ran(tree):
     assert (outcome.directory / "coverage-report.md").is_file()
 
 
+_ELSEWHERE = "files/tests/test_platform.py::test_elsewhere"
+
+
+def _with_other_platform_evidence(tree, exclusive: dict | None) -> None:
+    """A feature with this platform's evidence and an item that skips here under a pattern-only rule of this platform's skip policy."""
+    _with_runner(tree)
+    policy = tree.policy()
+    policy["skip_policy"][sys.platform] = [{"id": "other-platform-only", "pattern": "^other platform only$", "max": 1}]
+    if exclusive is not None:
+        policy["coverage"]["platform_exclusive"] = exclusive
+    tree.write_policy(policy)
+    tree.write("files/tests/test_platform.py", """\
+        import pytest
+        def test_here():
+            pass
+        def test_elsewhere():
+            pytest.skip('other platform only')
+        """)
+    _with_feature(tree, [{"kind": "behavior", "test": "files/tests/test_platform.py::test_here"},
+                         {"kind": "behavior", "test": _ELSEWHERE}, *_MAPPED])
+
+
+def test_only_evidence_the_policy_declares_inapplicable_here_is_set_aside_by_a_full_run(tree):
+    """v0.9.0 P04-B/C-R5-B1, through the real gate on this platform. The control: an approved skip alone excuses nothing, so the full run
+    whose acceptance passed fails coverage on it. Declared platform-exclusive, the same item is set aside, with its basis, and the run passes."""
+    _with_other_platform_evidence(tree, None)
+    blind = tree.full()
+    assert blind.code == 1 and blind.check("skips")["status"] == "PASS" and blind.check("acceptance")["status"] == "PASS", blind
+    assert "required but not satisfied in this full run: ACT.MP3.X" in blind.check("coverage")["detail"], blind
+    _with_other_platform_evidence(tree, {sys.platform: {"nodes": {_ELSEWHERE: "other-platform-only"}}})
+    outcome = tree.full()
+    assert outcome.code == 0, outcome
+    coverage = outcome.results["coverage"]
+    assert coverage["platform"] == sys.platform and coverage["unsatisfied"] == [] and coverage["satisfied_required"] == 1
+    assert coverage["platform_exclusions"] == {"ACT.MP3.X": [f"skip_policy.{sys.platform}:other-platform-only"]}
+    assert f"on {sys.platform} 1 routine item(s) of 1 entries are inapplicable by explicit policy" in outcome.check("coverage")["detail"]
+
+
+def test_coverage_stays_visible_when_acceptance_fails_and_the_verdict_precedence_is_kept(tree):
+    """A run whose acceptance failed is not held to coverage (unchanged), but what it left unsatisfied is still shown."""
+    _with_runner(tree, {"entry": {"status": "FAIL", "reason": "the output never appeared",
+                                  "checks": [{"name": "output", "ok": False, "detail": "missing"}]}})
+    _with_feature(tree, _MAPPED)
+    outcome = tree.full()
+    assert outcome.code == 1 and outcome.check("acceptance")["status"] == "FAIL", outcome
+    check = outcome.check("coverage")
+    assert check["status"] == "PASS", "acceptance's own failure decides the run; coverage is not judged on it"
+    assert "satisfaction not judged because acceptance did not pass: 1 required entries unsatisfied here (ACT.MP3.X)" in check["detail"]
+    assert outcome.results["coverage"]["unsatisfied"] == ["ACT.MP3.X"]
+    assert "## Required, not satisfied in this run" in (outcome.directory / "coverage-report.md").read_text(encoding="utf-8")
+
+
 def test_a_baseline_an_agent_approved_stops_the_run_and_a_run_never_writes_one(tree):
     _with_runner(tree)
     approved = tree.gate / "baselines" / "approved.json"

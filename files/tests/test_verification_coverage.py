@@ -13,7 +13,7 @@ import sys
 
 import pytest
 
-from gate_locator import GATE_DIR, REPO_ROOT
+from gate_locator import GATE_DIR, REPO_ROOT, load_gate
 
 sys.path.insert(0, str(GATE_DIR))
 from helpers import coverage_model as model  # noqa: E402
@@ -326,3 +326,175 @@ def test_the_real_policy_requires_a_complete_journey_for_each_tool():
     assert acceptance["required_tools"] == list(model.SIX_TOOLS)
     assert len(acceptance["required_scenarios"]) >= 40
     assert acceptance["optional_scenarios"] == ["tts.kokoro-local"], "an optional scenario needs a declared applicability rule; do not widen this quietly"
+
+
+# --------------------------------------------------------------------------- #
+# Platform applicability (v0.9.0 P04-B/C-R5-B1): only what the policy explicitly declares inapplicable on a platform is set aside
+# --------------------------------------------------------------------------- #
+WIN_NODE = "files/tests/test_x.py::test_windows_mechanics"
+MAC_NODE = "files/tests/test_x.py::test_macos_link[uv-link]"
+DEFERRED_NODE = "files/tests/test_x.py::test_deferred_build"
+GENERIC_NODE = "files/tests/test_x.py::test_generic_skip"
+MISSING_NODE = "files/tests/test_x.py::test_never_collected"
+EXCLUSIVE = {"darwin": {"rules": ["windows-mechanics"]}, "win32": {"nodes": {MAC_NODE: "posix-only"}}}
+
+
+def _platform_policy(exclusive=EXCLUSIVE) -> dict:
+    return {"skip_policy": {
+        "win32": [{"id": "posix-only", "pattern": "^macOS only$", "why": "the POSIX link rule", "max": 9}],
+        "darwin": [{"id": "windows-mechanics", "pattern": "^Windows mechanics$", "why": "Windows only", "max": 9, "nodeids": [WIN_NODE]},
+                   {"id": "build-deferred", "pattern": "^deferred$", "why": "deferred to a later phase", "max": 9, "nodeids": [DEFERRED_NODE]},
+                   # Its reason text says Windows only, yet no classification names it: the text must not make it inapplicable.
+                   {"id": "generic", "pattern": "^approved$", "why": "Windows only, never on macOS", "max": 9, "nodeids": [GENERIC_NODE]}]},
+            "acceptance": {"darwin_map": {"control.only": {"class": "not-applicable", "reason_id": "windows-input-harness"},
+                                          "mp3.journey": {"class": "automated"}}},
+            "coverage": {"require_reviewed_inventory": True, **({"platform_exclusive": exclusive} if exclusive is not None else {})}}
+
+
+def _judge(platform, *features, passed=(), scenarios=("mp3.journey",), policy=None):
+    exclusions = model.platform_exclusions(policy or _platform_policy(), platform) if platform else None
+    return model.evaluate(_inventory(*features), scenarios=SCENARIOS, passed_tests={TEST_ID, *passed},
+                          passed_scenarios=set(scenarios), exclusions=exclusions)
+
+
+def _behaviour(*nodes) -> list[dict]:
+    return [{"kind": "behavior", "test": node} for node in nodes]
+
+
+def test_platform_the_no_change_control_judges_every_routine_item_as_before():
+    """Without exclusions nothing is set aside: the mixed feature needs both platforms' nodes in one run, exactly as before R5-B1."""
+    mixed = _feature("ACT.MIXED", "shared", *_behaviour(WIN_NODE, MAC_NODE))
+    result = _judge(None, mixed, passed=(WIN_NODE,))
+    assert result.unsatisfied == ["ACT.MIXED"] and result.platform is None
+    assert result.platform_inapplicable == [] and result.inapplicable_items == 0 and result.platform_exclusions == {}
+    assert _judge(None, mixed, passed=(WIN_NODE, MAC_NODE)).unsatisfied == []
+
+
+def test_a_mixed_platform_feature_is_satisfied_by_each_platforms_own_applicable_evidence():
+    """ACT.SETUP.VENV-HEALTH's shape: Windows evidence plus macOS-only parameters under a pattern-only win32 rule."""
+    mixed = _feature("ACT.MIXED", "shared", *_behaviour(WIN_NODE, MAC_NODE))
+    windows = _judge("win32", mixed, passed=(WIN_NODE,))
+    assert windows.unsatisfied == [] and windows.satisfied_required == 7
+    assert windows.platform_exclusions == {"ACT.MIXED": ["skip_policy.win32:posix-only"]} and windows.inapplicable_items == 1
+    assert _judge("win32", mixed).unsatisfied == ["ACT.MIXED"], "an applicable item that did not pass is never excused"
+    mac = _judge("darwin", mixed, passed=(MAC_NODE,))
+    assert mac.unsatisfied == [] and mac.platform_exclusions == {"ACT.MIXED": ["skip_policy.darwin:windows-mechanics"]}
+    wrong_platform = _judge("darwin", mixed, passed=(WIN_NODE,))
+    assert wrong_platform.unsatisfied == ["ACT.MIXED"], "an inapplicable item's pass earns nothing"
+    items = next(row for row in wrong_platform.features if row["id"] == "ACT.MIXED")["verifications"]
+    assert [(item["test"], item["satisfied"], item.get("inapplicable")) for item in items] == [
+        (WIN_NODE, False, "skip_policy.darwin:windows-mechanics"), (MAC_NODE, False, None)], "nor is it shown as satisfied"
+
+
+def test_a_feature_with_no_applicable_item_is_platform_inapplicable_and_earns_no_credit():
+    only_windows = _feature("ACT.ONLY-WINDOWS", "shared", *_behaviour(WIN_NODE))
+    base = _judge("darwin")
+    mac = _judge("darwin", only_windows, passed=(WIN_NODE,))
+    assert mac.platform_inapplicable == ["ACT.ONLY-WINDOWS"] and mac.unsatisfied == []
+    assert mac.satisfied_required == base.satisfied_required and mac.release_satisfied_required == base.release_satisfied_required
+    assert mac.required == base.required + 1 and mac.mapped_required == base.mapped_required + 1
+    row = next(row for row in mac.features if row["id"] == "ACT.ONLY-WINDOWS")
+    assert row["satisfied"] is False and row["platform_inapplicable"] is True
+    assert mac.record()["platform_inapplicable"] == ["ACT.ONLY-WINDOWS"] and mac.record()["platform"] == "darwin"
+    windows = _judge("win32", only_windows, passed=(WIN_NODE,))
+    assert windows.platform_inapplicable == [] and windows.unsatisfied == [] and windows.satisfied_required == base.satisfied_required + 1
+    assert _judge("win32", only_windows).unsatisfied == ["ACT.ONLY-WINDOWS"]
+
+
+def test_only_a_journey_the_platform_map_classes_not_applicable_is_set_aside():
+    harness = _feature("ACT.HARNESS", "shared", {"kind": "behavior", "test": TEST_ID}, {"kind": "control", "scenario": "control.only"})
+    mac = _judge("darwin", harness)
+    assert mac.unsatisfied == [] and mac.platform_exclusions == {"ACT.HARNESS": ["acceptance.darwin_map:windows-input-harness"]}
+    assert _judge("win32", harness).unsatisfied == ["ACT.HARNESS"], "Windows has no not-applicable map: every journey applies"
+    journey = _feature("ACT.JOURNEY", "shared", {"kind": "native", "scenario": "mp3.journey"})
+    missing = _judge("darwin", journey, scenarios=())
+    assert "ACT.JOURNEY" in missing.unsatisfied and missing.platform_exclusions == {}, "an automated darwin journey applies"
+
+
+def test_applicable_failed_missing_generically_skipped_and_deferred_evidence_stays_unsatisfied():
+    """None of these is declared inapplicable, so only a pass would do: a failed node, one never collected, a node under an approved
+    skip whose reason says Windows only, and a node under a deferral."""
+    features = [_feature(identity, "shared", *_behaviour(node)) for identity, node in
+                (("ACT.FAILED", "files/tests/test_x.py::test_failed"), ("ACT.MISSING", MISSING_NODE),
+                 ("ACT.GENERIC", GENERIC_NODE), ("ACT.DEFERRED", DEFERRED_NODE))]
+    for platform in ("darwin", "win32"):
+        result = _judge(platform, *features)
+        assert result.unsatisfied == ["ACT.FAILED", "ACT.MISSING", "ACT.GENERIC", "ACT.DEFERRED"], platform
+        assert result.platform_inapplicable == [] and result.platform_exclusions == {}, platform
+    declared = _platform_policy({"darwin": {"rules": ["windows-mechanics", "generic"]}})
+    assert "ACT.GENERIC" not in _judge("darwin", *features, policy=declared).unsatisfied, \
+        "the control: the explicit classification, and nothing else, sets the item aside"
+
+
+def test_the_report_and_record_show_the_platform_exclusions_and_what_stays_unsatisfied():
+    result = _judge("darwin", _feature("ACT.MIXED", "shared", *_behaviour(WIN_NODE, MAC_NODE)),
+                    _feature("ACT.ONLY-WINDOWS", "shared", *_behaviour(WIN_NODE)), _feature("ACT.DEFERRED", "shared", *_behaviour(DEFERRED_NODE)),
+                    passed=(MAC_NODE,))
+    text = "\n".join(model.report_lines(result))
+    assert "Platform judged: **darwin**" in text and "inapplicable here: **2** in 2 entries" in text
+    assert "## Required, not satisfied in this run" in text and "- `ACT.DEFERRED`" in text
+    assert "## Not applicable on darwin, by explicit policy" in text
+    assert "- `ACT.ONLY-WINDOWS`: no routine item applies here; basis skip_policy.darwin:windows-mechanics" in text
+    assert "- `ACT.MIXED`: its other routine items apply; basis skip_policy.darwin:windows-mechanics" in text
+    assert f"behavior:{WIN_NODE} (not applicable on darwin: skip_policy.darwin:windows-mechanics)" in text
+    assert "| `ACT.ONLY-WINDOWS` | shared | True | not applicable on darwin |" in text
+    record = result.record()
+    assert record["inapplicable_items"] == 2 and record["unsatisfied"] == ["ACT.DEFERRED"]
+    assert record["platform_exclusions"] == {"ACT.MIXED": ["skip_policy.darwin:windows-mechanics"],
+                                             "ACT.ONLY-WINDOWS": ["skip_policy.darwin:windows-mechanics"]}
+
+
+def test_the_exclusion_policy_is_explicit_and_checked():
+    assert model.platform_exclusion_problems(_platform_policy()) == [], "the control"
+    assert model.platform_exclusion_problems(_platform_policy(None)) == [], "no classification is no exclusion"
+    for exclusive, needle in (
+            ({"darwin": {"rules": ["no-such-rule"]}}, "'no-such-rule' is no darwin skip rule"),
+            ({"win32": {"rules": ["posix-only"]}}, "posix-only names no exact node ids"),
+            ({"darwin": {"nodes": {WIN_NODE: "windows-mechanics"}}}, "list the rule under rules instead"),
+            ({"win32": {"nodes": {"test_x.py": "posix-only"}}}, "is not an exact test id"),
+            ({"win32": {"nodes": {MAC_NODE: "nowhere"}}}, "'nowhere', which is no win32 skip rule"),
+            ({"darwin": {"journeys": ["control.only"]}}, "only ['rules', 'nodes'] are known"),
+            ({"linux": {"rules": []}}, "'linux' has no skip policy"),
+            ({"darwin": {"rules": ["windows-mechanics", "windows-mechanics"]}}, "unique skip rule ids"),
+            (["darwin"], "must map platforms")):
+        assert any(needle in problem for problem in model.platform_exclusion_problems(_platform_policy(exclusive))), (exclusive, needle)
+
+
+def test_the_gate_refuses_a_policy_whose_exclusions_are_unsound(tmp_path):
+    verify = load_gate("act_verify_coverage_policy")
+    _, policy = _real()
+    target = tmp_path / "verification.json"
+    target.write_text(json.dumps(policy), encoding="utf-8")
+    assert verify.load_policy(target)["coverage"]["platform_exclusive"] == policy["coverage"]["platform_exclusive"], "the control"
+    policy["coverage"]["platform_exclusive"]["darwin"]["rules"].append("m4b-continuous-darwin-build-deferr")
+    target.write_text(json.dumps(policy), encoding="utf-8")
+    with pytest.raises(verify.PolicyError, match="is no darwin skip rule"):
+        verify.load_policy(target)
+
+
+#: The darwin skip rules the real policy declares platform-exclusive. Each names exact node ids, and its own text says the mechanism is
+#: Windows' and (where one exists) where its macOS counterpart is tested natively.
+DARWIN_EXCLUSIVE = {"windows-process-and-job-mechanics", "windows-filesystem-mechanics", "windows-launch-layout", "windows-design-shell",
+                    "below-the-aqua-minimum", "windows-gate-harness", "windows-engine-stand-ins-and-named-mutex", "local-engine-windows-only",
+                    "windows-cmd-shell", "windows-dialog-containment"}
+VENV_HEALTH_MACOS = "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python"
+
+
+def test_the_real_policy_declares_only_platform_exclusive_evidence_and_keeps_deferrals_owed():
+    coverage, policy = _real()
+    assert model.platform_exclusion_problems(policy) == []
+    declared = policy["coverage"]["platform_exclusive"]
+    assert set(declared["darwin"]["rules"]) == DARWIN_EXCLUSIVE and set(declared["darwin"]) == {"rules"}
+    assert declared["win32"] == {"nodes": {f"{VENV_HEALTH_MACOS}[{case}]": "posix-venv-interpreter-links"
+                                           for case in ("dangling", "link-elsewhere", "linked-bin", "plain-file", "uv-link")}}
+    # A deferral is owed evidence, never inapplicable: the deferred macOS build's proofs and the open work-area gap (ACT72-076).
+    darwin = {rule["id"]: rule for rule in policy["skip_policy"]["darwin"]}
+    for owed in ("m4b-continuous-darwin-build-deferred", "work-area-recovery-windows-only"):
+        assert owed in darwin and owed not in declared["darwin"]["rules"], owed
+    mac = model.platform_exclusions(policy, "darwin")
+    deferred = set(darwin["m4b-continuous-darwin-build-deferred"]["nodeids"])
+    mapped = {item["test"] for feature in coverage["features"] for item in model.routine_of(feature) if item["kind"] == "behavior"}
+    assert len(deferred & mapped) == 16 and not deferred & set(mac["tests"]), "the 16 mapped deferred nodes stay owed on macOS"
+    not_applicable = {key for key, entry in policy["acceptance"]["darwin_map"].items() if entry["class"] == "not-applicable"}
+    assert set(mac["scenarios"]) == not_applicable and len(not_applicable) == 7
+    assert model.platform_exclusions(policy, "win32")["scenarios"] == {}, "every journey applies on Windows"
