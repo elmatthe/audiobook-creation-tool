@@ -274,7 +274,12 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
   choice (it is never inferred from pytest) and every later sync keeps it. The gate's one pytest pin is the `dev` dependency
   group of the base `env/pyproject.toml` (`verify.py` `_pinned_pytest`, the interpreter preflight). Since v0.8.2 Phase 5C the
   `deps` check holds every uv project (the root and each registered engine's under `scripts/tts/engines/`) to exact pins and
-  runs `uv lock --check --offline` through the copy's own uv. Since Phase 6 there is no switch for it: only a tree that
+  runs `uv lock --check --offline` through the copy's own uv. Since v0.9.0 P04-E3 those uv processes get a fresh, empty
+  private cache inside the check's own uv operation folder (`env/uv/t/<id>/cache`, removed with it; a killed check's is
+  cleared like any gone operation's), never the copy's package cache `env/cache/uv`: on an interpreter-cache miss (after
+  an OS update re-keys it; HOME-PC's cache holds such entries from 2026-12-09 and 2026-12-11) uv wrote there, and the
+  session guard failed focused `3c29` for it. The check needs no package from a cache and passes offline from an empty
+  one; setup and repair keep `env/cache/uv`. Since Phase 6 there is no switch for it: only a tree that
   declares itself a synthetic gate fixture (`helpers/routine_context.py`), which has no uv, reports the check as not run;
   a real checkout always runs it. The frozen v0.8.1 requirement files are retired; `tests/runtime/test_dependency_locks.py`
   pins each project's qualified set (count and digest per platform) and the app's own lock reader against an independent

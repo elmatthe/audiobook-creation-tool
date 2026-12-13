@@ -48,7 +48,7 @@ The gates of a full run, always in this order and all of them even after a failu
             with it. In a full run only, the tests that declare a heavyweight effect (ACT_EFFECTS) are granted the effects
             the plan declares (tests/support/routine_effects.py GRANTED_ENV); no routine run is.
   deps      every uv project (the base and each engine's own) declares only exact pins, and uv lock --check (offline,
-            the copy's own uv) proves each uv.lock matches its pyproject.toml.
+            the copy's own uv, a private empty uv cache, never env/cache) proves each uv.lock matches its pyproject.toml.
   docs      Changelog.md and Briefing.md are de-templated, with a real version entry.
   docnames  md-instructions/ holds the five canonical documents under their exact names and nothing else (active plans
             live in files/plans/).
@@ -255,9 +255,16 @@ def _project_name(project: Path) -> str:
         return str(project)
 
 
+#: v0.9.0 P04-E3: the folder, inside the ``deps`` check's own uv operation scratch (``env/uv/t/<id>/``), that serves as
+#: its private uv cache instead of the copy's ``env/cache/uv``.
+DEPS_UV_CACHE = "cache"
+
+
 def check_requirements(projects: list | None = None) -> tuple[str, bool, str]:
     """Every uv project (the base and each engine's own) declares only exact pins, and its ``uv.lock`` matches its
-    ``pyproject.toml`` (``uv lock --check --offline`` through ``shared/uv_runner.py``: no network, nothing written).
+    ``pyproject.toml`` (``uv lock --check --offline`` through ``act.runtime.env.uv``: no network, and since v0.9.0
+    P04-E3 nothing written outside the check's own uv operation folder, whose private empty cache
+    (:data:`DEPS_UV_CACHE`) replaces the copy's package cache ``env/cache/uv`` for these uv processes).
 
     v0.8.2 Phase 5C replaced the check of ``scripts/requirements.txt`` against its hash lock; Phase 6 retired those files.
     The lock check is not run only for a declared synthetic gate fixture (``helpers/routine_context.synthetic_fixture``:
@@ -298,20 +305,33 @@ def check_requirements(projects: list | None = None) -> tuple[str, bool, str]:
         return _fail("deps", f"the pinned uv is not installed in this copy ({problem}); start Setup_and_Run once")
     stale: list[str] = []
     flags = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if sys.platform == "win32" else {}
-    with uv_runner.Operation(REPO_ROOT) as operation:
-        env = uv_runner.environment(REPO_ROOT, operation, offline=True)
-        for project in projects:
-            name = _project_name(project)
-            command = uv_runner.lock_command(REPO_ROOT, check=True, project=project) + ["--offline"]
-            try:
-                proc = subprocess.run(command, env=env, capture_output=True, text=True, encoding="utf-8",
-                                      errors="replace", timeout=120, stdin=subprocess.DEVNULL, **flags)
-            except (OSError, subprocess.TimeoutExpired) as exc:
-                stale.append(f"{name}: uv could not check it ({exc})")
-                continue
-            if proc.returncode != 0:
-                lines = [line.strip() for line in (proc.stderr + proc.stdout).splitlines() if line.strip()]
-                stale.append(f"{name}: {lines[-1] if lines else f'exit {proc.returncode}'}")
+    try:
+        with uv_runner.Operation(REPO_ROOT) as operation:
+            env = uv_runner.environment(REPO_ROOT, operation, offline=True)
+            # v0.9.0 P04-E3: the check never uses the copy's package cache (env/cache/uv, the owner's repair
+            # cache). On an interpreter-cache miss -- after an OS update re-keys it, measured twice on HOME-PC -- uv
+            # writes there. The lock check needs no package from any cache (offline, it passes from an empty one),
+            # so it gets a fresh empty cache inside its own uv operation folder, removed with that folder when the
+            # check ends (a killed check's is cleared like any gone operation's, uv_runner.clear_stale_scratch).
+            # Setup and repair keep env/cache/uv.
+            isolated = operation.path / DEPS_UV_CACHE
+            isolated.mkdir()
+            env["UV_CACHE_DIR"] = str(isolated)
+            for project in projects:
+                name = _project_name(project)
+                command = uv_runner.lock_command(REPO_ROOT, check=True, project=project) + ["--offline"]
+                try:
+                    proc = subprocess.run(command, env=env, capture_output=True, text=True, encoding="utf-8",
+                                          errors="replace", timeout=120, stdin=subprocess.DEVNULL, **flags)
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    stale.append(f"{name}: uv could not check it ({exc})")
+                    continue
+                if proc.returncode != 0:
+                    lines = [line.strip() for line in (proc.stderr + proc.stdout).splitlines() if line.strip()]
+                    stale.append(f"{name}: {lines[-1] if lines else f'exit {proc.returncode}'}")
+    except (uv_runner.TargetRefused, OSError) as exc:  # v0.9.0 P04-E3: before any uv process; never a pass
+        return _fail("deps", f"uv.lock was not checked: the check's own uv operation folder or private cache could "
+                             f"not be made ({exc})")
     if stale:
         return _fail("deps", "uv.lock does not match pyproject.toml: " + "; ".join(stale[:5]))
     return _pass("deps", f"{len(projects)} uv projects exactly pinned; every uv.lock matches its pyproject.toml "

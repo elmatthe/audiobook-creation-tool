@@ -700,6 +700,159 @@ def test_the_real_non_pytest_gates_are_recorded_exactly_as_they_report(monkeypat
         assert (recorded[name]["status"] == "PASS", recorded[name]["detail"], recorded[name]["exit_status"]) == (ok, detail, None)
 
 
+# --------------------------------------------------------------------------- #
+# The deps check's uv cache (v0.9.0 P04-E3: Windows routine deps uv-cache isolation)
+# --------------------------------------------------------------------------- #
+def _tree_facts(root: Path) -> dict:
+    """Every entry under *root*: relative name -> (kind, size, mtime_ns). The copy's package cache is compared whole."""
+    facts = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        for name in dirnames + filenames:
+            path = Path(dirpath) / name
+            st = path.lstat()
+            facts[path.relative_to(root).as_posix()] = ("d" if path.is_dir() else "f", st.st_size, st.st_mtime_ns)
+    return facts
+
+
+def _deps_stand_in(module, outcome: str, seen: list):
+    """``module.subprocess`` for ``check_requirements``: each uv call records what it was given, writes into the cache it
+    was given (as uv does on an interpreter-cache miss), then ends as *outcome* says."""
+    def run(command, **kwargs):
+        env = kwargs["env"]
+        cache = Path(env["UV_CACHE_DIR"])
+        seen.append({"command": list(command), "cache": cache, "existed_empty": cache.is_dir() and not any(cache.iterdir()),
+                     "offline": env.get("UV_OFFLINE"), "python_cache": Path(env["UV_PYTHON_CACHE_DIR"])})
+        (cache / "interpreter-v6" / "bucket").mkdir(parents=True, exist_ok=True)
+        (cache / "interpreter-v6" / "bucket" / f"{len(seen)}.msgpack").write_bytes(b"\x80")
+        if outcome == "uv-fails":
+            return subprocess.CompletedProcess(command, 2, "", "error: The lockfile needs to be updated\n")
+        if outcome == "cannot-start":
+            raise OSError("uv could not be started")
+        if outcome == "interrupted":
+            raise KeyboardInterrupt
+        return subprocess.CompletedProcess(command, 0, "", "Resolved 1 package\n")
+
+    return types.SimpleNamespace(run=run, DEVNULL=subprocess.DEVNULL, TimeoutExpired=subprocess.TimeoutExpired,
+                                 CREATE_NO_WINDOW=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+@pytest.mark.parametrize("outcome", ["passes", "uv-fails", "cannot-start", "interrupted"])
+def test_the_deps_check_gives_uv_a_private_empty_cache_and_removes_it_whatever_happens(monkeypatch, tmp_path, outcome):
+    """Every ``uv lock --check --offline`` of the deps check is given one fresh, empty cache inside the check's own uv
+    operation folder -- never the copy's package cache ``env/cache/uv``, never an inherited ``UV_CACHE_DIR`` -- and that
+    folder is gone when the check ends: passed, failed (still FAIL, never a pass), unable to start uv, or interrupted.
+    (A check killed outright leaves its operation folder, which ``uv_runner.clear_stale_scratch`` clears like any gone
+    operation's: ``test_uv_provisioning.py``.)"""
+    from act.runtime.env import uv as uv_runner
+
+    module = load_gate("act_verify_evidence_deps_cache")
+    root = module.REPO_ROOT
+    if uv_runner.uv_problem(root):
+        assert module.check_requirements()[1] is False  # no pinned uv: refused before any uv process or folder
+        return
+    inherited = tmp_path / "inherited-uv-cache"
+    monkeypatch.setenv("UV_CACHE_DIR", str(inherited))
+    monkeypatch.setenv("UV_NO_CACHE", "0")
+    seen: list = []
+    monkeypatch.setattr(module, "subprocess", _deps_stand_in(module, outcome, seen))
+    scratch = uv_runner.scratch_root(root)
+    scratch_before = sorted(os.listdir(scratch)) if scratch.is_dir() else None
+    owner_cache = uv_runner.cache_dir(root)
+    owner_before = _tree_facts(owner_cache)
+    if outcome == "interrupted":
+        with pytest.raises(KeyboardInterrupt):
+            module.check_requirements()
+    else:
+        name, ok, detail = module.check_requirements()
+        assert name == "deps" and ok is (outcome == "passes"), detail
+        if outcome == "uv-fails":
+            assert "uv.lock does not match" in detail and "needs to be updated" in detail
+        elif outcome == "cannot-start":
+            assert "uv could not check it" in detail
+    projects = module.uv_projects()
+    assert len(seen) == (1 if outcome == "interrupted" else len(projects))
+    caches = {row["cache"] for row in seen}
+    assert len(caches) == 1
+    cache = caches.pop()
+    assert cache.name == module.DEPS_UV_CACHE and cache.parent.parent == scratch
+    assert cache.parent == seen[0]["python_cache"].parent, "the operation's own folder"
+    assert seen[0]["existed_empty"] and all(row["offline"] == "1" and "--offline" in row["command"] for row in seen)
+    assert os.path.normcase(str(cache)) not in {os.path.normcase(str(owner_cache)), os.path.normcase(str(inherited))}
+    assert not cache.parent.exists(), "the operation folder and its cache are removed"
+    assert (sorted(os.listdir(scratch)) if scratch.is_dir() else None) == scratch_before
+    assert not inherited.exists()
+    assert _tree_facts(owner_cache) == owner_before
+
+
+def test_a_deps_check_that_cannot_make_its_own_folder_fails_before_any_uv_process(monkeypatch):
+    """A tooling folder reached through a link (``uv_runner.tooling_problem``) refuses the operation before anything is
+    created: the check reports FAIL -- never a pass, never a crash of the gate -- starts no uv and makes no folder."""
+    from act.runtime.env import uv as uv_runner
+
+    module = load_gate("act_verify_evidence_deps_refused")
+    root = module.REPO_ROOT
+    if uv_runner.uv_problem(root):
+        assert module.check_requirements()[1] is False
+        return
+    seen: list = []
+    monkeypatch.setattr(module, "subprocess", _deps_stand_in(module, "passes", seen))
+    monkeypatch.setattr(uv_runner, "tooling_problem", lambda r: f"{uv_runner.scratch_root(r)} is reached through a link")
+    scratch = uv_runner.scratch_root(root)
+    before = sorted(os.listdir(scratch)) if scratch.is_dir() else None
+    name, ok, detail = module.check_requirements()
+    assert (name, ok) == ("deps", False) and "was not checked" in detail and "through a link" in detail, detail
+    assert seen == [] and (sorted(os.listdir(scratch)) if scratch.is_dir() else None) == before
+
+
+def test_setup_and_repair_keep_the_copy_s_package_cache(tmp_path):
+    """The isolation is the deps check's alone: production installation and repair still name ``env/cache/uv``."""
+    from act.runtime.env import uv as uv_runner
+
+    root = tmp_path / "ACT"
+    with uv_runner.Operation(root) as operation:
+        assert uv_runner.environment(root, operation)["UV_CACHE_DIR"] == str(uv_runner.cache_dir(root))
+        assert uv_runner.environment(root, operation, offline=True)["UV_CACHE_DIR"] == str(uv_runner.cache_dir(root))
+    source = GATE_PATH.read_text(encoding="utf-8")
+    check = source[source.index("def check_requirements("):source.index("\ndef ", source.index("def check_requirements("))]
+    assert 'env["UV_CACHE_DIR"] = str(isolated)' in check and "uv_runner.Operation(REPO_ROOT)" in check
+
+
+def test_the_real_deps_check_never_changes_the_copy_s_uv_cache(monkeypatch):
+    """Native: the real check with the copy's pinned uv. uv writes its interpreter cache into the private cache it is
+    given (always a miss there), the check passes as before, and the copy's whole ``env/cache`` -- package cache and
+    archive mirror -- has the same entries, sizes and modification times afterwards; no operation folder is left."""
+    from act.runtime.env import uv as uv_runner
+
+    module = load_gate("act_verify_evidence_deps_real")
+    root = module.REPO_ROOT
+    if uv_runner.uv_problem(root):
+        assert module.check_requirements()[1] is False
+        return
+    real_run, observed = subprocess.run, []
+
+    def observing(command, **kwargs):
+        result = real_run(command, **kwargs)
+        cache = Path(kwargs["env"]["UV_CACHE_DIR"])
+        observed.append((cache, sorted(p.relative_to(cache).as_posix() for p in cache.rglob("*")), result.returncode))
+        return result
+
+    monkeypatch.setattr(module, "subprocess", types.SimpleNamespace(
+        run=observing, DEVNULL=subprocess.DEVNULL, TimeoutExpired=subprocess.TimeoutExpired,
+        CREATE_NO_WINDOW=getattr(subprocess, "CREATE_NO_WINDOW", 0)))
+    scratch = uv_runner.scratch_root(root)
+    scratch_before = sorted(os.listdir(scratch)) if scratch.is_dir() else None
+    owner = root / "env" / "cache"
+    before = _tree_facts(owner)
+    name, ok, detail = module.check_requirements()
+    assert (name, ok) == ("deps", True), detail
+    assert _tree_facts(owner) == before
+    assert len(observed) == len(module.uv_projects()) and {cache for cache, _, _ in observed} == {observed[0][0]}
+    cache, written, _ = observed[0]
+    assert cache.parent.parent == scratch and not cache.parent.exists()
+    assert any(entry.startswith("interpreter-v") for entry in written), written
+    assert (sorted(os.listdir(scratch)) if scratch.is_dir() else None) == scratch_before
+
+
 def test_a_tree_that_changes_during_the_run_cannot_pass(verify, fake_pytest, fake_repo, monkeypatch):
     use_child(monkeypatch, verify, fake_pytest, "touch", str(fake_repo / "tracked.txt"))
     code, target = run(verify)
