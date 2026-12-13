@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-13 — v0.9.0 P04-E4: P04-E3 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); its four corrections confirmed natively on macOS unchanged; the candidate pair of `069e99d` equals E1-E3 byte for byte; four findings proposed to planning and not corrected (help after `--` in the routine refusal, alias spellings of `files/releases` in the historical check, a linked `candidates` folder, a stale P04-E1 test expectation); Windows/macOS selector parity not claimed
 - 2026-12-13 — v0.9.0 P04-E3: P04-E2 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); the packager judges a commit's `clone_references.json` with the application's own authority (`omnivoice.runtime.load_references`, imported from the packager's checkout; a commit whose authority files differ is refused); `promote` refuses a version a checkout's historical `dist/` already holds (only for that checkout's `files/releases`; other `--dist` folders stay isolated); `release.py` and `generate_voice_samples.py` refuse routine execution themselves, and the packager's imported build and promotion write only inside a routine session's disposable roots; the gate's `deps` check gives uv a private empty cache in its own uv operation folder, never `env/cache/uv`
 - 2026-12-13 — v0.9.0 P04-E2: P04-E1 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); on POSIX the gate handles SIGTERM and SIGHUP as an interruption (its stage's tree stopped, INCOMPLETE `interrupted (SIGTERM|SIGHUP)`, exit 143/129; Ctrl-C unchanged; SIGKILL a documented limitation); equal archive bytes from different commits stay separate candidates; the packager's clone-reference completeness (D1), `promote`'s blindness to `dist/` (D2) and the dev tools' routine self-refusal are proposed corrections, not made
 - 2026-12-13 — v0.9.0 P04-E1: `config.toml` is `files/config/config.toml` (`act.core.config.CONFIG_RELATIVE`, `paths.CONFIG_FILE`; entry point still relative to the app folder; no migration); `release.py` and `generate_voice_samples.py` are developer tools in `files/dev-tools/`; the packager's closed allowlist is README, LICENSE, the configuration, `env/`'s six manifests and locks, the launcher and `src/act` (clone references required by the app's own list and SHA-256); candidates go to ignored `files/releases/`; `files/Dockerfile` removed; P04-D accepted with qualifications
@@ -167,6 +168,46 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-13 — v0.9.0 P04-E4 native macOS confirmation of P04-E3: the four corrections hold on macOS, the candidate pair reproduces byte for byte, four narrow findings go to planning uncorrected; P04-E3 accepted with qualifications as an intermediate assignment
+
+**Decision.**
+1. **P04-E3 (recorded from planning).** QUALIFIED PASS as an intermediate assignment; P04-E stays incomplete; overall
+   40%, P04 66.7%. Windows `8605` (FAIL) and `2982` (PASS, narrower) both stand; neither supersedes the other.
+2. **The four corrections are confirmed natively on macOS, unchanged.** The packager refuses every damaged reference list
+   before writing and judges committed bytes by its own checkout's authority; promotion refuses a version the
+   checkout's `dist/` holds (here the folder form `AudiobookTool-v0.8.2/`); both relocated tools refuse routine
+   execution (exit 2) and the imported packager writes only inside a routine session's disposable roots; the `deps`
+   check gives uv a private empty cache and never changes `env/cache/uv`. The candidate pair of `069e99d` equals E1's,
+   E2's and E3's byte for byte; its manifest keeps its own commit, tree and toolchain.
+3. **Findings for planning, not corrected here** (each has a bounded reproducer in `files/dev-work/p04e4m/`):
+   - the routine refusal treats `-h`/`--help` after `--` as a help request, so `generate_voice_samples.py heart -- -h`
+     is not refused (reached synthesis in an engine-less disposable copy); proposed: `data_only_shape` ignores tokens
+     after a standalone `--` for `anywhere`;
+   - the historical check is decided by the spelling of `--dist`: `Files/Releases` (case-insensitive volume) or a link
+     to the checkout's `files/releases` consults no `dist/`; proposed: decide on the resolved path, folder names
+     compared case-insensitively;
+   - a `candidates` folder that is a link out of a disposable root gets an empty `.building-*` folder before the
+     refusal (removed by the packager's cleanup); proposed: check the resolved `candidates` folder first;
+   - `test_macos_p5_first_run_choices.py` still expects the journeys' app copy to have no `files/`, stale since P04-E1
+     moved the configuration there (macOS-only; focused `2167` FAIL); proposed: expect exactly `files/config/config.toml`.
+4. **Selector parity.** The Windows `8605`/`2982` lists are not on HOME-MacOS. The macOS selection is reconstructed
+   from the gate's changed-router plan for the P04-E3 commits plus `ea9e`'s baseline, the reference-authority tests
+   and `test_speech_normalize.py` (47 selectors); exact parity is not claimed. `2167` (47) FAIL and `616e` (46, without
+   the stale-test module) PASS both stand.
+
+**Why.** The assignment confirms P04-E3 on the second platform without a new implementation; a confirmed defect is
+reported with its smallest correction for independent review rather than fixed. The comparison of loaded rules to files
+(B2) can be defeated only by changing the authority files inside one process between import and judging, which the
+release command does not do, so it is recorded as theoretical, not as a defect.
+
+**Consequences.**
+- No source, test or gate file changed; publication is documents only.
+- The four findings stay open until planning decides; the routine marker remains a verification control, not an
+  OS-level boundary.
+- Native extracted-copy first-run setup remains consent-dependent on both platforms.
+
+Outcome and runs: Handoff, P04-E4. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-13 — v0.9.0 P04-E3 packaging protections and Windows routine `deps` uv-cache isolation: the reference list is judged by the application's rules, historical releases still count, the relocated tools refuse routine execution, and the lock check never uses the owner's uv cache; P04-E2 accepted with qualifications as an intermediate assignment
 
