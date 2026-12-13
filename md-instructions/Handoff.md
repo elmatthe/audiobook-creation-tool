@@ -6,6 +6,104 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-D macOS confirmation — 2026-12-13, Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`.
+  Recommendation: qualified P04-D acceptance (planning decides). STOP for independent review; overall 40%, P04 50%.**
+  - **Commits.** The canonical checkout was at `fa265ee`. It was fast-forwarded from GitHub to the baseline `6c60828`
+    (tree `cfc5e353`), measured there, then fast-forwarded to the candidate `a16b018` (tree `4497bbbe`). Owned
+    `env/.venv` (CPython 3.12.15, pytest 9.1.1). The owner's 9 local deletions and 4 untracked paths were left as found.
+    Only an ignored `files/tests/__pycache__/` remains of the old folder.
+  - **Collection.**
+    - Baseline `2026-12-13_115221_full_2860` (collect-only on `6c60828`): partition PASS, 16,072 tests over 320 modules,
+      the derived figure. It reconciles with the last retained Mac collection, full `23fb` on `46bcef6` (16,058): R5-B1
+      and R5-A4 added 14 (11 in `test_verification_coverage`, 3 in `test_verification_gate_contract`); none was removed.
+    - Candidate `2026-12-13_115248_full_dd25` (collect-only on `a16b018`): partition PASS, 16,074 over 320. A direct
+      collection, with `-c tests/pytest.ini` and with `tests` named, gives the gate's 16,074 ids in the same order.
+    - Ledger by id under the move map: 16,054 moved, 18 renamed parameters, 0 missing, 0 duplicated and 2 added (the
+      configuration guards). The renames are path-derived, as on HOME-PC: 12 in `test_execution_plan`, 2 in
+      `test_verification_gate_contract`, 4 in `test_verify_evidence`.
+    - Declared effects: 41 nodes on macOS, identical under the map. HOME-PC's 14 is another platform's collection.
+    - Skip policy: 50 rules (21 darwin, 29 win32) with identical node lists under the map. All 502 exact skip ids
+      resolve on macOS. Only three `why` texts changed their path.
+    - Every exact id of `verification.json` resolves on macOS. In `coverage.json` the same 37 ids are unresolved before
+      and after the move, on macOS too.
+    - **Correction to the HOME-PC entry below: the 37 are not macOS-only.** They are the `failing` lists of the frozen
+      v0.8.x P1B census (`coverage.json` `macos.features.*.failing`, census SHA `abd938b`).
+      - 26 name functions since removed: 17 in `test_omnivoice_layout`, 6 in `test_tts_voice_states_layout`, 3 in
+        `test_omnivoice_setup`.
+      - 11 name parameters that the static, platform-independent parameter lists no longer produce: 6 in
+        `test_long_paths`, 4 in `test_tts_voice_states_layout`, 1 in `test_cleanup_engine_lease`.
+      - No platform collects them, and the gate never resolves them: the census test only requires a `failing` list to
+        be non-empty. The move rewrote their path prefixes only, so this is not a relocation finding.
+    - Inventory: 0 problems, 270 features.
+  - **Focused `2026-12-13_115734_focused_8515` on `a16b018`: PASS.**
+    - No tracked file records `2314`'s exact list, so the set was derived. Its 23 requested modules, plus the mandatory
+      `tests/repository/test_application_source_boundary.py`, make 24 selectors; the plan was COMPLETE with nothing
+      withheld.
+    - The 23 modules, by check:
+      - Configuration and isolation: `verification/test_dev_work_isolation`, `test_suite_isolation`,
+        `test_launcher_isolation`, `repository/test_layout_canary`, `test_repository_contract`.
+      - Execution plan, gate contract and evidence: `verification/test_execution_plan`,
+        `test_verification_gate_contract`, `test_verify_evidence`, `test_r3_privacy`, `test_quick_run_reader`.
+      - Coverage: `verification/test_verification_coverage`.
+      - Source boundary: `core/test_plan3_boundaries`, `test_plan6_boundaries`, `features/tts/test_epub_retirement`.
+      - Entry contract: `runtime/test_process_entry_contract`.
+      - macOS guard and platform: `verification/test_routine_guard`, `test_macos_p1b_gate`,
+        `test_macos_p1b_output_guard`, `test_macos_p5_platform_exception`, `test_write_tripwire`,
+        `test_gate_scratch_exception`, `test_tk_gate`.
+      - Packaging: `repository/test_release_packaging`.
+    - Results: 1,881 executed, 1,780 passed, 0 failed, 101 skipped. Every skip was within its rule. requested-scope
+      PASS, coverage-inventory PASS (270), tree unchanged.
+    - The `e12e` skip passes `skips` here because darwin's `local-fixture-absent` lists it by id. win32 has no such
+      entry, which is why HOME-PC's `2314` failed (D-90-6, unchanged).
+  - **Direct pytest.** `python -m pytest -c tests/pytest.ini tests/<area>/...` and `python -m pytest tests/<area>/...`
+    both take rootdir `tests` and configfile `pytest.ini`; 62 passed over two modules. With GATE.md's
+    `-p no:cacheprovider`, pytest warns `Unknown config option: cache_dir`. The warning is harmless: that option's
+    plugin is unloaded.
+  - **Quick `2026-12-13_120413_quick_9cbb`: PASS**, doc-links included; this Mac's local deletions are not linked. The
+    committed tree `a16b018` agrees: 7 documents, 59 relative links, 0 broken.
+  - **Registered driver.**
+    - `routine_context.ADMISSIBLE_DRIVERS` and `LAUNCH_ROOTS` name `tests/support/macos_gui_driver.py`
+      (`real-app-launch`). `launch_role` resolves that path and no old spelling of it.
+    - `test_macos_p1b_gui_containment.py` builds `DRIVER` under `tests/support/`, and the Kokoro real module reuses it.
+    - The admission and refusal controls (`test_routine_guard.py`, 15) pass natively in `8515`. Admission is unchanged.
+    - Both driver modules are withheld outside full mode, so the driver's native admission under its new path stays
+      owed to the next macOS full gate.
+  - **Native plans (read-only).**
+    - Full: COMPLETE. One selector, `tests`; the guard; darwin effects `native-desktop` and `real-app-launch`;
+      56 journeys; 0 withheld; 0 gaps.
+    - `macos-close-during-work` and `macos-kx10`: COMPLETE.
+    - The close scenario's 7 `pytest_nodes` resolve. Its runner's JUnit read-back maps all 1,881 cases of `8515` to
+      collected ids.
+  - **Changed (read-only; canonical changed stays NOT RUN).**
+    - Against `45785a3`: the same figures as HOME-PC (592 gaps: 217 over-budget, 7 withheld, 368 unmapped).
+    - Against `6c60828` (P04-D alone): 380 gaps: 355 old paths, 10 new goldens, the root `pytest.ini`, 12 over-budget
+      helpers. 2 modules are withheld.
+    - The current paths route: 313 moved modules select themselves, and 5 mixed modules select their routine nodes. The
+      2 declared-effect modules are withheld. `tests/pytest.ini` has its policy route, and the helpers have
+      representative controls.
+    - Relocation-specific gaps:
+      - The deletion side of each `files/tests/` → `tests/` rename. The rename reconciliation in `helpers/selection.py`
+        covers only `scripts/` → `src/act/`.
+      - The root `pytest.ini` deletion: its policy route moved to `tests/pytest.ini`.
+    - Historical: the goldens. No `changed` route has named them at `45785a3`, `6c60828` or `a16b018`.
+    - Smallest follow-up (not made; no router or policy edit was authorized):
+      - The existing reconciliation would also accept a Git-detected `files/tests/` → `tests/` rename whose new path
+        exists and has a test route.
+      - Simulated read-only against `6c60828`: 343 of 355 old-path gaps clear. 12 stay: the 10 goldens, and 2 helpers
+        whose new paths route only to an over-budget regression.
+      - Status-D deletions and the deleted-test rule are untouched.
+      - Add a policy route from a deleted root `pytest.ini` to `tests/verification/test_dev_work_isolation.py`, whose
+        guards pin that no root configuration exists.
+  - **Record precision.** Git shows 355 renames out of `files/tests/`; the root `pytest.ini` is a delete and an add. The
+    entry below says 356 moves.
+  - **Carried forward, unchanged:**
+    - `e9a7` and `23fb` stay FAIL.
+    - Every P04-B/C carry-forward item.
+    - The driver's native admission, at the next macOS full gate.
+  - **Cleanup.** The scratch of the two collect-only runs was removed (`$TMPDIR/act-gate`, 4 KB each); `1d5c` and `35a4`
+    were kept. Run folders stay as ignored evidence.
+  - **Next action:** STOP for independent review; planning decides P04-D acceptance.
+
 - **v0.9.0 P04-D (test suite relocation) — 2026-12-13, Claude Code on HOME-PC, branch `feature/p04-bc-candidate`. STOP
   for independent review of P04-D; P04 stays 50% until it is accepted.**
   - **Planning's decision on P04-B/C (recorded from the assignment): QUALIFIED PASS / ACCEPTED; overall 40%, P04 50%.**
