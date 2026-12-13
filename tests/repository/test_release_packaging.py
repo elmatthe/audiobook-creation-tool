@@ -671,7 +671,8 @@ LEAKY_PREFIXES = (
 )
 LEAKY_FRAGMENTS = (
     "__pycache__", ".pytest_cache", "settings.json", "cleanup-request", "cleanup-result",
-    "cleanup-coordinator", "maintenance/", "UI-Prototype-Screenshots", "UI-Tool-Screenshots", "session.log",
+    # the cleanup state's folder, never the application's own act/runtime/maintenance/ package (src/act, v0.9.0 P04-E)
+    "cleanup-coordinator", "runtime-data/maintenance/", "UI-Prototype-Screenshots", "UI-Tool-Screenshots", "session.log",
     ".pyc", ".pyo", ".pyd", ".DS_Store", "Thumbs.db", "AGENTS.md", "AI-WORKSPACE.md", "CLAUDE.md",
     "runtime-data", ".venv-engines", "project-status", ".zip", ".whl",
 )
@@ -777,7 +778,7 @@ def test_each_archive_carries_the_uv_provisioning_inputs_byte_for_byte(archives,
     shipped = names(archives[os_name])
     with zipfile.ZipFile(archives[os_name]) as zf:
         for name in (*BASE_PROJECT_MEMBERS, "src/act/runtime/stage0/python-downloads.json",
-                     "src/act/runtime/env/env_paths.py", "src/act/runtime/env/uv.py", "src/act/runtime/env/app_python.py",
+                     "src/act/runtime/env/env_paths.py", "src/act/runtime/env/uv.py", "src/act/runtime/env/python.py",
                      *release.ENGINE_PROJECT_FILES):
             assert shipped.count(name) == 1, name
             assert zf.read(name) == blob(REPO_ROOT, name), name
@@ -2045,7 +2046,7 @@ def test_the_legacy_packager_refuses_the_migrated_layout_before_writing(tmp_path
     assert not hasattr(release, "RELOCATED_LAUNCHER") and not hasattr(release, "RELOCATED_LAYOUT")
     root = fake_repo(tmp_path / "repo")
     moved = root / "src" / "act" / "features" / "tts" / "panel.py"
-    moved.parent.mkdir(parents=True)
+    moved.parent.mkdir(parents=True, exist_ok=True)
     moved.write_text("# a relocated module\n", encoding="utf-8")
     if layout in {"committed", "staged"}:
         git(root, "add", "src/act/features/tts/panel.py")

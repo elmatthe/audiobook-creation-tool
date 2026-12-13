@@ -164,7 +164,7 @@ Short samples of 28 voices, each reading the same sentence and named as in the a
 
 - [Releases](https://github.com/elmatthe/audiobook-creation-tool/releases): release notes and every published download.
 - [Release notes and verification records of v0.7.3 to v0.8.1](https://github.com/elmatthe/audiobook-creation-tool/blob/9c30a7766841e1dc22eddb045ac055f99f4b4161/files/release-history/ACT-README-Release-History-v0.7.3-to-v0.8.1.md), moved here from earlier versions of this README.
-- For developers: [scripts/README.md](scripts/README.md) (the code, and how to update a package), and the project's [Briefing](https://github.com/elmatthe/audiobook-creation-tool/blob/master/md-instructions/Briefing.md), [Changelog](https://github.com/elmatthe/audiobook-creation-tool/blob/master/md-instructions/Changelog.md) and [Decisions](https://github.com/elmatthe/audiobook-creation-tool/blob/master/md-instructions/Decisions.md).
+- For developers: [scripts/README.md](https://github.com/elmatthe/audiobook-creation-tool/blob/master/scripts/README.md) (the code, and how to update a package), and the project's [Briefing](https://github.com/elmatthe/audiobook-creation-tool/blob/master/md-instructions/Briefing.md), [Changelog](https://github.com/elmatthe/audiobook-creation-tool/blob/master/md-instructions/Changelog.md) and [Decisions](https://github.com/elmatthe/audiobook-creation-tool/blob/master/md-instructions/Decisions.md).
 
 ## Credits and licence
 
