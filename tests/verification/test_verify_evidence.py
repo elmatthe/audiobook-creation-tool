@@ -781,6 +781,162 @@ def test_an_interrupted_run_stops_its_child_and_is_recorded_as_incomplete(verify
     assert "INCOMPLETE" in capsys.readouterr().err
 
 
+# --------------------------------------------------------------------------- #
+# v0.9.0 P04-E2: SIGTERM and SIGHUP are interruptions (POSIX)
+# --------------------------------------------------------------------------- #
+def _posix_signals_or_windows(verify) -> bool:
+    """True on POSIX. On Windows the kill-on-close Job ends a stopped gate's tree, SIGHUP does not exist and SIGTERM
+    cannot be caught, so the gate installs nothing: that is checked and the test has nothing more to prove."""
+    if sys.platform != "win32":
+        return True
+    assert verify.TERMINATION_SIGNALS == () and not hasattr(signal, "SIGHUP")
+    return False
+
+
+def _child_pid(target: Path) -> int:
+    line = next(l for l in log_text(target, "logs/verify.log").splitlines() if "pytest child started, pid" in l)
+    return int(line.split(" pid ", 1)[1].split(",", 1)[0])
+
+
+def _gone(pid: int) -> bool:
+    def check() -> bool:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            return False
+        return False
+    return wait_for(check, timeout=15)
+
+
+def _signal_once_streaming(verify, signum: int, done: threading.Event) -> None:
+    """Deliver ``signum`` to the main thread once the child streams. Without a handler of the gate's own, interrupt_main
+    does nothing (SIG_DFL): Ctrl-C then ends the run, so the test fails rather than waits for the child's minute."""
+    def streaming():
+        dirs = run_dirs(verify)
+        return bool(dirs) and "still running" in log_text(dirs[0], "logs/pytest.log")
+    if wait_for(streaming):
+        _thread.interrupt_main(signum)
+        if not done.wait(30):
+            _thread.interrupt_main()
+
+
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP"])
+def test_a_termination_signal_stops_the_child_and_is_recorded_as_interrupted(verify, fake_pytest, monkeypatch, capsys,
+                                                                            name):
+    """SIGTERM and SIGHUP reach the stop Ctrl-C reaches: the child is stopped, the run is INCOMPLETE with its partial
+    diagnostics and names its signal, and the exit status is 128 plus the signal's number. The gate's handlers are its
+    own only while the run lasts, and Ctrl-C's handler is never replaced."""
+    if not _posix_signals_or_windows(verify):
+        return
+    signum = getattr(signal, name)
+    before = {number: signal.getsignal(number) for number in verify.TERMINATION_SIGNALS}
+    interrupt_handler = signal.getsignal(signal.SIGINT)
+    use_child(monkeypatch, verify, fake_pytest, "forever")
+    from helpers import runstore
+
+    done = threading.Event()
+    trigger = threading.Thread(target=_signal_once_streaming, args=(verify, signum, done))
+    trigger.start()
+    try:
+        code = verify.main(["--mode", "full"])
+    finally:
+        done.set()
+        trigger.join(timeout=60)
+    target = run_dirs(verify)[0]
+    assert code == 128 + signum
+    assert runstore.read_run_status(target)["status"] == "INCOMPLETE" and not (target / "results.json").exists()
+    marker = load(target, "INCOMPLETE.json")
+    assert (marker["status"], marker["reason"], marker["current_gate"], marker["lifecycle"]) == (
+        "INCOMPLETE", f"interrupted ({name})", "pytest", "interrupted")
+    assert f"INTERRUPTED ({name}) during gate pytest" in log_text(target, "logs/verify.log")
+    assert "still running" in log_text(target, "logs/pytest.log")
+    assert _gone(_child_pid(target)), "the child outlived the gate's stop"
+    assert f"INCOMPLETE - interrupted by {name}" in capsys.readouterr().err
+    assert {number: signal.getsignal(number) for number in verify.TERMINATION_SIGNALS} == before
+    assert signal.getsignal(signal.SIGINT) is interrupt_handler
+
+
+@pytest.mark.parametrize("first", ["SIGINT", "SIGTERM"])
+def test_a_signal_arriving_while_the_tree_is_stopped_never_cuts_the_stop_short(verify, fake_pytest, monkeypatch, first):
+    """A second SIGTERM or SIGHUP, delivered inside the stop of the tree that one interruption started (Ctrl-C's or a
+    termination signal's), is noted in the log and ignored, so the stop and the record always finish; the run keeps the
+    first interruption's name and status."""
+    if not _posix_signals_or_windows(verify):
+        return
+    use_child(monkeypatch, verify, fake_pytest, "forever")
+    original = verify.winproc._stop_tree
+    delivered = []
+
+    def stop_tree(proc, job, *, kill_wait):
+        for later in (signal.SIGTERM, signal.SIGHUP):
+            _thread.interrupt_main(later)
+            delivered.append(later)
+        for _ in range(10000):  # the main thread runs a pending handler at its next check, here, inside the stop
+            pass
+        return original(proc, job, kill_wait=kill_wait)
+
+    monkeypatch.setattr(verify.winproc, "_stop_tree", stop_tree)
+    done = threading.Event()
+    trigger = threading.Thread(target=_signal_once_streaming, args=(verify, getattr(signal, first), done))
+    trigger.start()
+    try:
+        code = verify.main(["--mode", "full"])
+    finally:
+        done.set()
+        trigger.join(timeout=60)
+    target = run_dirs(verify)[0]
+    cause = "KeyboardInterrupt" if first == "SIGINT" else first
+    assert code == (130 if first == "SIGINT" else 128 + signal.SIGTERM)
+    assert load(target, "INCOMPLETE.json")["reason"] == f"interrupted ({cause})"
+    assert delivered and _gone(_child_pid(target)), "the stop was cut short"
+    assert "SIGTERM, SIGHUP received while the run was stopping or sealed" in log_text(target, "logs/verify.log")
+
+
+def test_a_termination_signal_before_any_stage_leaves_an_incomplete_run_and_nothing_running(verify, fake_pytest,
+                                                                                             monkeypatch):
+    """Partial initialization: SIGTERM while the run is still preparing (no stage child exists yet) is recorded as an
+    interruption of that gate; nothing is started afterwards."""
+    if not _posix_signals_or_windows(verify):
+        return
+    use_child(monkeypatch, verify, fake_pytest, "pass")
+
+    def preflight_children(self):
+        _thread.interrupt_main(signal.SIGTERM)
+        for _ in range(10000):
+            pass
+        return True
+
+    monkeypatch.setattr(verify.GateRun, "preflight_children", preflight_children)
+    code, target = run(verify)
+    assert code == 128 + signal.SIGTERM
+    marker = load(target, "INCOMPLETE.json")
+    assert (marker["reason"], marker["lifecycle"]) == ("interrupted (SIGTERM)", "interrupted")
+    assert "child started" not in log_text(target, "logs/verify.log")
+
+
+def test_a_normal_run_holds_the_termination_handlers_only_while_it_runs(verify, fake_pytest, monkeypatch):
+    """Normal completion is unchanged: PASS, exit 0, and the handlers that were there before the run are back after it."""
+    if not _posix_signals_or_windows(verify):
+        return
+    use_child(monkeypatch, verify, fake_pytest, "pass")
+    before = {number: signal.getsignal(number) for number in verify.TERMINATION_SIGNALS}
+    interrupt_handler = signal.getsignal(signal.SIGINT)
+    during = {}
+
+    def preflight_children(self):
+        during.update({number: signal.getsignal(number) for number in verify.TERMINATION_SIGNALS})
+        return True
+
+    monkeypatch.setattr(verify.GateRun, "preflight_children", preflight_children)
+    code, target = run(verify)
+    assert code == 0 and load(target, "results.json")["status"] == "PASS"
+    assert set(during) == set(before) and all(during[n] not in (before[n], signal.SIG_DFL, signal.SIG_IGN) for n in during)
+    assert {number: signal.getsignal(number) for number in verify.TERMINATION_SIGNALS} == before
+    assert signal.getsignal(signal.SIGINT) is interrupt_handler
+
+
 def test_an_unexpected_error_keeps_its_traceback_and_leaves_the_run_incomplete(verify, fake_pytest, monkeypatch):
     use_child(monkeypatch, verify, fake_pytest, "pass")
     from helpers import runstore

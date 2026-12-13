@@ -61,7 +61,8 @@ it. Runs written by the old gate stay where they are and read as legacy, never a
 
 Exit codes are the contract: 0 PASS for the requested scope, 1 FAIL, 2 BLOCKED (a prerequisite is unavailable), 3 NOT RUN or
 incomplete (including no tests executed, a plan printed, or a plan not activated), 64 invalid invocation or configuration,
-130 interrupted. Windows error dialogs are turned off for this process and everything it starts before anything starts
+130 interrupted (Ctrl-C; on POSIX 143 by SIGTERM and 129 by SIGHUP, which stop the run the same way, v0.9.0 P04-E2).
+Windows error dialogs are turned off for this process and everything it starts before anything starts
 (helpers/winproc.py explains why that matters and what can undo it).
 """
 
@@ -75,10 +76,12 @@ import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import sysconfig
 import tempfile
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -1876,6 +1879,53 @@ def _report_lines(results: dict, directory: Path) -> list[str]:
     return lines
 
 
+#: v0.9.0 P04-E2: the POSIX signals that interrupt a run as Ctrl-C does (GATE.md, "Interruptions"). Windows has none to
+#: add: the kill-on-close Job ends a stopped gate's tree, SIGHUP does not exist and SIGTERM cannot be caught there.
+TERMINATION_SIGNALS: tuple = () if winproc.IS_WINDOWS else (signal.SIGTERM, signal.SIGHUP)
+
+
+class GateInterrupted(BaseException):
+    """SIGTERM or SIGHUP during a run (POSIX, v0.9.0 P04-E2). Raised wherever the gate is, like KeyboardInterrupt, so the
+    supervised stage's tree is stopped (``winproc.run_supervised``) and the run is recorded as interrupted. Not a
+    KeyboardInterrupt itself: one that escaped would end the process as if by SIGINT."""
+
+    def __init__(self, signum: int) -> None:
+        super().__init__(signum)
+        self.signum = signum
+        self.name = signal.Signals(signum).name
+
+
+class _TerminationSignals:
+    """The gate's own SIGTERM and SIGHUP handlers, held only while a run executes on the main thread (signal handlers
+    exist only there). Before v0.9.0 P04-E2 Python's default action ended the gate at once and its stage's process group,
+    a session of its own, worked on. The first such signal raises :class:`GateInterrupted`. One that arrives while an
+    interruption is already being stopped (this one or Ctrl-C's) or after the result is sealed is noted and ignored, so
+    the stop of the tree and the record always finish (SIGKILL still ends everything at once). Ctrl-C is untouched."""
+
+    def __init__(self) -> None:
+        self.previous: dict = {}
+        self.raised: int | None = None
+        self.sealed = False
+        self.ignored: list[str] = []
+
+    def install(self) -> None:
+        if TERMINATION_SIGNALS and threading.current_thread() is threading.main_thread():
+            for signum in TERMINATION_SIGNALS:
+                self.previous[signum] = signal.signal(signum, self._handle)
+
+    def _handle(self, signum, frame) -> None:
+        if self.raised is not None or self.sealed or isinstance(sys.exc_info()[1], (KeyboardInterrupt, GateInterrupted)):
+            self.ignored.append(signal.Signals(signum).name)
+            return
+        self.raised = signum
+        raise GateInterrupted(signum)
+
+    def restore(self) -> None:
+        for signum, handler in self.previous.items():
+            signal.signal(signum, signal.SIG_DFL if handler is None else handler)
+        self.previous = {}
+
+
 #: What stands in a logged or recorded command line for an argument that names an owner-private path (R3, C2).
 WITHHELD_ARGUMENT = "<withheld: names a local-only path>"
 
@@ -1920,25 +1970,38 @@ def _execute_run(args, argv: list[str], established: dict, plan: execution_plan.
     argv = redact_argv(argv)  # R3 (C2): before the first log line and the start record
     record = runstore.RunRecord(directory)
     run = GateRun(args, argv, record, established, plan, plan_error)
+    signals = _TerminationSignals()
     try:
+        signals.install()  # inside the try: a signal that lands while it installs is already an interruption of this run
         run.mark()
         record.log(f"verify.py run {record.run_id}; argv {argv}; error mode {established}")
         run.execute()
         results = run.finalize()
+        signals.sealed = True
         print("\n".join(_report_lines(results, directory)))
         return results["exit_code"]
-    except KeyboardInterrupt:
-        record.log(f"INTERRUPTED (KeyboardInterrupt) during gate {run.current_gate}; no result was recorded")
-        record.mark("interrupted", reason="interrupted (KeyboardInterrupt)", started_at=run.started_at,
+    except (KeyboardInterrupt, GateInterrupted) as exc:
+        cause = exc.name if isinstance(exc, GateInterrupted) else "KeyboardInterrupt"
+        record.log(f"INTERRUPTED ({cause}) during gate {run.current_gate}; no result was recorded")
+        record.mark("interrupted", reason=f"interrupted ({cause})", started_at=run.started_at,
                     current_gate=run.current_gate, interrupted_at=runstore.now_utc())
-        print(f"verify.py: INCOMPLETE - interrupted during gate {run.current_gate}; evidence: {directory}", file=sys.stderr)
-        return runstore.EXIT_INTERRUPTED
+        by = f" by {exc.name}" if isinstance(exc, GateInterrupted) else ""
+        try:
+            print(f"verify.py: INCOMPLETE - interrupted{by} during gate {run.current_gate}; evidence: {directory}",
+                  file=sys.stderr)
+        except OSError:  # SIGHUP: the terminal may be gone; the record already says what happened
+            pass
+        # 130 for Ctrl-C as always; 128 plus the signal's number for SIGTERM (143) and SIGHUP (129), as a shell reports.
+        return 128 + exc.signum if isinstance(exc, GateInterrupted) else runstore.EXIT_INTERRUPTED
     except BaseException as exc:
         record.log(f"ERROR during gate {run.current_gate}; no result was recorded\n{traceback.format_exc()}")
         record.mark(run.lifecycle, reason=f"error: {type(exc).__name__}: {exc}", started_at=run.started_at,
                     current_gate=run.current_gate, failed_at=runstore.now_utc())
         raise
     finally:
+        signals.restore()
+        if signals.ignored:
+            record.log(f"{', '.join(signals.ignored)} received while the run was stopping or sealed: noted, not acted on")
         record.close()
 
 
@@ -2023,8 +2086,8 @@ plan only (exit 3). focused never runs a journey: --journey is a qualification s
 --preflight-only and --collect-only leave evidence and never establish acceptance; they go only with an executable plan.
 
 exit codes: 0 PASS for the requested scope; 1 FAIL; 2 BLOCKED, a prerequisite is unavailable; 3 NOT RUN or incomplete,
-including no tests executed or a plan printed; 64 invalid invocation or configuration; 130 interrupted. Exit 0 does not imply
-release readiness.
+including no tests executed or a plan printed; 64 invalid invocation or configuration; 130 interrupted (Ctrl-C; on POSIX 143 by SIGTERM,
+129 by SIGHUP). Exit 0 does not imply release readiness.
 
 --audit-scratch lists every child of the scratch root with its owning run, size and whether it is in use, and changes nothing.
 

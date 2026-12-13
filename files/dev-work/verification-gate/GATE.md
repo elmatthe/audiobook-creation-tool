@@ -42,7 +42,18 @@ boundary. The plan still carries an always-empty `guarded` map (the guarded-grou
 it).
 
 Exit codes: 0 PASS for the requested scope, 1 FAIL, 2 BLOCKED, 3 NOT RUN or incomplete, 64 invalid invocation, 130
-interrupted.
+interrupted (Ctrl-C); on POSIX also 143 interrupted by SIGTERM and 129 by SIGHUP (128 plus the signal's number).
+
+**Interruptions (v0.9.0 P04-E2).** Ctrl-C, and on POSIX SIGTERM and SIGHUP, stop a run the same way: the supervised stage's
+tree is stopped (TERM, then KILL after `kill_wait_seconds`), the run is INCOMPLETE with lifecycle `interrupted` and reason
+`interrupted (KeyboardInterrupt)`, `(SIGTERM)` or `(SIGHUP)`, its partial logs are kept and so is its scratch
+(`--audit-scratch` lists it as abandoned once the gate has ended). Before P04-E2 SIGTERM and SIGHUP ended a POSIX gate at
+once and its stage's process group, a session of its own, worked on. A second SIGTERM or SIGHUP while a stop is under way,
+or after the result is sealed, is noted in `verify.log` and ignored, so the stop and the record finish; a second Ctrl-C
+behaves as it always has. The handlers are the gate's only while a run executes on the main thread. **SIGKILL** cannot be
+handled by any process: a gate killed that way still leaves its POSIX stage's process group running (Windows: the
+kill-on-close Job ends it). A stage process that is itself running a gate in-process (the gate's own self-tests) takes the
+stop's TERM as an interruption of that inner run, so stopping such a stage can take until the KILL.
 
 ## What a PASS requires
 

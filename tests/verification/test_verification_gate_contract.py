@@ -1430,6 +1430,89 @@ def test_killing_the_gate_kills_its_tree_and_leaves_an_incomplete_run(tree, stag
         _end_identified(grandchild)  # went with the group; ended alone if it ever left it
 
 
+#: v0.9.0 P04-E2: a gate a signal interrupted exits 130 for Ctrl-C (as before) and 128 plus the signal's number for SIGTERM
+#: (143) and SIGHUP (129), the status a shell gives a process that signal ended.
+_INTERRUPTED_STATUS = {"SIGINT": 130, "SIGTERM": 143, "SIGHUP": 129}
+
+
+@pytest.mark.parametrize("name", ["SIGINT", "SIGTERM", "SIGHUP"])
+def test_a_signalled_gate_stops_its_tree_records_the_interruption_and_spares_a_stranger(tree, name):
+    """v0.9.0 P04-E2 (POSIX): SIGTERM (a task kill, ``kill``) and SIGHUP (a closed terminal) stop a running gate the way
+    Ctrl-C always has. Before P04-E2 Python's default action ended the gate at once and its stage child, the leader of a
+    session of its own, worked on with its grandchild (plan 16.57 C). Now the stage's process group is stopped before the
+    gate exits; the run is INCOMPLETE, interrupted, named for its signal, with its partial diagnostics and its scratch kept
+    (Ctrl-C's contract); the exit status says which signal; an unrelated process is never touched. Real processes and real
+    signals: the gate, its pytest stage and that stage's grandchild. Whatever the assertions find, what the gate left is
+    ended by identity afterwards (D-90-1-R3). SIGKILL cannot be handled by any process (GATE.md)."""
+    if sys.platform == "win32":
+        # The kill-on-close Job ends a stopped gate's tree (test_killing_the_gate_kills_its_tree_and_leaves_an_incomplete_run);
+        # SIGHUP does not exist there and SIGTERM cannot be caught, so there is no handler to prove.
+        assert not hasattr(signal, "SIGHUP")
+        return
+    from act.runtime.process import ownership as child_ownership
+
+    pid_file = tree.root / "grandchild.pid"
+    tree.write("tests/test_waits.py", f"""\
+        import subprocess, sys, time
+        from pathlib import Path
+        def test_waits():
+            child = subprocess.Popen([sys.executable, "-c", {SLEEPER!r}])
+            Path({str(pid_file)!r}).write_text(str(child.pid), encoding="ascii")
+            time.sleep(120)
+        """)
+    stranger = subprocess.Popen([sys.executable, "-c", SLEEPER], start_new_session=True)
+    proc = subprocess.Popen([sys.executable, str(tree.gate / "verify.py"), "--mode", "focused", "--test=tests/test_waits.py"],
+                            cwd=tree.outside, env=tree.environment(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                            text=True)
+    left = grandchild = None
+
+    def ended(identity) -> bool:  # gone, or a zombie not yet reaped (launchd reaps an orphan at once)
+        pid, start = identity
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if child_ownership.process_start_time(pid) != start or child_ownership._has_exited(pid):
+                return True
+            time.sleep(0.05)
+        return False
+
+    try:
+        deadline = time.monotonic() + 60
+        while not pid_file.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert pid_file.exists(), "the test never started"
+        time.sleep(0.2)
+        pid = int(pid_file.read_text(encoding="ascii"))
+        grandchild = (pid, child_ownership.process_start_time(pid))
+        left = _stage_child_of(proc, "pytest")
+        proc.send_signal(getattr(signal, name))
+        _, stderr = proc.communicate(timeout=120)
+        assert proc.returncode == _INTERRUPTED_STATUS[name], (proc.returncode, stderr)
+        assert ended(left), f"the gate exited on {name} and left its pytest stage running"
+        assert ended(grandchild), f"the gate exited on {name} and left the stage's grandchild running"
+        run = next(tree.outputs.iterdir())
+        assert not (run / "results.json").exists()
+        cause = "KeyboardInterrupt" if name == "SIGINT" else name
+        marker = json.loads((run / "INCOMPLETE.json").read_text(encoding="utf-8"))
+        assert (marker["lifecycle"], marker["reason"], marker["current_gate"]) == (
+            "interrupted", f"interrupted ({cause})", "pytest"), marker
+        assert f"INTERRUPTED ({cause}) during gate pytest" in (run / "logs" / "verify.log").read_text(encoding="utf-8")
+        assert "INCOMPLETE" in stderr
+        status = tree.status(str(run))
+        assert status.returncode == 3 and "status: INCOMPLETE" in status.stdout
+        owners = [json.loads(path.read_text(encoding="utf-8"))["run_id"]
+                  for path in (tree.system_temp / "act-gate").glob("*/act-gate-owner.json")]
+        assert owners == [run.name], "an interrupted run keeps its scratch for diagnosis, as Ctrl-C's always has"
+        assert stranger.poll() is None, "an unrelated process was signalled"
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=30)
+        _end_identified(left)
+        _end_identified(grandchild)
+        stranger.kill()
+        stranger.wait(timeout=30)
+
+
 @WINDOWS_ONLY
 def test_ownership_that_cannot_be_established_is_blocked_rather_than_run_unowned(tree):
     launcher = _patched_gate(tree, """\
