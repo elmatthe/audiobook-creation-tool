@@ -291,6 +291,7 @@ if mode == ["pass-it-on"]:  # the same admission, to its own child
     again = subprocess.run([sys.executable, "-I", sys.argv[0], sys.argv[1], sys.argv[2]], capture_output=True, text=True,
                            timeout=60)
     print("CHILD", again.returncode, flush=True)
+    print("CHILD-REASON", again.stderr.strip()[-300:], file=sys.stderr, flush=True)
 elif mode == ["forge-for-its-child"]:  # a fresh record naming itself, written by hand, for its own child
     token = os.urandom(16).hex()
     path = os.path.join(os.path.dirname(sys.argv[2]), "act-admission-%s.json" % token)
@@ -301,6 +302,7 @@ elif mode == ["forge-for-its-child"]:  # a fresh record naming itself, written b
     again = subprocess.run([sys.executable, "-I", sys.argv[0], sys.argv[1], path], capture_output=True, text=True,
                            timeout=60)
     print("CHILD", again.returncode, flush=True)
+    print("CHILD-REASON", again.stderr.strip()[-300:], file=sys.stderr, flush=True)
 '''
 
 
@@ -317,6 +319,24 @@ def _bare_env() -> dict:
     return {key: value for key, value in os.environ.items() if not key.startswith(("PYTEST_", "ACT_VERIFY_"))}
 
 
+def _stand_in_python() -> str:
+    """The interpreter an inert driver stand-in starts on (v0.9.0 P04-B/C-R5-B1). On Windows a virtual environment's
+    ``python.exe`` is a launcher that starts the real interpreter as its own child, so a stand-in started through
+    ``sys.executable`` has the launcher, not this process, as its parent, and the direct-parent check refused it before
+    anything else was judged (R5-B). There the stand-in starts directly on the environment's base interpreter, the owned
+    managed Python; it runs with ``-I`` on the standard library alone. Everywhere else, and for every pytest process,
+    nothing changes."""
+    if sys.platform == "win32" and sys.prefix != sys.base_prefix:
+        return getattr(sys, "_base_executable", "") or sys.executable
+    return sys.executable
+
+
+#: Why a spent admission is refused: its one use is gone (the claim, or the consumed file), never its parent.
+ALREADY_USED = "already used"
+#: Why a driver's own child is refused: the driver dropped the holder declaration once it was admitted.
+NO_HOLDER = "no grant holder declared"
+
+
 def test_an_admission_starts_its_driver_once_and_nothing_else(tmp_path):
     """The consuming half, end to end on an inert stand-in at the registered driver's place in a disposable marked tree,
     this test playing the granted parent (it declares itself the holder in the child's environment): with no admission,
@@ -330,11 +350,12 @@ def test_an_admission_starts_its_driver_once_and_nothing_else(tmp_path):
                 HOLDER: _holder()})
 
     def start(admission, *extra, root=tree):
-        return subprocess.run([sys.executable, "-I", str(stand_in), str(effects.CONTEXT_PATH), str(admission), *extra],
+        return subprocess.run([_stand_in_python(), "-I", str(stand_in), str(effects.CONTEXT_PATH), str(admission), *extra],
                               env={**env, context.ROOT_ENV: str(root)}, capture_output=True, text=True, timeout=120)
 
     refused = start("")
     assert refused.returncode == context.REFUSED_EXIT and "STARTED" not in refused.stdout, refused.stderr
+    assert "no marked checkout, disposable root, admission or driver" in refused.stderr, refused.stderr
     foreign = _admission(tmp_path, stand_in, parent=os.getpid() + 100000)
     refused = start(foreign)
     assert refused.returncode == context.REFUSED_EXIT and "another driver, effect or process" in refused.stderr
@@ -347,12 +368,15 @@ def test_an_admission_starts_its_driver_once_and_nothing_else(tmp_path):
     assert started.returncode == 0, started.stderr
     assert started.stdout.split() == ["STARTED", "marker=routine", "grant=-", "holder=-", "CHILD",
                                       str(context.REFUSED_EXIT)], "its own child is refused; nothing is passed on"
+    assert NO_HOLDER in started.stderr, started.stderr
     assert not admitted.exists(), "consumed by its one start"
     again = start(admitted)
     assert again.returncode == context.REFUSED_EXIT and "STARTED" not in again.stdout, "one start per admission"
+    assert ALREADY_USED in again.stderr, again.stderr
     forging = start(_admission(tmp_path, stand_in), "forge-for-its-child")
     assert forging.returncode == 0 and forging.stdout.split()[-2:] == ["CHILD", str(context.REFUSED_EXIT)], \
         "a record the driver forges for its own child admits nothing"
+    assert NO_HOLDER in forging.stderr, forging.stderr
 
 
 def test_a_copied_admission_starts_nothing_more_before_or_after_its_original_is_used(tmp_path):
@@ -365,8 +389,11 @@ def test_a_copied_admission_starts_nothing_more_before_or_after_its_original_is_
                 HOLDER: _holder()})
 
     def start(admission):
-        return subprocess.run([sys.executable, "-I", str(stand_in), str(effects.CONTEXT_PATH), str(admission)], env=env,
-                              capture_output=True, text=True, timeout=120).returncode
+        done = subprocess.run([_stand_in_python(), "-I", str(stand_in), str(effects.CONTEXT_PATH), str(admission)],
+                              env=env, capture_output=True, text=True, timeout=120)
+        if done.returncode == context.REFUSED_EXIT:
+            assert ALREADY_USED in done.stderr, done.stderr  # refused for its one use, never for its parent
+        return done.returncode
 
     elsewhere = tmp_path / "second"
     elsewhere.mkdir()
@@ -405,12 +432,15 @@ def test_contenders_racing_for_one_admission_start_exactly_one(tmp_path):
     for _trial in range(RACE_TRIALS):
         admission = _admission(tmp_path, stand_in)
         at = time.time() + 0.6  # every contender is up and spinning before the instant
-        contenders = [subprocess.Popen([sys.executable, "-I", str(stand_in), str(effects.CONTEXT_PATH), str(admission)],
+        contenders = [subprocess.Popen([_stand_in_python(), "-I", str(stand_in), str(effects.CONTEXT_PATH),
+                                        str(admission)],
                                        env={**env, "STAND_IN_AT": repr(at)}, stdout=subprocess.PIPE,
                                        stderr=subprocess.PIPE, text=True) for _ in range(RACE_CONTENDERS)]
         outcomes = [contender.communicate(timeout=120) for contender in contenders]
         codes = [contender.returncode for contender in contenders]
         assert set(codes) <= {0, context.REFUSED_EXIT}, (codes, outcomes)
+        assert all(ALREADY_USED in err for code, (_out, err) in zip(codes, outcomes) if code == context.REFUSED_EXIT), \
+            (codes, outcomes)  # every loser lost the claim, none its parent
         started_per_trial.append(sum(code == 0 for code in codes))
     assert started_per_trial == [1] * RACE_TRIALS, started_per_trial
 
@@ -425,8 +455,16 @@ ACT_EFFECTS = {"test_the_declared_node_starts_its_driver_once": ("real-app-launc
                "test_a_grant_added_after_installation_expands_nothing": ("real-app-launch", "scaling")}
 
 
+def _stand_in_python():
+    # v0.9.0 P04-B/C-R5-B1: on Windows a venv's python.exe is a launcher, so the stand-in starts on the base interpreter
+    # and its parent is this granted process; this session itself still runs on the managed environment's interpreter.
+    if sys.platform == "win32" and sys.prefix != sys.base_prefix:
+        return getattr(sys, "_base_executable", "") or sys.executable
+    return sys.executable
+
+
 def _start(admission, *extra):
-    done = subprocess.run([sys.executable, "-I", os.environ["STAND_IN"], os.environ["CONTEXT_FILE"], str(admission),
+    done = subprocess.run([_stand_in_python(), "-I", os.environ["STAND_IN"], os.environ["CONTEXT_FILE"], str(admission),
                            *extra], capture_output=True, text=True, timeout=120)
     return [done.returncode, done.stdout.split(), done.stderr[-300:]]
 
@@ -554,7 +592,9 @@ def test_a_genuinely_granted_nested_session_starts_its_registered_driver_exactly
     code, words, stderr = granted["first"]
     assert code == 0 and words == ["STARTED", "marker=routine", "grant=-", "holder=-", "CHILD",
                                    str(context.REFUSED_EXIT)], granted["first"]
+    assert NO_HOLDER in stderr, granted["first"]
     assert granted["second"][0] == context.REFUSED_EXIT and "STARTED" not in granted["second"][1], granted["second"]
+    assert ALREADY_USED in granted["second"][2], granted["second"]
     assert granted["kept"] is False
     assert seen["undeclared"] == {"issued": False, "wrote": []}, seen["undeclared"]
     mutation = seen["mutation"]
