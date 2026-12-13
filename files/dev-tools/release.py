@@ -65,8 +65,14 @@ deleted: an existing candidate, release folder or same-version archive refuses t
 Historical archives are never touched.
 
 This module must never be imported by the launcher or any tool — it is a build-time developer utility only and
-depends on nothing inside the app (the version, the environment paths and the engine registry aside, standard library
-only).
+depends on nothing inside the app (the version, the environment paths and the engine registry aside, and -- only while a
+commit's clone references are judged -- the application's own reference authority; standard library only otherwise).
+
+**Clone references (v0.9.0 P04-E3).** A commit's ``clone_references.json`` is judged by the application's own rules
+(:data:`REFERENCE_AUTHORITY`: every registered cloned voice exactly once, at its registry path, bound to the engine's
+pinned recording and transcript), and each recording it binds must be committed with exactly that SHA-256. A list that
+dropped, duplicated, swapped or re-bound an entry is refused before anything is written, as the application would refuse
+it at run time. The packager runs those rules from its own checkout, so it refuses a commit whose copies of them differ.
 """
 
 from __future__ import annotations
@@ -133,10 +139,20 @@ PROJECT_FILES = (*BASE_PROJECT_FILES, *ENGINE_PROJECT_FILES)
 # src/act/resources/voices/omnivoice/ and ship with the tree below, so the separate list of recordings (six named WAVs
 # under files/Cloned-Voice-Uploads/ until then) is gone. What it guaranteed stays: the application's own committed list
 # of its clone references names each recording and its SHA-256, and a commit missing one, or holding other bytes under
-# its name, is refused (see :func:`clone_references`).
+# its name, is refused; since P04-E3 the list itself is judged by the application's rules (see :func:`approved_references`).
 CLONE_REFERENCE_LIST = "src/act/features/tts/engines/clone_references.json"
 #: The folder each entry's ``file`` is relative to (``act.features.tts.voices.REFERENCE_DIRECTORY``).
 CLONE_REFERENCE_ROOT = "src/act/resources/voices"
+#: v0.9.0 P04-E3: the application's own authority over that list, judged by the code the application runs -- the voice
+#: registry (which voices are cloned, from which recording, at which path), the list's rules (exactly one entry per
+#: registered clone, the whole list or none) and the OmniVoice engine's pins (each voice's own recording and transcript
+#: SHA-256). The packager imports them from its own checkout and refuses a commit whose copies of these files differ, so
+#: the rules that judge a commit's list are always that commit's own, and no historical code is ever run.
+REFERENCE_AUTHORITY = (
+    "src/act/features/tts/voices.py",
+    "src/act/features/tts/engines/clone_references.py",
+    "src/act/features/tts/engines/omnivoice/runtime.py",
+)
 
 # The only tree walked, and the only one Git is asked about besides the named files.
 PACKAGED_TREE = "src/act"
@@ -312,17 +328,50 @@ def committed_version(source: bytes) -> str:
     raise ReleaseError(f"{VERSION_FILE} does not assign VERSION a string")
 
 
-def clone_references(source: bytes) -> list[tuple[str, str]]:
-    """``(repository path, SHA-256)`` of every recording the committed ``clone_references.json`` names, read as data."""
-    try:
-        pairs = [(entry["file"], entry["wav_sha256"]) for entry in json.loads(source.decode("utf-8"))["entries"]]
-    except (UnicodeDecodeError, ValueError, KeyError, TypeError) as exc:
-        raise ReleaseError(f"{CLONE_REFERENCE_LIST} cannot be read ({exc!r})") from exc
-    usable = [isinstance(file, str) and isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)
-              for file, digest in pairs]
-    if not pairs or not all(usable):
-        raise ReleaseError(f"{CLONE_REFERENCE_LIST} names no usable recording and SHA-256")
-    return [(f"{CLONE_REFERENCE_ROOT}/{file}", digest) for file, digest in pairs]
+def _reference_authority():
+    """The application's clone-reference authority (:data:`REFERENCE_AUTHORITY`), imported from this packager's own
+    checkout only when a commit is judged: the voice registry, the list's rules and the OmniVoice pins."""
+    from act.features.tts import voices
+    from act.features.tts.engines import clone_references
+    from act.features.tts.engines.omnivoice import runtime
+
+    return voices, clone_references, runtime
+
+
+def _text_form(data: bytes) -> bytes:
+    return data.replace(b"\r\n", b"\n")
+
+
+def approved_references(committed: dict, commit: str) -> list[tuple[str, str]]:
+    """``(repository path, SHA-256)`` of each approved clone reference of *commit*, judged by the application's own
+    rules (v0.9.0 P04-E3): ``omnivoice.runtime.load_references`` of the committed list -- every registered cloned voice
+    exactly once, at the registry's own file, bound to that voice's pinned recording and transcript -- or ReleaseError.
+
+    *committed*: the committed bytes of :data:`CLONE_REFERENCE_LIST` and of each :data:`REFERENCE_AUTHORITY` file. The
+    authority this process imported must be that commit's own (line endings aside): otherwise one commit's list would
+    be judged by another's rules, so the commit is refused. Nothing of the commit is executed; the list is read as data
+    from a private temporary copy, because the application's reader takes a path."""
+    modules = _reference_authority()
+    for name, module in zip(REFERENCE_AUTHORITY, modules):
+        own = Path(module.__file__)
+        try:
+            same = _text_form(own.read_bytes()) == _text_form(committed[name])
+        except OSError:
+            same = False
+        if not same:
+            raise ReleaseError(f"{name} in commit {commit[:12]} is not the reference authority this packager runs "
+                               f"({own}); package a commit with the release tool of that same commit")
+    voices, clone_references, runtime = modules
+    with tempfile.TemporaryDirectory(prefix="act-release-references-") as folder:
+        listed = Path(folder) / Path(CLONE_REFERENCE_LIST).name
+        listed.write_bytes(committed[CLONE_REFERENCE_LIST])
+        try:
+            specs = runtime.load_references(listed)
+        except (runtime.ReferenceAssetError, clone_references.ReferenceManifestError) as exc:
+            raise ReleaseError(f"{CLONE_REFERENCE_LIST} in commit {commit[:12]} is not the approved reference list: "
+                               f"{exc}") from exc
+    return [("/".join(voices.reference_recording_parts(runtime.BACKEND, voice_id)), spec.wav_sha256)
+            for voice_id, spec in specs.items()]
 
 
 def check_member_name(name: str) -> None:
@@ -413,7 +462,7 @@ def select(repo_root: Path, commit: str, os_names=None) -> Selection:
             raise ReleaseError(f"{name} is {'a submodule' if kind == 'commit' else kind} in the commit; "
                                "only regular files are packaged")
         by_name[name] = (mode, oid)
-    for name in (*named, VERSION_FILE, APP_ENTRY, CLONE_REFERENCE_LIST):
+    for name in (*named, VERSION_FILE, APP_ENTRY, CLONE_REFERENCE_LIST, *REFERENCE_AUTHORITY):
         if name not in by_name:
             raise ReleaseError(f"Required file missing from commit {commit[:12]}: {name}")
     tree = [name for _, _, _, name in entries if name.startswith(PACKAGED_TREE + "/")]
@@ -433,7 +482,8 @@ def select(repo_root: Path, commit: str, os_names=None) -> Selection:
             raise ReleaseError(f"the committed {ATTRIBUTES_FILE} no longer says {line!r}; the packager writes batch "
                                "files with CRLF as that rule's checkout does, so the two must change together")
     version = committed_version(blobs[by_name[VERSION_FILE][1]])
-    for name, digest in clone_references(blobs[by_name[CLONE_REFERENCE_LIST][1]]):
+    authority = {name: blobs[by_name[name][1]] for name in (CLONE_REFERENCE_LIST, *REFERENCE_AUTHORITY)}
+    for name, digest in approved_references(authority, commit):
         if name not in by_name:
             raise ReleaseError(f"Required clone reference missing from commit {commit[:12]}: {name}")
         if hashlib.sha256(blobs[by_name[name][1]]).hexdigest() != digest:

@@ -133,9 +133,15 @@ def blob(root: Path, name: str, rev: str = "HEAD") -> bytes:
 
 
 def stand_in_wav(name: str) -> bytes:
-    """A small stand-in for a clone reference in the synthetic repository (names are what those tests check; the
-    real recordings' bytes and hashes are pinned against the real repository's archives)."""
+    """A small stand-in for a recording the synthetic repository holds outside what ships (pre-move and legacy copies,
+    removed engines' recordings): only their names matter there."""
     return b"RIFF stand-in " + Path(name).name.encode("utf-8")
+
+
+def reference_wav(name: str) -> bytes:
+    """The real committed recording at *name* (v0.9.0 P04-E3: the packager judges the fixture's list by the application's
+    own pins, so the six references in a synthetic repository are the approved recordings themselves)."""
+    return _repository_blobs()[name]
 
 
 def shipped_form(root: Path, name: str) -> bytes:
@@ -219,8 +225,12 @@ def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
 
     for name in REFERENCE_MEMBERS:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_bytes(stand_in_wav(name))
+        (root / name).write_bytes(reference_wav(name))
     write_clone_references(root)
+    # v0.9.0 P04-E3: the application's reference authority, exactly as the packager runs it (it refuses other copies).
+    for name in release.REFERENCE_AUTHORITY:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes(blob(REPO_ROOT, name))
     # The pre-move layout, committed: the root config.toml, a scripts/ tree with the developer tools it held, and the
     # recordings where the named list took them from. None of it may ship any more.
     for name in PRE_MOVE_LEFTOVERS:
@@ -230,7 +240,7 @@ def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text("# developer tool\n", encoding="utf-8")
     # Even accidentally tracked extra audio/state must not broaden the allowlist -- in the old canonical folder, and in
-    # the pre-v0.7.0 folder, where a byte-identical old copy of every reference is planted too (v0.7.0 P03A).
+    # the pre-v0.7.0 folder, where an old copy of every reference is planted under its name too (v0.7.0 P03A).
     legacy = root / LEGACY_REFERENCE_DIR
     legacy.mkdir(parents=True)
     for name in REFERENCE_MEMBERS:
@@ -311,14 +321,19 @@ def fake_repo(root: Path, config_text: str = SHIPPABLE_CONFIG) -> Path:
     return root
 
 
-def write_clone_references(root: Path, entries=None) -> None:
-    """The fixture's own ``clone_references.json``: each stand-in recording and its SHA-256, as the real list binds them."""
-    if entries is None:
-        entries = [{"file": name.removeprefix(release.CLONE_REFERENCE_ROOT + "/"),
-                    "wav_sha256": hashlib.sha256(stand_in_wav(name)).hexdigest()} for name in sorted(REFERENCE_MEMBERS)]
+def real_reference_list() -> dict:
+    """The real repository's committed ``clone_references.json``, parsed (a fresh copy each call)."""
+    return json.loads(blob(REPO_ROOT, release.CLONE_REFERENCE_LIST).decode("utf-8"))
+
+
+def write_clone_references(root: Path, data=None) -> None:
+    """The fixture's ``clone_references.json``: the real committed list byte for byte, or *data* (a damaged copy)."""
     target = root / release.CLONE_REFERENCE_LIST
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps({"schema_version": 1, "entries": entries}, indent=1) + "\n", encoding="utf-8")
+    if data is None:
+        target.write_bytes(blob(REPO_ROOT, release.CLONE_REFERENCE_LIST))
+    else:
+        target.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def commit_entry(root: Path, mode: str, name: str, data: bytes = b"x = 1\n") -> None:
@@ -463,8 +478,12 @@ def test_reference_assets_are_a_closed_allowlist_matching_production():
     omnivoice = {ov.reference_path(v).relative_to(REPO_ROOT).as_posix() for v in ov.OMNIVOICE_VOICES}
     assert omnivoice == REFERENCE_MEMBERS
     assert {"/".join(a.parts) for a in cr.load().values()} == omnivoice
-    bound = release.clone_references(blob(REPO_ROOT, release.CLONE_REFERENCE_LIST))
+    assert not hasattr(release, "clone_references"), "v0.9.0 P04-E3: the list is judged by the application's rules"
+    committed = {name: blob(REPO_ROOT, name) for name in (release.CLONE_REFERENCE_LIST, *release.REFERENCE_AUTHORITY)}
+    bound = release.approved_references(committed, packaged_commit())
     assert {name for name, _digest in bound} == REFERENCE_MEMBERS and len(bound) == 6
+    assert dict(bound) == {"/".join(vr.reference_recording_parts(ov.BACKEND, v.voice_id)): v.reference_sha256
+                           for v in ov.OMNIVOICE_VOICES}, "each voice's own pinned recording"
     assert not any("Qwen3" in name or "Chatterbox" in name for name, _digest in bound), \
         "v0.9.0 P01-C/P01-D: no removed recording ships"
     audio = {name for name in _repository_blobs() if name.startswith(release.PACKAGED_TREE + "/")
@@ -515,24 +534,145 @@ def test_the_pre_move_commit_is_refused_before_anything_is_written(tmp_path):
     assert os.listdir(out) == []
 
 
-@pytest.mark.parametrize("change", ["other-bytes", "unlisted-name", "unreadable-list"])
-def test_a_clone_reference_the_list_does_not_bind_is_refused(tmp_path, change):
-    """Each recording must be the one the application's list binds by SHA-256; a list that cannot be read is refused."""
-    root = fake_repo(tmp_path / "repo")
-    name = sorted(REFERENCE_MEMBERS)[0]
-    if change == "other-bytes":
-        (root / name).write_bytes(b"RIFF another recording")
-        expected = "is not the recording"
-    elif change == "unlisted-name":
-        write_clone_references(root, [{"file": "omnivoice/OmniVoice - Female 9.wav",
-                                       "wav_sha256": hashlib.sha256(b"x").hexdigest()}])
-        expected = "missing from commit"
-    else:
+LIST_REFUSED = "is not the approved reference list"
+#: v0.9.0 P04-E3. The first six are the damaged lists HOME-MacOS's P04-E2 D1 investigation packaged into
+#: complete-looking candidates (the application refused each at run time, the packager did not); the rest are the
+#: refusals the packager already made, kept.
+DAMAGED_REFERENCES = {
+    "entry-and-recording-removed": LIST_REFUSED,
+    "entry-removed-recording-kept": LIST_REFUSED,
+    "entry-duplicated": LIST_REFUSED,
+    "duplicate-replaces-a-voice": LIST_REFUSED,
+    "identities-swapped": LIST_REFUSED,
+    "recording-altered-and-rebound": LIST_REFUSED,
+    "recordings-swapped": LIST_REFUSED,
+    "malformed-json": LIST_REFUSED,
+    "empty-list": LIST_REFUSED,
+    "missing-field": LIST_REFUSED,
+    "invalid-sha256": LIST_REFUSED,
+    "escaping-path": LIST_REFUSED,
+    "unapproved-voice": LIST_REFUSED,
+    "missing-recording": "Required clone reference missing from commit",
+    "changed-recording": "is not the recording",
+    "other-authority": "is not the reference authority this packager runs",
+}
+
+
+def damage_references(root: Path, change: str) -> None:
+    """Apply one damaged-list case of :data:`DAMAGED_REFERENCES` to the synthetic repository and commit it."""
+    data = real_reference_list()
+    entries = data["entries"]
+    by_voice = {entry["voice_id"]: entry for entry in entries}
+    male4, female1 = by_voice["omnivoice-male-4"], by_voice["omnivoice-female-1"]
+    male4_wav = f"{release.CLONE_REFERENCE_ROOT}/{male4['file']}"
+    if change == "entry-and-recording-removed":
+        entries.remove(male4)
+        git(root, "rm", "-q", "--", male4_wav)
+    elif change == "entry-removed-recording-kept":
+        entries.remove(male4)
+    elif change == "entry-duplicated":
+        entries.append(dict(female1))
+    elif change == "duplicate-replaces-a-voice":
+        entries[entries.index(male4)] = dict(female1)
+        git(root, "rm", "-q", "--", male4_wav)
+    elif change == "identities-swapped":
+        for key in ("voice_id", "reference_id"):
+            male4[key], female1[key] = female1[key], male4[key]
+    elif change == "recordings-swapped":
+        for key in ("file", "wav_sha256", "frames", "sample_rate"):
+            male4[key], female1[key] = female1[key], male4[key]
+    elif change == "recording-altered-and-rebound":
+        altered = reference_wav(male4_wav) + b"\0\0"
+        (root / male4_wav).write_bytes(altered)
+        male4["wav_sha256"] = hashlib.sha256(altered).hexdigest()
+    elif change == "empty-list":
+        entries.clear()
+    elif change == "missing-field":
+        del male4["wav_sha256"]
+    elif change == "invalid-sha256":
+        male4["wav_sha256"] = "not-a-sha256"
+    elif change == "escaping-path":
+        male4["file"] = "../../../../../escaped.wav"
+    elif change == "unapproved-voice":
+        male4["voice_id"] = "omnivoice-male-9"
+    elif change == "missing-recording":
+        git(root, "rm", "-q", "--", male4_wav)
+    elif change == "changed-recording":
+        (root / male4_wav).write_bytes(b"RIFF another recording")
+    elif change == "other-authority":
+        runtime = root / release.REFERENCE_AUTHORITY[2]
+        runtime.write_bytes(runtime.read_bytes().replace(male4["wav_sha256"].encode(), b"0" * 64))
+    if change == "malformed-json":
         (root / release.CLONE_REFERENCE_LIST).write_text("{not json", encoding="utf-8")
-        expected = "cannot be read"
-    git(root, "commit", "-qam", f"clone references: {change}")
-    with pytest.raises(release.ReleaseError, match=expected):
-        build(root, tmp_path / "dist", "MacOS")
+    elif change not in ("missing-recording", "changed-recording", "other-authority"):
+        write_clone_references(root, data)
+    git(root, "add", "-u")  # tracked paths only: the fixture's untracked junk under src/act stays untracked
+    git(root, "commit", "-qm", f"clone references: {change}")
+
+
+def test_the_damaged_reference_cases_are_exactly_the_reviewed_matrix():
+    assert len(DAMAGED_REFERENCES) == 16 and list(DAMAGED_REFERENCES)[:6] == [
+        "entry-and-recording-removed", "entry-removed-recording-kept", "entry-duplicated", "duplicate-replaces-a-voice",
+        "identities-swapped", "recording-altered-and-rebound"]
+
+
+@pytest.mark.parametrize("change", list(DAMAGED_REFERENCES))
+def test_a_damaged_reference_list_is_refused_before_anything_is_written(tmp_path, change):
+    """v0.9.0 P04-E3 (P04-E2 D1): the packager judges the committed list by the application's own rules -- every
+    registered cloned voice exactly once, at its registry path, bound to its pinned recording and transcript -- and
+    every recording it binds must be committed with that SHA-256. A damaged list stops the build, through the archive
+    writer and through ``release.py build``, before any archive, staging folder or candidate exists."""
+    root = fake_repo(tmp_path / "repo")
+    damage_references(root, change)
+    out = tmp_path / "out"
+    out.mkdir()
+    with pytest.raises(release.ReleaseError, match=re.escape(DAMAGED_REFERENCES[change])):
+        release.build_archives(root, release.resolve_commit(root), out)
+    assert os.listdir(out) == []
+    dist = tmp_path / "dist"
+    assert run_main(root, dist) == 1
+    assert not dist.exists(), "refused before the candidates folder was even made"
+
+
+def test_the_approved_references_build_one_complete_pair_with_all_six_recordings(tmp_path):
+    """The positive control of the matrix above: the synthetic repository with the real list, the real authority and the
+    six approved recordings builds, and each archive carries exactly those six, byte for byte."""
+    root = fake_repo(tmp_path / "repo")
+    dist = tmp_path / "dist"
+    assert run_main(root, dist) == 0
+    candidate = candidate_of(root, dist)
+    for os_name in OS_NAMES:
+        with zipfile.ZipFile(candidate / fake_archive_name(os_name)) as zf:
+            wavs = sorted(m for m in zf.namelist() if m.lower().endswith(".wav"))
+            assert wavs == sorted(REFERENCE_MEMBERS)
+            for member in wavs:
+                assert zf.read(member) == reference_wav(member)
+
+
+def test_judging_the_references_imports_no_engine_and_writes_nothing_it_keeps(tmp_path):
+    """The authority is light application code: judging the real commit's list loads no engine, model or audio library
+    (no synthesis, preview or acquisition can follow from it) and leaves no file behind."""
+    probe = (
+        "import json, sys, tempfile, os\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "tempfile.tempdir = sys.argv[2]\n"
+        "import release\n"
+        "from pathlib import Path\n"
+        "root = Path(sys.argv[3]); commit = release.resolve_commit(root)\n"
+        "names = [release.CLONE_REFERENCE_LIST, *release.REFERENCE_AUTHORITY]\n"
+        "entries = release._tree_entries(root, commit, names)\n"
+        "blobs = release._read_blobs(root, [oid for _, _, oid, _ in entries])\n"
+        "bound = release.approved_references({n: blobs[o] for _, _, o, n in entries}, commit)\n"
+        "heavy = sorted(m for m in sys.modules if m.split('.')[0] in ('torch', 'numpy', 'omnivoice', 'kokoro', "
+        "'edge_tts', 'pydub', 'soundfile', 'transformers'))\n"
+        "print(json.dumps({'bound': len(bound), 'heavy': heavy, 'left': os.listdir(sys.argv[2])}))\n")
+    scratch = tmp_path / "tmp"
+    scratch.mkdir()
+    result = subprocess.run([sys.executable, "-c", probe, str(RELEASE_SOURCE.parent), str(scratch), str(REPO_ROOT)],
+                            capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr[-2000:]
+    facts = json.loads(result.stdout.strip().splitlines()[-1])
+    assert facts == {"bound": 6, "heavy": [], "left": []}, facts
 
 
 @pytest.mark.parametrize("name", list(release.ENGINE_PROJECT_FILES))
@@ -1347,17 +1487,28 @@ def test_the_packager_is_never_imported_by_the_application():
 
 
 def test_the_packager_imports_nothing_from_the_application():
-    """Legacy selection uses only the active version, environment paths and engine registry."""
+    """Legacy selection uses only the active version, environment paths and engine registry at module level; since
+    v0.9.0 P04-E3 the application's clone-reference authority is imported too, but only inside ``_reference_authority``
+    (when a commit's list is judged), so importing the packager still loads nothing else of the application."""
     import sys
     tree = ast.parse(Path(release.__file__).read_bytes())
-    imports = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
-    imports.update(alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names)
-    assert {name for name in imports if name.split(".")[0] not in sys.stdlib_module_names} == {
+    top = {node.module for node in tree.body if isinstance(node, ast.ImportFrom) and node.module}
+    top.update(alias.name for node in tree.body if isinstance(node, ast.Import) for alias in node.names)
+    assert {name for name in top if name.split(".")[0] not in sys.stdlib_module_names} == {
         "act.core.version", "act.runtime.env", "act.runtime"
     }
-    bindings = {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+    bindings = {alias.name for node in tree.body if isinstance(node, ast.ImportFrom)
                 and node.module in {"act.core.version", "act.runtime.env", "act.runtime"} for alias in node.names}
     assert bindings == {"VERSION", "env_paths", "engines"}
+    authority = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_reference_authority")
+    lazy = {(node.module, alias.name) for node in ast.walk(authority) if isinstance(node, ast.ImportFrom)
+            for alias in node.names}
+    assert lazy == {("act.features.tts", "voices"), ("act.features.tts.engines", "clone_references"),
+                    ("act.features.tts.engines.omnivoice", "runtime")}
+    elsewhere = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module} - top
+    assert {name for name in elsewhere if name.startswith("act")} == {module for module, _ in lazy}
+    assert sorted(f"{m}.{n}".replace(".", "/") + ".py" for m, n in lazy) == sorted(
+        f"{name.removeprefix('src/')}" for name in release.REFERENCE_AUTHORITY), "the authority is exactly what is compared"
 
 
 def test_building_is_not_part_of_application_startup():
