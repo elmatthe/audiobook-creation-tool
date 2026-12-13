@@ -460,6 +460,35 @@ def test_the_exclusion_policy_is_explicit_and_checked():
         assert any(needle in problem for problem in model.platform_exclusion_problems(_platform_policy(exclusive))), (exclusive, needle)
 
 
+#: Each JSON value that is not a string, where a skip rule id belongs (v0.9.0 P04-B/C-R5-A4). A list or an object reached the rule
+#: lookup's dictionary membership and raised TypeError, which the gate's policy-error path never saw.
+NOT_A_RULE_ID = (["windows-mechanics"], {"id": "windows-mechanics"}, 7, None)
+
+
+def test_a_rule_id_that_is_not_a_string_is_a_policy_problem_never_a_crash():
+    for malformed in NOT_A_RULE_ID:
+        listed = {"darwin": {"rules": ["windows-mechanics", malformed]}}
+        assert model.platform_exclusion_problems(_platform_policy(listed)) == [
+            f"coverage.platform_exclusive.darwin.rules: {malformed!r} is not a skip rule id string"], malformed
+        mapped = {"win32": {"nodes": {MAC_NODE: malformed}}}
+        assert model.platform_exclusion_problems(_platform_policy(mapped)) == [
+            f"coverage.platform_exclusive.win32.nodes: {MAC_NODE} names {malformed!r}, which is not a skip rule id string"], malformed
+
+
+def test_the_gate_refuses_a_rule_id_that_is_not_a_string_as_a_policy_error(tmp_path):
+    verify = load_gate("act_verify_coverage_rule_id_type")
+    _, policy = _real()
+    policy["coverage"]["platform_exclusive"]["darwin"]["rules"].append(["windows-cmd-shell"])
+    first = next(iter(policy["coverage"]["platform_exclusive"]["win32"]["nodes"]))
+    policy["coverage"]["platform_exclusive"]["win32"]["nodes"][first] = {"id": "posix-venv-interpreter-links"}
+    target = tmp_path / "verification.json"
+    target.write_text(json.dumps(policy), encoding="utf-8")
+    with pytest.raises(verify.PolicyError) as refused:
+        verify.load_policy(target)
+    assert "darwin.rules: ['windows-cmd-shell'] is not a skip rule id string" in str(refused.value)
+    assert f"win32.nodes: {first} names {{'id': 'posix-venv-interpreter-links'}}, which is not a skip rule id string" in str(refused.value)
+
+
 def test_the_gate_refuses_a_policy_whose_exclusions_are_unsound(tmp_path):
     verify = load_gate("act_verify_coverage_policy")
     _, policy = _real()

@@ -1486,6 +1486,20 @@ def test_bad_policy_is_an_invalid_configuration_with_a_record(tree):
     assert "verification.json is unusable" in outcome.check("policy")["detail"]
 
 
+def test_a_rule_id_that_is_not_a_string_is_an_invalid_configuration_with_a_record(tree):
+    """v0.9.0 P04-B/C-R5-A4: a list or object where an exclusion's skip rule id belongs takes the same policy-error path, never a crash."""
+    policy = tree.policy()
+    node = "files/tests/test_ordinary.py::test_one"
+    policy["coverage"]["platform_exclusive"] = {"darwin": {"rules": [["windows-cmd-shell"]]},
+                                                "win32": {"nodes": {node: {"id": "posix-venv-interpreter-links"}}}}
+    tree.write_policy(policy)
+    outcome = tree.focused("files/tests/test_ordinary.py")
+    assert outcome.code == 64, outcome
+    detail = outcome.check("policy")["detail"]
+    assert "darwin.rules: ['windows-cmd-shell'] is not a skip rule id string" in detail, detail
+    assert f"win32.nodes: {node} names {{'id': 'posix-venv-interpreter-links'}}, which is not a skip rule id string" in detail, detail
+
+
 # --------------------------------------------------------------------------- #
 # Windows error dialogs (the protection Phase 1 needed an ignored helper for)
 # --------------------------------------------------------------------------- #

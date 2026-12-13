@@ -316,7 +316,9 @@ def platform_exclusion_problems(policy: dict) -> list[str]:
             problems.append(f"{where}.rules must be a list of unique skip rule ids")
             listed = []
         for rule_id in listed:
-            if rule_id not in rules:
+            if not isinstance(rule_id, str):  # R5-A4: a list or object would reach the membership test below and raise
+                problems.append(f"{where}.rules: {rule_id!r} is not a skip rule id string")
+            elif rule_id not in rules:
                 problems.append(f"{where}.rules: {rule_id!r} is no {platform} skip rule")
             elif not rules[rule_id].get("nodeids"):
                 problems.append(f"{where}.rules: {rule_id} names no exact node ids; map its items one by one under nodes")
@@ -327,6 +329,8 @@ def platform_exclusion_problems(policy: dict) -> list[str]:
         for node, rule_id in nodes.items():
             if not TEST_ID.match(str(node)):
                 problems.append(f"{where}.nodes: {node!r} is not an exact test id")
+            elif not isinstance(rule_id, str):
+                problems.append(f"{where}.nodes: {node} names {rule_id!r}, which is not a skip rule id string")
             elif rule_id not in rules:
                 problems.append(f"{where}.nodes: {node} names {rule_id!r}, which is no {platform} skip rule")
             elif rules[rule_id].get("nodeids"):
