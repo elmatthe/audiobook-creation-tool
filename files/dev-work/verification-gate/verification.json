@@ -92,21 +92,21 @@
       "runner": "qualification/close_during_work.py",
       "detail": "The real application closed from outside (WM_CLOSE) while the M4B Converter splits and the M4B Maker builds, plain and with a collection forced onto a worker, and the control that takes the application's stops away: exit 0, no fatal Tk error, no owned FFmpeg left, nothing published. A disposable application in a kill-on-close Job; the nodes of test_close_during_work.py run as an ordinary pytest session (qualification/close_during_work.py). Not a person's click.",
       "pytest_nodes": [
-        "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
-        "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
-        "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
-        "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
-        "files/tests/test_close_during_work.py::test_with_the_apps_stops_bypassed_the_observer_finds_the_ffmpeg_left_behind"
+        "tests/app/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
+        "tests/app/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
+        "tests/app/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
+        "tests/app/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
+        "tests/app/test_close_during_work.py::test_with_the_apps_stops_bypassed_the_observer_finds_the_ffmpeg_left_behind"
       ],
       "pass_requires": {
         "checks": 9,
         "runs": 5,
         "names": [
-          "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
-          "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
-          "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
-          "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
-          "files/tests/test_close_during_work.py::test_with_the_apps_stops_bypassed_the_observer_finds_the_ffmpeg_left_behind",
+          "tests/app/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
+          "tests/app/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
+          "tests/app/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
+          "tests/app/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
+          "tests/app/test_close_during_work.py::test_with_the_apps_stops_bypassed_the_observer_finds_the_ffmpeg_left_behind",
           "pytest: the session exited 0 having run exactly the policy's nodes"
         ],
         "families": {
@@ -141,11 +141,11 @@
       },
       "win32": {
         "nodes": {
-          "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[dangling]": "posix-venv-interpreter-links",
-          "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[link-elsewhere]": "posix-venv-interpreter-links",
-          "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[linked-bin]": "posix-venv-interpreter-links",
-          "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[plain-file]": "posix-venv-interpreter-links",
-          "files/tests/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[uv-link]": "posix-venv-interpreter-links"
+          "tests/runtime/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[dangling]": "posix-venv-interpreter-links",
+          "tests/runtime/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[link-elsewhere]": "posix-venv-interpreter-links",
+          "tests/runtime/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[linked-bin]": "posix-venv-interpreter-links",
+          "tests/runtime/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[plain-file]": "posix-venv-interpreter-links",
+          "tests/runtime/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python[uv-link]": "posix-venv-interpreter-links"
         }
       }
     }
@@ -153,20 +153,20 @@
   "inventory": {
     "minimum_ordinary": 13000,
     "modules_without_tests": {
-      "test_kokoro_voices.py": "a manual five-voice harness run as a script; it is named test_ but defines no pytest test"
+      "features/tts/test_kokoro_voices.py": "a manual five-voice harness run as a script; it is named test_ but defines no pytest test"
     }
   },
   "required_self_tests": [
-    "files/tests/test_execution_plan.py",
-    "files/tests/test_gate_scratch_exception.py",
-    "files/tests/test_native_acceptance.py",
-    "files/tests/test_real_media_acceptance.py",
-    "files/tests/test_repository_contract.py",
-    "files/tests/test_routine_guard.py",
-    "files/tests/test_surface_discovery.py",
-    "files/tests/test_verification_coverage.py",
-    "files/tests/test_verification_gate_contract.py",
-    "files/tests/test_verify_evidence.py"
+    "tests/verification/test_execution_plan.py",
+    "tests/verification/test_gate_scratch_exception.py",
+    "tests/verification/test_native_acceptance.py",
+    "tests/verification/test_real_media_acceptance.py",
+    "tests/repository/test_repository_contract.py",
+    "tests/verification/test_routine_guard.py",
+    "tests/verification/test_surface_discovery.py",
+    "tests/verification/test_verification_coverage.py",
+    "tests/verification/test_verification_gate_contract.py",
+    "tests/verification/test_verify_evidence.py"
   ],
   "skip_policy": {
     "win32": [
@@ -196,7 +196,7 @@
         "id": "windows-dev-work-local-fixture-absent",
         "pattern": "^files/dev\\-work/\\ currently\\ holds\\ no\\ colliding\\ test\\ basename$",
         "max": 1,
-        "why": "v0.8.2 skip-policy reconciliation: test_dev_work_isolation.py::test_the_hazard_is_real_where_the_workspace_exists[dev-work] skips with exactly this reason when files/dev-work/ exists but holds no test_*.py whose basename collides with a files/tests module. In a clean clone only the tracked files/dev-work/verification-gate and feature-map trees exist, so no collision is present; the owner's checkout always holds local copies and the test runs there. The test's own docstring says a fresh clone must not turn the suite red, and the macOS policy already excuses this reason. This rule mirrors it for Windows for the dev-work parametrisation only: files/runtime-data/ stays under the existing generic local-fixture-absent rule, which is unchanged, and no other reason is widened. Qwen3 absence is still not excused on Windows."
+        "why": "v0.8.2 skip-policy reconciliation: test_dev_work_isolation.py::test_the_hazard_is_real_where_the_workspace_exists[dev-work] skips with exactly this reason when files/dev-work/ exists but holds no test_*.py whose basename collides with a module of the test tree (files/tests until v0.9.0 P04-D, tests/ since). In a clean clone only the tracked files/dev-work/verification-gate and feature-map trees exist, so no collision is present; the owner's checkout always holds local copies and the test runs there. The test's own docstring says a fresh clone must not turn the suite red, and the macOS policy already excuses this reason. This rule mirrors it for Windows for the dev-work parametrisation only: files/runtime-data/ stays under the existing generic local-fixture-absent rule, which is unchanged, and no other reason is widened. Qwen3 absence is still not excused on Windows."
       },
       {
         "id": "case-insensitive-filesystem",
@@ -217,7 +217,7 @@
         "id": "omnivoice-real-clone-opt-in",
         "pattern": "^loads\\ the\\ multi\\-gigabyte\\ model:\\ a\\ real\\-engine\\ test,\\ never\\ routine;\\ skipped\\ at\\ collection,\\ so\\ no\\ gate\\ mode\\ runs\\ it\\ \\(ACT_OMNIVOICE_P1_REAL\\ grants\\ nothing\\)$",
         "max": 1,
-        "why": "v0.8.0: the one skip of files/tests/test_omnivoice_phase1.py::test_real_clone_proof, the only test with this reason. It would load the multi-gigabyte OmniVoice model and is declared real-engine (ACT_EFFECTS). v0.9.0 P02-D correction: its marker is decided at collection, where no node is admitted, so it reports skipped in every run, a full run included; no gate mode executes it and the ambient ACT_OMNIVOICE_P1_REAL opt-in grants nothing. This skip is evidence of nothing: native OmniVoice synthesis is owed by the release acceptance (plan P03-D, P08, P09; coverage.json issue ACT72-082) and owner listening."
+        "why": "v0.8.0: the one skip of tests/verification/test_omnivoice_phase1.py::test_real_clone_proof, the only test with this reason. It would load the multi-gigabyte OmniVoice model and is declared real-engine (ACT_EFFECTS). v0.9.0 P02-D correction: its marker is decided at collection, where no node is admitted, so it reports skipped in every run, a full run included; no gate mode executes it and the ambient ACT_OMNIVOICE_P1_REAL opt-in grants nothing. This skip is evidence of nothing: native OmniVoice synthesis is owed by the release acceptance (plan P03-D, P08, P09; coverage.json issue ACT72-082) and owner listening."
       },
       {
         "id": "native-macos-p1a",
@@ -339,14 +339,14 @@
         "pattern": "^native\\ macOS\\ only\\ \\(D\\-90\\-1\\-R1\\):\\ the\\ POSIX\\ close\\-during\\-work\\ observer$",
         "why": "v0.9.0 D-90-1-R1: test_macos_close_during_work.py, the native macOS counterpart of the Windows close-during-work proof (its Windows counterparts are test_close_during_work.py). Counted from the module's collected node ids on macOS; not yet observed on Windows.",
         "nodeids": [
-          "files/tests/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[converter]",
-          "files/tests/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[maker]",
-          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
-          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
-          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
-          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
-          "files/tests/test_macos_close_during_work.py::test_the_mac_observer_keeps_hold_of_orphans_that_left_their_parents_group_and_ends_only_those",
-          "files/tests/test_macos_close_during_work.py::test_with_the_mac_apps_stops_and_containment_bypassed_the_observer_finds_the_ffmpeg_left_behind"
+          "tests/app/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[converter]",
+          "tests/app/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[maker]",
+          "tests/app/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
+          "tests/app/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
+          "tests/app/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
+          "tests/app/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
+          "tests/app/test_macos_close_during_work.py::test_the_mac_observer_keeps_hold_of_orphans_that_left_their_parents_group_and_ends_only_those",
+          "tests/app/test_macos_close_during_work.py::test_with_the_mac_apps_stops_and_containment_bypassed_the_observer_finds_the_ffmpeg_left_behind"
         ]
       }
     ],
@@ -356,15 +356,15 @@
         "max": 9,
         "pattern": "\\AWindows integrity levels\\Z",
         "nodeids": [
-          "files/tests/test_dialog_containment.py::test_a_low_process_writes_its_labelled_scratch_and_nothing_beside_it",
-          "files/tests/test_dialog_containment.py::test_a_process_started_low_is_low_and_this_one_is_not",
-          "files/tests/test_dialog_containment.py::test_require_low_refuses_a_process_above_low",
-          "files/tests/test_dialog_containment.py::test_the_oracle_sees_values_that_name_the_needle",
-          "files/tests/test_dialog_containment.py::test_the_preflight_finds_every_dialog_history_key_refused",
-          "files/tests/test_dialog_containment.py::test_the_preflight_refuses_when_the_child_is_not_low",
-          "files/tests/test_dialog_containment.py::test_the_runner_refuses_every_scenario_when_containment_is_unavailable",
-          "files/tests/test_dialog_containment.py::test_the_same_probe_at_this_processs_level_is_granted_so_the_check_can_tell",
-          "files/tests/test_dialog_containment.py::test_the_session_refuses_a_file_dialog_before_any_input_unless_contained"
+          "tests/verification/test_dialog_containment.py::test_a_low_process_writes_its_labelled_scratch_and_nothing_beside_it",
+          "tests/verification/test_dialog_containment.py::test_a_process_started_low_is_low_and_this_one_is_not",
+          "tests/verification/test_dialog_containment.py::test_require_low_refuses_a_process_above_low",
+          "tests/verification/test_dialog_containment.py::test_the_oracle_sees_values_that_name_the_needle",
+          "tests/verification/test_dialog_containment.py::test_the_preflight_finds_every_dialog_history_key_refused",
+          "tests/verification/test_dialog_containment.py::test_the_preflight_refuses_when_the_child_is_not_low",
+          "tests/verification/test_dialog_containment.py::test_the_runner_refuses_every_scenario_when_containment_is_unavailable",
+          "tests/verification/test_dialog_containment.py::test_the_same_probe_at_this_processs_level_is_granted_so_the_check_can_tell",
+          "tests/verification/test_dialog_containment.py::test_the_session_refuses_a_file_dialog_before_any_input_unless_contained"
         ],
         "why": "v0.8.2 Phase 9 (finding 9A-03), owner-approved exact scope (2026-11-30). These nine tests start processes at Low integrity, read and open the owner's per-user registry for writing, or drive the Windows gate's session and runner through the Windows containment adapter, which imports winreg and binds kernel32 and advapi32 as it loads, so it is imported on Windows only. The module's two portable checks (the registry-write static scan and the history diff from the adapter's own source) run on every platform. Windows still runs all eleven; the macOS gate's own isolation of the journeys' dialogs is separate and unaffected."
       },
@@ -373,7 +373,7 @@
         "max": 1,
         "pattern": "\\Aa process's creation time is read on Windows only \\(work_area\\)\\Z",
         "nodeids": [
-          "files/tests/test_uv_provisioning.py::test_only_the_scratch_of_a_provably_gone_operation_is_cleared"
+          "tests/runtime/test_uv_provisioning.py::test_only_the_scratch_of_a_provably_gone_operation_is_cleared"
         ],
         "why": "Owner-approved in v0.8.2 Phase 9 Revision 44. These two tests distinguish process identities through Windows GetProcessTimes. Darwin leaves unverifiable owners' scratch alone (ACT72-076)."
       },
@@ -382,7 +382,7 @@
         "max": 1,
         "pattern": "\\Aan open handle only blocks a rename on Windows\\Z",
         "nodeids": [
-          "files/tests/test_venv_recovery.py::test_a_real_open_handle_in_the_previous_environment_keeps_it_whole_and_is_reported"
+          "tests/runtime/test_venv_recovery.py::test_a_real_open_handle_in_the_previous_environment_keeps_it_whole_and_is_reported"
         ],
         "why": "v0.9.0 P02-B-R2, owner-authorized exact scope (2026-12-05). The test holds a real Windows file handle inside the previous environment while a repair commits and asserts that Windows refuses the rename, so the aside stays whole and the repair says so. macOS renames a folder with open files in it, so the behaviour does not exist there; the transaction it sits in is covered on macOS by the portable repair tests. Windows still runs it with every assertion. It has its own rule so that it admits this one ID with this one reason only. The native macOS focused gate on 954c5c4 that reported it (2026-12-05_095652_focused_623a) stays a recorded FAIL."
       },
@@ -391,23 +391,23 @@
         "max": 17,
         "pattern": "\\AmacOS continuous\\-route FFmpeg build qualification is deferred to v0\\.9\\.0\\Z",
         "nodeids": [
-          "files/tests/test_m4b_continuous.py::test_a_book_whose_audio_is_damaged_fails_on_the_continuous_route_without_publishing",
-          "files/tests/test_m4b_continuous.py::test_a_killed_process_fails_its_book_and_retry_repeats_it_exactly[decoder]",
-          "files/tests/test_m4b_continuous.py::test_a_killed_process_fails_its_book_and_retry_repeats_it_exactly[encoder]",
-          "files/tests/test_m4b_continuous.py::test_a_rate_lame_does_not_take_keeps_the_seeking_route",
-          "files/tests/test_m4b_continuous.py::test_an_occupied_destination_fails_the_book_and_foreign_files_are_left_alone",
-          "files/tests/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[mono22k]",
-          "files/tests/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[noelst]",
-          "files/tests/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[s48k]",
-          "files/tests/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_in_every_metadata_mode[preserve]",
-          "files/tests/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_in_every_metadata_mode[replace]",
-          "files/tests/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_in_every_metadata_mode[strip]",
-          "files/tests/test_m4b_continuous.py::test_cancel_during_a_late_chapter_reaps_both_processes_and_keeps_the_finished_book",
-          "files/tests/test_m4b_continuous.py::test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap[gap]",
-          "files/tests/test_m4b_continuous.py::test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap[overlap]",
-          "files/tests/test_m4b_continuous.py::test_pause_between_chapters_then_resume_gives_the_same_bytes",
-          "files/tests/test_m4b_continuous.py::test_the_packet_scan_proves_a_real_book_and_its_total",
-          "files/tests/test_m4b_continuous.py::test_two_copies_of_one_book_get_numbered_folders_on_the_continuous_route"
+          "tests/media/test_m4b_continuous.py::test_a_book_whose_audio_is_damaged_fails_on_the_continuous_route_without_publishing",
+          "tests/media/test_m4b_continuous.py::test_a_killed_process_fails_its_book_and_retry_repeats_it_exactly[decoder]",
+          "tests/media/test_m4b_continuous.py::test_a_killed_process_fails_its_book_and_retry_repeats_it_exactly[encoder]",
+          "tests/media/test_m4b_continuous.py::test_a_rate_lame_does_not_take_keeps_the_seeking_route",
+          "tests/media/test_m4b_continuous.py::test_an_occupied_destination_fails_the_book_and_foreign_files_are_left_alone",
+          "tests/media/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[mono22k]",
+          "tests/media/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[noelst]",
+          "tests/media/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[s48k]",
+          "tests/media/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_in_every_metadata_mode[preserve]",
+          "tests/media/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_in_every_metadata_mode[replace]",
+          "tests/media/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_in_every_metadata_mode[strip]",
+          "tests/media/test_m4b_continuous.py::test_cancel_during_a_late_chapter_reaps_both_processes_and_keeps_the_finished_book",
+          "tests/media/test_m4b_continuous.py::test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap[gap]",
+          "tests/media/test_m4b_continuous.py::test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap[overlap]",
+          "tests/media/test_m4b_continuous.py::test_pause_between_chapters_then_resume_gives_the_same_bytes",
+          "tests/media/test_m4b_continuous.py::test_the_packet_scan_proves_a_real_book_and_its_total",
+          "tests/media/test_m4b_continuous.py::test_two_copies_of_one_book_get_numbered_folders_on_the_continuous_route"
         ],
         "why": "v0.8.2 Revision 49, owner-approved release scope: macOS continuous-route FFmpeg build qualification and these 17 build-dependent real-media proofs are deferred to v0.9.0. They are exactly the 17 setup errors of the retained Mac JUnit (macos-p1b/perfile-p1b-final, Revisions 38-39): every test that takes the module's books fixture. test_m4b_continuous.require_qualified_build skips them with this reason only on Darwin and only when the resolved pair is the adopted Riedl 9.0.1 build (fingerprints e6aa4f98402b/0d8e15ffcfb2) and it is still unqualified; a missing FFmpeg or any other unqualified build still fails loudly. Production keeps every book on the seeking route for that build (the portable controls and test_the_production_check_keeps_the_deferred_darwin_build_on_the_seeking_route run). Windows runs all 17 on its qualified build; this rule is Darwin's only. These skips are evidence of nothing: the continuous route stays unqualified on macOS until v0.9.0."
       },
@@ -417,120 +417,120 @@
         "pattern": "^(Windows\\ process\\ identity|Windows\\ console\\ and\\ process\\ identity|the\\ identity\\ checks\\ read\\ Windows\\ process\\ creation\\ times|Job\\ Objects\\ are\\ Windows'|Job\\ Objects\\ are\\ a\\ Windows\\ mechanism|Windows\\ Job\\ Object\\ containment|handles\\ are\\ a\\ Windows\\ primitive|an\\ open\\ handle\\ only\\ blocks\\ deletion\\ on\\ Windows|an\\ open\\ handle\\ only\\ blocks\\ a\\ rename\\ on\\ Windows|what\\ Windows\\ reports|the\\ guard\\ is\\ a\\ no\\-op\\ off\\ Windows\\ by\\ design|the\\ launcher/child\\ arrangement\\ is\\ the\\ Windows\\ venv's|the\\ stand\\-in\\ ffmpeg\\ is\\ a\\ Windows\\ \\.cmd\\ wrapper|the\\ measured\\ crash\\ and\\ its\\ exit\\ status\\ are\\ Windows'|a\\ Windows\\ lock|Media\\ Foundation\\ is\\ Windows')$",
         "why": "Tests of Windows process, Job Object, handle, console and Media Foundation mechanics. Their macOS counterparts are native: POSIX containment (test_child_ownership.py, test_macos_p1b_containment.py, test_macos_p1b_gui_containment.py: KX-1 to KX-9), the POSIX stop_media_children and closing latch, the renamex_np publication, and aac_at decoding (test_macos_xhe_proof.py). Counted from the P1B affected-suite census on macOS (226 files). v0.9.0 D-90-1 E1 adds test_close_during_work.py's six Job Object observer nodes (108 -> 114): its real-application close arms are proved on Windows; their native macOS counterpart is test_macos_close_during_work.py (D-90-1-R1), which this skip does not stand for.",
         "nodeids": [
-          "files/tests/test_cleanup_engine_lease.py::test_an_interrupted_removal_reports_failure_releases_the_lease_and_a_second_run_finishes",
-          "files/tests/test_cleanup_worker.py::test_a_failure_in_one_asset_does_not_stop_the_others",
-          "files/tests/test_cleanup_worker.py::test_a_handle_binds_the_wait_to_one_exact_process",
-          "files/tests/test_cleanup_worker.py::test_a_locked_file_becomes_a_truthful_partial_failure",
-          "files/tests/test_cleanup_worker.py::test_an_interrupted_environment_removal_is_finished_by_a_second_run_and_reports_truthfully",
-          "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
-          "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
-          "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
-          "files/tests/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
-          "files/tests/test_close_during_work.py::test_the_observer_finds_an_owned_process_that_outlived_its_detaching_parent_and_ends_it",
-          "files/tests/test_close_during_work.py::test_with_the_apps_stops_bypassed_the_observer_finds_the_ffmpeg_left_behind",
-          "files/tests/test_close_stops_media_children.py::test_a_child_ffmpeg_is_ended",
-          "files/tests/test_close_stops_media_children.py::test_a_child_with_another_image_name_lives",
-          "files/tests/test_close_stops_media_children.py::test_an_ffmpeg_started_by_someone_else_lives",
-          "files/tests/test_close_stops_media_children.py::test_every_tool_panel_reaches_close_when_its_window_is_destroyed[artwork/cover_resizer.py-CoverResizerUI]",
-          "files/tests/test_close_stops_media_children.py::test_every_tool_panel_reaches_close_when_its_window_is_destroyed[m4b/converter/m4b_converter.py-M4BConverterUI]",
-          "files/tests/test_close_stops_media_children.py::test_every_tool_panel_reaches_close_when_its_window_is_destroyed[m4b/maker/m4b_maker.py-M4BMakerUI]",
-          "files/tests/test_close_stops_media_children.py::test_every_tool_panel_reaches_close_when_its_window_is_destroyed[m4b/metadata/m4b_metadata_editor.py-M4BMetadataEditorUI]",
-          "files/tests/test_close_stops_media_children.py::test_every_tool_panel_reaches_close_when_its_window_is_destroyed[mp3/mp3_tool.py-MP3ToolUI]",
-          "files/tests/test_close_stops_media_children.py::test_every_tool_panel_reaches_close_when_its_window_is_destroyed[tts/epub2tts_gui.py-TtsPanel]",
-          "files/tests/test_close_stops_media_children.py::test_it_never_raises_when_windows_refuses",
-          "files/tests/test_close_stops_media_children.py::test_the_launcher_stops_media_children_once_its_main_loop_has_ended",
-          "files/tests/test_close_stops_media_children.py::test_with_nothing_to_stop_it_is_quiet",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_a_cancel_seen_at_the_same_look_as_the_deadline_is_a_cancel",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_a_child_that_ignores_terminate_is_killed_at_its_deadline[killed]",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_a_child_that_ignores_terminate_is_killed_at_its_deadline[never-exits]",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_a_deadline_stops_a_child_that_never_ends_through_its_own_handle",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_a_genuinely_stalled_step_is_stopped_at_its_deadline_and_the_command_line_exits_124",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_a_step_running_at_the_playing_rate_is_not_cut_short",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_a_step_that_never_ends_is_stopped_at_its_deadline_and_the_next_never_starts",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_an_ordinary_ffmpeg_failure_exits_1_with_its_error_and_changes_nothing",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_an_ordinary_ffmpeg_failure_still_raises_and_starts_no_later_step",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_ctrl_c_between_or_after_the_steps_starts_nothing_more_and_publishes_nothing[after-the-last-step]",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_ctrl_c_between_or_after_the_steps_starts_nothing_more_and_publishes_nothing[between-the-steps]",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_ctrl_c_during_a_step_stops_it_at_once_and_the_command_line_exits_130[during-the-concat]",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_ctrl_c_during_a_step_stops_it_at_once_and_the_command_line_exits_130[during-the-encode]",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_each_m4b_step_runs_supervised_with_its_deadline_inside_the_ctrl_c_scope",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_make_m4b_runs_both_steps_supervised_and_keeps_every_chapter",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_no_caller_but_the_command_lines_m4b_step_opts_into_a_deadline",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_repeated_ctrl_c_while_a_step_that_ignores_terminate_is_stopped_leaves_nothing_running",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_the_command_line_saves_a_whole_m4b_and_exits_0",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_the_deadline_is_the_playing_time_read_from_each_parts_header_plus_ten_minutes",
-          "files/tests/test_edge_cli_m4b_interrupt.py::test_within_its_deadline_a_child_runs_to_its_end_and_no_deadline_is_the_default",
-          "files/tests/test_edge_publication.py::test_a_destination_locked_by_another_program_is_kept_and_the_reason_is_given",
-          "files/tests/test_edge_publication.py::test_a_lock_that_never_lets_go_fails_within_its_bound_and_changes_nothing",
-          "files/tests/test_edge_publication.py::test_a_real_lock_is_not_mistaken_for_an_invalid_mp3",
-          "files/tests/test_edge_publication.py::test_a_real_lock_on_the_finished_file_is_waited_out",
-          "files/tests/test_edge_publication.py::test_a_real_lock_on_the_staged_file_is_waited_out",
-          "files/tests/test_ffmpeg_cancel.py::test_a_supervised_child_gets_no_console_window",
-          "files/tests/test_first_run_setup_close.py::test_a_stop_request_ends_the_running_pip_and_everything_it_started_and_nothing_else",
-          "files/tests/test_first_run_setup_close.py::test_closing_during_the_base_install_asks_and_no_keeps_pip_running_then_yes_stops_it",
-          "files/tests/test_low_memory.py::test_a_limit_below_what_the_process_needs_is_refused_not_reported",
-          "files/tests/test_low_memory.py::test_a_limit_on_the_whole_job_is_read_and_respected",
-          "files/tests/test_low_memory.py::test_a_stalled_holder_without_cancel_is_stopped_and_those_waiting_go_on",
-          "files/tests/test_low_memory.py::test_a_starved_narration_given_cancel_stops_at_once",
-          "files/tests/test_low_memory.py::test_a_starved_queue_of_eight_ends_at_one_deadline_for_real",
-          "files/tests/test_low_memory.py::test_cancel_after_ffmpeg_really_stops_ends_within_one_look[direct-final]",
-          "files/tests/test_low_memory.py::test_cancel_after_ffmpeg_really_stops_ends_within_one_look[folder-decode]",
-          "files/tests/test_low_memory.py::test_cancel_after_ffmpeg_really_stops_ends_within_one_look[folder-final]",
-          "files/tests/test_low_memory.py::test_cancel_with_more_to_synthesise_stops_midbook_ffmpeg_at_once",
-          "files/tests/test_low_memory.py::test_cancel_with_one_file_in_memory_and_others_waiting_under_a_real_limit[direct]",
-          "files/tests/test_low_memory.py::test_cancel_with_one_file_in_memory_and_others_waiting_under_a_real_limit[folder]",
-          "files/tests/test_low_memory.py::test_memory_going_after_the_gate_said_yes_falls_back_to_the_same_audio[direct]",
-          "files/tests/test_low_memory.py::test_memory_going_after_the_gate_said_yes_falls_back_to_the_same_audio[folder]",
-          "files/tests/test_low_memory.py::test_memory_gone_for_good_after_the_gate_said_yes_is_a_named_failure[direct]",
-          "files/tests/test_low_memory.py::test_memory_gone_for_good_after_the_gate_said_yes_is_a_named_failure[folder]",
-          "files/tests/test_low_memory.py::test_real_allocation_failure_on_the_in_memory_route_ends_with_the_right_audio[direct-100]",
-          "files/tests/test_low_memory.py::test_real_allocation_failure_on_the_in_memory_route_ends_with_the_right_audio[direct-200]",
-          "files/tests/test_low_memory.py::test_real_allocation_failure_on_the_in_memory_route_ends_with_the_right_audio[direct-60]",
-          "files/tests/test_low_memory.py::test_real_allocation_failure_on_the_in_memory_route_ends_with_the_right_audio[folder-100]",
-          "files/tests/test_low_memory.py::test_real_allocation_failure_on_the_in_memory_route_ends_with_the_right_audio[folder-200]",
-          "files/tests/test_low_memory.py::test_real_allocation_failure_on_the_in_memory_route_ends_with_the_right_audio[folder-60]",
-          "files/tests/test_low_memory.py::test_real_allocation_failure_on_the_in_memory_route_ends_with_the_right_audio[mixed-100]",
-          "files/tests/test_low_memory.py::test_the_old_hang_is_what_this_test_would_see",
-          "files/tests/test_low_memory.py::test_the_real_gate_under_a_real_limit_sees_it_and_chooses_disk[direct-200]",
-          "files/tests/test_low_memory.py::test_the_real_gate_under_a_real_limit_sees_it_and_chooses_disk[direct-60]",
-          "files/tests/test_low_memory.py::test_the_real_gate_under_a_real_limit_sees_it_and_chooses_disk[folder-100]",
-          "files/tests/test_low_memory.py::test_the_real_gate_under_a_real_limit_sees_it_and_chooses_disk[mixed-60]",
-          "files/tests/test_low_memory.py::test_this_machine_really_reports_commit",
-          "files/tests/test_m4b_winaudio_real.py::test_a_file_that_is_not_media_and_a_missing_file_are_refused_loudly",
-          "files/tests/test_m4b_winaudio_real.py::test_a_format_the_decoder_changes_after_the_first_buffer_is_refused_not_followed",
-          "files/tests/test_m4b_winaudio_real.py::test_a_real_decode_is_the_same_audio_ffmpeg_decodes_from_the_same_book[mono-22k]",
-          "files/tests/test_m4b_winaudio_real.py::test_a_real_decode_is_the_same_audio_ffmpeg_decodes_from_the_same_book[stereo-44k]",
-          "files/tests/test_m4b_winaudio_real.py::test_a_real_decode_is_the_same_audio_ffmpeg_decodes_from_the_same_book[stereo-48k]",
-          "files/tests/test_m4b_winaudio_real.py::test_a_split_book_through_the_real_windows_route_gives_every_chapter_its_own_audio",
-          "files/tests/test_m4b_winaudio_real.py::test_a_whole_book_through_the_real_windows_route_is_the_whole_book",
-          "files/tests/test_m4b_winaudio_real.py::test_cancel_ends_a_real_decode_early_and_the_book_can_be_read_again",
-          "files/tests/test_m4b_winaudio_real.py::test_the_real_reader_reports_the_streams_own_format_and_delivers_every_coded_frame[mono-22k]",
-          "files/tests/test_m4b_winaudio_real.py::test_the_real_reader_reports_the_streams_own_format_and_delivers_every_coded_frame[stereo-44k]",
-          "files/tests/test_m4b_winaudio_real.py::test_the_real_reader_reports_the_streams_own_format_and_delivers_every_coded_frame[stereo-48k]",
-          "files/tests/test_m4b_winaudio_real.py::test_the_real_timeline_serves_one_sequential_decode_in_exact_pieces",
-          "files/tests/test_m4b_winaudio_real.py::test_two_real_decodes_of_one_book_are_the_same_bytes",
-          "files/tests/test_no_window_guard.py::test_every_child_starts_hidden_and_a_callers_own_flags_survive",
-          "files/tests/test_optional_tts_setup.py::test_a_worker_that_cannot_be_contained_is_never_run",
-          "files/tests/test_process_containment.py::test_a_command_that_must_be_contained_is_killed_unstarted_when_the_job_refuses_it",
-          "files/tests/test_process_containment.py::test_a_command_that_must_be_contained_is_not_run_when_the_job_cannot_be_created",
-          "files/tests/test_process_containment.py::test_a_failed_launch_does_not_leak_the_job_handle",
-          "files/tests/test_process_containment.py::test_a_failure_to_assign_the_job_does_not_leave_the_process_suspended",
-          "files/tests/test_process_containment.py::test_a_single_process_command_may_go_without_a_job_but_is_still_resumed",
-          "files/tests/test_process_containment.py::test_a_spawned_process_runs_normally_and_is_not_left_suspended",
-          "files/tests/test_process_containment.py::test_if_the_job_cannot_be_created_the_process_still_runs_and_the_older_kill_route_works",
-          "files/tests/test_process_containment.py::test_killing_the_tree_still_reaches_a_child_whose_parent_already_exited",
-          "files/tests/test_process_containment.py::test_killing_the_tree_takes_a_living_parents_child_too",
-          "files/tests/test_process_containment.py::test_releasing_the_job_kills_any_straggler",
-          "files/tests/test_process_containment.py::test_the_pipe_reaches_eof_once_the_whole_tree_is_killed",
-          "files/tests/test_local_synthesis.py::test_a_failed_encode_reports_ffmpegs_own_message_and_leaves_no_partial_file",
-          "files/tests/test_local_synthesis.py::test_cancelling_during_the_encode_stops_ffmpeg_and_leaves_the_destination_alone",
-          "files/tests/test_local_synthesis.py::test_encode_runs_the_pinned_ffmpeg_with_the_shared_contract_and_keeps_every_scratch_file_in_the_job_folder",
-          "files/tests/test_process_containment.py::test_killing_a_worker_takes_its_children_too",
-          "files/tests/test_root_lifetime.py::test_the_holder_is_the_launchers_own_and_set_before_the_window_is_built",
-          "files/tests/test_root_lifetime.py::test_the_negative_control_crashes_once_the_application_holder_is_gone_too",
-          "files/tests/test_root_lifetime.py::test_with_the_accidental_holders_emptied_the_application_still_holds_its_root",
-          "files/tests/test_venv_recovery.py::test_a_real_handle_in_the_aside_keeps_it_whole_until_it_is_released",
-          "files/tests/test_venv_recovery.py::test_a_running_engine_holds_its_parent_in_place_and_nothing_is_lost"
+          "tests/runtime/test_cleanup_engine_lease.py::test_an_interrupted_removal_reports_failure_releases_the_lease_and_a_second_run_finishes",
+          "tests/runtime/test_cleanup_worker.py::test_a_failure_in_one_asset_does_not_stop_the_others",
+          "tests/runtime/test_cleanup_worker.py::test_a_handle_binds_the_wait_to_one_exact_process",
+          "tests/runtime/test_cleanup_worker.py::test_a_locked_file_becomes_a_truthful_partial_failure",
+          "tests/runtime/test_cleanup_worker.py::test_an_interrupted_environment_removal_is_finished_by_a_second_run_and_reports_truthfully",
+          "tests/app/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
+          "tests/app/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
+          "tests/app/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
+          "tests/app/test_close_during_work.py::test_closing_the_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
+          "tests/app/test_close_during_work.py::test_the_observer_finds_an_owned_process_that_outlived_its_detaching_parent_and_ends_it",
+          "tests/app/test_close_during_work.py::test_with_the_apps_stops_bypassed_the_observer_finds_the_ffmpeg_left_behind",
+          "tests/app/test_close_stops_media_children.py::test_a_child_ffmpeg_is_ended",
+          "tests/app/test_close_stops_media_children.py::test_a_child_with_another_image_name_lives",
+          "tests/app/test_close_stops_media_children.py::test_an_ffmpeg_started_by_someone_else_lives",
+          "tests/app/test_close_stops_media_children.py::test_every_tool_panel_reaches_close_when_its_window_is_destroyed[artwork/cover_resizer.py-CoverResizerUI]",
+          "tests/app/test_close_stops_media_children.py::test_every_tool_panel_reaches_close_when_its_window_is_destroyed[m4b/converter/m4b_converter.py-M4BConverterUI]",
+          "tests/app/test_close_stops_media_children.py::test_every_tool_panel_reaches_close_when_its_window_is_destroyed[m4b/maker/m4b_maker.py-M4BMakerUI]",
+          "tests/app/test_close_stops_media_children.py::test_every_tool_panel_reaches_close_when_its_window_is_destroyed[m4b/metadata/m4b_metadata_editor.py-M4BMetadataEditorUI]",
+          "tests/app/test_close_stops_media_children.py::test_every_tool_panel_reaches_close_when_its_window_is_destroyed[mp3/mp3_tool.py-MP3ToolUI]",
+          "tests/app/test_close_stops_media_children.py::test_every_tool_panel_reaches_close_when_its_window_is_destroyed[tts/epub2tts_gui.py-TtsPanel]",
+          "tests/app/test_close_stops_media_children.py::test_it_never_raises_when_windows_refuses",
+          "tests/app/test_close_stops_media_children.py::test_the_launcher_stops_media_children_once_its_main_loop_has_ended",
+          "tests/app/test_close_stops_media_children.py::test_with_nothing_to_stop_it_is_quiet",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_a_cancel_seen_at_the_same_look_as_the_deadline_is_a_cancel",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_a_child_that_ignores_terminate_is_killed_at_its_deadline[killed]",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_a_child_that_ignores_terminate_is_killed_at_its_deadline[never-exits]",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_a_deadline_stops_a_child_that_never_ends_through_its_own_handle",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_a_genuinely_stalled_step_is_stopped_at_its_deadline_and_the_command_line_exits_124",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_a_step_running_at_the_playing_rate_is_not_cut_short",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_a_step_that_never_ends_is_stopped_at_its_deadline_and_the_next_never_starts",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_an_ordinary_ffmpeg_failure_exits_1_with_its_error_and_changes_nothing",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_an_ordinary_ffmpeg_failure_still_raises_and_starts_no_later_step",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_ctrl_c_between_or_after_the_steps_starts_nothing_more_and_publishes_nothing[after-the-last-step]",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_ctrl_c_between_or_after_the_steps_starts_nothing_more_and_publishes_nothing[between-the-steps]",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_ctrl_c_during_a_step_stops_it_at_once_and_the_command_line_exits_130[during-the-concat]",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_ctrl_c_during_a_step_stops_it_at_once_and_the_command_line_exits_130[during-the-encode]",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_each_m4b_step_runs_supervised_with_its_deadline_inside_the_ctrl_c_scope",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_make_m4b_runs_both_steps_supervised_and_keeps_every_chapter",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_no_caller_but_the_command_lines_m4b_step_opts_into_a_deadline",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_repeated_ctrl_c_while_a_step_that_ignores_terminate_is_stopped_leaves_nothing_running",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_the_command_line_saves_a_whole_m4b_and_exits_0",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_the_deadline_is_the_playing_time_read_from_each_parts_header_plus_ten_minutes",
+          "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_within_its_deadline_a_child_runs_to_its_end_and_no_deadline_is_the_default",
+          "tests/features/tts/test_edge_publication.py::test_a_destination_locked_by_another_program_is_kept_and_the_reason_is_given",
+          "tests/features/tts/test_edge_publication.py::test_a_lock_that_never_lets_go_fails_within_its_bound_and_changes_nothing",
+          "tests/features/tts/test_edge_publication.py::test_a_real_lock_is_not_mistaken_for_an_invalid_mp3",
+          "tests/features/tts/test_edge_publication.py::test_a_real_lock_on_the_finished_file_is_waited_out",
+          "tests/features/tts/test_edge_publication.py::test_a_real_lock_on_the_staged_file_is_waited_out",
+          "tests/core/test_ffmpeg_cancel.py::test_a_supervised_child_gets_no_console_window",
+          "tests/runtime/test_first_run_setup_close.py::test_a_stop_request_ends_the_running_pip_and_everything_it_started_and_nothing_else",
+          "tests/runtime/test_first_run_setup_close.py::test_closing_during_the_base_install_asks_and_no_keeps_pip_running_then_yes_stops_it",
+          "tests/features/tts/test_low_memory.py::test_a_limit_below_what_the_process_needs_is_refused_not_reported",
+          "tests/features/tts/test_low_memory.py::test_a_limit_on_the_whole_job_is_read_and_respected",
+          "tests/features/tts/test_low_memory.py::test_a_stalled_holder_without_cancel_is_stopped_and_those_waiting_go_on",
+          "tests/features/tts/test_low_memory.py::test_a_starved_narration_given_cancel_stops_at_once",
+          "tests/features/tts/test_low_memory.py::test_a_starved_queue_of_eight_ends_at_one_deadline_for_real",
+          "tests/features/tts/test_low_memory.py::test_cancel_after_ffmpeg_really_stops_ends_within_one_look[direct-final]",
+          "tests/features/tts/test_low_memory.py::test_cancel_after_ffmpeg_really_stops_ends_within_one_look[folder-decode]",
+          "tests/features/tts/test_low_memory.py::test_cancel_after_ffmpeg_really_stops_ends_within_one_look[folder-final]",
+          "tests/features/tts/test_low_memory.py::test_cancel_with_more_to_synthesise_stops_midbook_ffmpeg_at_once",
+          "tests/features/tts/test_low_memory.py::test_cancel_with_one_file_in_memory_and_others_waiting_under_a_real_limit[direct]",
+          "tests/features/tts/test_low_memory.py::test_cancel_with_one_file_in_memory_and_others_waiting_under_a_real_limit[folder]",
+          "tests/features/tts/test_low_memory.py::test_memory_going_after_the_gate_said_yes_falls_back_to_the_same_audio[direct]",
+          "tests/features/tts/test_low_memory.py::test_memory_going_after_the_gate_said_yes_falls_back_to_the_same_audio[folder]",
+          "tests/features/tts/test_low_memory.py::test_memory_gone_for_good_after_the_gate_said_yes_is_a_named_failure[direct]",
+          "tests/features/tts/test_low_memory.py::test_memory_gone_for_good_after_the_gate_said_yes_is_a_named_failure[folder]",
+          "tests/features/tts/test_low_memory.py::test_real_allocation_failure_on_the_in_memory_route_ends_with_the_right_audio[direct-100]",
+          "tests/features/tts/test_low_memory.py::test_real_allocation_failure_on_the_in_memory_route_ends_with_the_right_audio[direct-200]",
+          "tests/features/tts/test_low_memory.py::test_real_allocation_failure_on_the_in_memory_route_ends_with_the_right_audio[direct-60]",
+          "tests/features/tts/test_low_memory.py::test_real_allocation_failure_on_the_in_memory_route_ends_with_the_right_audio[folder-100]",
+          "tests/features/tts/test_low_memory.py::test_real_allocation_failure_on_the_in_memory_route_ends_with_the_right_audio[folder-200]",
+          "tests/features/tts/test_low_memory.py::test_real_allocation_failure_on_the_in_memory_route_ends_with_the_right_audio[folder-60]",
+          "tests/features/tts/test_low_memory.py::test_real_allocation_failure_on_the_in_memory_route_ends_with_the_right_audio[mixed-100]",
+          "tests/features/tts/test_low_memory.py::test_the_old_hang_is_what_this_test_would_see",
+          "tests/features/tts/test_low_memory.py::test_the_real_gate_under_a_real_limit_sees_it_and_chooses_disk[direct-200]",
+          "tests/features/tts/test_low_memory.py::test_the_real_gate_under_a_real_limit_sees_it_and_chooses_disk[direct-60]",
+          "tests/features/tts/test_low_memory.py::test_the_real_gate_under_a_real_limit_sees_it_and_chooses_disk[folder-100]",
+          "tests/features/tts/test_low_memory.py::test_the_real_gate_under_a_real_limit_sees_it_and_chooses_disk[mixed-60]",
+          "tests/features/tts/test_low_memory.py::test_this_machine_really_reports_commit",
+          "tests/media/test_m4b_winaudio_real.py::test_a_file_that_is_not_media_and_a_missing_file_are_refused_loudly",
+          "tests/media/test_m4b_winaudio_real.py::test_a_format_the_decoder_changes_after_the_first_buffer_is_refused_not_followed",
+          "tests/media/test_m4b_winaudio_real.py::test_a_real_decode_is_the_same_audio_ffmpeg_decodes_from_the_same_book[mono-22k]",
+          "tests/media/test_m4b_winaudio_real.py::test_a_real_decode_is_the_same_audio_ffmpeg_decodes_from_the_same_book[stereo-44k]",
+          "tests/media/test_m4b_winaudio_real.py::test_a_real_decode_is_the_same_audio_ffmpeg_decodes_from_the_same_book[stereo-48k]",
+          "tests/media/test_m4b_winaudio_real.py::test_a_split_book_through_the_real_windows_route_gives_every_chapter_its_own_audio",
+          "tests/media/test_m4b_winaudio_real.py::test_a_whole_book_through_the_real_windows_route_is_the_whole_book",
+          "tests/media/test_m4b_winaudio_real.py::test_cancel_ends_a_real_decode_early_and_the_book_can_be_read_again",
+          "tests/media/test_m4b_winaudio_real.py::test_the_real_reader_reports_the_streams_own_format_and_delivers_every_coded_frame[mono-22k]",
+          "tests/media/test_m4b_winaudio_real.py::test_the_real_reader_reports_the_streams_own_format_and_delivers_every_coded_frame[stereo-44k]",
+          "tests/media/test_m4b_winaudio_real.py::test_the_real_reader_reports_the_streams_own_format_and_delivers_every_coded_frame[stereo-48k]",
+          "tests/media/test_m4b_winaudio_real.py::test_the_real_timeline_serves_one_sequential_decode_in_exact_pieces",
+          "tests/media/test_m4b_winaudio_real.py::test_two_real_decodes_of_one_book_are_the_same_bytes",
+          "tests/runtime/test_no_window_guard.py::test_every_child_starts_hidden_and_a_callers_own_flags_survive",
+          "tests/runtime/test_optional_tts_setup.py::test_a_worker_that_cannot_be_contained_is_never_run",
+          "tests/runtime/test_process_containment.py::test_a_command_that_must_be_contained_is_killed_unstarted_when_the_job_refuses_it",
+          "tests/runtime/test_process_containment.py::test_a_command_that_must_be_contained_is_not_run_when_the_job_cannot_be_created",
+          "tests/runtime/test_process_containment.py::test_a_failed_launch_does_not_leak_the_job_handle",
+          "tests/runtime/test_process_containment.py::test_a_failure_to_assign_the_job_does_not_leave_the_process_suspended",
+          "tests/runtime/test_process_containment.py::test_a_single_process_command_may_go_without_a_job_but_is_still_resumed",
+          "tests/runtime/test_process_containment.py::test_a_spawned_process_runs_normally_and_is_not_left_suspended",
+          "tests/runtime/test_process_containment.py::test_if_the_job_cannot_be_created_the_process_still_runs_and_the_older_kill_route_works",
+          "tests/runtime/test_process_containment.py::test_killing_the_tree_still_reaches_a_child_whose_parent_already_exited",
+          "tests/runtime/test_process_containment.py::test_killing_the_tree_takes_a_living_parents_child_too",
+          "tests/runtime/test_process_containment.py::test_releasing_the_job_kills_any_straggler",
+          "tests/runtime/test_process_containment.py::test_the_pipe_reaches_eof_once_the_whole_tree_is_killed",
+          "tests/features/tts/test_local_synthesis.py::test_a_failed_encode_reports_ffmpegs_own_message_and_leaves_no_partial_file",
+          "tests/features/tts/test_local_synthesis.py::test_cancelling_during_the_encode_stops_ffmpeg_and_leaves_the_destination_alone",
+          "tests/features/tts/test_local_synthesis.py::test_encode_runs_the_pinned_ffmpeg_with_the_shared_contract_and_keeps_every_scratch_file_in_the_job_folder",
+          "tests/runtime/test_process_containment.py::test_killing_a_worker_takes_its_children_too",
+          "tests/app/test_root_lifetime.py::test_the_holder_is_the_launchers_own_and_set_before_the_window_is_built",
+          "tests/app/test_root_lifetime.py::test_the_negative_control_crashes_once_the_application_holder_is_gone_too",
+          "tests/app/test_root_lifetime.py::test_with_the_accidental_holders_emptied_the_application_still_holds_its_root",
+          "tests/runtime/test_venv_recovery.py::test_a_real_handle_in_the_aside_keeps_it_whole_until_it_is_released",
+          "tests/runtime/test_venv_recovery.py::test_a_running_engine_holds_its_parent_in_place_and_nothing_is_lost"
         ]
       },
       {
@@ -539,59 +539,59 @@
         "pattern": "^(junctions\\ are\\ a\\ Windows\\ mechanism|junctions\\ are\\ a\\ Windows\\-only\\ facility|a\\ junction\\ is\\ the\\ Windows\\ link\\ that\\ needs\\ no\\ privilege|a\\ directory\\ junction\\ is\\ a\\ Windows\\ link|junctions\\ are\\ a\\ Windows\\ construct|FILE_ATTRIBUTE_HIDDEN\\ is\\ a\\ Windows\\-only\\ facility|Windows\\ long\\ paths\\ exist\\ on\\ Windows\\ only|Windows\\ paths\\ compare\\ without\\ regard\\ to\\ case|only\\ Windows\\ can\\ bind\\ a\\ roll\\-back's\\ move\\ to\\ the\\ file\\ itself;\\ elsewhere\\ a\\ roll\\-back\\ moves\\ nothing.*|an\\ exclusive\\ open\\ is\\ how\\ Windows\\ reports\\ a\\ holder|a\\ junction\\ is\\ the\\ Windows\\ link\\ available\\ without\\ privilege|PurePath\\ is\\ only\\ the\\ Windows\\ flavour\\ on\\ Windows|NTFS\\ junctions|the\\ Windows\\ owner\\-only\\ DACL)$",
         "why": "Junctions, the hidden attribute, Windows long paths and case rules, and the handle-bound roll-back: Windows filesystem facilities. macOS's own (APFS and exFAT no-clobber, NFD names, case folding by the volume) are tested natively in test_macos_p1b_platform.py and test_macos_p1b_filesystem.py. v0.9.0 P02-C: 1 node ID of the retired other-copy's-Python check left venv_integrity; max lowered by the same number. v0.9.0 P02-D: the 2 node IDs of the case P01-C split ('the lock folder is a junction out of the app') are replaced by the 4 collected ones (the setup's and OmniVoice's lock folder, each for both leased items), same reason; 51 -> 53. v0.9.0 P03-D-R1: the leased-item case renamed by P03-C ('[.venv]' is now '[env/.venv]'), one for one; max unchanged.",
         "nodeids": [
-          "files/tests/test_cleanup_engine_lease.py::test_a_junction_inside_the_environment_is_removed_as_a_link_only",
-          "files/tests/test_cleanup_engine_lease.py::test_a_leased_item_that_is_a_junction_out_of_the_app_is_refused_and_not_followed[env/.venv]",
-          "files/tests/test_cleanup_engine_lease.py::test_a_leased_item_that_is_a_junction_out_of_the_app_is_refused_and_not_followed[files/runtime-data/models]",
-          "files/tests/test_cleanup_engine_lease.py::test_a_lock_that_cannot_be_checked_leaves_the_item_whole[OmniVoice's lock folder is a junction out of the app-downloaded_models]",
-          "files/tests/test_cleanup_engine_lease.py::test_a_lock_that_cannot_be_checked_leaves_the_item_whole[OmniVoice's lock folder is a junction out of the app-virtual_environment]",
-          "files/tests/test_cleanup_engine_lease.py::test_a_lock_that_cannot_be_checked_leaves_the_item_whole[the setup lock folder is a junction out of the app-downloaded_models]",
-          "files/tests/test_cleanup_engine_lease.py::test_a_lock_that_cannot_be_checked_leaves_the_item_whole[the setup lock folder is a junction out of the app-virtual_environment]",
-          "files/tests/test_cleanup_engine_lease.py::test_anything_unexpected_under_engines_stops_the_removal[engines is a junction]",
-          "files/tests/test_gate_scratch_exception.py::test_a_junction_in_a_failing_tests_folder_is_not_followed_out_of_scratch",
-          "files/tests/test_gate_scratch_exception.py::test_something_holding_a_file_open_keeps_the_child_out_of_the_disposable_set",
-          "files/tests/test_import_manager.py::test_a_junction_supplied_as_a_file_is_refused",
-          "files/tests/test_import_manager.py::test_an_explicitly_chosen_windows_hidden_file_is_accepted",
-          "files/tests/test_import_manager.py::test_the_windows_flavour_folds_case_whatever_the_volume_answers",
-          "files/tests/test_import_traversal.py::test_a_junction_inside_a_scanned_folder_is_refused",
-          "files/tests/test_import_traversal.py::test_a_real_windows_hidden_folder_is_skipped",
-          "files/tests/test_import_traversal.py::test_a_real_windows_hidden_folder_is_traversed_when_the_option_is_on",
-          "files/tests/test_import_traversal.py::test_a_root_that_is_a_junction_is_refused_before_anything_is_read",
-          "files/tests/test_import_traversal.py::test_an_injected_hidden_folder_is_still_subject_to_the_link_rule",
-          "files/tests/test_import_traversal.py::test_identity_capture_never_resolves_through_a_link",
-          "files/tests/test_import_traversal.py::test_is_link_says_yes_to_a_real_windows_junction",
-          "files/tests/test_import_traversal.py::test_is_link_says_yes_to_a_selected_root_that_is_a_link",
-          "files/tests/test_import_traversal.py::test_the_windows_attribute_is_read_without_following_a_link",
-          "files/tests/test_long_paths.py::test_reg_exe_comes_from_the_system_directory_windows_reports_never_from_path_or_the_environment",
-          "files/tests/test_long_paths.py::test_the_probe_runs_as_a_program_in_a_new_process_and_prints_its_facts",
-          "files/tests/test_long_paths.py::test_the_real_probe_measures_a_folder_with_wide_characters_in_windows_units",
-          "files/tests/test_long_paths.py::test_the_real_probe_writes_installs_and_loads_at_the_asked_depth_in_its_own_folder",
-          "files/tests/test_long_paths.py::test_this_computer_s_setting_can_be_read_and_reading_it_changes_nothing",
-          "files/tests/test_m4b_execution.py::test_prune_empty_folders_never_removes_or_follows_a_link",
-          "files/tests/test_maintenance.py::test_an_engines_junction_inside_the_environment_is_refused",
-          "files/tests/test_mp3_plan.py::test_a_competitor_acting_after_the_rollbacks_identity_check_keeps_its_file_and_only_ours_comes_back",
-          "files/tests/test_mp3_plan.py::test_a_competitor_at_a_later_outputs_name_rolls_back_only_this_attempts_outputs_and_a_retry_then_lands",
-          "files/tests/test_mp3_staging_release.py::test_a_junction_planted_in_the_kept_staging_never_exposes_what_it_points_at",
-          "files/tests/test_omnivoice_layout.py::test_a_link_at_or_above_the_engine_s_place_is_unverified_and_nothing_is_built_through_it[engine]",
-          "files/tests/test_omnivoice_layout.py::test_a_link_at_or_above_the_engine_s_place_is_unverified_and_nothing_is_built_through_it[engines folder]",
-          "files/tests/test_omnivoice_layout.py::test_a_junction_under_engines_is_never_followed_and_the_environment_holding_it_is_never_replaced",
-          "files/tests/test_omnivoice_layout.py::test_a_link_in_an_earlier_version_s_place_is_never_read_into_moved_or_mentioned[nested]",
-          "files/tests/test_omnivoice_layout.py::test_a_link_in_an_earlier_version_s_place_is_never_read_into_moved_or_mentioned[sibling]",
-          "files/tests/test_venv_layout_nested.py::test_a_child_reached_through_a_linked_ancestor_is_unverified",
-          "files/tests/test_venv_layout_nested.py::test_an_engines_junction_is_held_and_never_listed_through",
-          "files/tests/test_engine_lease_locks.py::test_a_linked_runtime_folder_is_refused_not_followed",
-          "files/tests/test_setup_support.py::test_a_part_path_that_is_a_junction_is_removed_and_its_target_is_left_alone",
-          "files/tests/test_sentence_data.py::test_a_junction_below_the_app_folder_is_refused",
-          "files/tests/test_suite_isolation.py::test_the_engine_walks_do_not_follow_a_junction_out_of_the_engine",
-          "files/tests/test_venv_recovery.py::test_an_engines_junction_is_neither_followed_nor_moved_nor_deleted_through",
-          "files/tests/test_venv_recovery.py::test_a_leftover_that_is_or_holds_a_link_is_never_deleted_or_followed[discarded-is-a-junction]",
-          "files/tests/test_venv_recovery.py::test_a_leftover_that_is_or_holds_a_link_is_never_deleted_or_followed[its-engines-is-a-junction]",
-          "files/tests/test_venv_recovery.py::test_a_repair_of_an_environment_whose_engines_is_a_junction_is_refused_and_never_follows_it",
-          "files/tests/test_venv_recovery.py::test_a_venv_that_is_a_junction_is_unproven_never_followed_or_replaced",
-          "files/tests/test_venv_recovery.py::test_a_rollback_never_deletes_through_a_candidate_that_became_a_link",
-          "files/tests/test_venv_recovery.py::test_an_aside_that_is_a_link_is_never_restored_and_never_followed",
-          "files/tests/test_venv_recovery.py::test_deleting_an_environment_never_goes_through_a_link",
-          "files/tests/test_venv_recovery.py::test_a_record_reached_through_a_link_is_not_trusted",
-          "files/tests/test_venv_recovery.py::test_a_scripts_junction_never_redirects_the_interpreter"
+          "tests/runtime/test_cleanup_engine_lease.py::test_a_junction_inside_the_environment_is_removed_as_a_link_only",
+          "tests/runtime/test_cleanup_engine_lease.py::test_a_leased_item_that_is_a_junction_out_of_the_app_is_refused_and_not_followed[env/.venv]",
+          "tests/runtime/test_cleanup_engine_lease.py::test_a_leased_item_that_is_a_junction_out_of_the_app_is_refused_and_not_followed[files/runtime-data/models]",
+          "tests/runtime/test_cleanup_engine_lease.py::test_a_lock_that_cannot_be_checked_leaves_the_item_whole[OmniVoice's lock folder is a junction out of the app-downloaded_models]",
+          "tests/runtime/test_cleanup_engine_lease.py::test_a_lock_that_cannot_be_checked_leaves_the_item_whole[OmniVoice's lock folder is a junction out of the app-virtual_environment]",
+          "tests/runtime/test_cleanup_engine_lease.py::test_a_lock_that_cannot_be_checked_leaves_the_item_whole[the setup lock folder is a junction out of the app-downloaded_models]",
+          "tests/runtime/test_cleanup_engine_lease.py::test_a_lock_that_cannot_be_checked_leaves_the_item_whole[the setup lock folder is a junction out of the app-virtual_environment]",
+          "tests/runtime/test_cleanup_engine_lease.py::test_anything_unexpected_under_engines_stops_the_removal[engines is a junction]",
+          "tests/verification/test_gate_scratch_exception.py::test_a_junction_in_a_failing_tests_folder_is_not_followed_out_of_scratch",
+          "tests/verification/test_gate_scratch_exception.py::test_something_holding_a_file_open_keeps_the_child_out_of_the_disposable_set",
+          "tests/core/test_import_manager.py::test_a_junction_supplied_as_a_file_is_refused",
+          "tests/core/test_import_manager.py::test_an_explicitly_chosen_windows_hidden_file_is_accepted",
+          "tests/core/test_import_manager.py::test_the_windows_flavour_folds_case_whatever_the_volume_answers",
+          "tests/core/test_import_traversal.py::test_a_junction_inside_a_scanned_folder_is_refused",
+          "tests/core/test_import_traversal.py::test_a_real_windows_hidden_folder_is_skipped",
+          "tests/core/test_import_traversal.py::test_a_real_windows_hidden_folder_is_traversed_when_the_option_is_on",
+          "tests/core/test_import_traversal.py::test_a_root_that_is_a_junction_is_refused_before_anything_is_read",
+          "tests/core/test_import_traversal.py::test_an_injected_hidden_folder_is_still_subject_to_the_link_rule",
+          "tests/core/test_import_traversal.py::test_identity_capture_never_resolves_through_a_link",
+          "tests/core/test_import_traversal.py::test_is_link_says_yes_to_a_real_windows_junction",
+          "tests/core/test_import_traversal.py::test_is_link_says_yes_to_a_selected_root_that_is_a_link",
+          "tests/core/test_import_traversal.py::test_the_windows_attribute_is_read_without_following_a_link",
+          "tests/runtime/test_long_paths.py::test_reg_exe_comes_from_the_system_directory_windows_reports_never_from_path_or_the_environment",
+          "tests/runtime/test_long_paths.py::test_the_probe_runs_as_a_program_in_a_new_process_and_prints_its_facts",
+          "tests/runtime/test_long_paths.py::test_the_real_probe_measures_a_folder_with_wide_characters_in_windows_units",
+          "tests/runtime/test_long_paths.py::test_the_real_probe_writes_installs_and_loads_at_the_asked_depth_in_its_own_folder",
+          "tests/runtime/test_long_paths.py::test_this_computer_s_setting_can_be_read_and_reading_it_changes_nothing",
+          "tests/media/test_m4b_execution.py::test_prune_empty_folders_never_removes_or_follows_a_link",
+          "tests/runtime/test_maintenance.py::test_an_engines_junction_inside_the_environment_is_refused",
+          "tests/features/mp3/test_mp3_plan.py::test_a_competitor_acting_after_the_rollbacks_identity_check_keeps_its_file_and_only_ours_comes_back",
+          "tests/features/mp3/test_mp3_plan.py::test_a_competitor_at_a_later_outputs_name_rolls_back_only_this_attempts_outputs_and_a_retry_then_lands",
+          "tests/features/mp3/test_mp3_staging_release.py::test_a_junction_planted_in_the_kept_staging_never_exposes_what_it_points_at",
+          "tests/runtime/test_omnivoice_layout.py::test_a_link_at_or_above_the_engine_s_place_is_unverified_and_nothing_is_built_through_it[engine]",
+          "tests/runtime/test_omnivoice_layout.py::test_a_link_at_or_above_the_engine_s_place_is_unverified_and_nothing_is_built_through_it[engines folder]",
+          "tests/runtime/test_omnivoice_layout.py::test_a_junction_under_engines_is_never_followed_and_the_environment_holding_it_is_never_replaced",
+          "tests/runtime/test_omnivoice_layout.py::test_a_link_in_an_earlier_version_s_place_is_never_read_into_moved_or_mentioned[nested]",
+          "tests/runtime/test_omnivoice_layout.py::test_a_link_in_an_earlier_version_s_place_is_never_read_into_moved_or_mentioned[sibling]",
+          "tests/runtime/test_venv_layout_nested.py::test_a_child_reached_through_a_linked_ancestor_is_unverified",
+          "tests/runtime/test_venv_layout_nested.py::test_an_engines_junction_is_held_and_never_listed_through",
+          "tests/runtime/test_engine_lease_locks.py::test_a_linked_runtime_folder_is_refused_not_followed",
+          "tests/runtime/test_setup_support.py::test_a_part_path_that_is_a_junction_is_removed_and_its_target_is_left_alone",
+          "tests/runtime/test_sentence_data.py::test_a_junction_below_the_app_folder_is_refused",
+          "tests/verification/test_suite_isolation.py::test_the_engine_walks_do_not_follow_a_junction_out_of_the_engine",
+          "tests/runtime/test_venv_recovery.py::test_an_engines_junction_is_neither_followed_nor_moved_nor_deleted_through",
+          "tests/runtime/test_venv_recovery.py::test_a_leftover_that_is_or_holds_a_link_is_never_deleted_or_followed[discarded-is-a-junction]",
+          "tests/runtime/test_venv_recovery.py::test_a_leftover_that_is_or_holds_a_link_is_never_deleted_or_followed[its-engines-is-a-junction]",
+          "tests/runtime/test_venv_recovery.py::test_a_repair_of_an_environment_whose_engines_is_a_junction_is_refused_and_never_follows_it",
+          "tests/runtime/test_venv_recovery.py::test_a_venv_that_is_a_junction_is_unproven_never_followed_or_replaced",
+          "tests/runtime/test_venv_recovery.py::test_a_rollback_never_deletes_through_a_candidate_that_became_a_link",
+          "tests/runtime/test_venv_recovery.py::test_an_aside_that_is_a_link_is_never_restored_and_never_followed",
+          "tests/runtime/test_venv_recovery.py::test_deleting_an_environment_never_goes_through_a_link",
+          "tests/runtime/test_venv_recovery.py::test_a_record_reached_through_a_link_is_not_trusted",
+          "tests/runtime/test_venv_recovery.py::test_a_scripts_junction_never_redirects_the_interpreter"
         ]
       },
       {
@@ -600,33 +600,33 @@
         "pattern": "^(exercises\\ the\\ Windows\\ candidate\\ locations\\ \\(LOCALAPPDATA\\ /\\ ProgramFiles\\)|Windows\\ PowerShell\\ is\\ needed|exercises\\ the\\ Windows\\ \\.bat\\ launcher|the\\ app's\\ own\\ base\\ Python\\ is\\ the\\ Windows\\ layout|stage\\ 0\\ is\\ Windows\\ PowerShell|the\\ environment's\\ interpreter\\ is\\ a\\ file\\ only\\ on\\ Windows)$",
         "why": "The Windows first-run host (PowerShell, the .bat launcher, the Windows Python locations and venv layout). macOS stage 0 and its venv are P1A's native tests (test_bootstrap_host_macos.py, test_macos_foundation.py).",
         "nodeids": [
-          "files/tests/test_bootstrap_host.py::test_a_broken_copy_of_the_apps_python_is_not_used",
-          "files/tests/test_bootstrap_host.py::test_a_right_sized_archive_with_the_wrong_hash_is_rejected_by_its_sha256_under_a_powershell7_module_path",
-          "files/tests/test_bootstrap_host.py::test_a_tampered_uv_archive_is_rejected_before_anything_is_unpacked",
-          "files/tests/test_bootstrap_host.py::test_declining_downloads_nothing_and_says_so",
-          "files/tests/test_bootstrap_host.py::test_the_python_of_an_earlier_version_is_neither_used_nor_touched",
-          "files/tests/test_tk_proof.py::test_a_hung_stage_zero_candidate_is_killed_at_the_bound",
-          "files/tests/test_tk_proof.py::test_stage_zero_rejects_a_python_whose_tk_cannot_initialise",
-          "files/tests/test_venv_integrity.py::test_the_rebuild_happens_on_this_copys_own_python_first",
-          "files/tests/test_venv_recovery.py::test_a_healthy_environment_launches_once_and_does_not_repair",
-          "files/tests/test_venv_recovery.py::test_a_healthy_launch_runs_launch_only_on_the_console_interpreter",
-          "files/tests/test_venv_recovery.py::test_a_launch_that_asks_for_a_repair_is_sent_to_the_repair_path",
-          "files/tests/test_venv_recovery.py::test_a_launch_that_did_not_start_is_reported_and_fails_the_launcher",
-          "files/tests/test_venv_recovery.py::test_a_missing_environment_still_runs_first_time_setup",
-          "files/tests/test_venv_recovery.py::test_an_environment_bootstrap_calls_unhealthy_is_repaired",
-          "files/tests/test_venv_recovery.py::test_an_interpreter_that_cannot_run_at_all_is_repaired",
-          "files/tests/test_venv_recovery.py::test_the_windows_launcher_judges_the_environment_on_the_app_s_own_python",
-          "files/tests/test_venv_recovery.py::test_an_environment_bootstrap_refuses_is_never_run_by_the_launcher",
-          "files/tests/test_venv_recovery.py::test_without_the_app_s_own_python_the_launcher_repairs_and_runs_nothing_in_venv",
-          "files/tests/test_venv_recovery.py::test_an_interpreter_put_in_place_of_the_one_uv_made_never_runs",
-          "files/tests/test_venv_recovery.py::test_another_patch_release_beside_the_pinned_python_is_never_chosen",
-          "files/tests/test_venv_recovery.py::test_the_pinned_folder_holding_another_build_goes_to_the_repair_route",
-          "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[env-folder]",
-          "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[uv-python-folder]",
-          "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[pinned-folder]",
-          "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[dangling-pinned-folder]",
-          "files/tests/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[temp-bootstrap]",
-          "files/tests/test_venv_recovery.py::test_a_folder_name_with_spaces_and_parentheses_still_launches"
+          "tests/runtime/test_bootstrap_host.py::test_a_broken_copy_of_the_apps_python_is_not_used",
+          "tests/runtime/test_bootstrap_host.py::test_a_right_sized_archive_with_the_wrong_hash_is_rejected_by_its_sha256_under_a_powershell7_module_path",
+          "tests/runtime/test_bootstrap_host.py::test_a_tampered_uv_archive_is_rejected_before_anything_is_unpacked",
+          "tests/runtime/test_bootstrap_host.py::test_declining_downloads_nothing_and_says_so",
+          "tests/runtime/test_bootstrap_host.py::test_the_python_of_an_earlier_version_is_neither_used_nor_touched",
+          "tests/runtime/test_tk_proof.py::test_a_hung_stage_zero_candidate_is_killed_at_the_bound",
+          "tests/runtime/test_tk_proof.py::test_stage_zero_rejects_a_python_whose_tk_cannot_initialise",
+          "tests/runtime/test_venv_integrity.py::test_the_rebuild_happens_on_this_copys_own_python_first",
+          "tests/runtime/test_venv_recovery.py::test_a_healthy_environment_launches_once_and_does_not_repair",
+          "tests/runtime/test_venv_recovery.py::test_a_healthy_launch_runs_launch_only_on_the_console_interpreter",
+          "tests/runtime/test_venv_recovery.py::test_a_launch_that_asks_for_a_repair_is_sent_to_the_repair_path",
+          "tests/runtime/test_venv_recovery.py::test_a_launch_that_did_not_start_is_reported_and_fails_the_launcher",
+          "tests/runtime/test_venv_recovery.py::test_a_missing_environment_still_runs_first_time_setup",
+          "tests/runtime/test_venv_recovery.py::test_an_environment_bootstrap_calls_unhealthy_is_repaired",
+          "tests/runtime/test_venv_recovery.py::test_an_interpreter_that_cannot_run_at_all_is_repaired",
+          "tests/runtime/test_venv_recovery.py::test_the_windows_launcher_judges_the_environment_on_the_app_s_own_python",
+          "tests/runtime/test_venv_recovery.py::test_an_environment_bootstrap_refuses_is_never_run_by_the_launcher",
+          "tests/runtime/test_venv_recovery.py::test_without_the_app_s_own_python_the_launcher_repairs_and_runs_nothing_in_venv",
+          "tests/runtime/test_venv_recovery.py::test_an_interpreter_put_in_place_of_the_one_uv_made_never_runs",
+          "tests/runtime/test_venv_recovery.py::test_another_patch_release_beside_the_pinned_python_is_never_chosen",
+          "tests/runtime/test_venv_recovery.py::test_the_pinned_folder_holding_another_build_goes_to_the_repair_route",
+          "tests/runtime/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[env-folder]",
+          "tests/runtime/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[uv-python-folder]",
+          "tests/runtime/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[pinned-folder]",
+          "tests/runtime/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[dangling-pinned-folder]",
+          "tests/runtime/test_venv_recovery.py::test_a_link_on_the_way_to_the_app_s_python_stops_the_launcher_and_changes_nothing[temp-bootstrap]",
+          "tests/runtime/test_venv_recovery.py::test_a_folder_name_with_spaces_and_parentheses_still_launches"
         ]
       },
       {
@@ -635,36 +635,36 @@
         "pattern": "^(the\\ ACT\\ design\\ system\\ only\\ applies\\ on\\ win32|the\\ Windows\\ bundle's\\ metrics\\ only\\ apply\\ on\\ win32|the\\ ACT\\ Windows\\ shell\\ only\\ builds\\ on\\ win32|the\\ measured\\ breakpoints\\ are\\ Windows\\ metrics|process\\ DPI\\ awareness\\ is\\ a\\ Windows\\ concept|aqua\\ keeps\\ native\\ controls|aqua\\ drop\\-downs\\ are\\ native|the\\ ACT\\ shell\\ navigation\\ styles\\ are\\ Windows)$",
         "why": "The ACT Windows design system, its measured breakpoints and DPI. The Aqua shell keeps native controls and is tested natively by the aqua branches of the same suites and test_macos_p1b_platform.py.",
         "nodeids": [
-          "files/tests/test_button_roles.py::test_application_navigation_stays_normal_and_never_takes_a_role",
-          "files/tests/test_cover_layout.py::test_the_arrangement_keeps_activity_right_and_the_browser_usable",
-          "files/tests/test_cross_tool_consistency.py::test_the_windows_process_is_dpi_unaware_so_the_layout_is_scale_invariant",
-          "files/tests/test_launcher_smoke.py::test_child_panels_do_not_inherit_act_styles",
-          "files/tests/test_launcher_smoke.py::test_narrowed_nav_rail_still_fits_every_tool_name",
-          "files/tests/test_launcher_smoke.py::test_open_log_folder_creates_and_reveals_the_log_folder_and_nothing_else",
-          "files/tests/test_launcher_smoke.py::test_windows_selected_tool_state_and_status",
-          "files/tests/test_launcher_smoke.py::test_windows_shell_chrome_uses_act_styles",
-          "files/tests/test_m4b_converter_appearance.py::test_no_converter_owned_ttk_widget_is_left_on_a_generic_style",
-          "files/tests/test_m4b_maker_ui.py::test_the_windows_minimum_geometry_keeps_every_region_reachable",
-          "files/tests/test_m4b_metadata_editor_ui.py::test_manual_fixture_specimen_builds_from_production_primitives",
-          "files/tests/test_m4b_metadata_editor_ui.py::test_the_shared_book_band_fits_the_padded_windows_minimum",
-          "files/tests/test_m4b_metadata_editor_ui.py::test_windows_editor_themes_its_classic_tk_widgets[dark]",
-          "files/tests/test_m4b_metadata_editor_ui.py::test_windows_editor_themes_its_classic_tk_widgets[light]",
-          "files/tests/test_m4b_metadata_editor_ui.py::test_windows_editor_uses_only_namespaced_styles_and_leaves_generic_styles_alone",
-          "files/tests/test_preferences_maintenance_ui.py::test_building_the_cleanup_dialogs_leaves_generic_styles_untouched",
-          "files/tests/test_preferences_maintenance_ui.py::test_every_primary_cleanup_action_is_reachable_at_the_minimum",
-          "files/tests/test_preferences_maintenance_ui.py::test_every_windows_cleanup_widget_names_an_act_style",
-          "files/tests/test_preferences_maintenance_ui.py::test_the_windows_cleanup_dialog_fits_inside_the_supported_minimum",
-          "files/tests/test_preferences_maintenance_ui.py::test_the_windows_confirmation_fits_with_everything_selected",
-          "files/tests/test_preferences_ui.py::test_building_the_dialog_leaves_the_generic_styles_untouched",
-          "files/tests/test_preferences_ui.py::test_every_primary_action_is_reachable_at_the_minimum",
-          "files/tests/test_preferences_ui.py::test_every_windows_widget_names_an_act_style",
-          "files/tests/test_preferences_ui.py::test_the_windows_dialog_fits_inside_the_supported_minimum",
-          "files/tests/test_preferences_ui.py::test_the_windows_warning_dialog_fits_inside_the_supported_minimum",
-          "files/tests/test_prototype_regression.py::test_building_the_whole_app_leaves_the_generic_styles_untouched",
-          "files/tests/test_prototype_regression.py::test_one_build_serves_the_windows_and_classic_bundles_with_the_same_surface",
-          "files/tests/test_prototype_regression.py::test_the_runtime_editor_carries_the_shared_controls_and_no_dead_or_meaningless_button",
-          "files/tests/test_tts_appearance.py::test_no_tts_owned_ttk_widget_is_left_on_a_generic_style",
-          "files/tests/test_tts_appearance.py::test_the_combobox_drop_down_lists_follow_the_appearance"
+          "tests/ui/test_button_roles.py::test_application_navigation_stays_normal_and_never_takes_a_role",
+          "tests/features/cover_image/test_cover_layout.py::test_the_arrangement_keeps_activity_right_and_the_browser_usable",
+          "tests/app/test_cross_tool_consistency.py::test_the_windows_process_is_dpi_unaware_so_the_layout_is_scale_invariant",
+          "tests/app/test_launcher_smoke.py::test_child_panels_do_not_inherit_act_styles",
+          "tests/app/test_launcher_smoke.py::test_narrowed_nav_rail_still_fits_every_tool_name",
+          "tests/app/test_launcher_smoke.py::test_open_log_folder_creates_and_reveals_the_log_folder_and_nothing_else",
+          "tests/app/test_launcher_smoke.py::test_windows_selected_tool_state_and_status",
+          "tests/app/test_launcher_smoke.py::test_windows_shell_chrome_uses_act_styles",
+          "tests/features/m4b_converter/test_m4b_converter_appearance.py::test_no_converter_owned_ttk_widget_is_left_on_a_generic_style",
+          "tests/features/m4b_maker/test_m4b_maker_ui.py::test_the_windows_minimum_geometry_keeps_every_region_reachable",
+          "tests/features/m4b_metadata/test_m4b_metadata_editor_ui.py::test_manual_fixture_specimen_builds_from_production_primitives",
+          "tests/features/m4b_metadata/test_m4b_metadata_editor_ui.py::test_the_shared_book_band_fits_the_padded_windows_minimum",
+          "tests/features/m4b_metadata/test_m4b_metadata_editor_ui.py::test_windows_editor_themes_its_classic_tk_widgets[dark]",
+          "tests/features/m4b_metadata/test_m4b_metadata_editor_ui.py::test_windows_editor_themes_its_classic_tk_widgets[light]",
+          "tests/features/m4b_metadata/test_m4b_metadata_editor_ui.py::test_windows_editor_uses_only_namespaced_styles_and_leaves_generic_styles_alone",
+          "tests/ui/test_preferences_maintenance_ui.py::test_building_the_cleanup_dialogs_leaves_generic_styles_untouched",
+          "tests/ui/test_preferences_maintenance_ui.py::test_every_primary_cleanup_action_is_reachable_at_the_minimum",
+          "tests/ui/test_preferences_maintenance_ui.py::test_every_windows_cleanup_widget_names_an_act_style",
+          "tests/ui/test_preferences_maintenance_ui.py::test_the_windows_cleanup_dialog_fits_inside_the_supported_minimum",
+          "tests/ui/test_preferences_maintenance_ui.py::test_the_windows_confirmation_fits_with_everything_selected",
+          "tests/ui/test_preferences_ui.py::test_building_the_dialog_leaves_the_generic_styles_untouched",
+          "tests/ui/test_preferences_ui.py::test_every_primary_action_is_reachable_at_the_minimum",
+          "tests/ui/test_preferences_ui.py::test_every_windows_widget_names_an_act_style",
+          "tests/ui/test_preferences_ui.py::test_the_windows_dialog_fits_inside_the_supported_minimum",
+          "tests/ui/test_preferences_ui.py::test_the_windows_warning_dialog_fits_inside_the_supported_minimum",
+          "tests/app/test_prototype_regression.py::test_building_the_whole_app_leaves_the_generic_styles_untouched",
+          "tests/app/test_prototype_regression.py::test_one_build_serves_the_windows_and_classic_bundles_with_the_same_surface",
+          "tests/app/test_prototype_regression.py::test_the_runtime_editor_carries_the_shared_controls_and_no_dead_or_meaningless_button",
+          "tests/features/tts/test_tts_appearance.py::test_no_tts_owned_ttk_widget_is_left_on_a_generic_style",
+          "tests/features/tts/test_tts_appearance.py::test_the_combobox_drop_down_lists_follow_the_appearance"
         ]
       },
       {
@@ -673,38 +673,38 @@
         "pattern": "^(920x600\\ is\\ below\\ the\\ aqua\\ minimum|920x600\\ is\\ below\\ ui_theme\\.AQUA_MIN_SIZE;\\ unreachable\\ through\\ the\\ real\\ macOS\\ launcher)$",
         "why": "Windows' 920x600 minimum is below the Aqua minimum, so the window can never be that size on macOS; the Aqua minimum itself is tested at its own size by the same suites.",
         "nodeids": [
-          "files/tests/test_cover_layout.py::test_activity_is_on_the_right_in_the_real_shell[920x600]",
-          "files/tests/test_cover_layout.py::test_every_required_control_is_on_screen_in_the_real_shell[920x600]",
-          "files/tests/test_cover_layout.py::test_the_browser_and_the_log_absorb_a_larger_window",
-          "files/tests/test_m4b_converter_appearance.py::test_a_live_toggle_in_the_real_shell_keeps_the_layout_and_state",
-          "files/tests/test_m4b_converter_appearance.py::test_every_required_control_is_on_screen_with_activity_right_in_the_real_shell[920x600]",
-          "files/tests/test_m4b_converter_appearance.py::test_write_none_and_a_filled_queue_still_fit_at_the_real_minimum",
-          "files/tests/test_m4b_maker_appearance.py::test_a_busy_workspace_still_fits_the_real_minimum_without_layout_jumps",
-          "files/tests/test_m4b_maker_appearance.py::test_a_live_toggle_in_the_real_shell_keeps_the_layout_and_state",
-          "files/tests/test_m4b_maker_appearance.py::test_every_required_control_is_on_screen_in_the_real_shell[920x600-custom-destination]",
-          "files/tests/test_m4b_maker_appearance.py::test_every_required_control_is_on_screen_in_the_real_shell[920x600-standard]",
-          "files/tests/test_m4b_maker_appearance.py::test_the_custom_path_row_joins_the_options_line_only_when_tight",
-          "files/tests/test_m4b_maker_appearance.py::test_the_output_hint_shows_where_the_run_lands",
-          "files/tests/test_m4b_metadata_appearance.py::test_a_busy_workspace_still_fits_the_real_minimum_without_layout_jumps",
-          "files/tests/test_m4b_metadata_appearance.py::test_a_live_toggle_in_the_real_shell_keeps_the_layout_and_state",
-          "files/tests/test_m4b_metadata_appearance.py::test_every_required_control_is_on_screen_in_the_real_shell[920x600]",
-          "files/tests/test_m4b_metadata_appearance.py::test_the_output_hint_shows_where_the_run_lands",
-          "files/tests/test_m4b_metadata_appearance.py::test_the_tight_reflow_keeps_every_statement_and_control",
-          "files/tests/test_mp3_tool_appearance.py::test_a_busy_workspace_still_fits_the_real_minimum_without_layout_jumps",
-          "files/tests/test_mp3_tool_appearance.py::test_a_live_toggle_in_the_real_shell_keeps_the_layout_and_state",
-          "files/tests/test_mp3_tool_appearance.py::test_every_required_control_is_on_screen_in_the_real_shell[920x600]",
-          "files/tests/test_mp3_tool_appearance.py::test_primary_and_job_controls_never_overlap_in_the_real_shell[920x600]",
-          "files/tests/test_mp3_tool_appearance.py::test_the_output_hint_shows_where_the_run_lands",
-          "files/tests/test_tts_appearance.py::test_a_live_toggle_in_the_real_shell_keeps_the_layout_and_state",
-          "files/tests/test_tts_appearance.py::test_every_required_control_is_on_screen_with_activity_right_in_the_real_shell[920x600]",
-          "files/tests/test_tts_appearance.py::test_the_tallest_voice_notices_still_fit_at_the_real_minimum[Kokoro Female (Default) - Heart (en-US)]",
-          "files/tests/test_tts_appearance.py::test_the_tallest_voice_notices_still_fit_at_the_real_minimum[OmniVoice - Female 1]",
-          "files/tests/test_tts_compact_ui.py::test_a_setup_required_message_expands_without_corrupting_the_layout[920x600]",
-          "files/tests/test_tts_compact_ui.py::test_backend_switching_leaves_no_ghost_controls[920x600]",
-          "files/tests/test_tts_compact_ui.py::test_every_region_fits_and_nothing_overlaps[920x600]",
-          "files/tests/test_tts_compact_ui.py::test_the_log_and_the_list_keep_their_floors[920x600-Kokoro Female (Default) - Heart (en-US)]",
-          "files/tests/test_tts_compact_ui.py::test_the_log_and_the_list_keep_their_floors[920x600-OmniVoice - Female 1]",
-          "files/tests/test_tts_compact_ui.py::test_the_minimum_splits_only_because_the_vertical_workflow_cannot_fit"
+          "tests/features/cover_image/test_cover_layout.py::test_activity_is_on_the_right_in_the_real_shell[920x600]",
+          "tests/features/cover_image/test_cover_layout.py::test_every_required_control_is_on_screen_in_the_real_shell[920x600]",
+          "tests/features/cover_image/test_cover_layout.py::test_the_browser_and_the_log_absorb_a_larger_window",
+          "tests/features/m4b_converter/test_m4b_converter_appearance.py::test_a_live_toggle_in_the_real_shell_keeps_the_layout_and_state",
+          "tests/features/m4b_converter/test_m4b_converter_appearance.py::test_every_required_control_is_on_screen_with_activity_right_in_the_real_shell[920x600]",
+          "tests/features/m4b_converter/test_m4b_converter_appearance.py::test_write_none_and_a_filled_queue_still_fit_at_the_real_minimum",
+          "tests/features/m4b_maker/test_m4b_maker_appearance.py::test_a_busy_workspace_still_fits_the_real_minimum_without_layout_jumps",
+          "tests/features/m4b_maker/test_m4b_maker_appearance.py::test_a_live_toggle_in_the_real_shell_keeps_the_layout_and_state",
+          "tests/features/m4b_maker/test_m4b_maker_appearance.py::test_every_required_control_is_on_screen_in_the_real_shell[920x600-custom-destination]",
+          "tests/features/m4b_maker/test_m4b_maker_appearance.py::test_every_required_control_is_on_screen_in_the_real_shell[920x600-standard]",
+          "tests/features/m4b_maker/test_m4b_maker_appearance.py::test_the_custom_path_row_joins_the_options_line_only_when_tight",
+          "tests/features/m4b_maker/test_m4b_maker_appearance.py::test_the_output_hint_shows_where_the_run_lands",
+          "tests/features/m4b_metadata/test_m4b_metadata_appearance.py::test_a_busy_workspace_still_fits_the_real_minimum_without_layout_jumps",
+          "tests/features/m4b_metadata/test_m4b_metadata_appearance.py::test_a_live_toggle_in_the_real_shell_keeps_the_layout_and_state",
+          "tests/features/m4b_metadata/test_m4b_metadata_appearance.py::test_every_required_control_is_on_screen_in_the_real_shell[920x600]",
+          "tests/features/m4b_metadata/test_m4b_metadata_appearance.py::test_the_output_hint_shows_where_the_run_lands",
+          "tests/features/m4b_metadata/test_m4b_metadata_appearance.py::test_the_tight_reflow_keeps_every_statement_and_control",
+          "tests/features/mp3/test_mp3_tool_appearance.py::test_a_busy_workspace_still_fits_the_real_minimum_without_layout_jumps",
+          "tests/features/mp3/test_mp3_tool_appearance.py::test_a_live_toggle_in_the_real_shell_keeps_the_layout_and_state",
+          "tests/features/mp3/test_mp3_tool_appearance.py::test_every_required_control_is_on_screen_in_the_real_shell[920x600]",
+          "tests/features/mp3/test_mp3_tool_appearance.py::test_primary_and_job_controls_never_overlap_in_the_real_shell[920x600]",
+          "tests/features/mp3/test_mp3_tool_appearance.py::test_the_output_hint_shows_where_the_run_lands",
+          "tests/features/tts/test_tts_appearance.py::test_a_live_toggle_in_the_real_shell_keeps_the_layout_and_state",
+          "tests/features/tts/test_tts_appearance.py::test_every_required_control_is_on_screen_with_activity_right_in_the_real_shell[920x600]",
+          "tests/features/tts/test_tts_appearance.py::test_the_tallest_voice_notices_still_fit_at_the_real_minimum[Kokoro Female (Default) - Heart (en-US)]",
+          "tests/features/tts/test_tts_appearance.py::test_the_tallest_voice_notices_still_fit_at_the_real_minimum[OmniVoice - Female 1]",
+          "tests/features/tts/test_tts_compact_ui.py::test_a_setup_required_message_expands_without_corrupting_the_layout[920x600]",
+          "tests/features/tts/test_tts_compact_ui.py::test_backend_switching_leaves_no_ghost_controls[920x600]",
+          "tests/features/tts/test_tts_compact_ui.py::test_every_region_fits_and_nothing_overlaps[920x600]",
+          "tests/features/tts/test_tts_compact_ui.py::test_the_log_and_the_list_keep_their_floors[920x600-Kokoro Female (Default) - Heart (en-US)]",
+          "tests/features/tts/test_tts_compact_ui.py::test_the_log_and_the_list_keep_their_floors[920x600-OmniVoice - Female 1]",
+          "tests/features/tts/test_tts_compact_ui.py::test_the_minimum_splits_only_because_the_vertical_workflow_cannot_fit"
         ]
       },
       {
@@ -713,110 +713,110 @@
         "pattern": "^(the\\ benchmark\\ harness\\ accounts\\ through\\ Windows\\ Job\\ Objects|Windows\\ behaviour|a\\ Windows\\ desktop|a\\ Windows\\ named\\ mutex|console\\ hosts\\ and\\ Job\\ Objects\\ are\\ Windows)$",
         "why": "The Windows verification gate's own adapters (Job Objects, the native desktop, the named-mutex lease, console hosts). The macOS gate's counterparts are its darwin preflight and the in-process journey driver (adapters/macos). v0.9.0 P01-A: 4 node IDs of the retired heavyweight-admission self-tests (test_heavyweight_admission.py) left with that module; max lowered by the same number.",
         "nodeids": [
-          "files/tests/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle0]",
-          "files/tests/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle1]",
-          "files/tests/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle2]",
-          "files/tests/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle3]",
-          "files/tests/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle4]",
-          "files/tests/test_native_acceptance.py::test_a_process_on_another_desktop_reads_as_unusable",
-          "files/tests/test_native_acceptance.py::test_the_desktop_lease_is_exclusive_and_released",
-          "files/tests/test_native_acceptance.py::test_the_taskbar_band_that_passed_between_the_old_rows_is_now_crossed",
-          "files/tests/test_verification_gate_contract.py::test_a_benchmark_child_is_let_go_once_it_has_ended",
-          "files/tests/test_verification_gate_contract.py::test_a_benchmark_run_can_open_no_file_manager_window",
-          "files/tests/test_verification_gate_contract.py::test_a_benchmark_run_refuses_a_folder_too_deep_for_its_own_temp",
-          "files/tests/test_verification_gate_contract.py::test_a_child_that_cannot_prove_the_mode_blocks_the_run",
-          "files/tests/test_verification_gate_contract.py::test_a_claimed_pass_with_no_picture_is_a_failure",
-          "files/tests/test_verification_gate_contract.py::test_a_decoder_diagnostics_file_is_accounted_for_and_nothing_else_is",
-          "files/tests/test_verification_gate_contract.py::test_a_decoder_that_starts_anything_but_its_console_host_fails_t4",
-          "files/tests/test_verification_gate_contract.py::test_a_file_is_diagnostics_only_when_a_child_was_given_it_as_its_output_never_by_its_name",
-          "files/tests/test_verification_gate_contract.py::test_a_link_among_the_temporaries_is_never_followed_and_fails_the_reading",
-          "files/tests/test_verification_gate_contract.py::test_a_reading_taken_for_one_file_never_vouches_for_a_later_file_of_the_same_name[a-name-a-reading-was-taken-for]",
-          "files/tests/test_verification_gate_contract.py::test_a_reading_taken_for_one_file_never_vouches_for_a_later_file_of_the_same_name[a-name-never-read]",
-          "files/tests/test_verification_gate_contract.py::test_a_reading_taken_for_one_file_never_vouches_for_a_later_file_of_the_same_name[the-control]",
-          "files/tests/test_verification_gate_contract.py::test_a_record_that_does_not_say_is_never_taken_as_clean[errors]",
-          "files/tests/test_verification_gate_contract.py::test_a_record_that_does_not_say_is_never_taken_as_clean[links]",
-          "files/tests/test_verification_gate_contract.py::test_a_record_that_does_not_say_is_never_taken_as_clean[unobserved]",
-          "files/tests/test_verification_gate_contract.py::test_a_record_that_does_not_say_is_never_taken_as_clean[without_creation]",
-          "files/tests/test_verification_gate_contract.py::test_a_record_that_does_not_say_is_never_taken_as_clean[written_by_the_application]",
-          "files/tests/test_verification_gate_contract.py::test_a_runner_stopped_by_the_gate_after_writing_pass_is_not_a_pass",
-          "files/tests/test_verification_gate_contract.py::test_a_scenario_that_passes_but_leaves_a_process_behind_fails_the_run_and_satisfies_nothing",
-          "files/tests/test_verification_gate_contract.py::test_a_temporary_another_process_removes_is_not_passed_off_as_read",
-          "files/tests/test_verification_gate_contract.py::test_a_temporary_forgotten_and_a_publication_interrupted_are_left_behind_and_say_so",
-          "files/tests/test_verification_gate_contract.py::test_a_temporary_that_was_there_before_the_run_is_not_this_runs_and_the_record_says_so",
-          "files/tests/test_verification_gate_contract.py::test_an_incomplete_reading_of_a_seeking_run_fails_t5_as_well",
-          "files/tests/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[a-descriptor's-truncate]",
-          "files/tests/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[a-handle's-truncate]",
-          "files/tests/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[open-for-writing]",
-          "files/tests/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[os.truncate]",
-          "files/tests/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[pathlib-unlink]",
-          "files/tests/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[renamed-away]",
-          "files/tests/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[shutil-rmtree]",
-          "files/tests/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[written-over]",
-          "files/tests/test_verification_gate_contract.py::test_losing_the_flag_that_stops_the_dialog_fails_the_run",
-          "files/tests/test_verification_gate_contract.py::test_more_staged_media_fails_even_where_the_total_is_no_higher",
-          "files/tests/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[BLOCKED-0-BLOCKED]",
-          "files/tests/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[BLOCKED-1-BLOCKED]",
-          "files/tests/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[BLOCKED-2-BLOCKED]",
-          "files/tests/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[FAIL-0-FAIL]",
-          "files/tests/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[FAIL-1-FAIL]",
-          "files/tests/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[FAIL-2-FAIL]",
-          "files/tests/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[PASS-1-FAIL]",
-          "files/tests/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[PASS-2-FAIL]",
-          "files/tests/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[PASS-3-FAIL]",
-          "files/tests/test_verification_gate_contract.py::test_one_more_file_made_and_unlinked_directly_is_read_to_the_byte_and_fails_t5[a-whole-copy-inside-the-publication]",
-          "files/tests/test_verification_gate_contract.py::test_one_more_file_made_and_unlinked_directly_is_read_to_the_byte_and_fails_t5[a-whole-copy-written-by-the-application]",
-          "files/tests/test_verification_gate_contract.py::test_one_more_file_made_and_unlinked_directly_is_read_to_the_byte_and_fails_t5[four-kibibytes-at-the-peak]",
-          "files/tests/test_verification_gate_contract.py::test_only_one_measured_console_host_is_allowed_for[its-peak-not-read]",
-          "files/tests/test_verification_gate_contract.py::test_only_one_measured_console_host_is_allowed_for[no-console-host-found]",
-          "files/tests/test_verification_gate_contract.py::test_only_one_measured_console_host_is_allowed_for[two-console-hosts]",
-          "files/tests/test_verification_gate_contract.py::test_ownership_that_cannot_be_established_is_blocked_rather_than_run_unowned",
-          "files/tests/test_verification_gate_contract.py::test_process_creation_never_clears_the_flag_that_matters",
-          "files/tests/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[a-16-MiB-buffer]",
-          "files/tests/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[a-buffer-over-1-MiB]",
-          "files/tests/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[a-whole-book-PCM-spool-in-the-total]",
-          "files/tests/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[no-buffer-measured]",
-          "files/tests/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[the-application's-writes-not-measured]",
-          "files/tests/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[the-application-spools-the-stream]",
-          "files/tests/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[the-application-writes-twice-its-own]",
-          "files/tests/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[the-decoder's-writes-not-measured]",
-          "files/tests/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[the-decoder-spools-its-stream]",
-          "files/tests/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[the-decoder-writes-one-byte-elsewhere]",
-          "files/tests/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[the-stream-not-counted]",
-          "files/tests/test_verification_gate_contract.py::test_t4_holds_the_job_peak_to_the_seeking_peak_one_more_ffmpeg_and_one_mebibyte",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[a-decrease-nobody-read]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[a-link]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[a-publication-not-read]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[a-temporary-left-behind]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[a-temporary-nobody-saw-created]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[an-error-while-reading]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[diagnostics-with-no-sink]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[media-not-measured]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[no-readings-recorded]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[no-removal-read]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[operations-not-heard]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[paths-of-another-length]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[reading-not-finished]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[temporaries-before-the-run]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[the-sampler-saw-more]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[total-not-a-number]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[total-not-measured]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[watch-failed]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[watch-lost-a-report]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[watch-never-live]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[watch-not-drained]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[written-by-the-application]",
-          "files/tests/test_verification_gate_contract.py::test_t5_fails_without_exact_figures_without_the_observers_account_and_when_the_seeking_runs_disagree",
-          "files/tests/test_verification_gate_contract.py::test_t5_holds_every_staged_byte_to_the_seeking_routes_largest_peak_with_no_allowance",
-          "files/tests/test_verification_gate_contract.py::test_the_census_hears_only_its_own_base_never_stops_an_operation_and_hands_out_copies",
-          "files/tests/test_verification_gate_contract.py::test_the_census_reads_the_exact_peak_of_everything_staged_and_says_how_completely",
-          "files/tests/test_verification_gate_contract.py::test_the_decoders_console_host_is_found_among_the_jobs_processes",
-          "files/tests/test_verification_gate_contract.py::test_the_directory_watch_reports_what_happened_under_the_folder_and_nothing_else",
-          "files/tests/test_verification_gate_contract.py::test_the_gate_started_from_a_mode_zero_parent_protects_its_real_pytest_child",
-          "files/tests/test_verification_gate_contract.py::test_the_job_peak_that_failed_in_phase_8_was_inside_the_complete_envelope",
-          "files/tests/test_verification_gate_contract.py::test_the_real_pytest_child_reports_its_mode_and_a_drift_is_recorded_and_repaired",
-          "files/tests/test_verification_gate_contract.py::test_the_resource_checks_pass_a_run_that_keeps_every_budget",
-          "files/tests/test_verification_gate_contract.py::test_the_sampled_figures_that_failed_in_phase_8_do_not_decide_t5",
-          "files/tests/test_verification_gate_contract.py::test_the_seeking_routes_figure_is_the_largest_exact_peak_of_its_own_runs_and_the_boundary_is_that_byte"
+          "tests/verification/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle0]",
+          "tests/verification/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle1]",
+          "tests/verification/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle2]",
+          "tests/verification/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle3]",
+          "tests/verification/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle4]",
+          "tests/verification/test_native_acceptance.py::test_a_process_on_another_desktop_reads_as_unusable",
+          "tests/verification/test_native_acceptance.py::test_the_desktop_lease_is_exclusive_and_released",
+          "tests/verification/test_native_acceptance.py::test_the_taskbar_band_that_passed_between_the_old_rows_is_now_crossed",
+          "tests/verification/test_verification_gate_contract.py::test_a_benchmark_child_is_let_go_once_it_has_ended",
+          "tests/verification/test_verification_gate_contract.py::test_a_benchmark_run_can_open_no_file_manager_window",
+          "tests/verification/test_verification_gate_contract.py::test_a_benchmark_run_refuses_a_folder_too_deep_for_its_own_temp",
+          "tests/verification/test_verification_gate_contract.py::test_a_child_that_cannot_prove_the_mode_blocks_the_run",
+          "tests/verification/test_verification_gate_contract.py::test_a_claimed_pass_with_no_picture_is_a_failure",
+          "tests/verification/test_verification_gate_contract.py::test_a_decoder_diagnostics_file_is_accounted_for_and_nothing_else_is",
+          "tests/verification/test_verification_gate_contract.py::test_a_decoder_that_starts_anything_but_its_console_host_fails_t4",
+          "tests/verification/test_verification_gate_contract.py::test_a_file_is_diagnostics_only_when_a_child_was_given_it_as_its_output_never_by_its_name",
+          "tests/verification/test_verification_gate_contract.py::test_a_link_among_the_temporaries_is_never_followed_and_fails_the_reading",
+          "tests/verification/test_verification_gate_contract.py::test_a_reading_taken_for_one_file_never_vouches_for_a_later_file_of_the_same_name[a-name-a-reading-was-taken-for]",
+          "tests/verification/test_verification_gate_contract.py::test_a_reading_taken_for_one_file_never_vouches_for_a_later_file_of_the_same_name[a-name-never-read]",
+          "tests/verification/test_verification_gate_contract.py::test_a_reading_taken_for_one_file_never_vouches_for_a_later_file_of_the_same_name[the-control]",
+          "tests/verification/test_verification_gate_contract.py::test_a_record_that_does_not_say_is_never_taken_as_clean[errors]",
+          "tests/verification/test_verification_gate_contract.py::test_a_record_that_does_not_say_is_never_taken_as_clean[links]",
+          "tests/verification/test_verification_gate_contract.py::test_a_record_that_does_not_say_is_never_taken_as_clean[unobserved]",
+          "tests/verification/test_verification_gate_contract.py::test_a_record_that_does_not_say_is_never_taken_as_clean[without_creation]",
+          "tests/verification/test_verification_gate_contract.py::test_a_record_that_does_not_say_is_never_taken_as_clean[written_by_the_application]",
+          "tests/verification/test_verification_gate_contract.py::test_a_runner_stopped_by_the_gate_after_writing_pass_is_not_a_pass",
+          "tests/verification/test_verification_gate_contract.py::test_a_scenario_that_passes_but_leaves_a_process_behind_fails_the_run_and_satisfies_nothing",
+          "tests/verification/test_verification_gate_contract.py::test_a_temporary_another_process_removes_is_not_passed_off_as_read",
+          "tests/verification/test_verification_gate_contract.py::test_a_temporary_forgotten_and_a_publication_interrupted_are_left_behind_and_say_so",
+          "tests/verification/test_verification_gate_contract.py::test_a_temporary_that_was_there_before_the_run_is_not_this_runs_and_the_record_says_so",
+          "tests/verification/test_verification_gate_contract.py::test_an_incomplete_reading_of_a_seeking_run_fails_t5_as_well",
+          "tests/verification/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[a-descriptor's-truncate]",
+          "tests/verification/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[a-handle's-truncate]",
+          "tests/verification/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[open-for-writing]",
+          "tests/verification/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[os.truncate]",
+          "tests/verification/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[pathlib-unlink]",
+          "tests/verification/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[renamed-away]",
+          "tests/verification/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[shutil-rmtree]",
+          "tests/verification/test_verification_gate_contract.py::test_every_way_of_lowering_what_is_staged_is_read_first[written-over]",
+          "tests/verification/test_verification_gate_contract.py::test_losing_the_flag_that_stops_the_dialog_fails_the_run",
+          "tests/verification/test_verification_gate_contract.py::test_more_staged_media_fails_even_where_the_total_is_no_higher",
+          "tests/verification/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[BLOCKED-0-BLOCKED]",
+          "tests/verification/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[BLOCKED-1-BLOCKED]",
+          "tests/verification/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[BLOCKED-2-BLOCKED]",
+          "tests/verification/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[FAIL-0-FAIL]",
+          "tests/verification/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[FAIL-1-FAIL]",
+          "tests/verification/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[FAIL-2-FAIL]",
+          "tests/verification/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[PASS-1-FAIL]",
+          "tests/verification/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[PASS-2-FAIL]",
+          "tests/verification/test_verification_gate_contract.py::test_no_exit_code_can_raise_a_verdict_and_only_exit_zero_lets_a_pass_stand[PASS-3-FAIL]",
+          "tests/verification/test_verification_gate_contract.py::test_one_more_file_made_and_unlinked_directly_is_read_to_the_byte_and_fails_t5[a-whole-copy-inside-the-publication]",
+          "tests/verification/test_verification_gate_contract.py::test_one_more_file_made_and_unlinked_directly_is_read_to_the_byte_and_fails_t5[a-whole-copy-written-by-the-application]",
+          "tests/verification/test_verification_gate_contract.py::test_one_more_file_made_and_unlinked_directly_is_read_to_the_byte_and_fails_t5[four-kibibytes-at-the-peak]",
+          "tests/verification/test_verification_gate_contract.py::test_only_one_measured_console_host_is_allowed_for[its-peak-not-read]",
+          "tests/verification/test_verification_gate_contract.py::test_only_one_measured_console_host_is_allowed_for[no-console-host-found]",
+          "tests/verification/test_verification_gate_contract.py::test_only_one_measured_console_host_is_allowed_for[two-console-hosts]",
+          "tests/verification/test_verification_gate_contract.py::test_ownership_that_cannot_be_established_is_blocked_rather_than_run_unowned",
+          "tests/verification/test_verification_gate_contract.py::test_process_creation_never_clears_the_flag_that_matters",
+          "tests/verification/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[a-16-MiB-buffer]",
+          "tests/verification/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[a-buffer-over-1-MiB]",
+          "tests/verification/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[a-whole-book-PCM-spool-in-the-total]",
+          "tests/verification/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[no-buffer-measured]",
+          "tests/verification/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[the-application's-writes-not-measured]",
+          "tests/verification/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[the-application-spools-the-stream]",
+          "tests/verification/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[the-application-writes-twice-its-own]",
+          "tests/verification/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[the-decoder's-writes-not-measured]",
+          "tests/verification/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[the-decoder-spools-its-stream]",
+          "tests/verification/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[the-decoder-writes-one-byte-elsewhere]",
+          "tests/verification/test_verification_gate_contract.py::test_t4_fails_on_a_buffer_over_the_limit_or_any_audio_written_to_disk[the-stream-not-counted]",
+          "tests/verification/test_verification_gate_contract.py::test_t4_holds_the_job_peak_to_the_seeking_peak_one_more_ffmpeg_and_one_mebibyte",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[a-decrease-nobody-read]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[a-link]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[a-publication-not-read]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[a-temporary-left-behind]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[a-temporary-nobody-saw-created]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[an-error-while-reading]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[diagnostics-with-no-sink]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[media-not-measured]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[no-readings-recorded]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[no-removal-read]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[operations-not-heard]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[paths-of-another-length]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[reading-not-finished]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[temporaries-before-the-run]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[the-sampler-saw-more]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[total-not-a-number]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[total-not-measured]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[watch-failed]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[watch-lost-a-report]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[watch-never-live]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[watch-not-drained]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[written-by-the-application]",
+          "tests/verification/test_verification_gate_contract.py::test_t5_fails_without_exact_figures_without_the_observers_account_and_when_the_seeking_runs_disagree",
+          "tests/verification/test_verification_gate_contract.py::test_t5_holds_every_staged_byte_to_the_seeking_routes_largest_peak_with_no_allowance",
+          "tests/verification/test_verification_gate_contract.py::test_the_census_hears_only_its_own_base_never_stops_an_operation_and_hands_out_copies",
+          "tests/verification/test_verification_gate_contract.py::test_the_census_reads_the_exact_peak_of_everything_staged_and_says_how_completely",
+          "tests/verification/test_verification_gate_contract.py::test_the_decoders_console_host_is_found_among_the_jobs_processes",
+          "tests/verification/test_verification_gate_contract.py::test_the_directory_watch_reports_what_happened_under_the_folder_and_nothing_else",
+          "tests/verification/test_verification_gate_contract.py::test_the_gate_started_from_a_mode_zero_parent_protects_its_real_pytest_child",
+          "tests/verification/test_verification_gate_contract.py::test_the_job_peak_that_failed_in_phase_8_was_inside_the_complete_envelope",
+          "tests/verification/test_verification_gate_contract.py::test_the_real_pytest_child_reports_its_mode_and_a_drift_is_recorded_and_repaired",
+          "tests/verification/test_verification_gate_contract.py::test_the_resource_checks_pass_a_run_that_keeps_every_budget",
+          "tests/verification/test_verification_gate_contract.py::test_the_sampled_figures_that_failed_in_phase_8_do_not_decide_t5",
+          "tests/verification/test_verification_gate_contract.py::test_the_seeking_routes_figure_is_the_largest_exact_peak_of_its_own_runs_and_the_boundary_is_that_byte"
         ]
       },
       {
@@ -825,42 +825,42 @@
         "pattern": "^(recovering\\ another\\ process's\\ files\\ is\\ proved\\ on\\ Windows\\ only)$",
         "why": "Recovery of another process's work area is proved on Windows only. On macOS the optional D11b counterpart (shared/work_area.py on the P1A start-time reader) is not implemented in P1B; the gap is open issue ACT72-076 in coverage.json's ledger, not hidden.",
         "nodeids": [
-          "files/tests/test_maker_staging_release.py::test_a_killed_makers_work_area_is_recovered_by_the_next_custom_build_and_nothing_else_is",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[absolute-entry]",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[another-place]",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[another-token]",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[empty]",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[entries-not-a-map]",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[nested-traversal-entry]",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[no-owner]",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[not-json]",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[owner-without-creation-time]",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[too-large]",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[traversal-entry]",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[truncated]",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[unknown-state]",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[wrong-schema]",
-          "files/tests/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[wrong-version]",
-          "files/tests/test_tts_work_area.py::test_a_dead_owners_file_another_program_still_holds_is_left_and_removed_once_free",
-          "files/tests/test_tts_work_area.py::test_a_dead_owners_half_written_manifest_goes_with_it_but_one_alone_proves_nothing",
-          "files/tests/test_tts_work_area.py::test_a_folder_another_program_holds_is_left_finished_and_removed_later",
-          "files/tests/test_tts_work_area.py::test_a_folder_swapped_for_a_junction_while_it_is_being_removed_is_left",
-          "files/tests/test_tts_work_area.py::test_a_hard_link_loses_only_this_folders_name",
-          "files/tests/test_tts_work_area.py::test_a_junction_inside_an_entry_is_neither_followed_nor_removed",
-          "files/tests/test_tts_work_area.py::test_a_killed_conversion_is_removed_at_the_next_start_and_nothing_else_is",
-          "files/tests/test_tts_work_area.py::test_a_reused_process_id_is_not_the_owner",
-          "files/tests/test_tts_work_area.py::test_a_running_owner_is_never_disturbed",
-          "files/tests/test_tts_work_area.py::test_a_workspace_or_root_that_is_a_junction_is_refused",
-          "files/tests/test_tts_work_area.py::test_a_workspace_without_a_manifest_is_left_and_explained_once_it_has_settled",
-          "files/tests/test_tts_work_area.py::test_an_entry_kept_for_resuming_is_never_removed",
-          "files/tests/test_tts_work_area.py::test_an_owner_that_cannot_be_checked_keeps_everything",
-          "files/tests/test_tts_work_area.py::test_cancel_stops_recovery_at_once",
-          "files/tests/test_tts_work_area.py::test_folders_being_emptied_cannot_be_renamed_or_replaced",
-          "files/tests/test_tts_work_area.py::test_names_this_tool_does_not_make_are_never_touched",
-          "files/tests/test_tts_work_area.py::test_owner_identity_states",
-          "files/tests/test_tts_work_area.py::test_recovery_stops_at_its_time_limit_and_finishes_at_a_later_start",
-          "files/tests/test_tts_work_area.py::test_the_same_workspace_with_an_intact_manifest_is_removed",
-          "files/tests/test_tts_worker_concurrency.py::test_a_run_removes_what_a_killed_run_left_in_the_temp_folder_and_nothing_else"
+          "tests/features/m4b_maker/test_maker_staging_release.py::test_a_killed_makers_work_area_is_recovered_by_the_next_custom_build_and_nothing_else_is",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[absolute-entry]",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[another-place]",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[another-token]",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[empty]",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[entries-not-a-map]",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[nested-traversal-entry]",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[no-owner]",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[not-json]",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[owner-without-creation-time]",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[too-large]",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[traversal-entry]",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[truncated]",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[unknown-state]",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[wrong-schema]",
+          "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[wrong-version]",
+          "tests/features/tts/test_tts_work_area.py::test_a_dead_owners_file_another_program_still_holds_is_left_and_removed_once_free",
+          "tests/features/tts/test_tts_work_area.py::test_a_dead_owners_half_written_manifest_goes_with_it_but_one_alone_proves_nothing",
+          "tests/features/tts/test_tts_work_area.py::test_a_folder_another_program_holds_is_left_finished_and_removed_later",
+          "tests/features/tts/test_tts_work_area.py::test_a_folder_swapped_for_a_junction_while_it_is_being_removed_is_left",
+          "tests/features/tts/test_tts_work_area.py::test_a_hard_link_loses_only_this_folders_name",
+          "tests/features/tts/test_tts_work_area.py::test_a_junction_inside_an_entry_is_neither_followed_nor_removed",
+          "tests/features/tts/test_tts_work_area.py::test_a_killed_conversion_is_removed_at_the_next_start_and_nothing_else_is",
+          "tests/features/tts/test_tts_work_area.py::test_a_reused_process_id_is_not_the_owner",
+          "tests/features/tts/test_tts_work_area.py::test_a_running_owner_is_never_disturbed",
+          "tests/features/tts/test_tts_work_area.py::test_a_workspace_or_root_that_is_a_junction_is_refused",
+          "tests/features/tts/test_tts_work_area.py::test_a_workspace_without_a_manifest_is_left_and_explained_once_it_has_settled",
+          "tests/features/tts/test_tts_work_area.py::test_an_entry_kept_for_resuming_is_never_removed",
+          "tests/features/tts/test_tts_work_area.py::test_an_owner_that_cannot_be_checked_keeps_everything",
+          "tests/features/tts/test_tts_work_area.py::test_cancel_stops_recovery_at_once",
+          "tests/features/tts/test_tts_work_area.py::test_folders_being_emptied_cannot_be_renamed_or_replaced",
+          "tests/features/tts/test_tts_work_area.py::test_names_this_tool_does_not_make_are_never_touched",
+          "tests/features/tts/test_tts_work_area.py::test_owner_identity_states",
+          "tests/features/tts/test_tts_work_area.py::test_recovery_stops_at_its_time_limit_and_finishes_at_a_later_start",
+          "tests/features/tts/test_tts_work_area.py::test_the_same_workspace_with_an_intact_manifest_is_removed",
+          "tests/features/tts/test_tts_worker_concurrency.py::test_a_run_removes_what_a_killed_run_left_in_the_temp_folder_and_nothing_else"
         ]
       },
       {
@@ -869,40 +869,40 @@
         "pattern": "^(these\\ tests\\ build\\ Windows\\-shaped\\ stand\\-ins\\ of\\ an\\ \\.venv\\-engines\\ environment\\ and\\ of\\ the\\ managed\\ CPython\\ \\(Scripts/python\\.exe\\)|the\\ guard\\ is\\ a\\ Windows\\ named\\ mutex)$",
         "why": "Windows-shaped stand-ins of an engine environment and the managed CPython (test_engine_env.py, built on OmniVoice since v0.9.0 P01-C), and the machine guard's Windows named mutex (test_runtime_support.py). Until v0.9.0 P01-C this rule was qwen3-windows-only and also excused the Qwen3-TTS tests (SKIPPED BY OWNER DECISION on macOS, Q2=A, 2026-11-16); those tests went with that engine. v0.9.0 P02-C: test_engine_env.py's set-aside tests left with engine_env.retire and its engine-ownership record tests joined (21 -> 34 node IDs); nothing Windows ran before is skipped by this rule.",
         "nodeids": [
-          "files/tests/test_engine_env.py::test_a_folder_put_where_the_recorded_one_was_is_not_this_copys",
-          "files/tests/test_engine_env.py::test_a_folder_that_is_not_recorded_is_never_removed",
-          "files/tests/test_engine_env.py::test_a_moved_or_copied_environment_is_never_its_own",
-          "files/tests/test_engine_env.py::test_a_new_environment_is_an_empty_folder_the_record_names",
-          "files/tests/test_engine_env.py::test_a_receipt_written_for_another_engine_or_schema_is_no_receipt",
-          "files/tests/test_engine_env.py::test_a_record_folder_that_is_a_link_makes_nothing_and_writes_nothing_through_it[files/runtime-data/omnivoice]",
-          "files/tests/test_engine_env.py::test_a_record_folder_that_is_a_link_makes_nothing_and_writes_nothing_through_it[files/runtime-data]",
-          "files/tests/test_engine_env.py::test_a_record_folder_that_is_a_link_makes_nothing_and_writes_nothing_through_it[files]",
-          "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[engine]",
-          "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[extra-field]",
-          "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[identity-shape]",
-          "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[identity]",
-          "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[name]",
-          "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[no-date]",
-          "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[role]",
-          "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[root]",
-          "files/tests/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[schema]",
-          "files/tests/test_engine_env.py::test_a_removal_cut_short_stays_this_copys_to_finish_and_never_looks_installed",
-          "files/tests/test_engine_env.py::test_a_uv_built_environment_on_the_managed_python_is_its_own",
-          "files/tests/test_engine_env.py::test_an_environment_reached_through_a_link_is_refused",
-          "files/tests/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[a file, not a folder]",
-          "files/tests/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[built on another Python]",
-          "files/tests/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[no interpreter]",
-          "files/tests/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[no pyvenv.cfg]",
-          "files/tests/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[not built by uv]",
-          "files/tests/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[not installed]",
-          "files/tests/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[sees the system's packages]",
-          "files/tests/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[the managed Python is another build]",
-          "files/tests/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[the managed Python is gone]",
-          "files/tests/test_engine_env.py::test_the_commands_go_through_the_one_uv_wrapper_for_this_engine_only",
-          "files/tests/test_engine_env.py::test_the_receipt_vouches_only_for_the_lock_and_python_it_was_written_for",
-          "files/tests/test_engine_env.py::test_the_registry_names_its_place_and_its_project",
-          "files/tests/test_runtime_support.py::test_a_real_kernel_name_collision_refuses_instead_of_falling_back_to_local",
-          "files/tests/test_runtime_support.py::test_the_guard_is_machine_scoped_and_released_idempotently"
+          "tests/runtime/test_engine_env.py::test_a_folder_put_where_the_recorded_one_was_is_not_this_copys",
+          "tests/runtime/test_engine_env.py::test_a_folder_that_is_not_recorded_is_never_removed",
+          "tests/runtime/test_engine_env.py::test_a_moved_or_copied_environment_is_never_its_own",
+          "tests/runtime/test_engine_env.py::test_a_new_environment_is_an_empty_folder_the_record_names",
+          "tests/runtime/test_engine_env.py::test_a_receipt_written_for_another_engine_or_schema_is_no_receipt",
+          "tests/runtime/test_engine_env.py::test_a_record_folder_that_is_a_link_makes_nothing_and_writes_nothing_through_it[files/runtime-data/omnivoice]",
+          "tests/runtime/test_engine_env.py::test_a_record_folder_that_is_a_link_makes_nothing_and_writes_nothing_through_it[files/runtime-data]",
+          "tests/runtime/test_engine_env.py::test_a_record_folder_that_is_a_link_makes_nothing_and_writes_nothing_through_it[files]",
+          "tests/runtime/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[engine]",
+          "tests/runtime/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[extra-field]",
+          "tests/runtime/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[identity-shape]",
+          "tests/runtime/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[identity]",
+          "tests/runtime/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[name]",
+          "tests/runtime/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[no-date]",
+          "tests/runtime/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[role]",
+          "tests/runtime/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[root]",
+          "tests/runtime/test_engine_env.py::test_a_record_that_does_not_name_this_very_folder_vouches_for_nothing[schema]",
+          "tests/runtime/test_engine_env.py::test_a_removal_cut_short_stays_this_copys_to_finish_and_never_looks_installed",
+          "tests/runtime/test_engine_env.py::test_a_uv_built_environment_on_the_managed_python_is_its_own",
+          "tests/runtime/test_engine_env.py::test_an_environment_reached_through_a_link_is_refused",
+          "tests/runtime/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[a file, not a folder]",
+          "tests/runtime/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[built on another Python]",
+          "tests/runtime/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[no interpreter]",
+          "tests/runtime/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[no pyvenv.cfg]",
+          "tests/runtime/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[not built by uv]",
+          "tests/runtime/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[not installed]",
+          "tests/runtime/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[sees the system's packages]",
+          "tests/runtime/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[the managed Python is another build]",
+          "tests/runtime/test_engine_env.py::test_an_environment_that_cannot_be_shown_to_be_its_own_is_refused_with_a_reason[the managed Python is gone]",
+          "tests/runtime/test_engine_env.py::test_the_commands_go_through_the_one_uv_wrapper_for_this_engine_only",
+          "tests/runtime/test_engine_env.py::test_the_receipt_vouches_only_for_the_lock_and_python_it_was_written_for",
+          "tests/runtime/test_engine_env.py::test_the_registry_names_its_place_and_its_project",
+          "tests/runtime/test_runtime_support.py::test_a_real_kernel_name_collision_refuses_instead_of_falling_back_to_local",
+          "tests/runtime/test_runtime_support.py::test_the_guard_is_machine_scoped_and_released_idempotently"
         ]
       },
       {
@@ -911,10 +911,10 @@
         "pattern": "^(the\\ Windows\\ worker\\ route:\\ a\\ Job\\ Object\\ of\\ its\\ own)$",
         "why": "Owner-approved 2026-11-28 (v0.8.2 Phase 6, from the combined 5C/5D macOS acceptance): exactly four Windows-only test bodies -- the four test_local_engine_worker.py test_windows_* cases (the worker in a Job Object of its own). Their macOS counterparts ran natively: the POSIX worker cases and Cancel of the real worker's process group. (A fifth, test_chatterbox_env.py's own depth rule, went with Chatterbox Turbo in v0.9.0 P01-D.)",
         "nodeids": [
-          "files/tests/test_local_engine_worker.py::test_windows_a_cancelled_file_publishes_no_audio",
-          "files/tests/test_local_engine_worker.py::test_windows_after_a_cancel_the_lock_is_released_and_the_next_request_starts_a_new_worker",
-          "files/tests/test_local_engine_worker.py::test_windows_cancel_mid_chunk_ends_the_workers_whole_job_within_the_bound_and_nothing_else",
-          "files/tests/test_local_engine_worker.py::test_windows_the_worker_runs_in_a_job_of_its_own_loads_once_and_returns_validated_pcm"
+          "tests/features/tts/test_local_engine_worker.py::test_windows_a_cancelled_file_publishes_no_audio",
+          "tests/features/tts/test_local_engine_worker.py::test_windows_after_a_cancel_the_lock_is_released_and_the_next_request_starts_a_new_worker",
+          "tests/features/tts/test_local_engine_worker.py::test_windows_cancel_mid_chunk_ends_the_workers_whole_job_within_the_bound_and_nothing_else",
+          "tests/features/tts/test_local_engine_worker.py::test_windows_the_worker_runs_in_a_job_of_its_own_loads_once_and_returns_validated_pcm"
         ]
       },
       {
@@ -923,14 +923,14 @@
         "pattern": "^(files/dev\\-work/\\ currently\\ holds\\ no\\ colliding\\ test\\ basename|files/runtime\\-data/\\ currently\\ holds\\ no\\ colliding\\ test\\ basename|the\\ Riedl\\ 9\\.0\\.1\\ ZIPs\\ are\\ not\\ downloaded\\ here|no\\ development\\ \\.venv|set\\ JACK_RYAN_M4B_FOLDER\\ to\\ the\\ Jack\\ Ryan\\ fixture\\ folder\\ to\\ run|no\\ local\\ A4\\ listening\\ folder|no\\ local\\ ordered\\ export|the\\ sealed\\ e12e\\ run\\ is\\ not\\ in\\ this\\ checkout's\\ outputs)$",
         "why": "Local fixtures that are absent on this computer; the tests run where they are present. A disposable verification worktree has no development .venv of its own (it runs on its main checkout's), so the Kokoro dependency proof against .venv is run in the main checkout instead (v0.8.x P2).",
         "nodeids": [
-          "files/tests/test_dev_work_isolation.py::test_the_hazard_is_real_where_the_workspace_exists[dev-work]",
-          "files/tests/test_jack_ryan_final_product.py::test_finished_product_invariants[NOTSET]",
-          "files/tests/test_jack_ryan_final_product.py::test_folder_has_m4bs",
-          "files/tests/test_jack_ryan_final_product.py::test_series_is_consistent_across_the_set",
-          "files/tests/test_macos_foundation.py::test_the_adopted_build_passes_proofs_1_to_7_through_the_production_acquisition",
-          "files/tests/test_r3_privacy.py::test_r3_a_sealed_historical_run_still_reads_back_and_its_own_identity_is_current",
-          "files/tests/test_speech_ab.py::test_the_legacy_sheet_agrees_with_the_ordered_slots_where_it_exists",
-          "files/tests/test_speech_ab.py::test_the_real_ordered_folder_is_complete_and_identical_to_its_sources"
+          "tests/verification/test_dev_work_isolation.py::test_the_hazard_is_real_where_the_workspace_exists[dev-work]",
+          "tests/media/test_jack_ryan_final_product.py::test_finished_product_invariants[NOTSET]",
+          "tests/media/test_jack_ryan_final_product.py::test_folder_has_m4bs",
+          "tests/media/test_jack_ryan_final_product.py::test_series_is_consistent_across_the_set",
+          "tests/runtime/test_macos_foundation.py::test_the_adopted_build_passes_proofs_1_to_7_through_the_production_acquisition",
+          "tests/verification/test_r3_privacy.py::test_r3_a_sealed_historical_run_still_reads_back_and_its_own_identity_is_current",
+          "tests/features/tts/test_speech_ab.py::test_the_legacy_sheet_agrees_with_the_ordered_slots_where_it_exists",
+          "tests/features/tts/test_speech_ab.py::test_the_real_ordered_folder_is_complete_and_identical_to_its_sources"
         ]
       },
       {
@@ -939,7 +939,7 @@
         "pattern": "^got\\ empty\\ parameter\\ set\\ for\\ \\(relative\\)$",
         "why": "A parametrisation that is empty by design: test_plan6_boundaries.py's Phase 0 pins hold for no file any more (PHASE0_PANEL_HASHES and PHASE0_PLAN5_HASHES are both empty, pinned by their own tests), so pytest reports its one empty-set node. Revision 51: anchored to that exact reason.",
         "nodeids": [
-          "files/tests/test_plan6_boundaries.py::test_the_phase_zero_pins_hold_on_lf_and_crlf_checkouts_and_only_there[NOTSET]"
+          "tests/core/test_plan6_boundaries.py::test_the_phase_zero_pins_hold_on_lf_and_crlf_checkouts_and_only_there[NOTSET]"
         ]
       },
       {
@@ -948,28 +948,28 @@
         "pattern": "^(this\\ filesystem\\ is\\ case\\-insensitive,\\ so\\ the\\ two\\ names\\ are\\ one\\ file)$",
         "why": "The default APFS volume folds case; the case-sensitive behaviour is tested where the volume keeps case.",
         "nodeids": [
-          "files/tests/test_import_manager.py::test_case_only_names_on_a_case_sensitive_filesystem_stay_distinct",
-          "files/tests/test_import_traversal.py::test_names_differing_only_in_case_are_both_collected"
+          "tests/core/test_import_manager.py::test_case_only_names_on_a_case_sensitive_filesystem_stay_distinct",
+          "tests/core/test_import_traversal.py::test_names_differing_only_in_case_are_both_collected"
         ]
       },
       {
         "id": "kokoro-p2-real-opt-in",
         "pattern": "^loads\\ the\\ real\\ Kokoro\\ model:\\ a\\ real\\-engine\\ test,\\ run\\ only\\ where\\ the\\ gate\\ grants\\ real\\-engine\\ \\(a\\ full\\ run\\);\\ skipped\\ at\\ test\\ time\\ before\\ any\\ fixture\\ \\(ACT_KOKORO_P2_REAL\\ grants\\ nothing\\)$",
         "max": 12,
-        "why": "v0.8.x P2: the skip of every test in files/tests/test_macos_p2_kokoro_real.py, the only file with this reason. They would load the Kokoro model and interrupt real inference and are declared real-engine (ACT_EFFECTS). v0.9.0 P02-D correction: the module's marker is decided at collection, where no node is admitted, so no gate mode executes them and the ambient ACT_KOKORO_P2_REAL opt-in grants nothing. This skip is evidence of nothing: their results are the opted-in P2 runs recorded in the Handoff, and native Kokoro synthesis is owed by the release acceptance (plan P03-D, P08, P09). v0.9.0 P04-B/C-R5-A2 (owner-approved restricted route): each node now decides its skip at test time, before any fixture of the module, through routine_effects.admitted('real-engine'), so a gate full run (granted real-engine, offline, on this checkout's own READY Kokoro environment and verified model, read only) executes all 12 and records none of these skips; every other run skips them with this reason and nothing refused. The six KX nodes declare real-app-launch too, for the registered driver. The P02-D verdict above stays history: until R5-A2 no run executed them.",
+        "why": "v0.8.x P2: the skip of every test in tests/features/tts/test_macos_p2_kokoro_real.py, the only file with this reason. They would load the Kokoro model and interrupt real inference and are declared real-engine (ACT_EFFECTS). v0.9.0 P02-D correction: the module's marker is decided at collection, where no node is admitted, so no gate mode executes them and the ambient ACT_KOKORO_P2_REAL opt-in grants nothing. This skip is evidence of nothing: their results are the opted-in P2 runs recorded in the Handoff, and native Kokoro synthesis is owed by the release acceptance (plan P03-D, P08, P09). v0.9.0 P04-B/C-R5-A2 (owner-approved restricted route): each node now decides its skip at test time, before any fixture of the module, through routine_effects.admitted('real-engine'), so a gate full run (granted real-engine, offline, on this checkout's own READY Kokoro environment and verified model, read only) executes all 12 and records none of these skips; every other run skips them with this reason and nothing refused. The six KX nodes declare real-app-launch too, for the registered driver. The P02-D verdict above stays history: until R5-A2 no run executed them.",
         "nodeids": [
-          "files/tests/test_macos_p2_kokoro_real.py::test_cx1_cancel_mid_inference_of_a_3000_character_chunk_stops_within_2s_and_cx7_the_next_run_cold_loads",
-          "files/tests/test_macos_p2_kokoro_real.py::test_cx6_pause_at_the_file_boundary_then_cancel_while_paused",
-          "files/tests/test_macos_p2_kokoro_real.py::test_cx8_cancel_in_the_publication_window[cancel-then-rename]",
-          "files/tests/test_macos_p2_kokoro_real.py::test_cx8_cancel_in_the_publication_window[rename-then-cancel]",
-          "files/tests/test_macos_p2_kokoro_real.py::test_eb1_the_worker_loads_kokoro_on_the_cpu_in_float32_offline_with_the_pinned_packages",
-          "files/tests/test_macos_p2_kokoro_real.py::test_kx1a_kx2a_the_window_ends_abnormally_during_real_inference[kx1a-sigkill]",
-          "files/tests/test_macos_p2_kokoro_real.py::test_kx1a_kx2a_the_window_ends_abnormally_during_real_inference[kx2a-sigabrt]",
-          "files/tests/test_macos_p2_kokoro_real.py::test_kx1a_kx2a_the_window_ends_abnormally_during_real_inference[kx2a-sigsegv]",
-          "files/tests/test_macos_p2_kokoro_real.py::test_kx3a_an_orderly_end_during_real_inference_completes_within_5s[quit]",
-          "files/tests/test_macos_p2_kokoro_real.py::test_kx3a_an_orderly_end_during_real_inference_completes_within_5s[sigterm]",
-          "files/tests/test_macos_p2_kokoro_real.py::test_kx7_without_the_lifeline_the_workers_orphan_is_seen",
-          "files/tests/test_macos_p2_kokoro_real.py::test_parity_the_worker_and_the_in_process_pipeline_give_the_same_phonemes_and_seeded_pcm"
+          "tests/features/tts/test_macos_p2_kokoro_real.py::test_cx1_cancel_mid_inference_of_a_3000_character_chunk_stops_within_2s_and_cx7_the_next_run_cold_loads",
+          "tests/features/tts/test_macos_p2_kokoro_real.py::test_cx6_pause_at_the_file_boundary_then_cancel_while_paused",
+          "tests/features/tts/test_macos_p2_kokoro_real.py::test_cx8_cancel_in_the_publication_window[cancel-then-rename]",
+          "tests/features/tts/test_macos_p2_kokoro_real.py::test_cx8_cancel_in_the_publication_window[rename-then-cancel]",
+          "tests/features/tts/test_macos_p2_kokoro_real.py::test_eb1_the_worker_loads_kokoro_on_the_cpu_in_float32_offline_with_the_pinned_packages",
+          "tests/features/tts/test_macos_p2_kokoro_real.py::test_kx1a_kx2a_the_window_ends_abnormally_during_real_inference[kx1a-sigkill]",
+          "tests/features/tts/test_macos_p2_kokoro_real.py::test_kx1a_kx2a_the_window_ends_abnormally_during_real_inference[kx2a-sigabrt]",
+          "tests/features/tts/test_macos_p2_kokoro_real.py::test_kx1a_kx2a_the_window_ends_abnormally_during_real_inference[kx2a-sigsegv]",
+          "tests/features/tts/test_macos_p2_kokoro_real.py::test_kx3a_an_orderly_end_during_real_inference_completes_within_5s[quit]",
+          "tests/features/tts/test_macos_p2_kokoro_real.py::test_kx3a_an_orderly_end_during_real_inference_completes_within_5s[sigterm]",
+          "tests/features/tts/test_macos_p2_kokoro_real.py::test_kx7_without_the_lifeline_the_workers_orphan_is_seen",
+          "tests/features/tts/test_macos_p2_kokoro_real.py::test_parity_the_worker_and_the_in_process_pipeline_give_the_same_phonemes_and_seeded_pcm"
         ]
       },
       {
@@ -978,11 +978,11 @@
         "why": "v0.8.2 Revision 51: test_bootstrap_host.py's two tests of the Windows bootstrap's cmd.exe route (the fallback that declines with no one to answer, and cmd's mangling of a percent-encoded URL passed through call); macOS has no cmd.exe and its bootstrap never takes that route. v0.9.0 P03-D-R1: plus the 3 tests of test_env_environments.py that run the real Windows launcher (the .bat) through cmd.exe (added by P03-C); 2 -> 5.",
         "max": 5,
         "nodeids": [
-          "files/tests/test_bootstrap_host.py::test_cmd_really_mangles_a_percent_encoded_url_passed_through_call_and_not_one_passed_by_name",
-          "files/tests/test_bootstrap_host.py::test_the_fallback_declines_when_no_one_can_answer_and_downloads_nothing",
-          "files/tests/test_env_environments.py::test_the_launcher_starts_first_run_setup_when_only_an_earlier_versions_venv_is_there",
-          "files/tests/test_env_environments.py::test_the_launcher_treats_an_environment_under_env_as_this_copys_and_repairs_it_without_its_own_python",
-          "files/tests/test_env_environments.py::test_the_launcher_refuses_an_env_folder_reached_through_a_link"
+          "tests/runtime/test_bootstrap_host.py::test_cmd_really_mangles_a_percent_encoded_url_passed_through_call_and_not_one_passed_by_name",
+          "tests/runtime/test_bootstrap_host.py::test_the_fallback_declines_when_no_one_can_answer_and_downloads_nothing",
+          "tests/runtime/test_env_environments.py::test_the_launcher_starts_first_run_setup_when_only_an_earlier_versions_venv_is_there",
+          "tests/runtime/test_env_environments.py::test_the_launcher_treats_an_environment_under_env_as_this_copys_and_repairs_it_without_its_own_python",
+          "tests/runtime/test_env_environments.py::test_the_launcher_refuses_an_env_folder_reached_through_a_link"
         ]
       },
       {
@@ -991,7 +991,7 @@
         "why": "v0.8.2 Revision 51: importorskip comparisons against analysis libraries the application does not lock (pyproject's dev group is pytest alone): the verbalizer's agreement with num2words (the Qwen3 calm harness's two librosa measurements went with that engine in v0.9.0 P01-C). It is the library's own reference, not the app's behaviour, which the rest of the module pins.",
         "max": 1,
         "nodeids": [
-          "files/tests/test_speech_normalize.py::test_the_verbalizer_agrees_with_num2words_where_installed"
+          "tests/features/tts/test_speech_normalize.py::test_the_verbalizer_agrees_with_num2words_where_installed"
         ]
       },
       {
@@ -1000,8 +1000,8 @@
         "why": "v0.8.2 Revision 51: test_macos_xhe_proof.py's two proofs over the owner's private media (the AAC-LC control audiobook and the 6 GB xHE-AAC decode); routine verification never reads owner media. Mirrors win32's rule.",
         "max": 2,
         "nodeids": [
-          "files/tests/test_macos_xhe_proof.py::test_the_aac_lc_control_audiobook_keeps_its_declared_trims_with_aac_at",
-          "files/tests/test_macos_xhe_proof.py::test_the_approved_stitched_fixture_passes_the_amended_proof_8"
+          "tests/verification/test_macos_xhe_proof.py::test_the_aac_lc_control_audiobook_keeps_its_declared_trims_with_aac_at",
+          "tests/verification/test_macos_xhe_proof.py::test_the_approved_stitched_fixture_passes_the_amended_proof_8"
         ]
       },
       {
@@ -1010,22 +1010,22 @@
         "why": "v0.8.2 Revision 51: test_omnivoice_phase1.py's real clone proof; its marker is decided at collection, where no node is admitted, so it reports skipped in every run including the full one. Mirrors win32's rule. This skip is evidence of nothing: native OmniVoice synthesis is owed by the release acceptance (plan P03-D, P08, P09).",
         "max": 1,
         "nodeids": [
-          "files/tests/test_omnivoice_phase1.py::test_real_clone_proof"
+          "tests/verification/test_omnivoice_phase1.py::test_real_clone_proof"
         ]
       }
     ]
   },
   "focused": {
     "required_guards": [
-      "files/tests/test_application_source_boundary.py"
+      "tests/repository/test_application_source_boundary.py"
     ]
   },
   "changed": {
     "about": "v0.8.2 Phase 1A-1 (plan Revision 5): how a changed plan routes each changed path (helpers/selection.py route_changes; helpers/git_changes.py collects the paths). always: the guards a nonempty changed plan adds. local_only: owner-declared local-only paths (exact, or a directory ending in /), excluded while untracked and a policy violation if tracked. no_selection: documents that never invalidate code evidence in the evidence ledger (helpers/evidence_ledger.py); changed plans route them to static checks instead. routes: reviewed path-to-test routes (the first matching entry wins). static: path-to-static-check routes. obligations: what a change owes beyond routine scope. suite_wide: test infrastructure every test depends on: representative controls are selected and the change is a selection gap (a broader regression is owed). max_routed_modules: a reverse import closure larger than this is a gap, never a silent widening. There is no conservative full: an unresolved path is a selection gap.",
     "always": [
-      "files/tests/test_application_source_boundary.py",
-      "files/tests/test_repository_contract.py",
-      "files/tests/test_verification_coverage.py"
+      "tests/repository/test_application_source_boundary.py",
+      "tests/repository/test_repository_contract.py",
+      "tests/verification/test_verification_coverage.py"
     ],
     "local_only": [
       ".ai/",
@@ -1050,162 +1050,162 @@
     ],
     "routes": {
       "md-instructions/Decisions.md": [
-        "files/tests/test_speech_g1.py",
-        "files/tests/test_epub_retirement.py",
-        "files/tests/test_repository_contract.py"
+        "tests/features/tts/test_speech_g1.py",
+        "tests/features/tts/test_epub_retirement.py",
+        "tests/repository/test_repository_contract.py"
       ],
       "md-instructions/Changelog.md": [
-        "files/tests/test_epub_retirement.py",
-        "files/tests/test_repository_contract.py"
+        "tests/features/tts/test_epub_retirement.py",
+        "tests/repository/test_repository_contract.py"
       ],
       "md-instructions/": [
-        "files/tests/test_repository_contract.py",
-        "files/tests/test_plan3_boundaries.py"
+        "tests/repository/test_repository_contract.py",
+        "tests/core/test_plan3_boundaries.py"
       ],
       "README.md": [
-        "files/tests/test_long_paths.py",
-        "files/tests/test_epub_retirement.py",
-        "files/tests/test_repository_contract.py"
+        "tests/runtime/test_long_paths.py",
+        "tests/features/tts/test_epub_retirement.py",
+        "tests/repository/test_repository_contract.py"
       ],
       "files/dev-work/verification-gate/": [
-        "files/tests/test_gate_scratch_exception.py",
-        "files/tests/test_native_acceptance.py",
-        "files/tests/test_real_media_acceptance.py",
-        "files/tests/test_repository_contract.py",
-        "files/tests/test_surface_discovery.py",
-        "files/tests/test_verification_coverage.py",
-        "files/tests/test_verification_gate_contract.py",
-        "files/tests/test_verify_evidence.py"
+        "tests/verification/test_gate_scratch_exception.py",
+        "tests/verification/test_native_acceptance.py",
+        "tests/verification/test_real_media_acceptance.py",
+        "tests/repository/test_repository_contract.py",
+        "tests/verification/test_surface_discovery.py",
+        "tests/verification/test_verification_coverage.py",
+        "tests/verification/test_verification_gate_contract.py",
+        "tests/verification/test_verify_evidence.py"
       ],
       "files/dev-work/feature-map/": [
-        "files/tests/test_repository_contract.py",
-        "files/tests/test_verification_coverage.py"
+        "tests/repository/test_repository_contract.py",
+        "tests/verification/test_verification_coverage.py"
       ],
       ".gitignore": [
-        "files/tests/test_dev_work_isolation.py",
-        "files/tests/test_repository_contract.py"
+        "tests/verification/test_dev_work_isolation.py",
+        "tests/repository/test_repository_contract.py"
       ],
-      "pytest.ini": [
-        "files/tests/test_dev_work_isolation.py"
+      "tests/pytest.ini": [
+        "tests/verification/test_dev_work_isolation.py"
       ],
       "config.toml": [
-        "files/tests/test_repository_contract.py"
+        "tests/repository/test_repository_contract.py"
       ],
       "scripts/README.md": [
-        "files/tests/test_layout_canary.py"
+        "tests/repository/test_layout_canary.py"
       ],
       "files/dev-tools/macos_p4b_omnivoice_qualify.py": [
-        "files/tests/test_macos_p5h_r1_evidence_tools.py"
+        "tests/verification/test_macos_p5h_r1_evidence_tools.py"
       ],
       "files/dev-tools/omnivoice_p1.py": [
-        "files/tests/test_omnivoice_phase1.py"
+        "tests/verification/test_omnivoice_phase1.py"
       ],
       "scripts/m4b/converter/__init__.py": [
-        "files/tests/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
+        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
       ],
       "scripts/m4b/maker/__init__.py": [
-        "files/tests/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
+        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
       ],
       "scripts/m4b/metadata/__init__.py": [
-        "files/tests/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
+        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
       ],
       "scripts/tts/epub2tts_edge/__init__.py": [
-        "files/tests/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
+        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
       ],
       "scripts/m4b/m4b_numbering.py": [
-        "files/tests/test_plan6_boundaries.py::test_the_legacy_path_is_a_re_export_and_not_a_second_implementation"
+        "tests/core/test_plan6_boundaries.py::test_the_legacy_path_is_a_re_export_and_not_a_second_implementation"
       ],
       "scripts/shared/release.py": [
-        "files/tests/test_release_packaging.py"
+        "tests/repository/test_release_packaging.py"
       ],
       ".gitattributes": [
-        "files/tests/test_layout_canary.py",
-        "files/tests/test_release_packaging.py"
+        "tests/repository/test_layout_canary.py",
+        "tests/repository/test_release_packaging.py"
       ],
       "src/act/runtime/stage0/": [
-        "files/tests/test_bootstrap_host.py",
-        "files/tests/test_env_tooling.py",
-        "files/tests/test_uv_provisioning.py"
+        "tests/runtime/test_bootstrap_host.py",
+        "tests/runtime/test_env_tooling.py",
+        "tests/runtime/test_uv_provisioning.py"
       ],
       "scripts/shared/python-downloads.json": [
-        "files/tests/test_bootstrap_host.py",
-        "files/tests/test_uv_provisioning.py"
+        "tests/runtime/test_bootstrap_host.py",
+        "tests/runtime/test_uv_provisioning.py"
       ],
       "src/act/resources/voices/": [
-        "files/tests/test_reference_directory.py",
-        "files/tests/test_release_packaging.py"
+        "tests/features/tts/test_reference_directory.py",
+        "tests/repository/test_release_packaging.py"
       ],
       "files/Cloned-Voice-Uploads/OmniVoice/": [
-        "files/tests/test_reference_directory.py",
-        "files/tests/test_release_packaging.py"
+        "tests/features/tts/test_reference_directory.py",
+        "tests/repository/test_release_packaging.py"
       ],
       "src/act/features/tts/engines/clone_references.json": [
-        "files/tests/test_reference_directory.py"
+        "tests/features/tts/test_reference_directory.py"
       ],
       "scripts/tts/data/clone_references.json": [
-        "files/tests/test_reference_directory.py",
-        "files/tests/test_release_packaging.py"
+        "tests/features/tts/test_reference_directory.py",
+        "tests/repository/test_release_packaging.py"
       ],
       "src/act/features/tts/engines/omnivoice/manifest.json": [
-        "files/tests/test_omnivoice_layout.py",
-        "files/tests/test_omnivoice_setup.py"
+        "tests/runtime/test_omnivoice_layout.py",
+        "tests/runtime/test_omnivoice_setup.py"
       ],
       "scripts/tts/omnivoice_manifest.json": [
-        "files/tests/test_omnivoice_layout.py",
-        "files/tests/test_release_packaging.py"
+        "tests/runtime/test_omnivoice_layout.py",
+        "tests/repository/test_release_packaging.py"
       ],
       "src/act/features/tts/speech/data/": [
-        "files/tests/test_speech_normalize.py",
-        "files/tests/test_speech_glossary.py"
+        "tests/features/tts/test_speech_normalize.py",
+        "tests/features/tts/test_speech_glossary.py"
       ],
       "scripts/tts/speech/data/": [
-        "files/tests/test_speech_normalize.py",
-        "files/tests/test_speech_glossary.py"
+        "tests/features/tts/test_speech_normalize.py",
+        "tests/features/tts/test_speech_glossary.py"
       ],
       "scripts/tts/generate_voice_samples.py": [
-        "files/tests/test_voice_samples.py",
-        "files/tests/test_engine_policy.py"
+        "tests/features/tts/test_voice_samples.py",
+        "tests/runtime/test_engine_policy.py"
       ],
       "scripts/tts/quality_corpus.py": [
-        "files/tests/test_quality_corpus.py",
-        "files/tests/test_speech_document.py"
+        "tests/features/tts/test_quality_corpus.py",
+        "tests/features/tts/test_speech_document.py"
       ],
       "scripts/shared/bootstrap_host.ps1": [
-        "files/tests/test_bootstrap_host.py",
-        "files/tests/test_env_tooling.py"
+        "tests/runtime/test_bootstrap_host.py",
+        "tests/runtime/test_env_tooling.py"
       ],
       "scripts/shared/bootstrap_host_fallback.cmd": [
-        "files/tests/test_bootstrap_host.py",
-        "files/tests/test_env_tooling.py"
+        "tests/runtime/test_bootstrap_host.py",
+        "tests/runtime/test_env_tooling.py"
       ],
       "scripts/shared/bootstrap_host_macos.sh": [
-        "files/tests/test_bootstrap_host.py",
-        "files/tests/test_env_tooling.py"
+        "tests/runtime/test_bootstrap_host.py",
+        "tests/runtime/test_env_tooling.py"
       ],
       "Setup_and_Run-audiobook-creation-tool.bat": [
-        "files/tests/test_bootstrap_host.py",
-        "files/tests/test_cleanup_state.py",
-        "files/tests/test_release_packaging.py"
+        "tests/runtime/test_bootstrap_host.py",
+        "tests/runtime/test_cleanup_state.py",
+        "tests/repository/test_release_packaging.py"
       ],
       "Setup_and_Run-audiobook-creation-tool.command": [
-        "files/tests/test_cleanup_state.py",
-        "files/tests/test_release_packaging.py"
+        "tests/runtime/test_cleanup_state.py",
+        "tests/repository/test_release_packaging.py"
       ],
       "env/pyproject.toml": [
-        "files/tests/test_dependency_locks.py",
-        "files/tests/test_uv_provisioning.py"
+        "tests/runtime/test_dependency_locks.py",
+        "tests/runtime/test_uv_provisioning.py"
       ],
       "env/uv.lock": [
-        "files/tests/test_dependency_locks.py",
-        "files/tests/test_uv_provisioning.py"
+        "tests/runtime/test_dependency_locks.py",
+        "tests/runtime/test_uv_provisioning.py"
       ],
       "env/projects/kokoro/": [
-        "files/tests/test_dependency_locks.py",
-        "files/tests/test_kokoro_uv_project.py"
+        "tests/runtime/test_dependency_locks.py",
+        "tests/runtime/test_kokoro_uv_project.py"
       ],
       "env/projects/omnivoice/": [
-        "files/tests/test_dependency_locks.py",
-        "files/tests/test_omnivoice_uv_project.py"
+        "tests/runtime/test_dependency_locks.py",
+        "tests/runtime/test_omnivoice_uv_project.py"
       ]
     },
     "static": {
@@ -1285,53 +1285,53 @@
       }
     },
     "suite_wide": {
-      "files/tests/conftest.py": [
-        "files/tests/test_suite_isolation.py",
-        "files/tests/test_routine_guard.py",
-        "files/tests/test_application_source_boundary.py"
+      "tests/conftest.py": [
+        "tests/verification/test_suite_isolation.py",
+        "tests/verification/test_routine_guard.py",
+        "tests/repository/test_application_source_boundary.py"
       ],
-      "files/tests/routine_effects.py": [
-        "files/tests/test_suite_isolation.py",
-        "files/tests/test_routine_guard.py",
-        "files/tests/test_application_source_boundary.py"
+      "tests/support/routine_effects.py": [
+        "tests/verification/test_suite_isolation.py",
+        "tests/verification/test_routine_guard.py",
+        "tests/repository/test_application_source_boundary.py"
       ],
-      "files/tests/routine_recipes/scripted_acceptance_runner.py": [
-        "files/tests/test_routine_guard.py",
-        "files/tests/test_verification_gate_contract.py",
-        "files/tests/test_verify_evidence.py"
+      "tests/support/routine_recipes/scripted_acceptance_runner.py": [
+        "tests/verification/test_routine_guard.py",
+        "tests/verification/test_verification_gate_contract.py",
+        "tests/verification/test_verify_evidence.py"
       ],
-      "files/tests/routine_recipes/scenario_runner.py": [
-        "files/tests/test_routine_guard.py",
-        "files/tests/test_verification_gate_contract.py"
+      "tests/support/routine_recipes/scenario_runner.py": [
+        "tests/verification/test_routine_guard.py",
+        "tests/verification/test_verification_gate_contract.py"
       ],
-      "files/tests/routine_recipes/fake_pytest.py": [
-        "files/tests/test_routine_guard.py",
-        "files/tests/test_verify_evidence.py"
+      "tests/support/routine_recipes/fake_pytest.py": [
+        "tests/verification/test_routine_guard.py",
+        "tests/verification/test_verify_evidence.py"
       ],
-      "files/tests/write_tripwire.py": [
-        "files/tests/test_suite_isolation.py",
-        "files/tests/test_routine_guard.py",
-        "files/tests/test_application_source_boundary.py"
+      "tests/support/write_tripwire.py": [
+        "tests/verification/test_suite_isolation.py",
+        "tests/verification/test_routine_guard.py",
+        "tests/repository/test_application_source_boundary.py"
       ],
-      "files/tests/gate_session_probe.py": [
-        "files/tests/test_suite_isolation.py",
-        "files/tests/test_routine_guard.py",
-        "files/tests/test_application_source_boundary.py"
+      "tests/support/gate_session_probe.py": [
+        "tests/verification/test_suite_isolation.py",
+        "tests/verification/test_routine_guard.py",
+        "tests/repository/test_application_source_boundary.py"
       ],
-      "files/tests/cache_sandbox.py": [
-        "files/tests/test_suite_isolation.py",
-        "files/tests/test_routine_guard.py",
-        "files/tests/test_application_source_boundary.py"
+      "tests/support/cache_sandbox.py": [
+        "tests/verification/test_suite_isolation.py",
+        "tests/verification/test_routine_guard.py",
+        "tests/repository/test_application_source_boundary.py"
       ],
-      "files/tests/tk_gate.py": [
-        "files/tests/test_suite_isolation.py",
-        "files/tests/test_routine_guard.py",
-        "files/tests/test_application_source_boundary.py"
+      "tests/support/tk_gate.py": [
+        "tests/verification/test_suite_isolation.py",
+        "tests/verification/test_routine_guard.py",
+        "tests/repository/test_application_source_boundary.py"
       ],
-      "files/tests/source_probe.py": [
-        "files/tests/test_suite_isolation.py",
-        "files/tests/test_routine_guard.py",
-        "files/tests/test_application_source_boundary.py"
+      "tests/support/source_probe.py": [
+        "tests/verification/test_suite_isolation.py",
+        "tests/verification/test_routine_guard.py",
+        "tests/repository/test_application_source_boundary.py"
       ]
     },
     "max_routed_modules": 40
@@ -1382,8 +1382,8 @@
           "verification-gate"
         ],
         "tests": [
-          "files/tests/test_execution_plan.py",
-          "files/tests/test_routine_guard.py"
+          "tests/verification/test_execution_plan.py",
+          "tests/verification/test_routine_guard.py"
         ]
       },
       "setup": {
@@ -1443,16 +1443,16 @@
   "effects": {
     "about": "v0.8.2 Phase 1A-1 (helpers/effects.py): the effect vocabulary is native-desktop, real-app-launch, real-engine, external-network, install, scaling and release-build. Tests declare effects sparsely, at the real boundary (ACT_EFFECTS in the module). reviewed_bounded lists test modules whose source shows a live-boundary indicator but which were reviewed as bounded for routine verification; any other module with an indicator and no declaration is an unclassified boundary (withheld as a gap, and a contract test fails).",
     "reviewed_bounded": {
-      "files/tests/test_book_workspace_ui.py": "imports the Plan 6 harness in-process and builds it under a withdrawn window",
-      "files/tests/test_dialog_containment.py": "drives the acceptance runner and Windows containment in-process with refusing stand-ins: in-process with stand-ins, or source text only: no real window, input, engine, install or network",
-      "files/tests/test_job_ui.py": "reads and imports the Plan 3 harness for static boundary checks; starts no window",
-      "files/tests/test_m4b_metadata_editor_ui.py": "reads the UI prototype fixture's source text only",
-      "files/tests/test_macos_p5_clear_downloaded_data.py": "imports the acceptance runner's registry: in-process with stand-ins, or source text only: no real window, input, engine, install or network",
-      "files/tests/test_macos_p5_first_run_choices.py": "reads the runner registry; its macOS tripwire child replaces the window start with refused attempts (no window is created)",
-      "files/tests/test_macos_p5_platform_exception.py": "imports the acceptance runner's registry: in-process with stand-ins, or source text only: no real window, input, engine, install or network",
-      "files/tests/test_native_acceptance.py": "judges synthetic acceptance reports; lists the runner's registry with --list (data-only): in-process with stand-ins, or source text only: no real window, input, engine, install or network",
-      "files/tests/test_plan3_boundaries.py": "names the Plan 3 harness in static boundary checks",
-      "files/tests/test_plan6_boundaries.py": "names the Plan 6 harness in static boundary checks"
+      "tests/ui/test_book_workspace_ui.py": "imports the Plan 6 harness in-process and builds it under a withdrawn window",
+      "tests/verification/test_dialog_containment.py": "drives the acceptance runner and Windows containment in-process with refusing stand-ins: in-process with stand-ins, or source text only: no real window, input, engine, install or network",
+      "tests/ui/test_job_ui.py": "reads and imports the Plan 3 harness for static boundary checks; starts no window",
+      "tests/features/m4b_metadata/test_m4b_metadata_editor_ui.py": "reads the UI prototype fixture's source text only",
+      "tests/verification/test_macos_p5_clear_downloaded_data.py": "imports the acceptance runner's registry: in-process with stand-ins, or source text only: no real window, input, engine, install or network",
+      "tests/verification/test_macos_p5_first_run_choices.py": "reads the runner registry; its macOS tripwire child replaces the window start with refused attempts (no window is created)",
+      "tests/verification/test_macos_p5_platform_exception.py": "imports the acceptance runner's registry: in-process with stand-ins, or source text only: no real window, input, engine, install or network",
+      "tests/verification/test_native_acceptance.py": "judges synthetic acceptance reports; lists the runner's registry with --list (data-only): in-process with stand-ins, or source text only: no real window, input, engine, install or network",
+      "tests/core/test_plan3_boundaries.py": "names the Plan 3 harness in static boundary checks",
+      "tests/core/test_plan6_boundaries.py": "names the Plan 6 harness in static boundary checks"
     }
   },
   "entrypoints": {
@@ -1747,25 +1747,25 @@
       "routine": "refused",
       "why": "P1A proof 8: xHE-AAC decode agreement on macOS"
     },
-    "files/tests/edge_cli_m4b_child.py": {
+    "tests/support/edge_cli_m4b_child.py": {
       "class": "bounded",
       "effects": [],
       "routine": "bounded",
       "why": "the Edge CLI m4b run in its own console inside a kill-on-close job; Edge's network voice is replaced by the test's FLAC parts"
     },
-    "files/tests/local_engine_stub.py": {
+    "tests/support/local_engine_stub.py": {
       "class": "bounded",
       "effects": [],
       "routine": "bounded",
       "why": "the real local-engine worker serving a stand-in engine"
     },
-    "files/tests/low_memory_probe.py": {
+    "tests/support/low_memory_probe.py": {
       "class": "bounded",
       "effects": [],
       "routine": "bounded",
       "why": "one child under a real per-process commit limit inside a kill-on-close job; the network request is replaced"
     },
-    "files/tests/macos_gui_driver.py": {
+    "tests/support/macos_gui_driver.py": {
       "class": "active",
       "effects": [
         "native-desktop",
@@ -1774,7 +1774,7 @@
       "routine": "refused",
       "why": "the real launcher window for the macOS P1B containment tests"
     },
-    "files/tests/manual_plan3_harness.py": {
+    "tests/support/manual_plan3_harness.py": {
       "class": "maintained",
       "effects": [
         "native-desktop"
@@ -1782,7 +1782,7 @@
       "routine": "refused",
       "why": "developer visual harness (Plan 3)"
     },
-    "files/tests/manual_plan6_harness.py": {
+    "tests/support/manual_plan6_harness.py": {
       "class": "maintained",
       "effects": [
         "native-desktop"
@@ -1790,7 +1790,7 @@
       "routine": "refused",
       "why": "developer visual harness (Plan 6)"
     },
-    "files/tests/manual_windows_ui_prototype.py": {
+    "tests/support/manual_windows_ui_prototype.py": {
       "class": "maintained",
       "effects": [
         "native-desktop"
@@ -2460,10 +2460,10 @@
         "tool": "setup",
         "decided": "2026-11-18, the owner's Phase 5 closeout instruction (Decisions.md: P5-G)",
         "tests": [
-          "files/tests/test_macos_p5_platform_exception.py",
-          "files/tests/test_bootstrap_host_macos.py",
-          "files/tests/test_child_ownership.py",
-          "files/tests/test_macos_foundation.py"
+          "tests/verification/test_macos_p5_platform_exception.py",
+          "tests/runtime/test_bootstrap_host_macos.py",
+          "tests/runtime/test_child_ownership.py",
+          "tests/runtime/test_macos_foundation.py"
         ],
         "qualification": "macos-installation",
         "why": "v0.8.0 P5-G (owner-approved exception): the journey's subject is Windows' own installation-path limit. Production bootstrap.install_path_problem returns no problem on any system but Windows, so a Mac has no refusal to show, and the journey must not fabricate one. The Windows journey and its behaviour are unchanged and still required on Windows. This exception covers this one scenario only (helpers/acceptance_report.DARWIN_NA_SCOPE); every other setup scenario is an automated counterpart. macOS installation, repair and recovery stay with the mandatory macos-installation check, which this entry keeps: a real installation of the packaged archive verified natively on a Mac (v0.9.0 P01-A replaced the retired fresh-macos procedure with it; D9b)."
@@ -2478,11 +2478,11 @@
           "real-screenshots"
         ],
         "tests": [
-          "files/tests/test_macos_p5_first_run_choices.py",
-          "files/tests/test_first_run_wrap_margin.py",
-          "files/tests/test_bootstrap_host_macos.py",
-          "files/tests/test_child_ownership.py",
-          "files/tests/test_macos_foundation.py"
+          "tests/verification/test_macos_p5_first_run_choices.py",
+          "tests/runtime/test_first_run_wrap_margin.py",
+          "tests/runtime/test_bootstrap_host_macos.py",
+          "tests/runtime/test_child_ownership.py",
+          "tests/runtime/test_macos_foundation.py"
         ],
         "qualification": "macos-installation",
         "why": "v0.8.0 P5-F/P5-F-R1: the macOS counterpart runs the real first-run window (bootstrap.run_with_gui, journeys/setup.py first_run_cancel_macos, adapters/macos/setup_launcher.py) on a disposable copy and the app's own base Python, held first to an isolation preflight computed by the copy's own code (helpers/first_run_journey.py: nothing is launched unless the copy's root, every folder setup writes and its interpreter are right and the copy holds no link) and judged on: exactly Kokoro (ticked, up to about 518.1 MB since v0.9.0 P04-B/C-R5-A2's owner-approved re-pin, 344.7 MB before) then OmniVoice (unticked, up to 3.5 GB) with the licensing text and no other engine; all four checkbox states exercised and restored by Tk press and release events; every label given the room its text asks for at 660x600, 700x640, 760x680 and 900x700; Cancel before Begin Setup with exit status 2; no child, folder, launch, connection or install; nothing left running; the copy byte-identical; a bystander installation and the real checkout unchanged. Its evidence is journey checks and real pictures; dialog-contract is not named because Cancel before Begin Setup answers no file or folder dialog. The first native run FAILED on a real clipped licence line (bootstrap wrap margin 48), which was corrected in production (62) before this entry passed. A real base installation stays with the macos-installation check (formerly fresh-macos)."
@@ -2497,10 +2497,10 @@
           "real-screenshots"
         ],
         "tests": [
-          "files/tests/test_macos_p5_clear_downloaded_data.py",
-          "files/tests/test_bootstrap_host_macos.py",
-          "files/tests/test_child_ownership.py",
-          "files/tests/test_macos_foundation.py"
+          "tests/verification/test_macos_p5_clear_downloaded_data.py",
+          "tests/runtime/test_bootstrap_host_macos.py",
+          "tests/runtime/test_child_ownership.py",
+          "tests/runtime/test_macos_foundation.py"
         ],
         "qualification": "macos-installation",
         "why": "v0.8.0 P5-E: the macOS counterpart runs the real application on a disposable copy in a Mac's layout (journeys/setup.py, clear_downloaded_data_macos), held first to an isolation preflight computed by the copy's own code (helpers/cleanup_journey.py: nothing is launched unless every target, the state folder and the helper are the copy's, the helper's interpreter outside the copy and every cleanup target, and no link but the two seeded) and judged on byte-level digests: only the ticked items removed, the engine lease's empty locks the only new files, a bystander installation, the links' sentinel and the real checkout unchanged, the real helper identified by its acknowledgement, spawn record and command line. Its evidence is journey checks and real pictures; dialog-contract is not named because the journey answers no file or folder dialog (its confirmation is the application's own window, checked by the journey). The real downloaded-data cleanup of an installation stays with the macos-installation check (formerly fresh-macos)."
@@ -2606,25 +2606,25 @@
       "runner": "qualification/close_during_work.py",
       "detail": "The real application closed while the M4B Converter splits and the M4B Maker builds: the red button's command (plain and with a collection forced onto a worker), a Quit delivered by macOS from outside, and the control that takes the application's stops and containment away: exit 0, no fatal Tk error, no owned process left (by a token in its environment and kernel start time), nothing published. The nodes of test_macos_close_during_work.py run as an ordinary pytest session (qualification/close_during_work.py). Not a person's click.",
       "pytest_nodes": [
-        "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
-        "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
-        "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
-        "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
-        "files/tests/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[converter]",
-        "files/tests/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[maker]",
-        "files/tests/test_macos_close_during_work.py::test_with_the_mac_apps_stops_and_containment_bypassed_the_observer_finds_the_ffmpeg_left_behind"
+        "tests/app/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
+        "tests/app/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
+        "tests/app/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
+        "tests/app/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
+        "tests/app/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[converter]",
+        "tests/app/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[maker]",
+        "tests/app/test_macos_close_during_work.py::test_with_the_mac_apps_stops_and_containment_bypassed_the_observer_finds_the_ffmpeg_left_behind"
       ],
       "pass_requires": {
         "checks": 11,
         "runs": 7,
         "names": [
-          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
-          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
-          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
-          "files/tests/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
-          "files/tests/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[converter]",
-          "files/tests/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[maker]",
-          "files/tests/test_macos_close_during_work.py::test_with_the_mac_apps_stops_and_containment_bypassed_the_observer_finds_the_ffmpeg_left_behind",
+          "tests/app/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-plain]",
+          "tests/app/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[converter-forced]",
+          "tests/app/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-plain]",
+          "tests/app/test_macos_close_during_work.py::test_closing_the_mac_app_during_real_work_exits_cleanly_reaps_ffmpeg_and_publishes_nothing[maker-forced]",
+          "tests/app/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[converter]",
+          "tests/app/test_macos_close_during_work.py::test_a_quit_delivered_by_macos_during_real_work_closes_as_cleanly[maker]",
+          "tests/app/test_macos_close_during_work.py::test_with_the_mac_apps_stops_and_containment_bypassed_the_observer_finds_the_ffmpeg_left_behind",
           "pytest: the session exited 0 having run exactly the policy's nodes"
         ],
         "families": {

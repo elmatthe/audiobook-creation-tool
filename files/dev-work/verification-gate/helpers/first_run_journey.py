@@ -3,7 +3,7 @@
 The journey (``journeys/setup.py``) opens the real first-run window of a disposable copy and cancels it before Begin Setup; everything
 it decides about isolation, the roster the window shows, what a click changed, the window's geometry, what the process did and what
 changed on disk is decided here, from facts it gathered, so the same rules are held to negative controls in
-``files/tests/test_macos_p5_first_run_choices.py`` without a desktop.
+``tests/verification/test_macos_p5_first_run_choices.py`` without a desktop.
 
   * :func:`isolation_problems` -- before anything is launched: the copy's own code says its root and every folder setup would write
     are the copy's, the interpreter is the app's own base Python outside the copy and every real cleanup target, and the copy holds no

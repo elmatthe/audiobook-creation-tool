@@ -71,7 +71,7 @@ renderings (Decisions 2026-11-25).
 ## 4. Repository layout (Implemented)
 
 ```
-README.md  LICENSE  config.toml  pytest.ini
+README.md  LICENSE  config.toml
 env/            the dependency projects (v0.9.0 P03-A; shipped in the ZIP): env/pyproject.toml + env/uv.lock (the base
                 environment's project and its one lock), env/projects/{kokoro,omnivoice}/ (each engine's own); scripts/shared/env_paths.py
                 is the one module that names them. Since P03-B also the app's own tools, generated and ignored folder by
@@ -88,11 +88,13 @@ scripts/        all program code (the single import root): launcher.py, shared/,
 src/act/        v0.9.0 P04-A: the application's future package (imported as act.*, src/ the one import root); for now
                 only its approved sub-packages and __main__.py, which holds the script-entry prologue every process entry
                 will begin with and refuses (exit 2) until P04-B/P04-C move the code; not shipped, never a cleanup target
+tests/          v0.9.0 P04-D: the pytest suite (never shipped; files/tests/ before): pytest.ini (the one configuration, its
+                folder the rootdir), conftest.py, support/ (helpers, stand-ins), golden/, and the test modules by area:
+                app/ core/ media/ runtime/ ui/ features/<tool>/ (mirroring src/act), verification/ and repository/
 md-instructions/  exactly five permanent documents (below)
 files/
   plans/                    implementation plans (current: ACT-v0.9.0-Architecture-and-Codebase-Simplification.md)
   release-history/          durable release qualification records
-  tests/                    the test suite (never shipped)
   dev-work/                 local development workspace: verification-gate/ (verify.py, GATE.md, coverage.json), feature-map/
   bin/  runtime-data/       runtime, ignored (FFmpeg, settings, logs, models; an earlier version's uv/, uvc/ and python/ are left there unused since v0.9.0 P03-B)
   Archives/  dist/          protected, local and ignored (historical archives, built ZIPs)
@@ -248,10 +250,10 @@ and an import smoke), `focused --test`/`--feature`, `changed` (Git plus reverse-
 `regression --component`. `--mode full` and `qualification --scenario` (native journeys, `m4b-scaling`, `edge-low-memory`, the macOS
 scenarios) are deliberate, supervised agent runs, refused under routine verification (since v0.9.0 P01-A; there is no admission); real
 engines, installs, downloads and release builds follow `AGENTS.md`; `qualification --journey` is plan only. Every pytest process installs a small
-routine guard from `conftest.py` (`files/tests/routine_effects.py`): a routine marker every child inherits (the heavyweight entrypoints refuse
+routine guard from `conftest.py` (`tests/support/routine_effects.py`): a routine marker every child inherits (the heavyweight entrypoints refuse
 under it), real-engine opt-ins scrubbed, non-loopback network, real model loads and desktop hand-offs refused in-process. Since the v0.8.2
 simplification there is no launch interception or per-child accounting; each gate stage is supervised (deadline, kill-on-close Job or process
-group, survivors reported). A direct `python -m pytest <module>` from the repository root is a developer check; the gate run is the evidence. Since
+group, survivors reported). A direct `python -m pytest -c tests/pytest.ini <module>` from the repository root is a developer check; the gate run is the evidence. Since
 v0.9.0 P01-A there are no guarded groups, and a full run's pytest stage is granted only its declared nodes' effects. The 56 native journeys take over mouse and keyboard; a locked desktop is BLOCKED. Scratch is
 repository-contained (`files/run-temp/`) except the approved `%TEMP%\act-gate`. Feature changes are recorded in `files/dev-work/feature-map/` and
 `coverage.json`. Test rules that bite: AST guards, not substring guards; Windows tests must skip, never fail, on macOS. Since v0.8.2 Phase 9 a Windows-only import sits behind its platform check, never behind a module mark alone, so the module still collects on macOS, and POSIX fixtures place a fresh copy's own base Python where `shared.app_python` resolves it (the uv-managed folder). Revision 39 independently accepted these routine corrections and the macOS stderr/protocol stand-in evidence. Revision 40 accepted the Windows routine follow-up. Since Revision 41 a sandbox that answers `win32` meets Windows-only native seams with host-backed stand-ins off Windows (`msvcrt.locking` over `flock`; the machine guard's host answer unless its `_kernel32` seam is steered), imports native-library modules under the real platform, and applies a Windows policy only where it acts (Revision 42 independently accepted the 98 fixture corrections). The two original spaCy cases pass with the owner-approved unit guard. Revision 43 independently accepted the spaCy correction at macOS routine scope. Revision 44 confirmed Windows routine compatibility and independently accepted the final 24 fixture corrections. Revision 45 confirmed the exact Darwin work-area exception natively. Revision 46 independently accepts that result and closes 9A-04 at the tested desktop scope. In the observed full-screen VS Code context, switch to the desktop Space or leave full screen to answer the consent dialog. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-darwin-confirmation-and-native-9a-04-consent-investigation-revision-45)

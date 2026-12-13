@@ -70,7 +70,7 @@ records platform, interpreter, command, plan, candidate identity, results and cl
 
 ## The routine guard
 
-`files/tests/conftest.py` installs `files/tests/routine_effects.py` before any test module is imported, in every pytest
+`tests/conftest.py` installs `tests/support/routine_effects.py` before any test module is imported, in every pytest
 process of this checkout (gate stage or direct run):
 
 - **Marker.** `ACT_VERIFY_CONTEXT=routine` is set in the process environment, so every ordinary child inherits it. The
@@ -111,7 +111,7 @@ process of this checkout (gate stage or direct run):
 - **Registered drivers (v0.9.0 P04-B/C-R5-A, D-R4-7; corrected in R5-A2).** The grant holds in its own pytest process
   only, and the marker reaches every child, so a real test driver refused itself in every route, a full run included. A
   granted test may now start the one registered driver of its effect as its own direct child (`helpers/routine_context.py`
-  `ADMISSIBLE_DRIVERS`: `files/tests/macos_gui_driver.py`, `real-app-launch`).
+  `ADMISSIBLE_DRIVERS`: `tests/support/macos_gui_driver.py`, `real-app-launch`).
   - **Holder.** A pytest process granted an admissible effect publishes `ACT_VERIFY_GRANT_HOLDER=<its pid>:<those
     effects>` at installation, and nothing more; every other routine process drops an inherited declaration, and the gate
     scrubs it from every stage. It grants nothing by itself.
@@ -134,7 +134,7 @@ process of this checkout (gate stage or direct run):
   caught it, and fails the session. `expected_refusals(effect)` marks a synthetic negative control's own refusals as
   expected; it grants nothing.
 - **Synthetic gate fixtures.** A disposable tree inside the session's basetemp, declared in `act-synthetic-fixture.json`,
-  may run its own copy of `verify.py` and start that tree's stand-ins (`files/tests/routine_recipes/`). A real runner copied
+  may run its own copy of `verify.py` and start that tree's stand-ins (`tests/support/routine_recipes/`). A real runner copied
   there still refuses itself. The scripted acceptance stand-in creates every journey folder exclusively under a non-linked
   evidence folder and accepts only plain identifiers (R3-02).
 
@@ -217,17 +217,21 @@ never used).
 | Command | What it does |
 |---|---|
 | `verify.py --mode quick` | Static checks and the import smoke. |
-| `verify.py --mode focused --test files/tests/test_x.py [--test files/tests/test_y.py::test_name]` | The routine gate run of named tests. |
+| `verify.py --mode focused --test tests/<area>/test_x.py [--test tests/<area>/test_y.py::test_name]` | The routine gate run of named tests. |
 | `verify.py --mode focused --feature ACT.X.Y` | A feature's routine tests. |
 | `verify.py --mode changed [--base REV]` | What the current change owes, run. Use `--plan` first to see gaps. |
 | `verify.py --mode regression --component <id>` | A reviewed component set. |
 | `verify.py --mode <any> ... --plan` | Prints the execution plan; runs and writes nothing. |
 | `verify.py --status <run> [--require-current]` | Reads a finished run back, read-only. |
 | `verify.py --audit-scratch` | Lists the scratch root's children; changes nothing. |
-| `python -m pytest files/tests/test_x.py -q -p no:cacheprovider --basetemp files/run-temp/<short>` | A direct targeted run (rules below). |
+| `python -m pytest -c tests/pytest.ini tests/<area>/test_x.py -q -p no:cacheprovider --basetemp files/run-temp/<short>` | A direct targeted run (rules below). |
 
-**Direct pytest.** Allowed for every module, from the repository root so `pytest.ini` and `conftest.py` load (never
-`--noconftest`, never `-p no:` a repository plugin). The routine guard is active; a direct run is a developer check, the
+**Direct pytest.** Allowed for every module, from the repository root, naming the tests so `tests/pytest.ini` and
+`tests/conftest.py` load (never `--noconftest`, never `-p no:` a repository plugin). Since v0.9.0 P04-D the suite is
+`tests/` (area folders mirroring `src/act`, plus `verification/` and `repository/`; helpers in `tests/support/`) and its one
+configuration is `tests/pytest.ini`: its folder is pytest's rootdir, so pytest prints `core/test_x.py::t` for the test the
+gate, its policy and its records name `tests/core/test_x.py::t`. The gate runs every pytest stage with `-c tests/pytest.ini`
+and reads the session probe and JUnit report back under `tests/`. The routine guard is active; a direct run is a developer check, the
 gate run is the verification evidence. Keep the basetemp short and outside the repository tree when a test builds Git
 fixtures; otherwise under `files/run-temp/`. Include `test_application_source_boundary.py` when application
 source changed. Count results from pytest's own summary or JUnit XML, never from a pipeline's exit code.
@@ -254,7 +258,7 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
   `deps` check holds every uv project (the root and each registered engine's under `scripts/tts/engines/`) to exact pins and
   runs `uv lock --check --offline` through the copy's own uv. Since Phase 6 there is no switch for it: only a tree that
   declares itself a synthetic gate fixture (`helpers/routine_context.py`), which has no uv, reports the check as not run;
-  a real checkout always runs it. The frozen v0.8.1 requirement files are retired; `files/tests/test_dependency_locks.py`
+  a real checkout always runs it. The frozen v0.8.1 requirement files are retired; `tests/runtime/test_dependency_locks.py`
   pins each project's qualified set (count and digest per platform) and the app's own lock reader against an independent
   walk. The workflow for changing a package is in `scripts/README.md`. Since 5C this checkout's `.venv` carries no Kokoro and since 5D
   no Chatterbox Turbo (re-sync with `--profile dev` after a lock change). (Chatterbox Turbo, its engine project and its real-wheel
@@ -314,8 +318,8 @@ stamps were retired in v0.9.0 P01-A; `inventory.py check` still requires every a
 feature. (`scripts/requirements.txt`, whose comment named the retired gate path, went in Phase 6.)
 
 Consumers of the five-document contract: `verify.py` `CANONICAL_DOCS` and `check_doc_names`;
-`files/tests/test_repository_contract.py`; `files/tests/test_plan3_boundaries.py`; the synthetic tree of
-`files/tests/test_verification_gate_contract.py`; `files/tests/test_verify_evidence.py`; Briefing's contract paragraph.
+`tests/repository/test_repository_contract.py`; `tests/core/test_plan3_boundaries.py`; the synthetic tree of
+`tests/verification/test_verification_gate_contract.py`; `tests/verification/test_verify_evidence.py`; Briefing's contract paragraph.
 
 ## History (v0.8.2; superseded where it names retired mechanisms)
 

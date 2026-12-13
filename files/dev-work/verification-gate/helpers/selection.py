@@ -1,6 +1,6 @@
 """Turning a request into tests: ``--test`` selectors, and the routing of a changed-file set (v0.8.2 Phase 1A-1).
 
-A selector is a test identity, never a command fragment: it names a module under ``files/tests`` and optionally a node in
+A selector is a test identity, never a command fragment: it names a module under ``tests/`` (an area folder, v0.9.0 P04-D) and optionally a node in
 it, and nothing else gets through.
 
 Changed routing (:func:`route_changes`) never widens to the whole suite and never quietly selects less. Each changed path
@@ -21,12 +21,14 @@ from pathlib import Path
 from helpers import repo_files
 from helpers.execution_plan import Entry
 
-_SELECTOR = re.compile(r"^files/tests/test_[A-Za-z0-9_.\-]+\.py(::[^\x00-\x1f;&|<>`$\"']+)?$")
-TEST_PREFIX = "files/tests/"
+#: v0.9.0 P04-D: a test module lives in an area folder below tests/ (tests/core/test_x.py, tests/features/mp3/test_y.py);
+#: each folder name is plain (no dots, so no ``.``/``..`` component), and the module part is matched as before.
+_SELECTOR = re.compile(r"^tests/(?:[A-Za-z0-9_\-]+/)*test_[A-Za-z0-9_.\-]+\.py(::[^\x00-\x1f;&|<>`$\"']+)?$")
+TEST_PREFIX = "tests/"
 GATE_PREFIX = "files/dev-work/verification-gate/"
 #: Where changed Python is routed through the import closure and the feature mapping. ``src/`` (the ``act`` package, v0.9.0
 #: P04-A) is production source like ``scripts/``: a module there no test reaches and no feature maps is an ``unmapped`` gap.
-PYTHON_ROOTS = ("scripts/", "src/", "files/tests/", GATE_PREFIX, "files/dev-tools/")
+PYTHON_ROOTS = ("scripts/", "src/", TEST_PREFIX, GATE_PREFIX, "files/dev-tools/")
 
 
 class SelectorError(ValueError):
@@ -41,8 +43,8 @@ def parse_selector(raw: str) -> str:
     normalized = repo_files.normalize(path) if path == path.strip() else None
     candidate = (normalized or "") + separator + node
     if normalized is None or candidate != candidate.strip() or not _SELECTOR.match(candidate) or ".." in path:
-        raise SelectorError(f"{raw!r} is not a test identity (expected files/tests/test_<name>.py or "
-                            "files/tests/test_<name>.py::<node>)")
+        raise SelectorError(f"{raw!r} is not a test identity (expected tests/<area>/test_<name>.py or "
+                            "tests/<area>/test_<name>.py::<node>)")
     return candidate
 
 
@@ -84,7 +86,8 @@ class ReverseIndex:
         self.closures = closures
         #: The one no-follow inventory of the snapshot, shared with the closures and the classifier (R1, C1).
         self.inventory = getattr(closures, "inventory", None) or repo_files.Inventory(self.root)
-        self.tests = sorted(f"{TEST_PREFIX}{path.name}" for path in (self.root / TEST_PREFIX).glob("test_*.py"))
+        # v0.9.0 P04-D: every test module below tests/, in its area folder (rglob; tests/ itself held them all before).
+        self.tests = sorted(path.relative_to(self.root).as_posix() for path in (self.root / TEST_PREFIX).rglob("test_*.py"))
         self.reach: dict[str, set[str]] = {}
         self.closure_of: dict[str, set[str]] = {}
         for test in self.tests:
@@ -129,7 +132,7 @@ class ReverseIndex:
         return sorted(name for name in self.closures.unparsed if name.startswith(TEST_PREFIX))
 
     def uncertain_helpers(self) -> list[str]:
-        """Files outside ``files/tests`` that some test reaches but whose own imports are unknown: unparsed, or not read
+        """Files outside ``tests/`` that some test reaches but whose own imports are unknown: unparsed, or not read
         because they are linked or irregular (R1, C4). A changed source those tests might reach through them cannot be
         routed completely."""
         unknown = set(self.closures.unparsed) | set(getattr(self.closures, "unsafe", ()))

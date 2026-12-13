@@ -3,7 +3,7 @@
 
 Run it with the project environment's interpreter, from any directory:
 
-    env\\.venv\\Scripts\\python.exe files/dev-work/verification-gate/verify.py --mode focused --test files/tests/test_cancel_semantics.py [--test <node id>]
+    env\\.venv\\Scripts\\python.exe files/dev-work/verification-gate/verify.py --mode focused --test tests/features/tts/test_cancel_semantics.py [--test <node id>]
     ... --mode <any mode> ... --plan                 resolve and print the execution plan; nothing runs, nothing is written
     ... --mode quick | --mode changed [--base REV] | --mode regression --component ID | --mode focused --feature ID
     ... --mode qualification --scenario NAME | --mode qualification --journey ID [--journey ...] | --mode full
@@ -34,7 +34,7 @@ runner and the exact-contract qualification scenarios (fresh-windows, optional-e
 
 Ordinary pytest runs as `python -s -m pytest` in a scrubbed environment (no PYTHONPATH, startup or user-site code, opt-ins
 or pytest overrides) under a supervised stage (helpers/winproc.py: deadline, kill-on-close Job or process group, survivors
-reported). conftest.py installs the small routine guard (files/tests/routine_effects.py) before any test module is
+reported). conftest.py installs the small routine guard (tests/support/routine_effects.py) before any test module is
 imported: the routine marker every child inherits, opt-ins scrubbed, network and real model loads refused in-process; the
 heavyweight entrypoints refuse themselves under the marker.
 
@@ -43,9 +43,10 @@ The gates of a full run, always in this order and all of them even after a failu
   acceptance  real Windows input into isolated instances of the real application, real media in and out, judged from outside
             (acceptance_runner.py, helpers/acceptance_report.py). First, because it needs the desktop while someone is at it, and a locked
             session reads BLOCKED, never a pass. Takes over the mouse and keyboard for its few minutes: nothing else should be used meanwhile.
-  pytest    files/tests. Exit 0 alone never passes: the JUnit report and the session's own record must exist and agree
+  pytest    tests/ (tests/pytest.ini, its rootdir: node ids are read back as repository paths, tests/<area>/...). Exit 0
+            alone never passes: the JUnit report and the session's own record must exist and agree
             with it. In a full run only, the tests that declare a heavyweight effect (ACT_EFFECTS) are granted the effects
-            the plan declares (files/tests/routine_effects.py GRANTED_ENV); no routine run is.
+            the plan declares (tests/support/routine_effects.py GRANTED_ENV); no routine run is.
   deps      every uv project (the base and each engine's own) declares only exact pins, and uv lock --check (offline,
             the copy's own uv) proves each uv.lock matches its pyproject.toml.
   docs      Changelog.md and Briefing.md are de-templated, with a real version entry.
@@ -97,8 +98,13 @@ if not _on_path:
     sys.path.remove(str(GATE_DIR))
 
 SOURCE_ROOT = REPO_ROOT / "src"
-# The pytest suite is dev-only and lives under files/tests/ (not shipped).
-TESTS_DIR = REPO_ROOT / "files" / "tests"
+# The pytest suite is dev-only and lives under tests/ (not shipped; files/tests/ until v0.9.0 P04-D). Every pytest stage runs
+# with its explicit configuration, so tests/ is the rootdir and pytest names a test relative to it (core/test_x.py::t). The
+# gate's identity of a test stays its repository path (tests/core/test_x.py::t): selectors, policy node ids and records all
+# use it, and the session probe and JUnit report are read back through TEST_ID_ROOT (pytest_reports id_root).
+TESTS_DIR = REPO_ROOT / "tests"
+PYTEST_INI = TESTS_DIR / "pytest.ini"
+TEST_ID_ROOT = TESTS_DIR.relative_to(REPO_ROOT).as_posix()
 MD_DIR = REPO_ROOT / "md-instructions"
 CHANGELOG = MD_DIR / "Changelog.md"
 BRIEFING = MD_DIR / "Briefing.md"
@@ -123,15 +129,15 @@ BASELINES_FILE = GATE_DIR / "baselines" / "approved.json"
 # untracked trees (pytest scratch under files/run-temp/, local notes) are deliberately outside the fingerprint. v0.9.0 P04-A:
 # src (the act package) is application source beside scripts until P04-F deletes scripts.
 FINGERPRINT_UNTRACKED_SCOPES: tuple[str, ...] = (
-    "scripts", "src", "env", "files/tests", "files/dev-work/verification-gate", "files/dev-work/feature-map")
+    "scripts", "src", "env", "tests", "files/dev-work/verification-gate", "files/dev-work/feature-map")
 # Which identity a path belongs to, first match wins. Documentation is separate so a docs-only commit can truthfully carry
 # code evidence forward; everything not named is "other", which never carries. v0.8.2 (R3 evidence finding): GATE.md and the
 # published review summaries are documentation, so publishing a report never makes executable evidence stale.
 DIGEST_CLASSES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("docs", ("files/dev-work/verification-gate/GATE.md", "files/codex-summary-for-remote-access/")),
-    ("policy", ("files/dev-work/verification-gate/", "files/dev-work/feature-map/", "pytest.ini", ".gitignore",
+    ("policy", ("files/dev-work/verification-gate/", "files/dev-work/feature-map/", "tests/pytest.ini", ".gitignore",
                 ".gitattributes")),
-    ("tests", ("files/tests/", "files/test-files/")),
+    ("tests", ("tests/", "files/test-files/")),
     ("locks", ("env/",)),
     ("source", ("scripts/", "src/", "config.toml", "Setup_and_Run-")),
     ("docs", ("md-instructions/", "files/plans/", "files/release-history/", "files/documentation-history/", "README.md",
@@ -155,13 +161,13 @@ GATE_ORDER = ("acceptance", "pytest", "deps", "docs", "docnames", "config")
 # Never inherited by a stage: each could narrow, extend or redirect what pytest runs without appearing on its command line.
 _SCRUBBED_ENV_PREFIXES = ("PYTEST_", "_PYTEST", "ACT_GATE_")
 # v0.8.2: startup customization, real-engine opt-ins and destination overrides never reach any stage (R3-01: the stage's
-# interpreter starts clean; files/tests/routine_effects.py scrubs the opt-ins again inside pytest).
+# interpreter starts clean; tests/support/routine_effects.py scrubs the opt-ins again inside pytest).
 _SCRUBBED_ENV = {"PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT", "PYTHONBREAKPOINT", "PYTHONUSERBASE",
                  "PYTHONEXECUTABLE", "PYTHONPLATLIBDIR", "ACT_P2_EVIDENCE", "ACT_XHE_PROOF_APPLE_CAF", "ACT_MAC_FFMPEG",
                  "ACT_VERIFY_GRANTED_EFFECTS", "ACT_VERIFY_GRANT_HOLDER"}
 # v0.9.0 P04-B/C-R5-A2: ACT_VERIFY_GRANT_HOLDER (helpers/routine_context.py HOLDER_ENV) is published only by a granted
 # pytest process for its own direct children; an ambient one never reaches a stage.
-#: files/tests/routine_effects.py GRANTED_ENV: set by this gate on a full run's pytest stage alone (never inherited).
+#: tests/support/routine_effects.py GRANTED_ENV: set by this gate on a full run's pytest stage alone (never inherited).
 GRANTED_ENV = "ACT_VERIFY_GRANTED_EFFECTS"
 _SCRUBBED_OPT_IN = re.compile(r"^ACT_[A-Z0-9_]*_REAL(_[A-Z0-9_]+)?$")
 # Tests at this depth have a stack dumped into the log long before the stall limit ends them. The slowest is about 80 s.
@@ -766,8 +772,10 @@ def _ordinary_scope(targets) -> list[str]:
 
 
 def _pytest_prefix() -> list[str]:
-    """Ordinary pytest: this interpreter, unbuffered, without the user site directory, in the scrubbed stage environment."""
-    return [sys.executable, "-u", "-s", "-m", "pytest"]
+    """Ordinary pytest: this interpreter, unbuffered, without the user site directory, in the scrubbed stage environment, on
+    the suite's own configuration named explicitly (v0.9.0 P04-D): tests/pytest.ini and its directory as the rootdir, whatever
+    the selectors, so the stage and a developer's ``pytest -c tests/pytest.ini`` read the same configuration."""
+    return [sys.executable, "-u", "-s", "-m", "pytest", "-c", str(PYTEST_INI)]
 
 
 def _pytest_command(junit_xml: Path, *, token: str, basetemp: Path, cache: Path, targets) -> list[str]:
@@ -1173,7 +1181,7 @@ class GateRun:
             command = _collect_command(token=token, basetemp=scratch / "b", cache=scratch / "c", targets=plan.ordinary)
             result = self.supervise("collect", command, log=log, progress=(probe,), env=self.stage_env(
                 scratch / "t", probe=probe, token=token))
-            parsed = pytest_reports.read_probe(probe, token)
+            parsed = pytest_reports.read_probe(probe, token, id_root=TEST_ID_ROOT)
             self.stages.append({"name": "collect-pytest", "log": self.relative(log), "probe": self.relative(probe), **result.record()})
             vanished = parsed.vanished() if parsed.valid and parsed.collected is not None else None
             if result.returncode != 0 or not parsed.valid or parsed.collected is None or parsed.collect_errors or vanished:
@@ -1196,8 +1204,9 @@ class GateRun:
 
     def check_partition(self) -> bool:
         inventory = self.policy["inventory"]
-        prefix = TESTS_DIR.relative_to(REPO_ROOT).as_posix()
-        disk = {f"{prefix}/{path.name}" for path in TESTS_DIR.glob("test_*.py")}
+        prefix = TEST_ID_ROOT
+        # v0.9.0 P04-D: test modules live in the area folders below tests/ (tests/<area>/test_x.py), never in tests/ itself.
+        disk = {path.relative_to(REPO_ROOT).as_posix() for path in TESTS_DIR.rglob("test_*.py")}
         problems = pytest_reports.partition_problems(
             self.collected_ordinary or [], {}, {}, disk, prefix,
             self.module_skips, set(inventory.get("modules_without_tests", {})))
@@ -1236,8 +1245,8 @@ class GateRun:
             env[GRANTED_ENV] = ",".join(granted)
             self.record.log(f"pytest stage granted: {env[GRANTED_ENV]}")
         result = self.supervise("pytest", command, log=log, progress=(probe,), env=env)
-        report = pytest_reports.read_junit(junit, token)
-        parsed = pytest_reports.read_probe(probe, token)
+        report = pytest_reports.read_junit(junit, token, id_root=TEST_ID_ROOT)
+        parsed = pytest_reports.read_probe(probe, token, id_root=TEST_ID_ROOT)
         verdict = pytest_reports.judge_stage(result.returncode, result.ended, report, parsed, _tail(log), child_pid=result.pid)
         self.probes["pytest"] = parsed
         self.stages.append({"name": "pytest", "log": self.relative(log), "junit": self.relative(junit) if junit.is_file() else None,
@@ -1445,7 +1454,7 @@ class GateRun:
         if plan is None or not plan.scope or not stages or any(check["status"] not in ("PASS", "NOT APPLICABLE")
                                                                   for check in stages):
             return
-        executed = {node if node.startswith("files/") else f"files/tests/{node}"
+        executed = {node if node.startswith(f"{TEST_ID_ROOT}/") else f"{TEST_ID_ROOT}/{node}"
                     for probe in self.probes.values() for node in probe.executed()}
         missing = execution_plan.unexecuted(plan, executed)
         self.check("requested-scope", "FAIL" if missing else "PASS",
@@ -1457,8 +1466,8 @@ class GateRun:
         is granted anything for, each its own effects only (kept from v0.8.2 Phase 9B-2 without the admission around it)."""
         classifier = effect_rules.Classifier(REPO_ROOT, self.policy, import_closure.Closures(REPO_ROOT))
         nodes = {}
-        for relative in sorted(p for p in _git(REPO_ROOT, "ls-files", "-z", "--", "files/tests").split("\0")
-                               if re.fullmatch(r"files/tests/(.*/)?test_[^/]*\.py", p or "")):
+        for relative in sorted(p for p in _git(REPO_ROOT, "ls-files", "-z", "--", TEST_ID_ROOT).split("\0")
+                               if re.fullmatch(re.escape(TEST_ID_ROOT) + r"/(.*/)?test_[^/]*\.py", p or "")):
             for key, effects in classifier.facts(relative).declared.items():
                 nodes[relative if key == "*" else f"{relative}::{key}"] = sorted(effects)
         return nodes
@@ -2029,7 +2038,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                          epilog=_HELP_EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--mode", action=_OnceOnly, choices=MODES, help="what to verify; see below")
     parser.add_argument("--test", action="append", metavar="ID",
-                        help="focused: a test module or node id under files/tests (repeatable)")
+                        help="focused: a test module or node id under tests/ (repeatable)")
     parser.add_argument("--feature", action="append", metavar="ID",
                         help="focused: a stable feature id from coverage.json, such as ACT.TTS.CANCEL (repeatable)")
     parser.add_argument("--component", action="append", metavar="ID",

@@ -38,8 +38,9 @@ ID_PATTERN = re.compile(r"^ACT\.(TTS|MP3|CONVERTER|MAKER|METADATA|COVER|LAUNCHER
 #: Anything in a feature-map document that looks like a feature id; each must be a real one.
 ID_MENTION = re.compile(r"\bACT\.[A-Z][A-Z0-9]*(?:\.[A-Z0-9]+(?:-[A-Z0-9]+)*)+\b")
 #: An exact test id in prose would be a second, drifting copy of the mapping.
-TEST_ID_MENTION = re.compile(r"files/tests/test_[A-Za-z0-9_]+\.py::")
-TEST_ID = re.compile(r"^files/tests/test_[A-Za-z0-9_.\-]+\.py::[^\s]+$")
+#: v0.9.0 P04-D: a test id is its repository path below tests/, in an area folder (tests/core/test_x.py::t).
+TEST_ID_MENTION = re.compile(r"tests/(?:[A-Za-z0-9_\-]+/)*test_[A-Za-z0-9_]+\.py::")
+TEST_ID = re.compile(r"^tests/(?:[A-Za-z0-9_\-]+/)*test_[A-Za-z0-9_.\-]+\.py::[^\s]+$")
 #: The last phase completed against the inventory; a planned gap belongs to a later one. Phase 4 built the inventory;
 #: v0.7.2 Phase 5 closed its gaps, so none may still claim Phase 5.
 INVENTORY_PHASE = 5

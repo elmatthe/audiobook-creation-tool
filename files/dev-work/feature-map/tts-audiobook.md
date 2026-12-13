@@ -646,7 +646,7 @@ The engines live in `src/act/features/tts/engines/kokoro.py` and `omnivoice_synt
   unchecked); only OmniVoice's line differs (an NVIDIA GPU on Windows, Apple Silicon on a Mac), and the setup plan lists
   each platform's own limits. Since P01-E the repair confirmation and Clear Downloaded Data use one text on every
   platform (Decisions 2026-12-04 "v0.9.0 P01-E" lists the old and new words).
-- **Tests:** `files/tests/test_engine_policy.py` (each policy input as win32 and as darwin; never native evidence for
+- **Tests:** `tests/runtime/test_engine_policy.py` (each policy input as win32 and as darwin; never native evidence for
   either platform).
 
 ### Installed or missing: local voice availability

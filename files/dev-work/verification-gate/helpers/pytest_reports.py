@@ -1,7 +1,7 @@
 """Reading what a pytest stage reports and deciding what it may be taken to mean. Never PASS by omission.
 
 Three independent records meet here: the child's exit status, its JUnit file, and the session probe it wrote from inside
-(``files/tests/gate_session_probe.py``). A stage passes only when all three exist and agree. Exit status 0 alone is never
+(``tests/support/gate_session_probe.py``). A stage passes only when all three exist and agree. Exit status 0 alone is never
 enough: a test that never ran, a stale report and a wrapper hiding a failing child must all land somewhere other than PASS.
 
 pytest's own exit statuses (pytest 9.1.1, ``pytest.ExitCode``): 0 OK, 1 TESTS_FAILED, 2 INTERRUPTED (also collection
@@ -28,8 +28,21 @@ def junit_id(nodeid: str) -> str:
     return ".".join(names[:-1]) + "::" + names[-1]
 
 
-def read_junit(path: Path, expected_suite: str | None = None) -> dict:
-    """Totals and identities from a JUnit report, or why it cannot be trusted. Missing or truncated is never a pass."""
+def rebase(nodeid: str, id_root: str | None) -> str:
+    """A pytest node id (relative to pytest's rootdir) as the gate's identity of the test (relative to the repository).
+
+    v0.9.0 P04-D: every gate stage runs pytest with ``-c tests/pytest.ini``, so pytest names a test relative to ``tests/``
+    (``core/test_x.py::t``) while selectors, policy node ids and records name it by its repository path
+    (``tests/core/test_x.py::t``). ``id_root`` None leaves the id as it is."""
+    return nodeid if not id_root else f"{id_root}/{nodeid}"
+
+
+def read_junit(path: Path, expected_suite: str | None = None, *, id_root: str | None = None) -> dict:
+    """Totals and identities from a JUnit report, or why it cannot be trusted. Missing or truncated is never a pass.
+
+    With ``id_root`` (v0.9.0 P04-D) each testcase's classname, which pytest derives from its rootdir-relative node id, is
+    read under that root, as :func:`junit_id` derives it from the rebased id."""
+    class_root = f"{id_root.replace('/', '.')}." if id_root else ""
     path = Path(path)
     if not path.is_file():
         return {"valid": False, "problem": "missing"}
@@ -56,7 +69,7 @@ def read_junit(path: Path, expected_suite: str | None = None) -> dict:
     found = {"failures": 0, "errors": 0, "skipped": 0}
     for suite in suites:
         for case in suite.iter("testcase"):
-            ids.append(f"{case.get('classname')}::{case.get('name')}")
+            ids.append(f"{class_root}{case.get('classname')}::{case.get('name')}")
             found["failures"] += len(case.findall("failure"))
             found["errors"] += len(case.findall("error"))
             found["skipped"] += len(case.findall("skipped"))
@@ -119,8 +132,12 @@ class Probe:
         return None
 
 
-def read_probe(path: Path, expected_token: str | None = None, *, require_finish: bool = True) -> Probe:
-    """Parse a session probe file. A missing file, a token from another stage or a session that never finished is invalid."""
+def read_probe(path: Path, expected_token: str | None = None, *, require_finish: bool = True,
+               id_root: str | None = None) -> Probe:
+    """Parse a session probe file. A missing file, a token from another stage or a session that never finished is invalid.
+
+    With ``id_root`` (v0.9.0 P04-D) every node id the session recorded, relative to pytest's rootdir, is read as the gate's
+    repository-relative identity (:func:`rebase`)."""
     probe = Probe()
     path = Path(path)
     if not path.is_file():
@@ -139,6 +156,11 @@ def read_probe(path: Path, expected_token: str | None = None, *, require_finish:
             probe.problem = f"line {number} is not JSON: truncated or corrupt"
             return probe
         kind = row.get("e")
+        if id_root:
+            if "id" in row:
+                row["id"] = rebase(row["id"], id_root)
+            if "ids" in row:
+                row["ids"] = [rebase(nodeid, id_root) for nodeid in row["ids"]]
         if kind == "session-start":
             probe.session = row
         elif kind == "collected":

@@ -1,6 +1,6 @@
 """The routine verification marker and the heavyweight entrypoint checks (v0.8.2; simplified 2026-11-27).
 
-A routine pytest session (``files/tests/conftest.py`` through ``files/tests/routine_effects.py``, and the gate's own stage
+A routine pytest session (``tests/conftest.py`` through ``tests/support/routine_effects.py``, and the gate's own stage
 environment) sets ``ACT_VERIFY_CONTEXT=routine``. Environment variables are inherited, so every ordinary child of that
 session carries the marker without any launch interception. The maintained heavyweight roots -- the gate, the acceptance
 runner, the qualification scenarios, the scaling programs, the gate's native adapters, the real test drivers -- check the
@@ -47,14 +47,14 @@ GATE = "files/dev-work/verification-gate/"
 #: string as a dependency edge.
 _PY = ".py"
 ORCHESTRATOR = GATE + "verify" + _PY
-#: The stand-in programs a synthetic gate fixture may carry (test fixtures, ``files/tests/routine_recipes/``).
+#: The stand-in programs a synthetic gate fixture may carry (test fixtures, ``tests/support/routine_recipes/``).
 SYNTHETIC_RECIPES = {
-    "scripted-acceptance-runner": {"source": "files/tests/routine_recipes/scripted_acceptance_runner" + _PY,
+    "scripted-acceptance-runner": {"source": "tests/support/routine_recipes/scripted_acceptance_runner" + _PY,
                                    "targets": (GATE + "acceptance_runner" + _PY,), "data": "scripted.json"},
-    "scenario-runner": {"source": "files/tests/routine_recipes/scenario_runner" + _PY,
+    "scenario-runner": {"source": "tests/support/routine_recipes/scenario_runner" + _PY,
                         "targets": (GATE + "scaling/qualify" + _PY, GATE + "qualification/edge_low_memory" + _PY),
                         "data": "scenario.json"},
-    "fake-pytest": {"source": "files/tests/routine_recipes/fake_pytest" + _PY, "targets": None, "data": None},
+    "fake-pytest": {"source": "tests/support/routine_recipes/fake_pytest" + _PY, "targets": None, "data": None},
 }
 #: Where a classified heavyweight entrypoint lives, relative to any checkout (a key ending in ``/`` covers its folder). Used
 #: to name the effect a refusing test driver reports; the static classification is ``verification.json`` ``entrypoints``.
@@ -65,10 +65,10 @@ LAUNCH_ROOTS = {
     GATE + "scaling/": "scaling",
     GATE + "adapters/": "native-desktop",
     "files/dev-tools/": "real-engine",
-    "files/tests/macos_gui_driver" + _PY: "real-app-launch",
-    "files/tests/manual_plan3_harness" + _PY: "native-desktop",
-    "files/tests/manual_plan6_harness" + _PY: "native-desktop",
-    "files/tests/manual_windows_ui_prototype" + _PY: "native-desktop",
+    "tests/support/macos_gui_driver" + _PY: "real-app-launch",
+    "tests/support/manual_plan3_harness" + _PY: "native-desktop",
+    "tests/support/manual_plan6_harness" + _PY: "native-desktop",
+    "tests/support/manual_windows_ui_prototype" + _PY: "native-desktop",
     "src/act/__main__.py": "real-app-launch",
     "src/act/app/launcher.py": "real-app-launch",
     "src/act/runtime/bootstrap/": "install",
@@ -84,7 +84,7 @@ LAUNCH_ROOTS = {
 #: inherited), while the routine marker reaches every child, so the driver's own check refused it in every route. The
 #: granted node now hands that one child a one-time admission (``routine_effects.admit_child``); the marker stays on the
 #: driver and on everything it starts.
-ADMISSIBLE_DRIVERS = {"files/tests/macos_gui_driver" + _PY: "real-app-launch"}
+ADMISSIBLE_DRIVERS = {"tests/support/macos_gui_driver" + _PY: "real-app-launch"}
 ADMISSION_FORMAT = "act-child-admission/1"
 ADMISSION_PREFIX = "act-admission-"
 #: How long an admission waits for its driver to consume it.
@@ -182,7 +182,7 @@ def _own_root() -> Path:
 
 
 def _guard():
-    """The routine guard of this process (files/tests/routine_effects.py) when installed: a refusal inside a pytest process
+    """The routine guard of this process (tests/support/routine_effects.py) when installed: a refusal inside a pytest process
     is then recorded there and raised as its EffectRefused, so the test that caused it fails even if it caught it."""
     guard = sys.modules.get("routine_effects")
     return guard if guard is not None and getattr(guard, "_installed", False) else None

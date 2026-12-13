@@ -178,14 +178,14 @@ def discover(repo_root: Path, files: list[Path]) -> dict[str, Surface]:
 def _source_probe(repo_root: Path):
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location("_act_source_probe", repo_root / "files" / "tests" / "source_probe.py")
+    spec = importlib.util.spec_from_file_location("_act_source_probe", repo_root / "tests" / "support" / "source_probe.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
 def application_files(repo_root: Path) -> list[Path]:
-    """The application's source, by the suite's own registry (``files/tests/source_probe.py``), never by walking ``scripts/``:
+    """The application's source, by the suite's own registry (``tests/support/source_probe.py``), never by walking ``scripts/``:
     the registered ``scripts/`` packages and, since v0.9.0 P04-A, the whole ``src/act`` package."""
     return list(_source_probe(repo_root).production_python_files(repo_root / "src"))
 

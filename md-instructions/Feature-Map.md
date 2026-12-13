@@ -166,6 +166,6 @@ review stamps; routine scenario verdict routing and copied-runner refusal keep t
 ## Keeping it current
 
 A new or renamed detailed map is added to the table above in the same commit
-(`files/tests/test_repository_contract.py` holds this index to the folder's real contents). Feature changes are
+(`tests/repository/test_repository_contract.py` holds this index to the folder's real contents). Feature changes are
 recorded in the detailed map and in `coverage.json`, as `files/dev-work/feature-map/README.md` describes; this
 document changes only when the set of maps changes.

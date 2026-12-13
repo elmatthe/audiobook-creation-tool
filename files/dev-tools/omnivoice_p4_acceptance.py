@@ -54,8 +54,9 @@ from act.features.tts.voices import VOICES  # noqa: E402
 
 PACK_ROOT = REPO / "files" / "test-for-manual-listen-elmatthe" / "omnivoice-v0.8.0-phase4"
 EVIDENCE_ROOT = REPO / "files" / "dev-work" / "ov-p4"
-CORPUS_DIR = REPO / "files" / "tests" / "golden" / "speech" / "corpus"
-G1_TESTS = REPO / "files" / "tests" / "test_speech_g1.py"
+# v0.9.0 P04-D: the suite moved from files/tests/ to tests/ (goldens in tests/golden/, this module in tests/features/tts/).
+CORPUS_DIR = REPO / "tests" / "golden" / "speech" / "corpus"
+G1_TESTS = REPO / "tests" / "features" / "tts" / "test_speech_g1.py"
 ROUTE = "omnivoice"
 OMNI = [v for v in VOICES if v.backend == "omnivoice"]
 AUDIBLE = tuple(c for c in classes.RULE_CLASSES if c != "HYG")

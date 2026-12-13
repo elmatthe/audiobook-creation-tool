@@ -4,7 +4,7 @@
     verify.py --mode qualification --scenario close-during-work
     verify.py --mode qualification --platform macos --scenario macos-close-during-work
 
-The repeatable way to run the heavy nodes of ``files/tests/test_close_during_work.py`` and
+The repeatable way to run the heavy nodes of ``tests/app/test_close_during_work.py`` and
 ``test_macos_close_during_work.py`` outside a full run (v0.9.0 D-90-1-R1). They start the real application, so routine
 verification refuses them. This runner runs exactly the node ids the scenario's policy names (``pytest_nodes``) as an
 ordinary pytest session of this checkout: the same ``conftest.py``, the same routine guard, the same production-state
@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from qualification import common  # noqa: E402
 
 NAME = "macos-close-during-work" if sys.platform == "darwin" else "close-during-work"
-#: The variable the gate grants a pytest session its declared effects with (``files/tests/routine_effects.py``).
+#: The variable the gate grants a pytest session its declared effects with (``tests/support/routine_effects.py``).
 GRANT = "ACT_VERIFY_GRANTED_EFFECTS"
 #: The whole pytest session: the inputs and every arm (about a minute each at most).
 SESSION_BOUND_S = 1800
@@ -46,11 +46,14 @@ def policy_nodes() -> list[str]:
 
 
 def outcomes(report: Path) -> dict[str, tuple[str, str, float]]:
-    """``{node id: (outcome, detail, seconds)}`` from a JUnit report of this checkout's test files."""
+    """``{node id: (outcome, detail, seconds)}`` from a JUnit report of this checkout's test files.
+
+    v0.9.0 P04-D: pytest's rootdir is tests/, so a module-level test's classname is its path below tests/ in dots
+    (``app.test_close_during_work``); the node id is that path under ``tests/``, the policy's spelling."""
     found = {}
     for case in ElementTree.parse(report).getroot().iter("testcase"):
-        module = case.get("classname", "").split(".")[-1]
-        node = f"files/tests/{module}.py::{case.get('name')}"
+        module = case.get("classname", "").replace(".", "/")
+        node = f"tests/{module}.py::{case.get('name')}"
         bad = next((child for child in case if child.tag in ("failure", "error", "skipped")), None)
         found[node] = (("passed", "") if bad is None else (bad.tag, (bad.get("message") or "")[:1000])) + (
             float(case.get("time") or 0.0),)
@@ -115,7 +118,9 @@ def run(q: common.Scenario) -> None:
     q.identity(nodes=nodes, grant=os.environ[GRANT])
     scratch = Path(tempfile.mkdtemp(prefix="cdw-"))
     basetemp, report, log = scratch / "b", q.root / "pytest.xml", q.root / "pytest.log"
-    command = [sys.executable, "-u", "-s", "-m", "pytest", *nodes, "-v", "-rfEs", "-p", "no:cacheprovider",
+    # v0.9.0 P04-D: the suite's own configuration, named explicitly, as every gate stage runs it (tests/ is the rootdir).
+    command = [sys.executable, "-u", "-s", "-m", "pytest", "-c", str(common.REPO_ROOT / "tests" / "pytest.ini"), *nodes,
+               "-v", "-rfEs", "-p", "no:cacheprovider",
                "--basetemp", str(basetemp), "--junitxml", str(report)]
     try:
         with native.DesktopLease():

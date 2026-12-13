@@ -10,9 +10,9 @@ Keys are ``"*"``, a test function name, or a test class name. A declared test is
 explicitly it is withheld (the request is incomplete); reached through a feature, a component or a change it is a pending
 qualification obligation; a mixed module selected whole is expanded into its other tests (by AST: top-level ``test_``
 functions and ``Test`` classes), and a module whose tests cannot be enumerated statically is a gap. Test helpers in
-``files/tests`` may declare ``"*"`` too, and every test module whose test-side import closure reaches one inherits it.
+``tests/support`` may declare ``"*"`` too, and every test module whose test-side import closure reaches one inherits it.
 
-The runtime half (``files/tests/routine_effects.py``) refuses the same operations where they happen, so a declaration that
+The runtime half (``tests/support/routine_effects.py``) refuses the same operations where they happen, so a declaration that
 was forgotten is still caught at the operation; the static half only decides what a routine plan may contain.
 
 Two discovery checks keep the declarations honest without a hand-kept list of nodes: :func:`unclassified_boundaries` finds
@@ -35,13 +35,15 @@ from pathlib import Path
 from helpers import repo_files
 from helpers.execution_plan import EffectResult, Entry, HEAVY_EFFECTS
 
-TESTS = "files/tests/"
+#: v0.9.0 P04-D: the suite is tests/ (test modules in its area folders, helpers in tests/support/).
+TESTS = "tests/"
+SUPPORT = TESTS + "support/"
 # Stems plus ".py" so the evidence ledger's closure does not read these names as dependency edges of the gate.
 DRIVER_FILES = tuple(stem + ".py" for stem in ("macos_gui_driver", "manual_plan3_harness", "manual_plan6_harness",
                                               "manual_windows_ui_prototype"))
 WINDOW_CALLS = ("run_with_gui(", "launcher.main(", ".mainloop(")
 NATIVE_INPUT = frozenset({"SendInput", "keybd_event", "mouse_event", "SetCursorPos", "CGEventPost", "pyautogui", "pynput"})
-ENTRY_ROOTS = ("files/dev-work/verification-gate/", "files/dev-tools/", "files/tests/")
+ENTRY_ROOTS = ("files/dev-work/verification-gate/", "files/dev-tools/", TESTS)
 ENTRY_CLASSES = frozenset({"active", "maintained", "obsolete", "bounded", "support"})
 ROUTINE_DISPOSITIONS = frozenset({"refused", "data-only", "bounded"})
 
@@ -266,8 +268,12 @@ def unclassified_boundaries(root: Path, policy: dict, closures) -> dict[str, lis
     # ``entrypoints`` row and refuses routine starts in its own ``__main__``; the test modules that use it are judged here.
     entrypoints = set(policy.get("entrypoints", {}))
     found = {}
-    for path in sorted((Path(root) / TESTS).glob("*.py")):
-        relative = TESTS + path.name
+    # What files/tests/*.py held before v0.9.0 P04-D: every test module (now in an area folder), the helpers (now
+    # tests/support/*.py, the routine recipes below them excluded as before) and conftest.py (skipped below).
+    base = Path(root)
+    suite = {*(base / TESTS).rglob("test_*.py"), *(base / SUPPORT).glob("*.py"), base / TESTS / "conftest.py"}
+    for path in sorted((p for p in suite if p.is_file()), key=lambda p: p.relative_to(base).as_posix()):
+        relative = path.relative_to(base).as_posix()
         if path.name == "conftest.py" or (not path.name.startswith("test_") and relative in entrypoints):
             continue
         problems = classifier.unclassified(relative)

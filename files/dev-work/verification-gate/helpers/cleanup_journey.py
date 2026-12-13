@@ -2,7 +2,7 @@
 
 The journey (``journeys/setup.py``) drives the real application on a disposable copy; everything it decides about isolation and
 about what the real cleanup helper did is decided here, from facts it gathered, so the same rules are held to negative controls in
-``files/tests/test_macos_p5_clear_downloaded_data.py`` without a desktop.
+``tests/verification/test_macos_p5_clear_downloaded_data.py`` without a desktop.
 
   * :func:`isolation_problems` -- before anything is launched or clicked: the copy's own code says its root is the copy, every catalog
     target, the state folder and the helper script are inside it, the helper's interpreter is outside the copy and outside every
@@ -42,7 +42,7 @@ VOLATILE_PREFIXES = ("files/runtime-data/logs/", "files/runtime-data/maintenance
 #: two). The real helper takes
 #: it before it re-checks or removes ``env/.venv`` or the models (``cleanup_worker.hold_engine_still``, v0.7.0 P04C), so these appear in the
 #: copy as new, EMPTY files. Nothing else may appear, a lock with content is not a lock, and one that existed before is compared as
-#: any other entry. Pinned to the module's own names by files/tests/test_macos_p5_clear_downloaded_data.py.
+#: any other entry. Pinned to the module's own names by tests/verification/test_macos_p5_clear_downloaded_data.py.
 LEASE_LOCKS = ("files/runtime-data/locks/setup.lock",
                "files/runtime-data/omnivoice/inference.lock", "files/runtime-data/omnivoice/engine.lock")
 EMPTY_FILE = "sha256:" + hashlib.sha256(b"").hexdigest()

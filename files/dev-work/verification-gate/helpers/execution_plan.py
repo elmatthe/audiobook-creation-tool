@@ -39,11 +39,14 @@ from helpers import repo_files
 MODES = ("quick", "focused", "changed", "regression", "qualification", "full")
 ROUTINE_MODES = frozenset({"quick", "focused", "changed", "regression"})
 #: The whole ordinary suite. Only the full constructor may name it, and only together with ``release_partition``.
-ORDINARY_PARTITION = "files/tests"
+#: v0.9.0 P04-D: tests/ (files/tests before).
+ORDINARY_PARTITION = "tests"
 #: Static checks a plan may name (``verification.json`` ``quick.checks`` describes each).
 STATIC_CHECKS = ("docnames", "docs", "doc-links", "json-validity", "deps", "config", "import-smoke")
 STATUSES = ("COMPLETE", "INCOMPLETE", "NOT RUN", "BLOCKED")
-_SELECTOR = re.compile(r"^files/tests/test_[A-Za-z0-9_.\-]+\.py(::[^\x00-\x1f;&|<>`$\"']+)?$")
+#: v0.9.0 P04-D: a test module lives in an area folder below tests/ (tests/core/test_x.py, tests/features/mp3/test_y.py);
+#: each folder name is plain (no dots, so no ``.``/``..`` component), and the module part is matched as before.
+_SELECTOR = re.compile(r"^tests/(?:[A-Za-z0-9_\-]+/)*test_[A-Za-z0-9_.\-]+\.py(::[^\x00-\x1f;&|<>`$\"']+)?$")
 #: Why a selector family does not execute: a set of native journeys resolves its plan only; journeys execute in a gate
 #: ``full`` run (GATE.md; the reduced Phase 1A-2).
 NOT_ACTIVATED = "resolves its plan only: native journeys execute in a gate full run (GATE.md \"Heavyweight runs\")"
@@ -221,8 +224,8 @@ class ExecutionPlan:
 
 
 def _guarded_name(selector: str) -> str:
-    """A guarded target is stored relative to files/tests; a guard is a repository path."""
-    return selector if selector.startswith("files/") else f"files/tests/{selector}"
+    """A guarded target is stored relative to the test root; a guard is a repository path (inert since P01-A)."""
+    return selector if selector.startswith(f"{ORDINARY_PARTITION}/") else f"{ORDINARY_PARTITION}/{selector}"
 
 
 # --------------------------------------------------------------------------- #
@@ -328,15 +331,15 @@ def canonical_selector(selector: str, files) -> tuple[str, str]:
 
 
 def _alias_problem(selector: str, membership: dict[str, str]) -> str | None:
-    """A selector naming a guarded module in any other spelling than its canonical ``files/tests/<module>``."""
+    """A selector naming a guarded module in any other spelling than its canonical ``tests/<module>``."""
     module_path = selector.split("::", 1)[0]
     base = module_path.rsplit("/", 1)[-1]
     folded = {module.casefold(): module for module in membership}
     member = folded.get(base.casefold())
     if member is None:
         return None
-    if module_path != f"files/tests/{member}":
-        return f"{selector} is not the canonical identity files/tests/{member} of a guarded module"
+    if module_path != f"{ORDINARY_PARTITION}/{member}":
+        return f"{selector} is not the canonical identity {ORDINARY_PARTITION}/{member} of a guarded module"
     return None
 
 
@@ -599,7 +602,7 @@ def in_suite_order(selectors) -> list[str]:
 
 def split(selectors: list[str], membership: dict[str, str]) -> tuple[list[str], tuple[tuple[str, tuple[str, ...]], ...]]:
     """Ordinary and guarded parts, in suite order, as the gate has always split them: a node of a module selected whole is
-    dropped (it would only be collected twice); a guarded module's selectors go to its group, relative to files/tests."""
+    dropped (it would only be collected twice); a guarded module's selectors go to its group, relative to tests/."""
     whole = {selector for selector in selectors if "::" not in selector}
     kept = [s for s in selectors if "::" not in s or s.split("::", 1)[0] not in whole]
     ordinary: list[str] = []
@@ -672,7 +675,7 @@ def validate(plan: ExecutionPlan, groups: dict[str, list[str]]) -> None:
         if not targets:
             problems.append(f"guarded group {group!r} with no target")
         for target in targets:
-            # A guarded target is exactly ``<member>[::node]`` relative to files/tests: never a basename found elsewhere.
+            # A guarded target is exactly ``<member>[::node]`` relative to tests/: never a basename found elsewhere.
             if not _GUARDED_TARGET.match(target) or module_of(target) not in set(groups.get(group, [])):
                 problems.append(f"{target} is not a module of guarded group {group}")
     selectors = plan.pytest_selectors()

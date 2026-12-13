@@ -78,7 +78,7 @@ reach; such a result is a FAIL of this scenario and is reported as one, never ru
 spread is recorded with the Phase 9 remediation evidence, for the owner.
 
 ``resource_checks`` judges both from the runs' summaries and nothing else, so the same code is exercised by
-``files/tests/test_verification_gate_contract.py`` on planted figures, by ``--smoke`` on a small real book, and by a
+``tests/verification/test_verification_gate_contract.py`` on planted figures, by ``--smoke`` on a small real book, and by a
 qualification.
 """
 from __future__ import annotations

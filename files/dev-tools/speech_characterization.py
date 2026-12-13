@@ -16,7 +16,7 @@ synthesised, no model is loaded and no network connection is opened (the tool re
     python files/dev-tools/speech_characterization.py write     # regenerate the goldens (only on purpose)
     python files/dev-tools/speech_characterization.py check     # compare against the stored goldens (exit 1 on a diff)
 
-The goldens live in ``files/tests/golden/speech/`` (``files/test-files/`` is gitignored local-fixture space) and are checked by ``files/tests/test_speech_characterization.py``.
+The goldens live in ``tests/golden/speech/`` (``files/test-files/`` is gitignored local-fixture space) and are checked by ``tests/features/tts/test_speech_characterization.py``.
 The import root is discovered, so the same tool runs before and after the ``scripts/Universal`` -> ``scripts`` move.
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-GOLDEN_DIR = REPO_ROOT / "files" / "tests" / "golden" / "speech"
+GOLDEN_DIR = REPO_ROOT / "tests" / "golden" / "speech"  # files/tests/golden/speech before v0.9.0 P04-D
 ROUTES = ("extraction", "edge_direct", "edge_folder", "kokoro")
 SCHEMA = 1
 

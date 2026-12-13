@@ -6,7 +6,12 @@ beside the incremental-evidence bookkeeping (``verify.py --evidence``), which wa
 
 Python dependence is ``import`` statements, plus string constants that name a module (``importlib``, the launcher's tool
 list) or a ``.py`` file (a script a test starts), over ``scripts``, ``src`` (the ``act`` package, v0.9.0 P04-A: ``act.x.y``
-resolves to ``src/act/x/y.py``), ``files/tests`` and the gate folder.
+resolves to ``src/act/x/y.py``), the test tree and the gate folder.
+
+v0.9.0 P04-D: the suite lives in area folders below ``tests/``, and a test imports a helper or a sibling test module by its
+bare name (``import tk_gate``, ``import test_importing``) because ``tests/pytest.ini``'s ``pythonpath`` puts
+``tests/support`` and every test folder on ``sys.path``. The test roots are read from that same declaration, so routing
+resolves those names where pytest does; ``tests`` itself is a root too (pytest puts ``conftest.py``'s folder there).
 """
 
 from __future__ import annotations
@@ -18,7 +23,28 @@ from pathlib import Path
 
 from helpers import repo_files
 
-ROOTS = ("scripts", "src", "files/tests", "files/dev-tools", "files/dev-work/verification-gate", "")
+TEST_ROOT = "tests"
+#: The roots before and after the test roots (``test_roots``). The repository root "" is last.
+ROOTS = ("scripts", "src", TEST_ROOT, "files/dev-tools", "files/dev-work/verification-gate", "")
+
+
+def test_roots(root: Path) -> tuple[str, ...]:
+    """``tests`` and each ``pythonpath`` folder of ``tests/pytest.ini`` (relative to ``tests/``), as repository paths, in the
+    order pytest puts them on ``sys.path``. A tree without that file (a synthetic gate fixture) has ``tests`` alone."""
+    import configparser
+
+    parser = configparser.RawConfigParser()
+    try:
+        parser.read_string((Path(root) / TEST_ROOT / "pytest.ini").read_text(encoding="utf-8"))
+        declared = parser.get("pytest", "pythonpath", fallback="").split()
+    except (OSError, configparser.Error, UnicodeDecodeError):
+        declared = []
+    found = [TEST_ROOT]
+    for entry in declared:
+        relative = posixpath.normpath(f"{TEST_ROOT}/{entry.replace(chr(92), '/')}")
+        if relative not in found and not relative.startswith(("../", "/")) and relative != "..":
+            found.append(relative)
+    return tuple(found)
 
 _MODULE_TEXT = re.compile(r"^[A-Za-z_]\w*(\.[A-Za-z_]\w*)+$")
 #: Calls that import or run a module named by their first argument; with a computed argument the target is unknowable.
@@ -39,6 +65,8 @@ class Closures:
     def __init__(self, root: Path, inventory=None) -> None:
         self.root = Path(root)
         self.inventory = inventory or repo_files.Inventory(self.root)
+        #: The import roots of this tree: ROOTS with the test root widened to ``test_roots`` (v0.9.0 P04-D).
+        self.roots = tuple(entry for start in ROOTS for entry in (test_roots(self.root) if start == TEST_ROOT else (start,)))
         self._edges: dict[str, set[str]] = {}
         #: Files that could not be read or parsed: their edge set is unknown, never "no dependencies" (v0.8.2 Phase 1A-1).
         self.unparsed: set[str] = set()
@@ -65,7 +93,7 @@ class Closures:
         parts = dotted.split(".")
         if not all(parts):
             return []
-        starts = list(ROOTS) + ([base] if base is not None else [])
+        starts = list(self.roots) + ([base] if base is not None else [])
         found: list[str] = []
         for start in starts:
             prefix = f"{start}/" if start else ""
@@ -90,7 +118,7 @@ class Closures:
         name = text.replace("\\", "/")
         if " " in name or not name.endswith(".py"):
             return None
-        for start in (here, *ROOTS, ""):
+        for start in (here, *self.roots, ""):
             joined = posixpath.normpath(f"{start}/{name}" if start else name)
             if joined.startswith("../") or joined == ".." or posixpath.isabs(joined) or ":" in joined:
                 continue

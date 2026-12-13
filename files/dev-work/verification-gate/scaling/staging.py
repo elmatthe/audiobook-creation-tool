@@ -36,7 +36,7 @@ a memory map) raises no event and Windows reports no name change. Two things sta
 a temporary for writing only to hand it to a child (any other such opening is reported, and fails the measurement), and
 a temporary found smaller than before fails it. A file grown and shortened through one handle wholly between two
 readings, by a process other than this one, is outside what this can see; the application has no such code, and
-``files/tests/test_verification_gate_contract.py`` pins that from its source.
+``tests/verification/test_verification_gate_contract.py`` pins that from its source.
 
 When anything above is not clean the record says so, and ``qualify.resource_checks`` fails T5: an exact figure is
 claimed only when it was read exactly.
