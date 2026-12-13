@@ -254,7 +254,7 @@ def test_a_package_module_meets_the_same_guards_as_a_scripts_module(monkeypatch,
 # --------------------------------------------------------------------------- #
 #: Scans that are broad ON PURPOSE: they inspect the whole shipped tree or a single package, or prove a file is absent.
 DELIBERATELY_BROAD = {
-    "test_epub_retirement.py": 1,         # TTS.rglob: one package
+    "test_epub_retirement.py": 2,         # TTS.rglob: one package; tests/: the suite's own modules (P04-D: no longer flat)
     "test_job_ui.py": 1,                  # the developer harness must be absent from the whole scripts tree
     "test_plan3_boundaries.py": 1,        # same, by name
     "test_plan6_boundaries.py": 1,        # the adapter module exists somewhere under scripts
