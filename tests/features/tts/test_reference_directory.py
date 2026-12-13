@@ -238,6 +238,13 @@ def test_only_the_registry_and_the_packager_name_the_canonical_folder():
 
     assert vr.REFERENCE_DIRECTORY == CANONICAL
     assert release.CLONE_REFERENCE_ROOT == "/".join(CANONICAL) and not hasattr(release, "REFERENCE_ASSETS")
-    assert "Cloned-Voice-Uploads" not in Path(release.__file__).read_text(encoding="utf-8")
+    import ast
+
+    tree = ast.parse(Path(release.__file__).read_text(encoding="utf-8"))
+    documented = {id(node.body[0].value) for node in ast.walk(tree)
+                  if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)) and ast.get_docstring(node) is not None}
+    named = [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)
+             and id(node) not in documented and "Cloned-Voice-Uploads" in node.value]
+    assert named == [], "the packager's code names no recording folder of its own (its docstring keeps the history)"
     assert not [p for p in application_python_files()
                 if any("Cloned-Voice-Uploads" in s for s in _code_strings(p))]
