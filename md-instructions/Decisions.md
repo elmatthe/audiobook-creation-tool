@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-13 — v0.9.0 P04-E3: P04-E2 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); the packager judges a commit's `clone_references.json` with the application's own authority (`omnivoice.runtime.load_references`, imported from the packager's checkout; a commit whose authority files differ is refused); `promote` refuses a version a checkout's historical `dist/` already holds (only for that checkout's `files/releases`; other `--dist` folders stay isolated); `release.py` and `generate_voice_samples.py` refuse routine execution themselves, and the packager's imported build and promotion write only inside a routine session's disposable roots; the gate's `deps` check gives uv a private empty cache in its own uv operation folder, never `env/cache/uv`
 - 2026-12-13 — v0.9.0 P04-E2: P04-E1 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); on POSIX the gate handles SIGTERM and SIGHUP as an interruption (its stage's tree stopped, INCOMPLETE `interrupted (SIGTERM|SIGHUP)`, exit 143/129; Ctrl-C unchanged; SIGKILL a documented limitation); equal archive bytes from different commits stay separate candidates; the packager's clone-reference completeness (D1), `promote`'s blindness to `dist/` (D2) and the dev tools' routine self-refusal are proposed corrections, not made
 - 2026-12-13 — v0.9.0 P04-E1: `config.toml` is `files/config/config.toml` (`act.core.config.CONFIG_RELATIVE`, `paths.CONFIG_FILE`; entry point still relative to the app folder; no migration); `release.py` and `generate_voice_samples.py` are developer tools in `files/dev-tools/`; the packager's closed allowlist is README, LICENSE, the configuration, `env/`'s six manifests and locks, the launcher and `src/act` (clone references required by the app's own list and SHA-256); candidates go to ignored `files/releases/`; `files/Dockerfile` removed; P04-D accepted with qualifications
 - 2026-12-13 — v0.9.0 P04-D: the test suite is `tests/` by area (mirroring `src/act`, plus `verification/` and `repository/`; helpers in `tests/support/`), `tests/pytest.ini` its one configuration and rootdir; the gate names that configuration and records repository paths; P04-B/C accepted with qualifications (overall 40%, P04 50%)
@@ -166,6 +167,44 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-13 — v0.9.0 P04-E3 packaging protections and Windows routine `deps` uv-cache isolation: the reference list is judged by the application's rules, historical releases still count, the relocated tools refuse routine execution, and the lock check never uses the owner's uv cache; P04-E2 accepted with qualifications as an intermediate assignment
+
+**Decision.**
+1. **P04-E2 (recorded from planning).** QUALIFIED PASS as an intermediate assignment; P04-E stays incomplete; overall
+   40%, P04 66.7%. The macOS 20-second SIGHUP fallback is accepted within the existing timeout contract.
+2. **Clone references at packaging.** `release.select` judges the committed `clone_references.json` with the
+   application's own authority: `omnivoice.runtime.load_references` (every registered cloned voice exactly once at its
+   registry path, the whole list or none, each voice's pinned recording and transcript SHA-256), then each bound
+   recording must be committed with that SHA-256. The authority (`voices.py`, `clone_references.py`,
+   `omnivoice/runtime.py`) is imported from the packager's own checkout; a commit whose copies differ is refused, so a
+   list is never judged by another commit's rules and no historical code is executed. No second voice inventory.
+3. **Historical releases.** A promotion into a checkout's `files/releases` also refuses a version that checkout's
+   `dist/` already holds (`AudiobookTool-<tag>/` or either loose archive). `dist/` is read, never written. Any other
+   `--dist` has no historical folder (its isolation kept). No tag lookup: a tag rule was suggested, not authorized.
+4. **Routine execution of the relocated developer tools.** Both refuse themselves first in `__main__` (exit 2;
+   `--help` usable). The packager's imported build and promotion may write only inside a routine session's disposable
+   roots (`routine_context.check_disposable_operation`). The self-guard contract no longer exempts these two; the
+   folder's other maintained tools keep their pre-existing exemption.
+5. **`deps` uv cache.** The gate's lock check gives its uv processes a fresh, empty `UV_CACHE_DIR` inside its own uv
+   operation folder (`env/uv/t/<id>/cache`, removed with it), never `env/cache/uv`; a folder that cannot be made is a
+   FAIL before any uv process. Setup and repair keep `env/cache/uv`.
+
+**Why.** Each closed a measured gap: six damaged lists packaged into complete-looking candidates (P04-E2 D1); a second
+"v0.8.2" pair could be published beside the first (D2); a routine-marked `release.py build` built a full candidate
+(P04-E2 A); and an interpreter-cache miss made the lock check write into the owner's repair cache (twice on HOME-PC,
+2026-12-09 and 2026-12-11). Every correction reuses an existing authority (the application's reference loader, the
+promotion's own names, `refuse_under_routine`, the uv operation scratch) and adds no dependency or policy system.
+
+**Consequences.**
+- A commit can only be packaged by the release tool of a commit with the same reference authority (in practice, its
+  own). Changing the authority and the list together still needs the ordinary tests and gates.
+- The real checkout cannot promote any v0.8.2 candidate while `dist/` holds the published pair; publishing v0.9.0 needs
+  the version bump, which is not authorized here.
+- Shipped content is unchanged: the candidate pair of `c017f0b` equals E1's byte for byte.
+- macOS confirmation of the four corrections and the consent-dependent extracted-copy setup remain owed.
+
+Outcome and runs: Handoff, P04-E3. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-13 — v0.9.0 P04-E2 native macOS verification and POSIX gate signal cleanup: SIGTERM and SIGHUP interrupt a gate run as Ctrl-C does; the candidate pair reproduces byte for byte on macOS; P04-E1 accepted with qualifications as an intermediate assignment
 

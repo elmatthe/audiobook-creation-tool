@@ -6,6 +6,126 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-E3 (packaging protections and Windows routine `deps` uv-cache isolation) — 2026-12-13, Claude Code on
+  HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%,
+  P04 66.7%; P04-E stays incomplete; P04-F not started.**
+  - **Planning's decision on P04-E2 (recorded from the assignment): QUALIFIED PASS as an intermediate assignment.**
+    Planning verified start `7691600`, the POSIX signal correction `b9684c9` (tree `8e571e11`) and the documents tip
+    `4758c26` (tree `e79349bb`). Inherited, not re-measured here: macOS focused `a8bc` and `5f48` PASS, quick `7268` and
+    `3c49` PASS, both candidate ZIPs reproduced byte for byte, the extracted macOS copy verified up to download consent.
+    The macOS 20-second SIGHUP fallback is accepted within the timeout contract. Windows quick `9eb5` stays FAIL.
+  - **Start.** Fetched; fast-forwarded `7691600` → `4758c26` (tree `e79349bb`). The owner's `.gitignore` hunk, 18
+    deletions and 4 untracked paths were left as found and never staged. CPython 3.12.15, uv 0.13.10, pytest 9.1.1.
+    Protected refs on GitHub: `0.9.0` `45785a3`, `master` `cf2ab5b`, `0.8.2` `e5433d0`, `v0.8.1` `6a7be75`, `v0.8.2`
+    `7f7ffc9`. `dist/` (24 files) hashed equal to the E1 inventory; the E1 candidate `v0.8.2-4f0b4c4e419d` unchanged.
+  - **Checkpoint A (Windows baseline on `4758c26`): PASS.** Focused `2026-12-13_150054_focused_ea9e`: 9 modules
+    (`test_verification_gate_contract`, `test_verify_evidence`, `test_process_containment`, `test_gate_scratch_exception`,
+    `test_routine_guard`, `test_execution_plan`, `test_config`, `test_release_packaging`, `test_dependency_locks`) plus
+    the guard; 995 passed, 0 skips, inventory 270, tree unchanged. Directly: `verify.TERMINATION_SIGNALS` is `()` on
+    Windows and SIGTERM keeps its default handler (Windows has no SIGHUP), so the POSIX correction is inert here.
+  - **Checkpoint B (clone-reference completeness): implemented, `0fe69bd`.**
+    - Red before (the unchanged packager, synthetic repositories, `evidence/b-red-before.json`): all six P04-E2 D1 cases
+      built complete-looking pairs (5 or 6 WAVs), and so did swapped recordings, an unregistered voice id and a commit
+      whose engine pins differ.
+    - Correction (`files/dev-tools/release.py`): `select` passes the committed `clone_references.json` to
+      `approved_references`, which runs the application's own `omnivoice.runtime.load_references` on it (every
+      registered clone exactly once at its registry path, the whole list or none, each voice's pinned recording and
+      transcript). Each recording it binds must be committed with exactly that SHA-256. The authority (`voices.py`,
+      `clone_references.py`, `omnivoice/runtime.py`) is imported lazily from the packager's checkout, and a commit whose
+      copies differ (line endings aside) is refused, so a list is always judged by its own commit's rules and no
+      historical code runs. The list is read as data from a private temporary copy (the reader takes a path).
+    - Green after (`evidence/b-green-after.json`): all 16 matrix cases refused before any output (exactly 6 entries;
+      two entries for one voice; file not the registry's; bound to a different recording; unreadable; unexpected
+      fields; not a SHA-256; not a registered voice; missing recording; changed recording; other authority). The
+      approved six build; the real HEAD binds exactly the six pinned SHA-256s; judging loads no engine or audio library.
+  - **Checkpoint C (historical same-version collision): implemented, `bdf8963`.**
+    - `promote` asks `same_version_releases`: the release folder or either loose archive of the version, in the
+      releases folder and in that checkout's historical releases folder. `historical_release_roots` derives it from the
+      layout: a checkout's `files/releases` (the default) has `dist/` beside `files/`; any other `--dist` has none (its
+      isolation kept, so no test or scratch destination reads the maintainer's `dist/`). `dist/` is only read. No tag
+      lookup or new policy.
+    - Red before / green after (`evidence/c-red-before.json`, `c-green-after.json`; disposable checkout layout): a
+      historical loose `AudiobookTool-Windows-v9.9.9.zip` and a historical `AudiobookTool-v9.9.9/` folder were promoted
+      past by the unchanged `promote` and are refused now; the history was unchanged in all four runs.
+    - Read-only on the real checkout: `same_version_releases(files/releases, "0.8.2")` names
+      `dist/AudiobookTool-Windows-v0.8.2.zip` and `dist/AudiobookTool-MacOS-v0.8.2.zip`. Nothing was promoted.
+  - **Checkpoint D (developer-tool routine refusal): implemented, `54bca88`.**
+    - Red before (`evidence/d-red-green.txt`): the unchanged `release.py build --dist <scratch>` under
+      `ACT_VERIFY_CONTEXT=routine` built a full candidate (exit 0; the E1 hashes, since `bdf8963` packages the same
+      bytes; removed); the unchanged samples tool with a filter that selects no voice ran its selection (exit 1).
+    - Correction: both tools call `routine_context.refuse_under_routine` first in `__main__` (exit 2, `--help`/`-h`
+      alone or after a command allowed; a copy with no gate refuses on the marker alone). The packager's imported
+      `main`, `build_candidate`, `build_archives` and `promote` go through the new
+      `routine_context.check_disposable_operation`: inside routine verification they write only inside the session's
+      disposable roots. The self-guard contract no longer exempts these two tools. Of the folder's 14 other classified
+      programs, 7 maintained `refused` ones (`macos_act_process_check`, `macos_native_audit`, `macos_p2_qualify`,
+      `macos_p4b_omnivoice_qualify`, `omnivoice_p4_acceptance`, `voice_previews`, `xhe_proof`) keep the folder exemption
+      they had (none checks the marker; GATE.md says so); the rest are obsolete or bounded. The samples tool's in-process
+      synthesis stays under the audit hook.
+    - Green after: eight refused invocations (exit 2, empty stdout, nothing written in `files/releases`, the three
+      sample folders or where they ran) and four help invocations (exit 0).
+  - **Checkpoint E (Windows routine `deps` uv-cache isolation): implemented, `c017f0b`.**
+    - Reproducer (`evidence/e1-before-fix.json`, `e-capture-before.json`): every `uv lock --check --offline` of the
+      `deps` check was handed `UV_CACHE_DIR=env/cache/uv`. On the warm cache nothing changed (29,879 entries, mtimes
+      equal). From an empty cache the same three commands pass (exit 0) and write `.lock`, `CACHEDIR.TAG`, `.gitignore`,
+      `sdists-v11/` and two `interpreter-v6/<bucket>/*.msgpack`. The owner cache holds three such buckets: `681671c6`
+      (2026-12-06), `bdf64fc6` (2026-12-09, the re-key that failed focused `3c29`) and `36bbdaf7` (2026-12-11 12:10,
+      exactly the two entry names the check writes): the defect has written the owner cache twice.
+    - Correction (`verify.py` only): `check_requirements` makes a fresh empty folder inside its own uv operation
+      scratch (`env/uv/t/<id>/cache`) and gives it as `UV_CACHE_DIR` to those uv processes alone; it goes with the
+      operation when the check ends; a killed check's is cleared like any gone operation's (`clear_stale_scratch`). A
+      folder that cannot be made (a linked tooling folder) is a FAIL before any uv process. Setup and repair keep
+      `env/cache/uv`; `uv_runner` is unchanged.
+    - Native after (`evidence/e-native-after.json`): PASS in 2.3 s, all three exit 0, each uv call given the same
+      `env\uv\t\<id>\cache`, which received `interpreter-v6/36bbdaf7…` and the rest; the whole `env/cache` (29,883
+      entries with the mirror) unchanged; `env/uv/t` empty before and after. `e-capture-after.json`: no call is given
+      `env/cache/uv`.
+  - **Checkpoint F (final verification).**
+    - Direct targeted runs (basetemp outside the repository): packaging 187 passed then 1 failure (the old import-boundary
+      test, collected before its edit), rerun 413 passed (with `test_epub_retirement`); other packager importers 780
+      passed, 1 skipped; packaging after C 254 passed; D's modules 600 passed; E's modules 573 passed.
+    - Focused `2026-12-13_154317_focused_8605` on `c017f0b` (30 modules plus the guard): **FAIL on `skips` only**:
+      2,800 passed, 0 failed, 9 skipped; the unexpected one is the inherited Windows num2words skip in
+      `test_speech_normalize.py` (owner decision, unchanged). Kept.
+    - Focused `2026-12-13_155611_focused_2982`, the same selection without `test_speech_normalize.py`: **PASS**. 29
+      modules plus the guard (`f2-selectors.txt`); 2,558 passed, 8 skips within rules (7 macOS-only `fcntl` simulations
+      in `test_omnivoice_synth`, 1 empty parameter set); requested scope 29/29; inventory 270; cleanup PASS; tree
+      `892d82ee` unchanged.
+    - Quick `2026-12-13_160949_quick_4fb4` on `c017f0b`: **FAIL on `doc-links` only** (the two owner-deleted plans);
+      `deps` PASS with the private cache. The committed tree: 7 documents, 59 relative links, 0 broken.
+    - Plans: every selector resolved (COMPLETE, 0 withheld, 0 gaps). `inventory.py check`: 0 problems, 270 features.
+  - **Candidate (ignored, not promoted): `files/releases/candidates/v0.8.2-c017f0b095bc/`.** Commit `c017f0b`, tree
+    `4a291696`, manifest SHA-256 `0b906517…`; Python 3.12.15, zlib 1.3.2, Git 2.53.0.windows.2.
+    - `AudiobookTool-Windows-v0.8.2.zip`: 187 members, 4,958,699 bytes, SHA-256 `bbdf82e0…46a1`.
+    - `AudiobookTool-MacOS-v0.8.2.zip`: 187 members, 4,959,218 bytes, SHA-256 `ce7ffc4f…4c85`.
+    - Equal to the E1 and E2 pairs byte for byte: the packaged scope is Git-identical from `4f0b4c4` to `c017f0b`
+      (only developer tools, gate files and tests changed). Provenance stays separate (its own commit and tree).
+    - Independent check (`p04e1/verify_zip.py`): 0 problems (allowlist, order, committed blobs, 6 WAVs, CRLF only in
+      the `.bat` and `bootstrap_host_fallback.cmd`, modes, rebuild identical). The first build attempt hit the known
+      transient WinError 5 on the final rename and left nothing; the retry succeeded. A repeat build is refused with the
+      candidate unchanged.
+  - **Commits** (Elijah Matthew, no AI trailers): `0fe69bd` (B), `bdf8963` (C), `54bca88` (D), `c017f0b` (E, tested
+    and archive source), then this record (documents only).
+  - **Still owed (unchanged unless named):**
+    - macOS: the four corrections are not run there. Smallest check: fetch, run the `2982` selection (with
+      `test_speech_normalize.py`, whose num2words skip has a darwin rule), quick, and rebuild the pair (expect
+      `bbdf82e0…`/`ce7ffc4f…`).
+    - Native extracted-copy first-run setup (both platforms) needs consent: stage 0 downloads uv 0.13.10 (about 15 MB)
+      and CPython 3.12.15 (about 25 MB, build `20261009`), then `uv sync --locked` builds a second base environment.
+    - Seven other maintained `files/dev-tools/` programs are classified refused but do not self-guard (pre-existing).
+    - Carry-forwards: Windows `e9a7` and macOS `23fb` stay FAIL; Windows E2 decoded-chunk cleanup open and
+      unclassified; low-integrity Kokoro engine-lock access; Windows skip ceilings; num2words; missing sealed `e12e`;
+      the Windows `real_clone_proof` collection-time routing gap; owner-local document links; macOS D11b and D11c; owner
+      visual review; the relocated macOS driver's admitted native execution; Kokoro network-denial evidence limits;
+      P04-D's changed-router old-path gaps (canonical changed NOT RUN); historical release and owner-local tool moves
+      (`dist/`, `Map-Repo-Structure.bat`, `REPO-STRUCTURE.md`, D-90-4); earlier environment-ownership and
+      interrupted-install checks; Smart App Control; macOS performance/UI baselines; six deferred OmniVoice previews;
+      P04-F.
+  - **Kept (ignored):** the candidate above; `files/dev-work/p04e3/` (tools and evidence); the gate run folders. Removed:
+    my scratch caches, synthetic repositories, rebuilds and basetemps. The owner's v0.8.2 copy on the Desktop was
+    running (not converting) and was not touched.
+  - **Next action:** STOP for independent planning review. Do not start P04-F.
+
 - **v0.9.0 P04-E2 (native macOS verification and POSIX gate signal cleanup) — 2026-12-13, Claude Code on HOME-MacOS,
   branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 66.7%.**
   - **Planning's decision on P04-E1 (recorded from the assignment): QUALIFIED PASS as an intermediate implementation
@@ -3625,6 +3745,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P04-E3 packaging protections and Windows routine `deps` uv-cache isolation (Claude Code, HOME-PC, 2026-12-13): the packager judges the clone-reference list by the app's own rules (`0fe69bd`), `promote` refuses a version in the checkout's historical `dist/` (`bdf8963`), both relocated dev tools refuse routine execution (`54bca88`), the `deps` check gives uv a private empty cache (`c017f0b`); focused `2982` PASS (`8605` FAIL on the inherited num2words skip), quick `4fb4` FAIL on owner-local doc links; candidate `v0.8.2-c017f0b095bc` byte-identical to E1; STOP for review.
 - v0.9.0 P04-E2 native macOS verification and POSIX gate signal cleanup (Claude Code, HOME-MacOS, 2026-12-13): relocation focused `a8bc` and quick `7268` PASS on `7691600`; the candidate pair rebuilt byte-identical to HOME-PC's; SIGTERM/SIGHUP stop the gate's tree like Ctrl-C (`b9684c9`, focused `5f48`, quick `3c49`); D1 and D2 gaps confirmed and proposed; STOP for review.
 - v0.9.0 D-90-1-R1 native macOS replacement verification (Claude Code, HOME-MacOS, 2026-12-08): E2/E4/E5 assertion gaps closed, native macOS close proof for Converter and Maker, gate scenarios for the heavy close nodes; P04-A recorded as accepted; nothing retired; awaits independent review (plan §16.51)
 - v0.9.0 PRE-P04-WIN native Windows regression closeout (Claude Code, HOME-PC, 2026-12-08): P03-D-R1 and PRE-P04-R1 cases 0 failed natively; focused gate FAIL on a stale P03-C Windows skip ceiling (58 over 56), correction proposed; no runner survivor on Windows; PRE-P04-R1 recorded as accepted; awaits independent review (plan §16.45)
