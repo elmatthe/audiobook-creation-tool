@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-13 — v0.9.0 P04-E1: `config.toml` is `files/config/config.toml` (`act.core.config.CONFIG_RELATIVE`, `paths.CONFIG_FILE`; entry point still relative to the app folder; no migration); `release.py` and `generate_voice_samples.py` are developer tools in `files/dev-tools/`; the packager's closed allowlist is README, LICENSE, the configuration, `env/`'s six manifests and locks, the launcher and `src/act` (clone references required by the app's own list and SHA-256); candidates go to ignored `files/releases/`; `files/Dockerfile` removed; P04-D accepted with qualifications
 - 2026-12-13 — v0.9.0 P04-D: the test suite is `tests/` by area (mirroring `src/act`, plus `verification/` and `repository/`; helpers in `tests/support/`), `tests/pytest.ini` its one configuration and rootdir; the gate names that configuration and records repository paths; P04-B/C accepted with qualifications (overall 40%, P04 50%)
 - 2026-12-12 — v0.9.0 P04-B/C-R5-A4: the coverage exclusion validator reports a skip rule id that is not a string as a policy problem, never a crash (gate); the four outstanding native macOS scenarios pass on the candidate; `23fb`'s coverage replay on the current evaluator matches R5-B1's reconstruction (258 of 267); the offline Kokoro worker's network boundary is kernel-observed sandbox membership, not a worker-exercised denial (open for planning).
 - 2026-12-12 — v0.9.0 P04-B/C-R5-B1: on Windows the guard's admission controls start their stand-ins on the base interpreter and assert each refusal's reason (test only); coverage satisfaction is judged per platform, setting aside only evidence `coverage.platform_exclusive` or a darwin not-applicable journey declares inapplicable (supersedes R5-B's platform-blind finding); deferrals stay owed, including the work-area gap (ACT72-076, D11b).
@@ -164,6 +165,49 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-13 — v0.9.0 P04-E1 configuration, developer tools and candidate packaging: `files/config/config.toml`; `files/dev-tools/release.py` and `generate_voice_samples.py`; the packager ships the closed allowlist over `src/act` into `files/releases/`; P04-D accepted with qualifications
+
+**Decision.**
+1. **P04-D (recorded from planning).** QUALIFIED PASS / ACCEPTED; overall 40%, P04 66.7%. The 37 unresolved
+   `coverage.json` ids are the frozen v0.8.x P1B census's `failing` lists (census SHA `abd938b`), not macOS-only ids.
+   The relocated macOS driver's admitted execution and the changed-router old-path gaps stay open.
+2. **Configuration.** The shipped defaults are `files/config/config.toml`.
+   - `act.core.config.CONFIG_RELATIVE` and `act.core.paths.CONFIG_FILE` name the file; the gate's `CONFIG_FILE`,
+     routes and digest class follow.
+   - `project.entry_point` stays relative to the app folder, with the same validation.
+   - A root `config.toml` is neither read nor migrated.
+   - Cleanup protection adds `tests` and `files/config`; the old names stay protected.
+   - There is no developer-mode refusal to keep: P01-C removed it with `developer_mode`, and the committed file ships
+     byte for byte.
+3. **Developer tools.** `release.py` and `generate_voice_samples.py` live in `files/dev-tools/`.
+   - Tests import them by name: `tests/conftest.py` appends that folder to `sys.path`.
+   - Their guard ids keep the pre-move names.
+   - The gate classifies both as maintained and routine-refused.
+4. **Packaging.** The packager walks only `src/act` and names everything else: `README.md`, `LICENSE`,
+   `files/config/config.toml`, `env/`'s six manifests and locks, and the platform's launcher.
+   - The clone references ship inside `src/act`. The app's committed `clone_references.json` requires each one by
+     path and SHA-256, which replaces the packager's own list of six recordings.
+   - `src/act/core/version.py` and `src/act/__main__.py` are required.
+   - Output goes to `files/releases/` (ignored). `dist/` and its archives are untouched until a byte-verified move is
+     approved.
+   - Every earlier contract stands: one commit's blobs, determinism, the manifest, refusals before output,
+     non-overwriting candidates and atomic promotion.
+5. **`files/Dockerfile` removed** (the upstream epub2tts file, no consumer).
+
+**Why.** The plan's §4 tree and P04-E entry, and its release allowlist (§12 P09 B, §13.4). Requiring the references by
+the application's own list keeps the old "missing reference is refused" protection without a second list that could
+drift.
+
+**Consequences.**
+- Candidate `v0.8.2-4f0b4c4e419d` was built and verified, and is deterministic. It was not promoted or published.
+- Native first-run setup from an extracted ZIP needs the stage-0 downloads and a second environment, so it waits
+  for consent.
+- `dist/`'s 24 files, `Map-Repo-Structure.bat` and `REPO-STRUCTURE.md` are inventoried but not moved. D-90-4
+  (`scripts/project-status.py`) stays the owner's.
+- Two follow-ups remain open in P04-E: POSIX SIGTERM/SIGHUP handling and Windows routine `deps` uv-cache isolation.
+
+Outcome and runs: Handoff, P04-E1. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-13 — v0.9.0 P04-D test suite relocation: the suite is `tests/`, by area; `tests/pytest.ini` is its one configuration and its rootdir; the gate names that configuration and keeps repository paths; P04-B/C accepted with qualifications
 

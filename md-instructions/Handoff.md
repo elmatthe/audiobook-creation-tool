@@ -6,6 +6,130 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-E1 (configuration, developer tools and candidate packaging) — 2026-12-13, Claude Code on HOME-PC, branch
+  `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 66.7%.**
+  - **Planning's decision on P04-D (recorded from the assignment): QUALIFIED PASS / ACCEPTED (P04 66.7%).** The
+    corrected census finding stands as the macOS entry below records it. The 37 unresolved `coverage.json` ids are
+    not macOS-only: they are the `failing` lists of the frozen v0.8.x P1B census (`macos.features.*.failing`, census
+    SHA `abd938b`). 26 name removed functions and 11 name parameters the static lists no longer produce. No platform
+    collects them, and the move only rewrote their path prefixes.
+  - **Still open (not reopened, not closed here):**
+    - The relocated macOS driver's real admitted execution (`tests/support/macos_gui_driver.py`), at the next macOS
+      full gate.
+    - P04-D's changed-router old-path gaps: the `files/tests/` → `tests/` renames, the root `pytest.ini` deletion
+      and the goldens. Canonical changed stays NOT RUN.
+    - `e9a7` and `23fb` stay FAIL, with every B/C carry-forward.
+    - Separate P04-E follow-ups, not started: POSIX SIGTERM/SIGHUP handling, and Windows routine `deps` uv-cache
+      isolation.
+    - P04-F (cleanup, final native acceptance) is outside this assignment.
+  - **Commits** (Elijah Matthew, no AI trailers). Start `97c85f9` (tree `49c5910d`), fetched from GitHub; `0.9.0` at
+    `45785a3`.
+    - `9e9294c` (tree `dc90b57f`): the configuration, tool and packager move, with the test port.
+    - `92122ef` (tree `4e3a3be9`): the README developer link and three packaging-test corrections.
+    - `4f0b4c4` (tree `34fe59a6`): the reference-folder guard reads code strings. **This is the archive source.**
+    - `20b802e` (tree `b29c3436`): the two coverage feature sources.
+    - `041bff6` (tree `e7523d6d`): the gate's entrypoint classification. **This is the tested tree.**
+    - This record follows as a documents-only commit.
+    - The owner's `.gitignore` hunk, 18 local deletions and 4 untracked paths were left as found and never staged.
+  - **Configuration.** `config.toml` moved to `files/config/config.toml` (`git mv`).
+    - `act.core.config.CONFIG_RELATIVE` and `act.core.paths.CONFIG_FILE` name it. Defaults, `entry_point` (still
+      relative to the app folder) and its validation are unchanged.
+    - A root `config.toml` is not read or migrated. Earlier-version migration stays retired.
+    - Verified before the base environment exists: the bare managed CPython with `-I -S`, started outside the
+      repository, resolves the root, the file and the entry point. It reports 0 diagnostics and imports nothing
+      outside the standard library, in the checkout and in the extracted candidate (a new `test_config` test).
+    - The "released-copy developer-mode refusal" no longer exists. P01-C removed `developer_mode` and the packager's
+      refusal (Decisions 2026-12-03). What it left is kept and tested: the committed file ships byte for byte, and an
+      old `[development]` key is ignored and reported once.
+    - Cleanup protection (`maintenance.PROTECTED_RELATIVE`) adds `tests` and `files/config`; the root names stay.
+    - The gate follows: `verify.CONFIG_FILE`, json-validity, the `source` digest class, the policy and static routes,
+      the journey copy's files and the qualification identity's dirty scope.
+  - **Developer tools.** `scripts/shared/release.py` and `scripts/tts/generate_voice_samples.py` moved to
+    `files/dev-tools/`.
+    - `tests/conftest.py` appends that folder to `sys.path`; the four dev tools that used the voice-sample tool
+      import it by name.
+    - The retained-source guard ids keep their pre-move names (`source_probe.retained_source_id`).
+    - The gate's launch roles and entrypoint table classify both tools: the packager `release-build`, the samples
+      `real-engine` and `external-network`, both refused in routine processes.
+    - The voice-sample tool's `--help` exits 0 from outside the repository (imports and CLI only; no preview made).
+    - `files/Dockerfile` was removed: the upstream file, with no consumer outside plans and history.
+  - **Packager** (`files/dev-tools/release.py`).
+    - Closed allowlist: `README.md`, `LICENSE`, `files/config/config.toml`, the six `env/` manifests and locks, the
+      platform launcher, and the `src/act/` tree (the only tree walked; it carries the six OmniVoice references).
+    - The 6-WAV list and the RELOCATED refusal are gone. The app's committed `clone_references.json` now requires
+      each reference by path and SHA-256, so a missing, unlisted or different recording is refused.
+    - Required inside the tree: `src/act/core/version.py` and `src/act/__main__.py`.
+    - The default output is `files/releases/`, ignored by Git (`.gitignore` `files/releases/`); `dist/` is untouched.
+    - Determinism, manifest provenance, dirty-input refusal, refusal before output, non-overwriting candidates,
+      atomic promotion, extraction-collision and unsafe-name checks, launcher modes and the CRLF rule are unchanged.
+    - The real-repository tests build HEAD. Pre-move `45785a3` is kept as the commit the packager must refuse and as
+      the legacy README maps' source.
+    - The README's developer link is now a public URL, because `scripts/` no longer ships.
+  - **Candidate** `files/releases/candidates/v0.8.2-4f0b4c4e419d/` (ignored; not promoted, uploaded or pushed).
+    - Manifest: commit `4f0b4c4e419d3648eee9c3afbe343941f5896840`, tree `34fe59a6`, manifest SHA-256 `364f9a04…`.
+      Toolchain: Python 3.12.15, zlib 1.3.2, git 2.53.0.windows.2.
+    - `AudiobookTool-Windows-v0.8.2.zip`: 187 members, 4,958,699 bytes, SHA-256
+      `bbdf82e01e3bf3893bc5bcc3e2a3d7415609b6a09aa122fd8afe55275d5f46a1`.
+    - `AudiobookTool-MacOS-v0.8.2.zip`: 187 members, 4,959,218 bytes, SHA-256
+      `ce7ffc4fe6d02f84e7619d1f547b326c4726e8844e125c057fae0a7c951c4a85`.
+    - Members: 2 root files, the configuration, 6 `env/` files, 1 launcher and 177 `src/act/` files (6 WAVs). CRLF
+      only in the `.bat` and the stage-0 `.cmd`; 0755 only for the launcher and `bootstrap_host_macos.sh`.
+    - An independent check (git and zipfile only, `files/dev-work/p04e1/verify_zip.py`) passed with 0 problems: each
+      member list equals the allowlist over the commit in Git order, every member is its committed blob, CRCs hold,
+      and metadata and modes are fixed. No environment, cache, test, developer tool, scratch or owner data is present.
+    - A second build of the same commit and a build of `041bff6` are byte-identical, manifests included.
+    - Building the same commit again is refused, and the candidate is left as it was.
+    - The first build attempt was refused cleanly on its final rename (`WinError 5`, transient). It left nothing,
+      and the retry produced the same bytes.
+  - **Extracted copy** (one disposable extraction of the Windows ZIP in `files/dev-work/p04e1/x`, since removed).
+    - Structural checks: 187 files, the shipped configuration byte-equal, the CRLF launcher.
+    - Config smoke from outside the repository: 0 diagnostics, entry point present.
+    - `bootstrap --self-test` on the existing managed CPython: exit 0. It found the copy's own root, `env/uv.lock`
+      and the launch target, and no app Python.
+    - `--venv-check`: exit 3, "absent", routing to first-run setup.
+    - Both wrote only a log and bytecode inside the copy.
+    - **Native first-run setup: PENDING, needs consent.** Stage 0 would download the pinned uv 0.13.10 and CPython
+      3.12.15 (python-build-standalone `20261009`), then `uv sync --locked` the base project into a second
+      environment inside the copy. That is a download and a duplicate environment (AGENTS.md §10).
+  - **Runs.**
+    - Direct targeted (owned `env/.venv`, CPython 3.12.15, pytest 9.1.1, basetemp outside the repository):
+      - Packaging, config, contract, canary and maintenance found 7 failures. All were port errors, corrected in
+        `92122ef`; packaging then passed (229).
+      - The remaining 25 changed modules: 2,565 passed, 10 skipped, 1 failed (an over-strict docstring check,
+        corrected in `4f0b4c4` with a control and a mutant; 37 passed).
+    - Focused `2026-12-13_131420_focused_26ab` on `20b802e`: **FAIL**, 2,530 passed, 1 failed, 1 skipped. The
+      failure was the entrypoint table missing the moved tools.
+    - Focused `2026-12-13_132627_focused_59de` on `041bff6`: **PASS**. 29 modules plus the source-boundary guard;
+      2,531 passed, 1 skipped (within policy); requested scope PASS; coverage-inventory PASS (270); tree unchanged.
+      Inventory check: 0 problems.
+    - Quick `2026-12-13_133703_quick_9eb5`: **FAIL on doc-links only.** Briefing and Changelog link two plans the
+      owner deleted locally. Every other check passed (config on the new path included). The committed tree
+      `041bff6` has 7 documents, 59 relative links and 0 broken.
+    - Not run: full gate, changed, scaling, native journeys, macOS.
+  - **`dist/` and local-only tools: inventory only, nothing moved** (no move was explicitly authorized).
+    - `dist/` holds 24 files (76 MB):
+      - 20 published archives, v0.1.0 to v0.8.2 for each platform (owner release artifacts).
+      - `candidates/v0.8.2-2aadeaa07cab/`, the v0.8.2 closeout candidate. Its two ZIPs are byte-identical to the
+        published v0.8.2 pair.
+      - A stale `SHA256SUMS.txt` naming only the absent 0.6.6 archives.
+      - No name collides with `files/releases/`, which holds only `candidates/v0.8.2-4f0b4c4e419d/`.
+    - Proposed byte method: record the SHA-256 of all 24 files (taken read-only:
+      `files/dev-work/p04e1/dist-sha256.txt`), move by same-volume rename with no copy and no overwrite, re-hash and
+      compare all 24 plus the v0.8.2 manifest, then remove an empty `dist/` only with approval.
+    - `Map-Repo-Structure.bat` (5,125 B) and `REPO-STRUCTURE.md` (6,147,452 B) are local-only and ignored. Their
+      targets (`files/dev-tools/`, `files/dev-work/`) are free and stay ignored by the basename rules. The batch file
+      writes its output beside itself, so its target path needs checking before the move.
+    - `scripts/project-status.py` (13,342 B, untracked): D-90-4, the owner's decision.
+  - **Kept:** the candidate folder above, and the run folders as ignored evidence. Scratch under
+    `files/dev-work/p04e1/` holds port scripts, logs, `verify_zip.py`, the dist hashes and the two scratch rebuilds,
+    which are identical to the candidate. The extraction was removed.
+  - **Smallest remaining checks:**
+    - macOS: fetch, then the same focused selection; build the pair and compare its SHA-256 with the above (another
+      zlib may differ only in compressed bytes; names, order, sizes and CRCs must match).
+    - Extracted-copy: with consent, run first-run setup from the extracted Windows and macOS ZIPs, then launch and
+      Edge narration.
+  - **Next action:** STOP for independent review.
+
 - **v0.9.0 P04-D macOS confirmation — 2026-12-13, Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`.
   Recommendation: qualified P04-D acceptance (planning decides). STOP for independent review; overall 40%, P04 50%.**
   - **Commits.** The canonical checkout was at `fa265ee`. It was fast-forwarded from GitHub to the baseline `6c60828`
