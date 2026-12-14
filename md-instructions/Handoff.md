@@ -6,6 +6,204 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F4 (final-verification readiness and Windows candidate-rename investigation) — 2026-12-14, Claude Code on
+  HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent review and owner decisions. Accepted progress
+  unchanged: overall 40%, P04 83.3%; P04-F is not accepted. Documents only: no code, test, manifest, lock, route,
+  inventory or skip rule changed.**
+  - **Planning's decision on P04-F3 (recorded from the assignment): ACCEPTED WITH QUALIFICATIONS**, like F1 and F2, all as
+    intermediate assignments. **The committed-source POSIX signal demonstration that P04-E-IR asked for is accepted as
+    completed** (F3). The narrow signal finalization window stays with P05-C. Native launch, narration and the
+    byte-identical candidate rebuild are not to be repeated.
+  - **A. Preflight.**
+    - Fast-forward `dbd4e11` → `650dbdb` (tree `12d033b8`). The three commits after `3f0caf1` touch only this file and
+      `Decisions.md`. Nothing is tracked under `scripts/`.
+    - `env/.venv`: CPython 3.12.15, uv 0.13.10, pytest 9.1.1.
+    - Owner-local state, identical before and after (status, `.gitignore` hash, and size and time of `scripts/`,
+      `files/plans/archived-plans/`, `files/release-history/` and the `dist/` archives): modified `.gitignore`; 18
+      deleted plan and history files; untracked `archived-plans/`, `ACT-v0.8.0-HOME-PC-Cleanup.md`, `files/run-temp/`
+      (holds unreadable ACL-locked folders) and `scripts/`.
+    - Retained candidates: `4f0b4c4`, `c017f0b`, `edfd172`, `3f0caf1`. The `3f0caf1` pair matches its recorded sizes,
+      SHA-256s (`9861e732…`, `24533c46…`), 187 members, commit and tree. Not rebuilt.
+    - The owner's v0.8.2 app was running from its own Desktop folder; not touched.
+  - **B. Transitional-shim audit** (parse-only AST pass over the 593 tracked `.py` files, then reading each candidate).
+    - **None:** tracked `scripts/` files, forwarding modules, imports-only modules, module `__getattr__`, `import *`,
+      `sys.modules` aliasing, `m4b_numbering.py`. The one `__init__.py` with code is the planned `__version__`.
+    - **Confirmed transitional and removable (class 1):**
+
+      | Place | What and why | Consumers |
+      |---|---|---|
+      | `runtime/env/uv.py:76-77` | Pre-move script mode (P03-A): inserts `parents[1]`, now `src/act/runtime`, at `sys.path[0]` although the prologue already added `src` | Developer commands run as a script (`lock`, `check-lock`) |
+      | `features/mp3/panel.py:350-367` | Compatibility re-export of 13 `processing` helpers (v0.6.3 split; 12 unused by the panel) | Tests only: `test_mp3_concat_paths`, `test_mp3_tool_smoke`, one identity test in `test_tool_output_integration` (`ensure_ffmpeg_available` is really used) |
+
+      Observed for `uv.py` (synthetic, not a gate result): executing its module body as a script run does leaves
+      `src/act/runtime` first on `sys.path`, so `support`, `env`, `engines` and `long_paths` resolve as top-level names.
+      Nothing imports them that way today, so the effect is latent.
+    - **Still necessary (class 2):** the entry prologue and entry delegation; `maintenance.PROTECTED_RELATIVE`
+      (`scripts`, `files/tests`), `cleanup_journey` and `conftest` guards over retained local folders; `source_probe`'s
+      `MOVED_NODE_PATHS`/`legacy_root` (keeps guard boundaries and test ids); the gate's `scripts/` entries in
+      `PYTHON_ROOTS`, digest classes and fingerprint scope (genuine deletion diagnostics); `selection.py`'s rename rule
+      (until no base spans the move); 21 historical route keys; `media/artwork/m4b`'s declared package API;
+      `model_assets`' `SPACY_*` names; `importing`'s `PlanningGroups`.
+    - **Historical or synthetic only (class 3):** `source_probe`'s both-trees branch (synthetic controls only);
+      `routine_context`'s refusal entry for `scripts/shared/release.py`; `import_closure.ROOTS`' `scripts`.
+    - **Stale wording, unused name or lint, not compatibility (class 4):** 44 lines in 26 files of `src/` naming
+      `scripts/`, among them eight orphaned "Make/Ensure the scripts/ root importable" comments with no code under them;
+      `_sys` in `edge/batch_convert.py`; `core/numbering.py`'s docstring (says the module re-exports itself); dead
+      aliases `EDGE_BACKEND_SAFE_WORKERS`, `planner.KOKORO_REPO`/`SPACY_ENGLISH`,
+      `kokoro_env.APPLICATION_CONTROL_MARKS`, `uv.BASE_ENV_NAME`/`ENGINE_ENVS_NAME`; `surface_discovery.
+      application_packages` (no caller). The stage-0 and `env/` manifest hits are comments only; the manifests' old
+      re-lock commands are not to be edited for wording (environment identity).
+    - **Uncertain, for planning (class 5):** `core/paths.next_output_dir` and `avoid_input_overwrite` (dormant since
+      v0.6.0, called by nothing, pinned as present by `test_output_paths`; not a move shim). The other path aliases in
+      `uv.py`/`engines.py` fit P05-A's "one path authority".
+    - **Two obsolete developer tools** (`macos_p4a_omnivoice.py`, `omnivoice_p1.py`) still read files retired in v0.8.2.
+      Broken historical tools, not shims; `test_omnivoice_phase1.py` imports the second. P07.
+    - **Verdict: P04-F's transitional cleanup is not yet complete.** A narrow correction is owed for the two class-1
+      items.
+  - **C. Windows candidate final-rename `WinError 5`.**
+    - Source review: `release.py` closes every staging handle before `rename_no_replace` (`os.rename` on Windows); the
+      only subprocess there (`git --version`) inherits none. No application-owned open handle was found.
+    - Retained evidence: E3, E6 and F1 logs hold refusals, and each commit built on a later attempt (1 to 5 s later in
+      F1). F1's record says 4 of 6; three have their own retained log. No leftover-folder note.
+    - OS records around the E3, E6 and F1 refusals: no Defender detection or block, no Code Integrity event. Defender
+      wrote cloud-protection update notices (ID 2010) around F1's, the last 63 s before the first refusal, and none at
+      the other two. Real-time protection and Windows Search are on. **No attribution.**
+    - Twelve disposable trials on the same volume, with copies of the retained candidate's bytes (not a gate result):
+      7 ordinary renames succeeded, 5 of them in the staging shape; with a handle open on a file inside, `WinError 5`
+      (also with `FILE_SHARE_DELETE`), and success once closed; onto an existing destination, `WinError 183`, both sides
+      intact. All fixtures removed.
+    - **So:** the recorded refusals are not destination collisions; their code matches an open handle somewhere under
+      the staging folder; **the holder is not established and the symptom was not reproduced.**
+    - **Recommendation (C): accept the clean refusal, with a release-build obligation.** At P09 a refused build is
+      recorded, rerun deliberately, and the output checked by hash. No automatic retry and no change to the atomic
+      no-replace step. If it blocks a release build, assign a diagnostic that identifies the handle holder.
+  - **D. Full-gate prerequisites (nothing changed or decided here).** Method: collection only of the current tree
+    (16,182 tests), marker skips evaluated without running tests (510), judged by the gate's own policy function;
+    run-time skips taken from `e9a7`. The same method reproduces `e9a7`'s skip verdict exactly. **Predictions, not
+    results.**
+    - **D1, D-90-6.** Node
+      `tests/verification/test_r3_privacy.py::test_r3_a_sealed_historical_run_still_reads_back_and_its_own_identity_is_current`.
+      It wants a real sealed v0.8.2 run `*_e12e`: valid and readable; its own identity `exact`; with
+      `private_tracked: 1`, `stale` with the status unchanged; and the folder unchanged by reading. **The run is in no
+      permitted location.** The 17 retained v0.8.x-era runs all read `INVALID` (pruned artifacts), so none can stand in.
+      - Covered elsewhere: valid read-back (`test_verify_evidence` finalization and failing-run tests); own identity
+        `exact` (`test_a_reader_that_brings_no_environment_cannot_read_current`); privacy problem never `exact`
+        (`test_r3_equal_digests_never_make_an_identity_current_over_a_privacy_problem`).
+      - **Not covered:** `stale` with unchanged status through `read_run_status`; reading leaves the folder unchanged; a
+        real older record still reads (cannot be synthetic).
+      - **Proposed, subject to the owner:** retire this one test, adding the first two assertions to
+        `test_a_reader_that_brings_no_environment_cannot_read_current`. Also: darwin rule `local-fixture-absent` 8 → 7
+        (drop the id and its reason alternative), its pin in `test_macos_p1b_gate.py`, and `GATE.md`'s "Missing
+        historical evidence" paragraph. No `coverage.json` entry names the node. Kept unchanged, every Windows full run
+        fails `skips`.
+    - **D2, `num2words`.** Only
+      `tests/features/tts/test_speech_normalize.py::test_the_verbalizer_agrees_with_num2words_where_installed`; the
+      package is in the Kokoro engine environment, not `env/.venv`. **Proposed win32 rule:** id
+      `windows-optional-analysis-library-absent` (the darwin id is forbidden on win32 by a test), the darwin rule's
+      pattern, `max` 1, `nodeids` that one node. In memory: only the exact node and reason, once, passes; another node,
+      module, reason, library or a second occurrence still fails; no existing win32 rule matches it. Not installed.
+    - **D3, skip ceilings.** `native-macos-p1b` **66 / 62** and `posix-normal-exit-retirement-p5c` **37 / 36**, measured
+      now and node for node the same set as `e9a7`. The excess is five nodes added by P04-B/C-R5-A, all genuine platform
+      exclusions: in `p1b`,
+      `test_a_supervised_step_cancelled_during_its_start_is_retired_and_forgotten`,
+      `test_handing_back_unwatches_the_wake_up_pipe_before_its_number_is_reused`,
+      `test_a_second_hand_back_touches_nothing_that_reused_the_pipes_numbers` and
+      `test_update_returns_after_the_hand_back_with_an_ordinary_file_on_the_old_number`; in `p5c`,
+      `test_a_probe_on_an_environment_this_copy_did_not_make_is_refused_before_it_starts`. No other win32 rule is over.
+      **Proposed:** give both rules exact `nodeids` (66 and 37 ids, `max` equal to the count), which is narrower than
+      today's pattern-only rules. Smaller alternative: raise `max` to 66 and 37. Verdicts kept.
+    - **D4, other obstacles.**
+
+      | Obstacle | Class | Effect on a full run |
+      |---|---|---|
+      | `tts.kokoro-local`: the Low-integrity app cannot lock the Medium-labelled `files/runtime-data/kokoro/engine.lock` | **Deterministic (Windows)**; verification defect, app refuses correctly | Acceptance FAIL, as in `2849`, `6a8e`, `86f5`, `e9a7`; coverage satisfaction then not judged |
+      | macOS `D11b` (work-area rules, 37) and `D11c` (deferred build, 17) are still required evidence | **Deterministic (macOS)**; unproved application behaviour | Coverage FAIL on 9 features even if everything else passes (R5-B1's replay of `23fb`; rules unchanged since, not re-run) |
+      | `test_macos_p5h_r1_assembly.py::test_cancel_while_a_part_is_decoded` leaves a chunk (runs on Windows; 2 of 60) | Intermittent, unclassified | May FAIL pytest |
+      | Smart App Control refusing an engine module (`acf0`; not in F2) | Intermittent environment | May add one unexpected skip |
+      | `real_clone_proof` decides at collection | Evidence gap | None (`omnivoice-real-clone-opt-in` 1/1); owed at P08/P09 |
+      | Owner-local plan deletions | Local state | **None on a full run** (it has no `doc-links` check); fails `quick` |
+      | `e9a7`'s four admission failures | Corrected | `test_routine_guard` 32/32 on Windows since |
+
+      No Windows coverage obstacle is predicted (267 of 267 required satisfied).
+  - **E1. Changed routing (read-only `--plan`; canonical changed NOT RUN).**
+
+    | Base | Changes (renames) | Ordinary | Gaps | Withheld |
+    |---|---|---|---|---|
+    | `d1f8163` (F1) | 83 (1) | 75 | 9 = 8 over-budget + 1 withheld | 1 |
+    | `6c60828` (before P04-D) | 443 (359) | 372 | 395 = 368 unmapped + 25 over-budget + 2 withheld | 2 |
+    | `45785a3` (before P04-B/C) | 629 (500) | 372 | 596 = 370 unmapped + 219 over-budget + 7 withheld | 7 |
+
+    - **Count reconciled:** a withheld module is also listed as a gap. F1's retained plan holds nine gap entries (8 +
+      1); F3's wording is right and F1's "9 over-budget gaps and 1 withheld" counted one twice.
+    - At `d1f8163` no old-path gap exists. P04-D's rename rule (accept a Git-detected `files/tests/` → `tests/` rename
+      with a test route, in `helpers/selection.py`) would clear 343 of 355 at `6c60828` and 340 of 354 at `45785a3`.
+      **It would make no plan COMPLETE**, because over-budget gaps remain at every base. **Recommendation: do not make
+      it**; let a full run supersede canonical changed for P04.
+  - **E2. Component regression (not run).** The router owes `component:setup` for `release.py`, **and also
+    `component:tts-audiobook`** (`--component tts`; for `generate_voice_samples.py`) and, at `d1f8163`, `component:shared`.
+
+    | Component | Selectors / modules / tests | Plan | Predicted skips | Retained runtime |
+    |---|---|---|---|---|
+    | `setup` | 79 / 61 / 3,305 | COMPLETE, 0 withheld | FAIL: `p5c` 37/36 | not measured |
+    | `shared` | 94 / 83 / 4,493 | COMPLETE, 4 withheld (close-during-work) | PASS | about 11 min |
+    | `tts` | 134 / 98 / 5,708 | COMPLETE, 0 withheld | FAIL: `num2words` | about 18 min |
+
+    The union is 199 modules, 11,541 tests; F1's `acf0` ran 61 of those modules. The 40-module budget does not apply to
+    regression mode. FFmpeg and the engine environments are needed, no network. A full run's pytest stage is a superset.
+    **Recommendation:** if a Windows full run follows on the same source, let it discharge them; if it is deferred, run
+    all three after the policy edits.
+  - **E3. Final full-gate readiness.**
+
+    | Prerequisite | HOME-PC | HOME-MacOS |
+    |---|---|---|
+    | Owner: D-90-6 | needed | rule and pin change if retired |
+    | Owner/planning: `num2words`, two ceilings | needed | none |
+    | Owner/planning: `tts.kokoro-local` lock | **needed (blocker)** | none |
+    | Owner/planning: `D11b`, `D11c` | none | **needed (blocker)** |
+    | Skip census on current tree | done (above) | **not done**; darwin rules are exact, so run the same collection-only census |
+    | Registered driver admission | none registered | relocated driver's native admission is proved only by this run |
+    | Installed resources | healthy at F2; check the weekly Kokoro proof first | check health and proof first |
+    | Desktop | quiet; owner's app closed by the owner | quiet |
+    | Disk and scratch | 168 GiB free; 88 gate scratch folders, 67.52 GiB, untouched; a run uses several GB | 513 GiB free at E7 |
+    | Source identity | same commit; this checkout's owner-local `.gitignore` and deletions are part of its sealed tree identity | same commit |
+    | Duration | about 72 min (`e9a7`) | about 67 min (`23fb`) |
+
+    No full gate is waived. Neither platform should run one before its blocker has a disposition.
+  - **Owner decisions needed.** (1) D-90-6 as proposed, or leave it failing. (2) The narrow `num2words` rule, or install
+    nothing and accept the FAIL. (3) `tts.kokoro-local`: authorize a bounded gate-side correction, or accept a recorded
+    FAIL on that one journey with a native Kokoro narration as the application evidence (a release exception;
+    recommended under `AGENTS.md` §4 and §6 over building gate infrastructure). (4) macOS `D11b`/`D11c`: schedule the
+    evidence, or accept a recorded coverage FAIL on exactly those nine features. **Planning:** the two ceilings' form,
+    scope of the MP3 re-export and the dormant path APIs, and the changed/component dispositions above.
+  - **Carried obligations.**
+
+    | Obligation | Disposition |
+    |---|---|
+    | `e9a7`, `23fb`, `8605`, `1ce1`, `acf0` (with `cda5` PASS), `2167`, historical quick FAILs | Historical verdicts, kept |
+    | `e12e`, `num2words`, ceilings, Kokoro lock, `D11b`, `D11c` | **Full-gate blockers** (above) |
+    | Decoded-chunk cleanup; Smart App Control | Intermittent full-run risk; unclassified / P08-A |
+    | Changed NOT RUN, P04-D router gaps, component regression | P04 closure, planning disposition (E1, E2) |
+    | Two class-1 shims | P04-F correction |
+    | macOS driver's admitted run | Discharged only by a macOS full run |
+    | Owner visual review, including the thin line segments | Owner; place it at P04-F acceptance or P08 |
+    | `real_clone_proof`, Kokoro offline-proof limits | P08/P09 |
+    | Candidate rename | P09 release-build obligation (C) |
+    | Obsolete tools, stale wording, dead aliases, seven tools without self-refusal | P07 |
+    | Stale imported authority, alternate linked release storage, case-sensitive-volume test accounting | Recorded limitations; P05-A, P09, policy review |
+    | Signal demonstration; finalization window | Closed (F3); P05-C |
+    | Environment and interrupted-install work; Gatekeeper; performance and UI baselines; six OmniVoice previews | P05-B, P08, P08-C/D, P09 |
+    | Historical archives, owner-local tool moves, D-90-3, D-90-5, old gate scratch | Owner; deferred |
+    | Final full-gate obligations | Open |
+
+  - **Next assignment (smallest, after decisions 1 to 4):** one narrow correction before any full run: the two class-1
+    removals with their tests, the approved D-90-6, `num2words` and ceiling edits, then focused and quick verification
+    on both platforms, with the macOS skip census. It changes `src/`, so the `3f0caf1` pair stops being current and is
+    rebuilt once at P04-F's close. Then the full runs on one commit.
+  - **Capabilities.** Used: the `systematic-debugging` and `verification-before-completion` skills; Git, shell and
+    PowerShell. Available, not used: subagents and workflows, code-review skills, the GitHub, GitKraken, Context7,
+    sequential-thinking, browser and desktop-commander MCP servers. Nothing installed, authenticated or configured.
+  - Evidence (ignored): `files/dev-work/p04f4/` (rename controls, collection, skip census, plans).
+  - **Next:** STOP for independent planning review. Do not implement, self-accept P04-F or start P05.
 - **v0.9.0 P04-F3 (macOS final-layout confirmation, native launch and narration, committed-source POSIX signals) —
   2026-12-14, Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent review. Accepted
   progress unchanged: overall 40%, P04 83.3%; P04-F is not accepted. Documents only: no code, test, manifest, lock or
@@ -3605,6 +3803,9 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P04-F4 (2026-12-14), before any full gate:** D-90-6 (retire the sealed-run test, adding two assertions
+  elsewhere); a narrow Windows `num2words` rule; the `tts.kokoro-local` `engine.lock` blocker; the macOS `D11b`/`D11c`
+  coverage blocker. Evidence and recommendations: Execution Snapshot, P04-F4.
 - **v0.9.0 (plan §15).** **D-90-2 DECIDED 2026-12-04, Option A, and implemented:** Remove Earlier-Version Files… and its exclusive
   implementation removed in P02-A; files an earlier version left are untouched ([Decision](Decisions.md)). **D-90-5**
   (the `AGENTS.md` §10 sentence about "install, repair and migration mechanisms"; proposed wording in plan §15) is

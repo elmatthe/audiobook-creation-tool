@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-F4: P04-F3 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the committed-source signal gap is closed; full-gate prerequisites are measured before a run; the candidate rename refusal gets no retry; D-90-6, `num2words`, the Kokoro lock and macOS `D11b`/`D11c` await the owner
 - 2026-12-14 — v0.9.0 P04-F3: P04-F2 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the final tracked layout confirmed natively on macOS; the `3f0caf1` candidate pair rebuilds byte-identically on macOS; F3's canonical-checkout launch and narration are kept apart from E7's fresh install; committed-source SIGTERM/SIGHUP shown; a selection that cannot be recovered is reported as comparable, not as parity
 - 2026-12-14 — v0.9.0 P04-F2: P04-F1 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); F2's native Windows launch and narration are canonical-checkout evidence, distinct from E6's fresh install; a lapsed Kokoro proof is checked unrecorded before a no-repair launch
 - 2026-12-14 — v0.9.0 P04-F1: P04-E ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); no tracked file remains under `scripts/`; the QA corpus is `files/dev-tools/quality_corpus.py`; historical route keys stay
@@ -175,6 +176,40 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-F4 final-verification readiness and the Windows candidate rename; P04-F3 accepted with qualifications
+
+**Decision.**
+1. **P04-F3 (recorded from planning).** ACCEPTED WITH QUALIFICATIONS as an intermediate assignment, as F1 and F2 were.
+   Overall 40%, P04 83.3%; P04-A to E accepted; P04-F final acceptance pending.
+2. **The committed-source POSIX signal evidence gap is closed (recorded from planning).** F3's SIGTERM and SIGHUP runs are
+   accepted for the P04-E-IR request. The finalization window stays with P05-C.
+3. **A full-gate prerequisite is judged by measurement before a run, not by carried counts.** Windows marker skips are
+   taken from a collection of the current tree, judged by the gate's own policy function, with run-time skips from the
+   last full run. A prediction is never reported as a verdict.
+4. **The candidate rename refusal is left as it is pending planning.** No retry and no change to the no-replace step: the
+   holder of the handle is not established.
+
+**Findings for planning and the owner (nothing decided, nothing changed).**
+- Transitional cleanup is not complete: `runtime/env/uv.py`'s pre-move `sys.path` insert and the MP3 panel's
+  compatibility re-export are confirmed removable. No forwarding module remains.
+- A full gate cannot PASS today on either platform. Windows: the sealed `e12e` skip, the `num2words` skip, two skip
+  ceilings and the Kokoro journey's `engine.lock`. macOS: the `D11b` and `D11c` deferrals leave nine features
+  unsatisfied (from R5-B1's replay of `23fb` and unchanged rules; no new macOS run).
+- The owner-local plan deletions fail `quick`, not a full gate.
+- `component:tts-audiobook` and `component:shared` are owed with `component:setup`.
+- Open decisions: D-90-6; the `num2words` rule; `tts.kokoro-local`; `D11b`/`D11c`.
+
+**Why.** Running a gate that is known to fail on the same prerequisite produces no new evidence. Removing anything,
+changing a skip rule or retrying a refused publication each needs its own authority.
+
+**Consequences.**
+- No code, test, manifest, lock, route, inventory or skip rule changed. `3f0caf1` stays the implementation and archive
+  source.
+- P04-F is not accepted. P05 is not started.
+
+Evidence, tables and the carried-obligation list: Handoff, P04-F4. Signed: Claude Code (agent-run, not independently
+reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-F3 macOS final-layout confirmation, native narration and committed-source POSIX signals; P04-F2 accepted with qualifications
 
