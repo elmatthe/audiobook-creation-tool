@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-13 — v0.9.0 P04-E6: P04-E5 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); base-only fresh installation approved on both platforms, no optional engines; historical `dist/` archives stay in place; the P04-E5 corrections confirmed on Windows; the Windows ZIP installs and launches from an empty folder; one Windows-only test defect reported, not corrected
 - 2026-12-13 — v0.9.0 P04-E5: P04-E4 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); a `-h`/`--help` after `--` is not a help request to the routine refusal; a releases folder's history follows the resolved folder, not the spelling of `--dist`; a routine build judges `candidates/` before making or using it; the macOS first-run copy checks require exactly `files/config/config.toml` under `files/`; the stale-imported-authority limitation is kept as documented
 - 2026-12-13 — v0.9.0 P04-E4: P04-E3 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); its four corrections confirmed natively on macOS unchanged; the candidate pair of `069e99d` equals E1-E3 byte for byte; four findings proposed to planning and not corrected (help after `--` in the routine refusal, alias spellings of `files/releases` in the historical check, a linked `candidates` folder, a stale P04-E1 test expectation); Windows/macOS selector parity not claimed
 - 2026-12-13 — v0.9.0 P04-E3: P04-E2 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); the packager judges a commit's `clone_references.json` with the application's own authority (`omnivoice.runtime.load_references`, imported from the packager's checkout; a commit whose authority files differ is refused); `promote` refuses a version a checkout's historical `dist/` already holds (only for that checkout's `files/releases`; other `--dist` folders stay isolated); `release.py` and `generate_voice_samples.py` refuse routine execution themselves, and the packager's imported build and promotion write only inside a routine session's disposable roots; the gate's `deps` check gives uv a private empty cache in its own uv operation folder, never `env/cache/uv`
@@ -169,6 +170,30 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-13 — v0.9.0 P04-E6 Windows confirmation and the first authorized fresh Windows installation: the four P04-E5 corrections hold, the ZIP installs the base alone and opens, one new test is wrong on Windows; P04-E5 accepted with qualifications as an intermediate assignment
+
+**Decision.**
+1. **P04-E5 (recorded from planning).** QUALIFIED PASS as an intermediate assignment; P04-E stays incomplete; overall
+   40%, P04 66.7%.
+2. **Owner (recorded from the assignment).** Base-only fresh extracted-copy installation is approved on both platforms
+   with no optional engine downloads. The historical `dist/` archives stay where they are for now.
+3. **The P04-E5 corrections are confirmed on Windows, unchanged.** On Windows the capital-letter alias was never open;
+   the junction aliases and the redirected `candidates` folder were.
+4. **The Windows ZIP of `edfd172` installs and launches from an empty folder** with uv 0.13.10, CPython 3.12.15, the
+   locked base packages and the sentence data, keeps what it installs inside the folder, and uses an FFmpeg the
+   computer already has.
+5. **Reported, not corrected:** the `..`-after-a-link packaging test assumes a path that does not exist on Windows can
+   be compared. The packager's behaviour there is right.
+
+**Why.** The assignment verifies and installs; a defect found on the way is reproduced narrowly and left for planning.
+
+**Consequences.**
+- No source, test or gate file changed; publication is documents only. The candidate equals E1-E5's byte for byte.
+- Windows focused runs that include `test_release_packaging.py` stay FAIL until that test is corrected.
+- macOS closeout (fresh installation, one stale assertion) remains a separate assignment.
+
+Outcome and runs: Handoff, P04-E6. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-13 — v0.9.0 P04-E5 bounded corrections from the native macOS confirmation: help after `--`, aliased releases folders, redirected candidate staging and two stale macOS expectations; P04-E4 accepted with qualifications as an intermediate assignment
 

@@ -6,6 +6,99 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-E6 (Windows confirmation of P04-E5 and one authorized base-only fresh installation) — 2026-12-13, Claude
+  Code on HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall
+  40%, P04 66.7%; P04-E stays incomplete; P04-F not started. Documents only: no correction was authorized or made.
+  Tested and archive source `edfd172` (tree `b1b62849`).**
+  - **Planning's decision on P04-E5 (recorded from the assignment): QUALIFIED PASS as an intermediate assignment.**
+    Planning verified `c5d8f80`, `7f8e883`, `c49f9bd`, `ccedc2d` (tree `1e12f810`) and the documents tip `edfd172`.
+    Inherited, not measured here: the macOS results of P04-E5 (`4d5c`, `ee1f`, `8cac`).
+  - **Owner decisions (recorded from the assignment):** base-only fresh extracted-copy installation approved on both
+    platforms, no optional engine downloads; historical `dist/` archives stay where they are for now.
+  - **A/B. Native Windows confirmation of P04-E5: the four corrections hold; one test is wrong on Windows.**
+    - Direct run (`test_routine_guard`, `test_release_packaging`, `test_macos_p5_first_run_choices`): **400 passed, 1
+      failed, 3 skipped.** The first-run module: 84 passed, 3 Windows-applicability skips (no proof of macOS execution).
+    - **Failed (new, test only):** `test_a_path_that_only_reads_like_a_checkout_s_releases_folder_stays_isolated`.
+      Windows collapses `..` before following links, so `<checkout>/link/../files/releases` is the checkout's own
+      `files/releases`, which the fixture never makes: `os.path.samefile` raises instead of the test returning early
+      (P04-E5 expected the early return). The packager is right: a file written through that spelling lands in the
+      checkout's `files/releases`, and that checkout's `dist/` is consulted (`p04e6/evidence/b-dotdot-probe.txt`).
+      Smallest correction (not made): also return when the spelled path does not exist, or assert the Windows result.
+      Until then every Windows run that includes `test_release_packaging.py` fails on it.
+    - Before/after on NTFS, pre-E5 code beside current (`p04e6/tools/e5_native_ab.py`, synthetic folders): a help token
+      after `--` counted as help, now not; a junction to `files/releases` and to `files` **promoted past a published
+      version**, now refused; a junctioned `candidates` got a `.building-*` folder outside the disposable root (its
+      modification time changed), now no folder is asked for outside. The capital-letter alias was already refused by
+      the old code on Windows (`os.path.normcase` folds case there); that defect was macOS's. Symbolic links are not
+      permitted to this account, so the links were junctions.
+    - Real `dist/`, read only: the default, relative, other-capital and all-capital spellings of `files/releases` each
+      name both v0.8.2 ZIPs; an isolated `--dist` names none. Nothing was promoted.
+  - **C. Candidate pair: PASS, byte-identical to E1-E5.** Every archive member path, `.gitattributes` and the `src/act`
+    file list are identical in Git at `4f0b4c4`, `ccedc2d` and `edfd172`. The first build hit the transient WinError 5
+    on its final rename and left nothing; one retry succeeded (no cause attributed). Candidate (ignored, not promoted)
+    `files/releases/candidates/v0.8.2-edfd172e9769/`: Git 2.53.0.windows.2, CPython 3.12.15, zlib 1.3.2, AMD64;
+    manifest SHA-256 `0b29bab2…efbf`.
+    - `AudiobookTool-Windows-v0.8.2.zip`: 187 members, 4,958,699 bytes, SHA-256 `bbdf82e0…46a1`.
+    - `AudiobookTool-MacOS-v0.8.2.zip`: 187 members, 4,959,218 bytes, SHA-256 `ce7ffc4f…4c85`.
+    - `p04e1/verify_zip.py`: 0 problems (allowlist, order, committed blobs, modes, CRLF only in `.bat`/`.cmd`, equal to
+      E3's pair); the six WAVs are the six recordings the committed list and the engine pin. A repeat build is refused
+      and the candidate unchanged.
+  - **D. Fresh installation from the Windows ZIP: PASS (the first native one of the v0.9.0 layout on Windows).**
+    - Extracted once to `%TEMP%\claude\…\scratchpad\act-e6-6389f8` (83 characters): 187 files equal to the ZIP, only
+      `files/config/config.toml` under `files/`, no environment, cache, model, settings or link. The real `.bat` ran
+      with the user's logon environment (`CreateEnvironmentBlock`), its processes counted by a job object with no
+      limits. Agent-driven: the consent button by window message; the other clicks by the real mouse, only after 15 s
+      without user input and only over that copy's window.
+    - Stage 0 asked for exactly uv 0.13.10 and CPython 3.12.15 (pinned 15,641,577 and 46,352,482 bytes; "Yes"); the
+      setup window came up about 25 s after launch. **Kokoro is ticked by default** and was unticked; OmniVoice was
+      already unticked. Begin Setup to the app window: about 13 s. Launcher exit 0.
+    - Acquired: uv, CPython, the 29 locked base packages (the window's figure: about 53.5 MB) and the English sentence
+      data (about 4.3 MB download). **No FFmpeg download:** setup verified and uses the WinGet FFmpeg 9.0.1 already on
+      the user's PATH. No engine, engine environment or model.
+    - Installed: 9,502 files, 606,933,513 bytes (`.venv` 196 MB, `env/cache/uv` 166 MB, `env/python` 152 MB, kept
+      Python archive 46 MB, `env/uv` 33 MB, the rest under 15 MB). 113 processes, none left. Sixteen uv bytecode
+      workers ended with code 1 while `uv sync` itself returned 0 (read as uv ending its own workers).
+    - Checked with the copy's own interpreter: ownership, compatibility and interpreter problems none; receipt current;
+      `uv.exe` and the kept archive equal the pins; `uv lock --check` and `uv sync --locked --check` (offline, private
+      cache) exit 0, "Would make no changes"; root, configuration and launch target resolve inside the copy.
+    - GUI: the six tools listed, each panel opened once with no error in the session log; no conversion. Closed with
+      `WM_CLOSE`, no process left. Second double-click: window in 1.6 s; 22 processes (health and import checks,
+      `ffmpeg -version`); no PowerShell, uv or download; only logs and `settings.json` changed.
+    - Cleanup: 9,503 files removed, the one link (uv's, inside the copy) unlinked first. Before/after listings of the
+      canonical `env/`, `runtime-data`, `releases` and `dist/`, the owner's v0.8.2 folder, the user's uv, pip, Python,
+      nltk, `.cache`, `.local` and Start-menu folders, top-level Desktop/Downloads/home and the Environment, Python, Run,
+      Uninstall and long-path registry keys differ only by the new candidate. Other Windows-internal writes were not
+      measured. The owner's v0.8.2 app was converting with Edge during the session; its output writes continued after
+      every process of the copy had ended. It was not touched.
+  - **E. Verification.**
+    - Combined focused `2026-12-13_215141_focused_1ce1` on `edfd172`, 51 modules (E3's 30-module `8605` list plus the
+      21 more the changed router selects for E5's changes; plan COMPLETE, 0 withheld, 0 gaps): **FAIL.** 3,454 executed,
+      3,391 passed, **1 failed** (the test above), 62 skipped: 60 within rules (`native-macos-p1b-aqua-geometry` 48,
+      `posix-fcntl-simulation` 7, `native-macos-p5-first-run-adapter` 2, `no-symlink-privilege` 1,
+      `empty-parameter-set` 1, `windows-isolation-guard-symlink-privilege-not-held` 1) and **2 unexpected, both
+      inherited** (num2words; the sealed `e12e` run is not here). Inventory 270, cleanup PASS, tree unchanged. No
+      narrower rerun; no rule or dependency changed.
+    - Quick `2026-12-13_220559_quick_ff9c`: **FAIL on `doc-links` only** (the owner's local plan deletions); `deps`
+      PASS. `env/` (with `env/cache`) listed identical before and after; `env/uv/t` empty. Committed tree `edfd172`:
+      7 documents, 59 relative links, 0 broken. `inventory.py check`: 0 problems, 270 features. The router's
+      over-budget gap for `release.py` (148 modules) stands: component regression owed, canonical changed NOT RUN. No
+      full gate, no scaling.
+  - **macOS closeout owed:** the approved fresh extracted-copy installation on HOME-MacOS; the tripwire test's check of
+    only the old `.venv` place (not `env/.venv`).
+  - **Still owed (unchanged unless named):** Windows `e9a7`, macOS `23fb`, Windows `8605` and `1ce1`, quick `4fb4` and
+    `ff9c`, macOS `2167` stay FAIL; `2982` and `616e` PASS for their narrower scopes, `4d5c` PASS for its 47. The test
+    above; the stale-imported-authority limitation; the seven `files/dev-tools/` programs without self-refusal; the
+    linked-storage limit for another checkout; Windows decoded-chunk cleanup (open, unclassified); low-integrity Kokoro
+    engine-lock access; Windows skip ceilings and num2words; missing sealed `e12e`; the `real_clone_proof` routing gap;
+    owner-local document links; macOS D11b and D11c; owner visual review; the relocated macOS driver's admitted native
+    execution; Kokoro network-proof limits; P04-D's changed-router gaps; owner-local tool moves (not authorized);
+    earlier environment-ownership and interrupted-install checks; Smart App Control risk (enforcing here; nothing was
+    blocked in this install); the transient candidate rename WinError 5; six deferred OmniVoice previews; P04-F.
+  - **Owner's machine:** about 65 GiB of abandoned gate scratch from earlier runs remains in `%TEMP%\act-gate` (86
+    folders; `verify.py --audit-scratch`); not removed here. This assignment's two folders (3.2 GiB) were removed.
+  - **Kept (ignored):** the candidate above; `files/dev-work/p04e6/` (tools, evidence, logs and screenshots); gate runs
+    `1ce1`, `ff9c`. Removed: the disposable copy, the synthetic fixtures and test basetemp.
+  - **Next action:** STOP for independent planning review. Do not start P04-F or the macOS assignment.
 - **v0.9.0 P04-E5 (four bounded corrections from the native macOS confirmation) — 2026-12-13, Claude Code on HOME-MacOS,
   branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 66.7%;
   P04-E stays incomplete; P04-F not started. Implemented and tested at `ccedc2d` (tree `1e12f810`); implementation is
@@ -3997,6 +4090,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P04-E6 Windows confirmation and authorized fresh installation (Claude Code, HOME-PC, 2026-12-13): the P04-E5 corrections hold on NTFS; the Windows ZIP of `edfd172` installs the base alone and opens all six tools; one new packaging test is wrong on Windows (not corrected); focused `1ce1` (51 modules) and quick `ff9c` FAIL for that and inherited items; candidate `v0.8.2-edfd172e9769` byte-identical to E1-E5; STOP for review.
 - v0.9.0 P04-E5 four bounded corrections (Claude Code, HOME-MacOS, 2026-12-13): help after `--` no longer lifts a routine refusal; the historical `dist/` check follows the releases folder through aliases; a redirected `candidates` is refused before any write; the two stale macOS first-run expectations name `files/config/config.toml`; focused `4d5c` (47 selectors) and quick `ee1f` PASS; candidate `v0.8.2-ccedc2d0bd1d` byte-identical to E1-E4; STOP for review.
 - v0.9.0 P04-E4 native macOS confirmation of P04-E3 (Claude Code, HOME-MacOS, 2026-12-13): the four corrections hold natively (references, historical `dist/`, routine refusal, private uv cache); focused `2167` FAIL (2 stale P04-E1 expectations in `test_macos_p5_first_run_choices.py`), focused `616e` and quick `8c3f` PASS; candidate `v0.8.2-069e99d65d7f` byte-identical to E1-E3; four findings proposed to planning, none corrected; STOP for review.
 - v0.9.0 P04-E3 packaging protections and Windows routine `deps` uv-cache isolation (Claude Code, HOME-PC, 2026-12-13): the packager judges the clone-reference list by the app's own rules (`0fe69bd`), `promote` refuses a version in the checkout's historical `dist/` (`bdf8963`), both relocated dev tools refuse routine execution (`54bca88`), the `deps` check gives uv a private empty cache (`c017f0b`); focused `2982` PASS (`8605` FAIL on the inherited num2words skip), quick `4fb4` FAIL on owner-local doc links; candidate `v0.8.2-c017f0b095bc` byte-identical to E1; STOP for review.
