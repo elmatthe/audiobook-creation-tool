@@ -26,25 +26,25 @@ where a checkpoint has landed (the engine roster, §§3-6) and otherwise the v0.
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
 co-author trailer (Decisions, 2026-07-07).
 
-## 2. The six tools (Implemented; `scripts/launcher.py` lists exactly these)
+## 2. The six tools (Implemented; `src/act/app/launcher.py` lists exactly these)
 
 | Tool | Module | Job |
 |---|---|---|
-| TTS Audiobook | `scripts/tts/epub2tts_gui.py` | PDF/TXT to MP3 through one unified file-and-folder queue; output `<stem>-<voice label>.mp3`; Pause, Cancel, Retry Failed; whole-file concurrency. The module name is historical (GPL provenance); EPUB input was retired in v0.6.1 |
-| M4B Converter | `scripts/m4b/converter/` | M4B to MP3, whole book or split by chapter on the complete timeline; metadata Preserve, Replace or write none over a five-field allowlist |
-| MP3 Tool | `scripts/mp3/` | Multi-Book workspace: Write ID3 Tags, Combine MP3s into one MP3 (fast or safe route), artwork, numbering |
-| M4B Maker | `scripts/m4b/maker/` | MP3s to a chaptered M4B with series tags and an optional custom destination |
-| Cover Image Converter | `scripts/artwork/cover_resizer.py` | Pad or crop artwork to a square (JPG, PNG, HEIC); numbered copies by default, replace-originals only by toggle, radio and per-run confirmation |
-| M4B Metadata Editor | `scripts/m4b/metadata/` | Edit `.m4b/.m4a/.mp4` tags without re-encoding; Save Tags, Clear All Tags, Remove Series Numbering |
+| TTS Audiobook | `src/act/features/tts/panel.py` | PDF/TXT to MP3 through one unified file-and-folder queue; output `<stem>-<voice label>.mp3`; Pause, Cancel, Retry Failed; whole-file concurrency. Its GPL provenance is kept; EPUB input was retired in v0.6.1 |
+| M4B Converter | `src/act/features/m4b_converter/` | M4B to MP3, whole book or split by chapter on the complete timeline; metadata Preserve, Replace or write none over a five-field allowlist |
+| MP3 Tool | `src/act/features/mp3/` | Multi-Book workspace: Write ID3 Tags, Combine MP3s into one MP3 (fast or safe route), artwork, numbering |
+| M4B Maker | `src/act/features/m4b_maker/` | MP3s to a chaptered M4B with series tags and an optional custom destination |
+| Cover Image Converter | `src/act/features/cover_image/panel.py` | Pad or crop artwork to a square (JPG, PNG, HEIC); numbered copies by default, replace-originals only by toggle, radio and per-run confirmation |
+| M4B Metadata Editor | `src/act/features/m4b_metadata/` | Edit `.m4b/.m4a/.mp4` tags without re-encoding; Save Tags, Clear All Tags, Remove Series Numbering |
 
-MP3 Tool, M4B Maker and Metadata Editor share the multi-Book workspace (`scripts/shared/book_workspace*`): blank means blank on the first two and
-preserve on the Editor. Job, log, import, output-folder and Preferences machinery is shared (`scripts/shared/`). Per-package README module maps
-live in `scripts/README.md` and each package. The six tools side by side: `files/dev-work/feature-map/consistency-matrix.md`.
+MP3 Tool, M4B Maker and Metadata Editor share the multi-Book workspace (`src/act/core/book_workspace.py`, `src/act/ui/book_workspace_ui.py`): blank means blank on the first two and
+preserve on the Editor. Job, log, import, output-folder and Preferences machinery is shared (`src/act/core/`, `src/act/ui/`). The package map and
+developer workflows are in §4. The six tools side by side: `files/dev-work/feature-map/consistency-matrix.md`.
 
 ## 3. Platforms and TTS engines (Implemented)
 
 Supported: **Windows 11 (HOME-PC is the qualification machine, 100% display scaling)** and **Apple Silicon macOS**. Linux is neither qualified nor
-distributed. The voice roster is decided only by `scripts/shared/engine_policy.py`: on branch `0.9.0` Windows and macOS offer the same three
+distributed. The voice roster is decided only by `src/act/runtime/engine_policy.py`: on branch `0.9.0` Windows and macOS offer the same three
 engines and the same **20 voices** (Edge 5, Kokoro 9, OmniVoice 6), Steffan the default. Qwen3-TTS (v0.8.2's 8 voices: CustomVoice Aiden and
 Ryan, six clones) was removed in v0.9.0 P01-C and Chatterbox Turbo (6 cloned voices, Windows only) in P01-D: their 14 labels and (backend,
 voice_id) identities, both engines and their three setup components are refused at every entry point with a clear message, never run as
@@ -60,20 +60,20 @@ Setup components are strict: only Kokoro and OmniVoice are components (Edge need
 | Kokoro-82M | the local-engine worker on every platform, from its own environment `env/.venv-engines/kokoro` (uv, its own locked project, since v0.8.2 Phase 5C; on Windows in a Job Object, Cancel ends a chunk at once; D17 superseded for Kokoro) | pinned local model files; spaCy's English model installed into its environment from the kept wheel; espeak data under a short path on macOS |
 | OmniVoice | isolated worker process in `env/.venv-engines/omnivoice` (uv, its own locked project, since v0.8.2 Phase 5B; an earlier version's `.venv/engines/omnivoice` or `.venv-omnivoice` is never used since v0.9.0 P02-A) | Windows needs an NVIDIA GPU; macOS uses mps or cpu; offline by audit hook; 300-character chunks, at most 48 per worker; weights are non-commercial (CC-BY-NC) |
 
-The engines are one explicit list, `scripts/tts/engines/registry.py` (v0.8.2 Phase 5A): the policy, the voice registry's backends, the
+The engines are one explicit list, `src/act/runtime/engines.py` (v0.8.2 Phase 5A): the policy, the voice registry's backends, the
 setup components and first-run choices, the local engine host, the environment places and the packager derive their tables from it.
-Clone voices use 6 shipped reference recordings (OmniVoice's), bound by `clone_references.json` (Qwen3's six recordings and its transcript
+Clone voices use 6 shipped reference recordings (OmniVoice's), bound by `src/act/features/tts/engines/clone_references.json` (Qwen3's six recordings and its transcript
 bundle went with it in P01-C, Chatterbox Turbo's six in P01-D).
-A clone transcript, approved selection or private listening artifact is never opened by an agent. Speech text preparation lives in `scripts/tts/speech/`;
+A clone transcript, approved selection or private listening artifact is never opened by an agent. Speech text preparation lives in `src/act/features/tts/speech/`;
 an OmniVoice chunk with words that renders silent is re-rendered with derived seeds, at most 24
 renderings (Decisions 2026-11-25).
 
 ## 4. Repository layout (Implemented)
 
 ```
-README.md  LICENSE  config.toml
+README.md  LICENSE
 env/            the dependency projects (v0.9.0 P03-A; shipped in the ZIP): env/pyproject.toml + env/uv.lock (the base
-                environment's project and its one lock), env/projects/{kokoro,omnivoice}/ (each engine's own); scripts/shared/env_paths.py
+                environment's project and its one lock), env/projects/{kokoro,omnivoice}/ (each engine's own); src/act/runtime/env/env_paths.py
                 is the one module that names them. Since P03-B also the app's own tools, generated and ignored folder by
                 folder, never shipped: python/ (the managed CPython), uv/ (the pinned uv, its scratch t/ and confined home/),
                 cache/uv/ (uv's package cache, the repair cache) and cache/mirror/ (the verified Python archive, beside it).
@@ -81,23 +81,23 @@ env/            the dependency projects (v0.9.0 P03-A; shipped in the ZIP): env/
                 environment, uv's), .venv-engines/<engine>/ (Kokoro, OmniVoice) and, beside .venv/, the base repair's
                 transaction folders (.venv.candidate-<token>, .venv.replaced, .venv.discarded)
 Setup_and_Run-audiobook-creation-tool.bat / .command   the only files a user double-clicks
-scripts/        all program code (the single import root): launcher.py, shared/, tts/ (tts/engines/: the registry; each engine's
-                uv project is in env/projects/<engine>/ since v0.9.0 P03-A: OmniVoice 5B, Kokoro 5C; Qwen3's, from 5A, and Chatterbox Turbo's, from 5D, removed in v0.9.0 P01-C and P01-D),
-                mp3/, m4b/{converter,maker,metadata}/,
-                artwork/; since v0.8.2 Phase 6 each pyproject.toml + uv.lock is the only package list
-src/act/        v0.9.0 P04-A: the application's future package (imported as act.*, src/ the one import root); for now
-                only its approved sub-packages and __main__.py, which holds the script-entry prologue every process entry
-                will begin with and refuses (exit 2) until P04-B/P04-C move the code; not shipped, never a cleanup target
+src/act/        all program code, the one package (imported as act.*; src/ is the one import root): __main__.py (the GUI
+                entry), app/, core/, media/, runtime/, ui/, features/<tool>/, resources/. Each engine's uv project is in
+                env/projects/<engine>/; each pyproject.toml + uv.lock is the only package list
 tests/          v0.9.0 P04-D: the pytest suite (never shipped; files/tests/ before): pytest.ini (the one configuration, its
                 folder the rootdir), conftest.py, support/ (helpers, stand-ins), golden/, and the test modules by area:
                 app/ core/ media/ runtime/ ui/ features/<tool>/ (mirroring src/act), verification/ and repository/
 md-instructions/  exactly five permanent documents (below)
 files/
+  config/config.toml        the shipped defaults (tracked and shipped; the app never writes it)
+  dev-tools/                developer-only tools, never shipped: release.py, generate_voice_samples.py, quality_corpus.py, ...
+  releases/                 candidate and promoted ZIPs from release.py, local and ignored
   plans/                    implementation plans (current: ACT-v0.9.0-Architecture-and-Codebase-Simplification.md)
   release-history/          durable release qualification records
   dev-work/                 local development workspace: verification-gate/ (verify.py, GATE.md, coverage.json), feature-map/
   bin/  runtime-data/       runtime, ignored (FFmpeg, settings, logs, models; an earlier version's uv/, uvc/ and python/ are left there unused since v0.9.0 P03-B)
-  Archives/  dist/          protected, local and ignored (historical archives, built ZIPs)
+  Archives/                 protected, local and ignored (historical archives)
+dist/                       the releases folder before v0.9.0 P04-E: its archives stay, local and ignored
   test-files/               owner fixtures, never touched
   UI-Tool-Screenshots/  voice-previews/  Cloned-Voice-Uploads/  tracked supporting assets
 .venv/  .venv-engines/  .venv.replaced*/  .venv.discarded*/
@@ -107,7 +107,59 @@ files/
                 not name is never replaced) and env/.venv-engines/ (owner decision A1, 2026-11-27: omnivoice/, kokoro/)
 ```
 
-`scripts/Universal/` no longer exists (Retired: the v0.5.0 layout was lifted to `scripts/` in v0.6.7; any mention of it is stale).
+`scripts/` is retired: v0.9.0 P04 moved the application to `src/act/`, and P04-F1 removed the last tracked files. A checkout
+may still hold untracked local tools and ignored caches there; it stays protected from cleanup, and a tracked file under it
+fails the layout tests.
+
+### Developer workflows (moved here from the retired `scripts/` READMEs, v0.9.0 P04-F1)
+
+**Import root and entries.** Modules import `act.…`, and nothing depends on the current folder. Every process entry
+carries the script-entry prologue (see `src/act/__main__.py`), which finds this copy's `src/` from its own file.
+`python -m act`, run from `src/`, starts the app for a developer. Paths come from `src/act/core/paths.py`; the few
+modules that must run before any environment exists derive the repository root themselves, and
+`tests/repository/test_layout_canary.py` holds them all to one folder.
+
+**Package map** (`src/act/`). `app/` the window; `core/` paths, configuration, settings, logging, jobs, importing,
+workspace, outputs, numbering, temporary work areas; `media/` FFmpeg, metadata, artwork, M4B processing; `runtime/` stage 0,
+bootstrap, environments, processes, optional setup, the engine registry and policy, cleanup; `ui/` theme, job and workspace
+widgets, Preferences, the setup panel; `features/{tts,mp3,m4b_converter,m4b_maker,m4b_metadata,cover_image}/` each tool's
+panel and workflow; `resources/` the bundled voice recordings. Feature to source to test: `Feature-Map.md` and
+`coverage.json`.
+
+**Updating, adding or removing a package.** Every package is pinned exactly (`==`) in a `pyproject.toml`
+(`env/pyproject.toml` for `env/.venv`, `env/projects/<engine>/pyproject.toml` for an engine) and locked, with its SHA-256,
+in the `uv.lock` beside it.
+
+1. Edit the pin in that `pyproject.toml`: the dependency and, when it has one, its line under `constraint-dependencies`.
+2. Re-lock with the copy's own uv: `python src/act/runtime/env/uv.py lock` (`--engine <key>` for an engine); `check-lock`
+   confirms the lock matches. Read the `uv.lock` diff: nothing else may have moved.
+3. Update the qualified set in `tests/runtime/test_dependency_locks.py` (count and digest; the failing test prints both)
+   on purpose. Download sizes are read from the lock; only a file the lock gives no size for is named beside the engine
+   (`src/act/features/tts/engines/omnivoice/runtime.py`).
+4. Re-sync: the base with `python src/act/runtime/bootstrap/__main__.py --profile dev`, an engine from the voice setup
+   (Install / Repair). A changed project or lock is a new identity, so every copy re-syncs that environment the next time
+   it is used.
+5. Verify as `GATE.md` says; the `deps` check runs `uv lock --check` on every project.
+
+**Adding or removing an engine.** `src/act/runtime/engines.py` is the one explicit list (standard library only; no
+discovery, no plugins). The engine policy, the voice registry's backends, the setup components and first-run choices, the
+local engine host, the environment places and the packager derive their tables from it.
+
+1. Add one `EngineDefinition` (key, name, placement, its setup components, project, installer, worker, model manifest) to
+   `DEFINITIONS`.
+2. For an independent environment (placement `engine`), add `env/projects/<key>/pyproject.toml`, lock it
+   (`uv.py lock --engine <key>`) and commit both; it is installed at `env/.venv-engines/<key>/` through
+   `src/act/runtime/env/engine_env.py` and shipped by the packager.
+3. Write the engine's modules (`src/act/features/tts/engines/`) and its voices (`src/act/features/tts/voices.py`).
+4. Run `tests/runtime/test_engine_registry.py`: it pins the released tables, so it names every table the change moved.
+
+Removing an engine is deleting its definition and its modules.
+
+**Text-route baselines.** What each route produces (structure, paragraphs, chunks, what each engine is handed) is pinned by
+the goldens in `tests/golden/speech/`, generated by `files/dev-tools/speech_characterization.py` and checked by
+`tests/features/tts/test_speech_characterization.py`. The QA passages those tests and the listening samples read are
+`files/dev-tools/quality_corpus.py` (developer-only; item names key the goldens, so `structural_stress_chatterbox` keeps
+its name).
 
 ## 5. Runtime, setup, launch and repair (Implemented)
 
@@ -131,7 +183,7 @@ files/
   Stage 0 and both launchers refuse a link at `env` or any of its tool folders before writing, downloading or running anything.
   The base environment is `uv sync --locked` of `env/pyproject.toml`/`env/uv.lock` (the repository root until v0.9.0 P03-A; one lock for both platforms, a parity translation of the
   v0.8.1 locks; Kokoro (5C) and Chatterbox Turbo (5D, removed in v0.9.0 P01-D) left it for their own projects, so it holds what the app itself imports: 29
-  packages on Windows, 28 on a Mac, about 0.2 GB) through one wrapper, `scripts/shared/uv_runner.py`: exact interpreter,
+  packages on Windows, 28 on a Mac, about 0.2 GB) through one wrapper, `src/act/runtime/env/uv.py`: exact interpreter,
   an explicit user or dev profile (`bootstrap.py --profile`, never inferred), one locked sync that reuses the repair cache
   `env/cache/uv` (v0.9.0 P03-B; `files/runtime-data/uvc` before) and downloads only what it lacks, after the download question (v0.9.0 P02-B retired the mandatory offline
   trial: first-run setup's Begin is the consent, a repair asks before it changes anything and a No changes nothing; a healthy launch
@@ -161,13 +213,13 @@ files/
   setup too); recovery acts only on recorded folders, checks `engines/` on both sides, keeps unknown folders and reports
   partial deletions. Both launchers run only the app's own exact managed Python (Windows: cmd link checks and the `BUILD`
   stamp, no PowerShell on a healthy launch; macOS: never `env/.venv/bin/python`), and both stage-0 helpers refuse links.
-  `scripts/shared/app_python.py` is the one resolver of the base interpreter: the managed one only. NLTK and Hugging Face caches stay inside the app folder. First run prepares the base app only; the
+  `src/act/runtime/env/python.py` is the one resolver of the base interpreter: the managed one only. NLTK and Hugging Face caches stay inside the app folder. First run prepares the base app only; the
   optional-component panel then offers two components on both platforms, Kokoro (checked) and OmniVoice (unchecked; the two Qwen3
   components were removed in v0.9.0 P01-C and Chatterbox Turbo's in P01-D) acquired from pinned identities under a one-use
   consent (Decisions 2026-10-25, 2026-10-27).
 - **Kokoro environment (v0.8.2 Phase 5C).** Kokoro's packages (99 on Windows, 97 on an Apple Silicon Mac; exactly v0.8.1's, torch
   2.6.0, numpy 1.26.4, transformers 5.2.0, spaCy 3.8.16) are installed by uv into `env/.venv-engines/kokoro` from
-  `env/projects/kokoro/` by `scripts/shared/kokoro_env.py`, through `engine_env`, through the app's shared repair cache (one
+  `env/projects/kokoro/` by `src/act/runtime/env/kokoro_env.py`, through `engine_env`, through the app's shared repair cache (one
   sync that reuses what it holds; uv downloads the rest only under Install & Continue's consent, with no offline trial since v0.9.0
   P02-B; a launch never downloads, so its self-heal syncs offline); spaCy's English model goes in from the kept verified wheel (a
   cache: without one the voice setup downloads and verifies it with consent) after each sync; the
@@ -181,7 +233,7 @@ files/
   Chatterbox packages still inside an earlier base `.venv` go with that environment when it is rebuilt.
 - **Engine environments (v0.8.2 Phases 5A and 5B).** OmniVoice is installed by uv into `env/.venv-engines/omnivoice` (`uv venv`
   on the managed CPython, then `uv sync --locked --no-dev --no-cache --compile-bytecode` of `env/projects/omnivoice/`, no package
-  cache kept) through `scripts/shared/engine_env.py` (ownership record, identity, RECORD check, receipt); Qwen3 was too, until v0.9.0 P01-C
+  cache kept) through `src/act/runtime/env/engine_env.py` (ownership record, identity, RECORD check, receipt); Qwen3 was too, until v0.9.0 P01-C
   removed it. OmniVoice: the v0.8.1 88 Windows packages exactly (torch
   2.8.0+cu128 from the same index, CUDA float16) and, on an Apple Silicon Mac, its 86 PyPI packages (torch 2.8.0, MPS or CPU float32);
   `omnivoice_manifest.json` pins only the model and its licences. Each engine is the one in use only once its install record is written,
@@ -198,22 +250,22 @@ files/
   refuses a repair while an install or an OmniVoice worker runs; set-aside folders (`.venv.replaced*`, `.venv.discarded*`) are
   ignored and never packaged.
 - **FFmpeg** is user-scope (winget or Homebrew) or a pinned portable copy under `files/bin/ffmpeg/<version>`, proved by running it; no PATH fallback.
-- **Path depth.** Windows paths are counted in UTF-16 (`shared.long_paths`): the app folder may be 82 characters or fewer with long paths off
+- **Path depth.** Windows paths are counted in UTF-16 (`act.runtime.long_paths`): the app folder may be 82 characters or fewer with long paths off
   (79 with OmniVoice), 116 (115) with the Win32 long-paths switch, measured on real `env/` installs (v0.9.0 P03-D: deepest
   file 177 / native library 143 for the app, 180 / 144 for OmniVoice); README documents the limits.
-- **Portability.** A release ZIP holds one commit's files only (README, LICENSE, config.toml, the `env/` projects (`pyproject.toml` and `uv.lock` for the base and each engine), the
-  platform launcher, the 12 reference voices and the commit's `scripts/` less two developer tools), read from Git, never from the working
+- **Portability.** A release ZIP holds one commit's files only (README, LICENSE, `files/config/config.toml`, the `env/` projects (`pyproject.toml` and `uv.lock` for the base and each engine), the
+  platform launcher and the commit's `src/act/`, which holds the six reference voices), read from Git, never from the working
   tree (v0.8.2 Phase 7); a GitHub source ZIP needs no Git either (no application module runs it); setup self-heals
   Kokoro on every launch; Clear Downloaded Data is a closed four-id catalog run by a post-exit helper.
 
 ## 6. Architecture invariants (Implemented; the rules behind the code, with their Decisions entries)
 
-- **Interface.** `scripts/shared/ui_theme.py` has three branches: Windows dark with the `Compact.*` style catalogue, macOS Aqua (native controls;
+- **Interface.** `src/act/ui/theme.py` has three branches: Windows dark with the `Compact.*` style catalogue, macOS Aqua (native controls;
   four outlined role styles draw a same-size outline image), and classic for Linux. The `ACT.*` and `Compact.*` styles are isolated; widgets are
   styled only through the shared style helpers; there is one appearance setting. Every tool must fit 920x600 (Windows) or 1024x800 (macOS) with
   no whole-panel scroll. The TTS panel is the visual reference for control language. A Tk object is only touched on the main thread; a closed
   Tk root is never touched by a worker.
-- **Configuration.** Three layers, last wins: code defaults, valid values in `config.toml`, then the output location chosen in the app
+- **Configuration.** Three layers, last wins: code defaults, valid values in `files/config/config.toml`, then the output location chosen in the app
   (`settings.json`). Each `config.toml` value is checked on its own and falls back with a report; unknown keys are mentioned once.
   Outputs go to `<base>/<Tool>-Outputs/<Tool>-N`. `developer_mode` and its `[development]` section were removed with Qwen3's
   reference-transcript tools (v0.9.0 P01-C); an old entry is an unknown key, mentioned and ignored. Voice identity is (backend, voice_id);
@@ -223,11 +275,11 @@ files/
   reaped before their process group has ended and an identity that cannot be proved is never signalled; retry staging lives exactly as long as
   Retry Failed can reach it. Cancel acknowledgement target is about 1 s on macOS.
 - **Acquisition.** Observation is not permission: a model, wheel or binary is acquired only from a pinned identity (commit, size, SHA-256 in
-  `scripts/tts/model_assets.py` and the manifests), under consent, and inference loads only verified local copies and never downloads.
-- **Release (v0.8.2 Phase 7).** `scripts/shared/release.py` packages both ZIPs from one exact commit's Git blobs, deterministically (fixed
+  `src/act/runtime/setup/model_assets.py` and the manifests), under consent, and inference loads only verified local copies and never downloads.
+- **Release (v0.8.2 Phase 7).** `files/dev-tools/release.py` packages both ZIPs from one exact commit's Git blobs, deterministically (fixed
   order, timestamp, modes and DEFLATE level 9: byte-identical for one commit on one Python and zlib, whatever the checkout's line endings;
-  batch files CRLF as `.gitattributes` declares), into `dist/candidates/<tag>-<commit[:12]>/` with a `manifest.json`; `release.py promote`
-  moves the exact qualified pair to `dist/AudiobookTool-<tag>/` in one rename and never overwrites. Reference WAVs are the 12 tracked
+  batch files CRLF as `.gitattributes` declares), into `files/releases/candidates/<tag>-<commit[:12]>/` with a `manifest.json`; `release.py promote`
+  moves the exact qualified pair to `files/releases/AudiobookTool-<tag>/` in one rename and never overwrites. Reference WAVs are the six tracked
   recordings; a release, tag and publication are separate, separately authorized steps (never done by an agent unasked).
 - **Private artifacts.** Clone transcripts, approved selections and listening packs are private: never opened, copied or committed.
 
@@ -237,7 +289,7 @@ Sources are never modified. Outputs are copies published whole-or-nothing from p
 is off unless ticked for a run); the run folder is reserved atomically at validated start. Two opt-in exceptions exist: Cover beside-source
 (replace needs toggle, radio and per-run confirmation, uses `os.replace`) and the Maker's custom destination. Output names are sanitised,
 case-insensitively collision-checked, contained, and never follow links; importing is read-only. Cancel stops active work promptly (only Pause
-drains active files). Settings are written atomically to `files/runtime-data/settings.json`; the GUI never rewrites `config.toml`; Reset touches
+drains active files). Settings are written atomically to `files/runtime-data/settings.json`; the GUI never rewrites `files/config/config.toml`; Reset touches
 nothing else. Private TTS scratch lives in `%TEMP%\act-tts` with dead-owner recovery. There is no Save Job or session restore (owner decision).
 A process killed from outside can leave `.work` residue (documented boundary).
 
@@ -321,7 +373,7 @@ earlier releases); mandatory offline setup and repair withdrawn (healthy install
 (feature-oriented: `app/`, `features/`, `core/`, `media/`, `runtime/`, `ui/`, `resources/`), tests in root `tests/`, all Python
 infrastructure (manifests, locks, environments, managed Python, uv, caches) under `env/`, `config.toml` in `files/config/`, built ZIPs in
 `files/releases/`; obsolete verification machinery retired; uv, pytest, Ruff and Git as the toolchain. Phases P01 (engine removal) to P09
-(release). Where §§4-10 and 12 describe migration, offline-first repair, root `.venv`/`pyproject.toml`, `scripts/` or the five-engine
+(release). Where §§4-10 and 12 describe migration, offline-first repair, root `.venv`/`pyproject.toml` or the five-engine
 roster, they describe the v0.8.2 baseline that the plan supersedes step by step.
 
 **v0.8.2 (done and published; historical).** The plan `files/plans/Developer-Experience-Upgrade.md` (Revision 20) set the v0.8.2 direction: Phases 0 to 3 are done (documentation,
@@ -422,7 +474,8 @@ pending. See Handoff and the active plan.
 ## 13. Retired history (not in production)
 
 EPUB input and `ebooklib`/`bs4`/`lxml` (v0.6.1); the root `.venv-omnivoice` and `.venv-qwen3` locations; Qwen3-TTS (8 voices, two setup
-components, `developer_mode` and the reference-transcript tools; v0.9.0 P01-C); `scripts/Universal/` and
+components, `developer_mode` and the reference-transcript tools; v0.9.0 P01-C); `scripts/` as the application's root (v0.9.0
+P04), `scripts/Universal/` and
 `scripts/verify.py`; a four-document contract and the exact-four tests; `pythonw.exe` launching; the macOS-only `0.8.0+macos.1` tag (it shipped
 inside v0.8.1); per-version sections of the old Briefing; the pip-era package lists (`scripts/requirements.txt`, the two v0.8.1 hash locks and their
 generator, the Qwen3 and OmniVoice reference lists) and the v3 optional-setup groundwork (v0.8.2 Phase 6). Release lineage: v0.6.6 (2026-09-30), v0.7.0 (2026-11-02), v0.7.2, v0.7.3

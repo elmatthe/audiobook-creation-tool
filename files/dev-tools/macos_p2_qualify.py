@@ -57,7 +57,7 @@ import numpy as np
 
 ROOT = Path.cwd()
 SCRIPTS = ROOT / "src"
-sys.path[:0] = [str(SCRIPTS), str(ROOT)]
+sys.path[:0] = [str(SCRIPTS)]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 EDGE = ["en-US-SteffanNeural", "en-US-AndrewNeural", "en-US-AriaNeural", "en-US-AvaNeural", "en-US-JennyNeural"]
@@ -157,7 +157,7 @@ def write(path: Path, data) -> None:
 # --------------------------------------------------------------------------- texts
 def texts() -> dict:
     import omnivoice_p4_acceptance as p4  # tracks A and B of v0.8.0, read from the tracked sources verbatim
-    from scripts.tts import quality_corpus
+    import quality_corpus
 
     return {"A": p4.track_a_source(), "B": p4.track_b_source(p4.track_b_items()),
             "C": quality_corpus.SUSTAINED_NARRATION.text}
@@ -782,7 +782,7 @@ class EdgeRecorder:
 
 def edge_sources(folder: Path, count: int, chars: int = 600) -> list[Path]:
     """Bounded inputs: ``count`` files of about ``chars`` characters of the quality corpus, each distinct."""
-    from scripts.tts import quality_corpus
+    import quality_corpus
 
     sentences = re.split(r"(?<=[.!?])\s+", quality_corpus.LONGER_STRESS.text.replace("\n\n", " "))
     folder.mkdir(parents=True, exist_ok=True)

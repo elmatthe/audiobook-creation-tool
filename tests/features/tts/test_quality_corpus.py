@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 
-from scripts.tts import quality_corpus as qc
+import quality_corpus as qc
 from act.features.tts.edge.batch_convert import CHUNK_TARGET
 from act.features.tts.engines.omnivoice.synth import OMNIVOICE_MAX_CHUNK_CHARS
 

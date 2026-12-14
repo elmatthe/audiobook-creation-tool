@@ -7531,7 +7531,7 @@
           ]
         },
         {
-          "path": "scripts/tts/quality_corpus.py",
+          "path": "files/dev-tools/quality_corpus.py",
           "symbols": [
             "CorpusItem",
             "get_item",
@@ -21101,7 +21101,7 @@
         "Every process entry runs as a script file and begins with the one script-entry prologue of src/act/__main__.py, statement for statement (source_probe.PROCESS_ENTRIES lists them): it finds src/ from its own file (the nearest enclosing folder act that is a package inside a folder src; no fixed parent count, never the working directory, PYTHONPATH, the shell, an installed package, a .pth file or another copy), puts it first on sys.path, drops every path inside the package, imports act and refuses (exit status 1, a message) a file outside such a package or an act that is not that copy's own",
         "It works under -I and -B (kept for every worker), in an interpreter that has no act installed, on this copy's managed Python with no env/ and no site at all, from any working directory and with a conflicting PYTHONPATH or a decoy act in the working directory; the prologue writes, spawns, connects and removes nothing",
         "The desktop launchers use the managed interpreter to start the bootstrap entry, which starts src/act/__main__.py on the base interpreter. Running python -m act from src/ delegates to the same GUI implementation. The legacy packager refuses the relocated source layout until P04-E",
-        "The verification gate treats src/act as application source beside scripts/: the whole-tree production guards (no bare FFmpeg, removed dependencies, syntax) read both trees (source_probe.production_python_files), the inventory requires every src/act file to be named by a feature, and changed routing follows act.* imports, routes a mapped module to its feature tests and reports an unmapped or unparsed one as a gap"
+        "The verification gate treats src/act as the application source (no tracked file remains under scripts/): the whole-tree production guards (no bare FFmpeg, removed dependencies, syntax) read it (source_probe.production_python_files), the inventory requires every src/act file to be named by a feature, and changed routing follows act.* imports, routes a mapped module to its feature tests and reports an unmapped or unparsed one as a gap"
       ],
       "selection": [
         "tests/runtime/test_process_entry_contract.py",
@@ -29152,15 +29152,15 @@
         }
       ],
       "contracts": [
-        "The archive holds only the platform launcher, README.md, config.toml, LICENSE (the complete, unmodified GNU GPL v3 text), env/pyproject.toml and env/uv.lock (the base project uv syncs, byte for byte), the commit's scripts/ tree and exactly the 12 named reference WAVs from files/Cloned-Voice-Uploads (six per cloned engine, each in its own engine folder)",
+        "The archive holds only the platform launcher, README.md, files/config/config.toml, LICENSE (the complete, unmodified GNU GPL v3 text), env/pyproject.toml and env/uv.lock (the base project uv syncs, byte for byte), the engine projects under env/projects/ and the commit's src/act/ tree, which holds the six OmniVoice reference WAVs (src/act/resources/voices/omnivoice/)",
         "Developer-only entry points, the verification gate, development trees, environments, caches and runtime data never ship",
         "A build refuses uncommitted changes in the packaged scope, checks every member of each finished archive against the commit, and publishes nothing but a complete candidate folder",
         "The ordinary build produces the Windows and macOS archives (one shared source since v0.8.1)",
         "Every root file the packager names must be tracked by git; an untracked or missing LICENSE refuses the build, and the shipped LICENSE is the canonical GPL-3.0 text byte for byte (SHA-256 pinned)",
         "v0.8.2 Phase 5A: each engine's own uv project (OmniVoice's since Phase 5B; since v0.9.0 P03-A both are env/projects/<engine>/, not beside the engine's code) ships byte for byte; a missing or untracked one refuses the build; .venv-engines and every engine environment never ship.",
         "v0.8.2 Phase 7: one exact commit, resolved once, is packaged: every member is that commit's Git blob, never a working-tree file, time or mode, so a CRLF checkout and an LF checkout package the same bytes; the one transformation is the checkout form .gitattributes declares for batch files (*.bat, *.cmd text eol=crlf), and a commit whose .gitattributes stops declaring it is refused",
-        "v0.8.2 Phase 7: archives are deterministic: fixed member order (root files, launcher, references, then scripts/ in Git's order), one fixed timestamp (1980-02-01), Unix modes 0755 for the launchers and Git-executable files and 0644 otherwise, DEFLATE level 9, UTF-8 names, no directory entries, extra fields or comment; the same commit on the same Python and zlib gives byte-identical archives, and a commit that changes nothing packaged gives the same bytes",
-        "v0.8.2 Phase 7: a committed link, submodule, unsafe, traversing, reserved or case-colliding member name, a missing required file, lock or version, and anything committed under scripts/ that must never ship (environments, bytecode, binaries, nested archives, folder metadata) stop the build; untracked files never ship and never stop it",
+        "v0.8.2 Phase 7: archives are deterministic: fixed member order (root files, the configuration, the projects, the launcher, then src/act/ in Git's order), one fixed timestamp (1980-02-01), Unix modes 0755 for the launchers and Git-executable files and 0644 otherwise, DEFLATE level 9, UTF-8 names, no directory entries, extra fields or comment; the same commit on the same Python and zlib gives byte-identical archives, and a commit that changes nothing packaged gives the same bytes",
+        "v0.8.2 Phase 7: a committed link, submodule, unsafe, traversing, reserved or case-colliding member name, a missing required file, lock or version, and anything committed under src/act/ that must never ship (environments, bytecode, binaries, nested archives, folder metadata) stop the build; untracked files never ship and never stop it",
         "v0.8.2 Phase 7: a build writes into dist/candidates/.building-*, checks both archives, writes manifest.json (commit, tree, version, names, sizes, SHA-256, member counts, ZIP settings, toolchain) and renames the folder to dist/candidates/<tag>-<commit[:12]> in one step; an ordinary failure removes its own folder, an interrupted run leaves only a .building-* folder that is never a candidate, and an existing candidate is never replaced",
         "v0.8.2 Phase 7: promote checks a candidate's listing, manifest, sizes and SHA-256 (and, when given, its commit) and renames the whole folder to dist/AudiobookTool-<tag>/ in one step: both archives or neither, exactly the qualified bytes; an existing release folder or same-version archive refuses it, an interrupted promotion leaves the candidate complete, a file appearing meanwhile is reported and never deleted, and nothing else in dist/ is touched",
         "v0.8.2 Phase 7: a GitHub source ZIP (git archive) carries every runtime file and no .git; the application finds its own folder from where it was extracted, and no application module runs Git",
@@ -29441,7 +29441,7 @@
         }
       ],
       "contracts": [
-        "Run without its scripts/ folder beside it (Gatekeeper App Translocation or a copied .command), it explains how to move the folder and keeps the window open",
+        "Run without its src/ folder beside it (Gatekeeper App Translocation or a copied .command), it explains how to move the folder and keeps the window open",
         "With an executable .venv/bin/python it runs --launch-only in the foreground; exit 3 takes the repair route and a present but unrunnable interpreter is also repaired, including a .venv/bin/python link left dangling by a moved or copied folder (v0.8.2 Phase 4 macOS acceptance)",
         "First run and repair run stage 0 (bootstrap_host_macos.sh, bash 3.2), which proves or, with consent, downloads the app's own Python, and setup then runs on that interpreter only: no Python on PATH, no Homebrew, no login password and no headless fallback (v0.8.x P1A, D1/D2)",
         "After a successful launch a detached helper closes the Terminal window without the 'terminate running processes' prompt",

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+REPO_ROOT = Path(__file__).resolve().parents[2]
 PYPROJECT = Path(__file__).resolve().parents[2] / "env" / "pyproject.toml"
 UV_LOCK = Path(__file__).resolve().parents[2] / "env" / "uv.lock"
 PINNED = "7.3.1"
@@ -46,7 +46,7 @@ def test_the_edge_tts_api_act_calls_is_still_there():
 
 
 def test_the_production_callers_use_only_that_api():
-    repo = SCRIPTS.parent
+    repo = REPO_ROOT
     calls = []
     for relative in ("src/act/features/tts/edge/batch_convert.py", "src/act/features/tts/edge/epub2tts_edge.py", "files/dev-tools/generate_voice_samples.py"):
         calls += re.findall(r"edge_tts\.(\w+)", (repo / relative).read_text(encoding="utf-8"))

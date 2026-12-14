@@ -35,7 +35,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-sys.path[:0] = [str(HERE), str(REPO / "src"), str(REPO)]  # HERE: generate_voice_samples (v0.9.0 P04-E)
+sys.path[:0] = [str(HERE), str(REPO / "src")]  # HERE: generate_voice_samples and quality_corpus
 
 import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
@@ -46,7 +46,7 @@ from act.runtime.process import subprocess_utils  # noqa: E402
 import generate_voice_samples as gvs  # noqa: E402
 from act.features.tts.engines.omnivoice import runtime as ov  # noqa: E402
 from act.features.tts.engines.omnivoice import synth as osy  # noqa: E402
-from scripts.tts import quality_corpus  # noqa: E402
+import quality_corpus  # noqa: E402
 from act.features.tts.speech import classes  # noqa: E402
 from act.features.tts.speech.normalize import ruleset_fingerprint  # noqa: E402
 from act.features.tts.speech.pipeline import prepare  # noqa: E402

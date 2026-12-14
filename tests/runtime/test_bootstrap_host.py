@@ -35,7 +35,6 @@ TEXT = SCRIPT.read_text(encoding="ascii")  # Windows PowerShell 5.1 reads a BOM-
 CMD = FALLBACK.read_text(encoding="ascii")
 LAUNCH = LAUNCHER.read_text(encoding="ascii")
 
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from act.runtime.env import uv as uv_runner  # noqa: E402  (standard library only)
 
 PINS = uv_runner.WINDOWS

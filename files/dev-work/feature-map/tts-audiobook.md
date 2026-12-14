@@ -13,9 +13,9 @@ engines' own output appear in Activity. Each run writes into its own numbered fo
 an added folder is narrated by the Edge chunked route and mirrors its folder. Kokoro and (v0.8.0)
 OmniVoice voices use the same run, queue and output rules, with their own synthesis (described in the tts-engines section). The panel lives in
 `src/act/features/tts/panel.py` (`TtsPanel`, `_RunContext`, `RunPublisher`); the Edge routes in
-`scripts/tts/epub2tts_edge/` and `src/act/features/tts/edge/batch_convert.py`; run safety in `publication.py`, `worker_limits.py`,
+`src/act/features/tts/edge/` and `src/act/features/tts/edge/batch_convert.py`; run safety in `publication.py`, `worker_limits.py`,
 `disk_assembly.py`, `ffmpeg_watch.py`, `edge_requests.py` and `edge_failures.py`; naming in `output_names.py`; text in
-`pdf_extractor.py` and `scripts/tts/speech/`; the voice list in `voice_registry.py`.
+`pdf_extractor.py` and `src/act/features/tts/speech/`; the voice list in `voice_registry.py`.
 
 ### Import PDF and TXT sources into the one queue
 `ACT.TTS.IMPORT`
@@ -639,7 +639,7 @@ The engines live in `src/act/features/tts/engines/kokoro.py` and `omnivoice_synt
   `src/act/runtime/engines.py`, offered on every supported platform (`registry.PLATFORMS`; the per-engine platform
   list went in P01-E). The policy's engine list and names, the voice registry's backends, the setup components and
   first-run choices, the local engine host's names, the environment places and the packager's excluded folders are
-  derived from it. Adding or removing an engine is one definition there plus its own modules (`scripts/tts/README.md`).
+  derived from it. Adding or removing an engine is one definition there plus its own modules (`md-instructions/Briefing.md`, Developer workflows).
 - **The same set on every platform:** the same 20 `(backend, voice_id)` identities, the 6 recordings, their transcripts,
   the 14 previews, the manifests and every pin.
 - **Differences:** first-run setup shows the same two choices on both platforms (Kokoro, checked; OmniVoice,

@@ -92,7 +92,7 @@ from test_import_coordination import (  # noqa: E402
 from test_import_traversal import snapshot_tree, touch  # noqa: E402
 from test_importing import make_config  # noqa: E402
 import tk_gate  # noqa: E402
-from source_probe import application_python_files, production_python_files  # noqa: E402
+from source_probe import RETAINED_SCRIPT_SOURCES, application_python_files, production_python_files  # noqa: E402
 
 #: Every wait in this file is bounded so a deadlock fails rather than hangs. It is
 #: never used to *create* a race.
@@ -2511,9 +2511,9 @@ HARNESS = Path(__file__).resolve().parents[1] / "support" / "manual_plan3_harnes
 def test_the_harness_exists_in_the_developer_tree_only():
     assert HARNESS.is_file()
     repo = Path(__file__).resolve().parent.parent.parent
-    for shipped in (repo / "scripts", repo / "src"):  # P04-B/C: the application moved to src; scripts/ keeps release tools
-        assert not (shipped / "manual_plan3_harness.py").exists()
-        assert not any(path.name == HARNESS.name for path in shipped.rglob("*.py"))
+    shipped = repo / "src"  # the one tree that ships
+    assert not (shipped / "manual_plan3_harness.py").exists()
+    assert not any(path.name == HARNESS.name for path in shipped.rglob("*.py"))
 
 
 def test_the_harness_is_not_collected_as_a_test():
@@ -2580,8 +2580,8 @@ def test_the_harness_writes_only_inside_the_root_it_generated():
 
 
 def test_the_harness_is_reachable_from_no_production_entry_point():
-    universal = Path(__file__).resolve().parent.parent.parent / "scripts"
-    for path in production_python_files(universal):  # both trees while P04 moves the source
+    source = Path(__file__).resolve().parent.parent.parent / "src"
+    for path in [*production_python_files(source), *RETAINED_SCRIPT_SOURCES]:
         assert "manual_plan3_harness" not in path.read_text(encoding="utf-8"), path
 
 

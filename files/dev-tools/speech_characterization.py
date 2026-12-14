@@ -46,8 +46,9 @@ def import_root() -> Path:
 
 
 def _ensure_importable() -> None:
-    if str(REPO_ROOT) not in sys.path:
-        sys.path.insert(1, str(REPO_ROOT))
+    tools = str(Path(__file__).resolve().parent)  # the QA corpus beside this tool
+    if tools not in sys.path:
+        sys.path.append(tools)
     root = str(import_root())
     if root not in sys.path:
         sys.path.insert(0, root)
@@ -119,7 +120,7 @@ PDF_PAGE = (
 def corpus() -> dict[str, str]:
     """Name -> text for every characterization input (decoded text; files add a BOM where noted)."""
     _ensure_importable()
-    from scripts.tts import quality_corpus as qc
+    import quality_corpus as qc
 
     inputs = {
         "structure": STRUCTURE,

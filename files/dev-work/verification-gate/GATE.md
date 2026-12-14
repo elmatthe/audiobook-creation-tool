@@ -275,7 +275,7 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
   `files/runtime-data/uv/python` (the place before v0.9.0 P03-B) with the **dev** profile: `python src/act/runtime/bootstrap/__main__.py --profile dev` (`scripts/shared/bootstrap.py` before P04-B/C) records the
   choice (it is never inferred from pytest) and every later sync keeps it. The gate's one pytest pin is the `dev` dependency
   group of the base `env/pyproject.toml` (`verify.py` `_pinned_pytest`, the interpreter preflight). Since v0.8.2 Phase 5C the
-  `deps` check holds every uv project (the root and each registered engine's under `scripts/tts/engines/`) to exact pins and
+  `deps` check holds every uv project (the base's in `env/` and each registered engine's under `env/projects/`) to exact pins and
   runs `uv lock --check --offline` through the copy's own uv. Since v0.9.0 P04-E3 those uv processes get a fresh, empty
   private cache inside the check's own uv operation folder (`env/uv/t/<id>/cache`, removed with it; a killed check's is
   cleared like any gone operation's), never the copy's package cache `env/cache/uv`: on an interpreter-cache miss (after
@@ -285,7 +285,7 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
   declares itself a synthetic gate fixture (`helpers/routine_context.py`), which has no uv, reports the check as not run;
   a real checkout always runs it. The frozen v0.8.1 requirement files are retired; `tests/runtime/test_dependency_locks.py`
   pins each project's qualified set (count and digest per platform) and the app's own lock reader against an independent
-  walk. The workflow for changing a package is in `scripts/README.md`. Since 5C this checkout's `.venv` carries no Kokoro and since 5D
+  walk. The workflow for changing a package is in `md-instructions/Briefing.md` (§4, Developer workflows). Since 5C this checkout's `.venv` carries no Kokoro and since 5D
   no Chatterbox Turbo (re-sync with `--profile dev` after a lock change). (Chatterbox Turbo, its engine project and its real-wheel
   contract tests were removed in v0.9.0 P01-D.) `C:\ACT-Dev` was migrated through the repair transaction on
   2026-11-27 (Handoff, Phase 4). macOS (Phase 4 macOS acceptance): a new uv dev environment

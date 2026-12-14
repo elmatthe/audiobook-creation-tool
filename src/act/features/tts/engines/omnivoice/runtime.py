@@ -496,7 +496,7 @@ HARDWARE_DISCLOSURE = (
 #: CPU). Never a promise for another Mac.
 MAC_HARDWARE_DISCLOSURE = (
     "On a Mac, OmniVoice needs Apple Silicon (M1 or later). It runs on the Mac's GPU (Metal, float32), or on its "
-    "processor (float32) if you choose that in config.toml ([tts] omnivoice_device = \"cpu\"); it never switches "
+    "processor (float32) if you choose that in files/config/config.toml ([tts] omnivoice_device = \"cpu\"); it never switches "
     "between them on its own. It was qualified on one Mac, an Apple M4 Pro with 24 GB of memory: narration took about "
     "0.9 to 1.2 times as long as the audio on the GPU (using up to about 10 GB of memory) and about 1.3 to 1.7 times "
     "as long on the processor (about 4.5 GB). Its speed and memory use on other Macs are not promised.")
@@ -633,7 +633,7 @@ MAC_NO_GPU_MESSAGE = ("The OmniVoice voices need a Mac with Apple Silicon (M1 or
 #: The engine found the Mac's GPU unusable when it was asked to run there. Never answered by a silent switch to the CPU.
 MPS_UNAVAILABLE_MESSAGE = ("PyTorch reports that this Mac's GPU (Metal) cannot be used right now, so OmniVoice did not "
                            "start; it never moves to the processor on its own. Restart the Mac and try again, or choose "
-                           "the processor for OmniVoice in config.toml ([tts] omnivoice_device = \"cpu\"). Every other "
+                           "the processor for OmniVoice in files/config/config.toml ([tts] omnivoice_device = \"cpu\"). Every other "
                            "voice is unaffected.")
 
 
@@ -695,7 +695,7 @@ def device_policy(*, system: Optional[str] = None, choice: Optional[str] = None)
     device, source = (choice, "caller") if choice is not None else configured_mac_device()
     if device not in MAC_DEVICES:
         raise OmniVoiceUnavailable(f"OmniVoice on a Mac runs only on {' or '.join(MAC_DEVICES)} (float32), not "
-                                   f"{device!r}. Check [tts] omnivoice_device in config.toml.")
+                                   f"{device!r}. Check [tts] omnivoice_device in files/config/config.toml.")
     return DevicePolicy(device, MAC_DTYPE, source)
 INSTALL_ACTION = "Install it from the app's optional voice setup (Install & Continue)"
 NOT_INSTALLED_MESSAGE = ("The OmniVoice voice engine is not installed on this computer. " + INSTALL_ACTION

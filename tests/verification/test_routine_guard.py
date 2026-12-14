@@ -64,7 +64,7 @@ def test_the_guard_marks_children_scrubs_opt_ins_and_fails_a_swallowed_refusal(t
     junit = tmp_path / "inner.xml"
     env = {key: value for key, value in os.environ.items() if not key.startswith(("PYTEST_", "ACT_VERIFY_"))}
     env.update(ACT_KOKORO_REAL="1", ACT_P2_EVIDENCE=str(tmp_path / "x"), ACT_TEST_REPO=str(REPO_ROOT),
-               PYTHONPATH=os.pathsep.join([str(REPO_ROOT / "tests"), str(REPO_ROOT / "tests" / "support"), str(REPO_ROOT / "scripts")]))
+               PYTHONPATH=os.pathsep.join([str(REPO_ROOT / "tests"), str(REPO_ROOT / "tests" / "support")]))
     result = subprocess.run([sys.executable, "-m", "pytest", "-p", "conftest", str(inner), "-q", "-p", "no:cacheprovider",
                              f"--basetemp={tmp_path / 'bt'}", f"--junitxml={junit}"],
                             cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=300)
@@ -105,7 +105,7 @@ def test_a_granted_session_keeps_its_grant_to_itself_and_no_child_inherits_it(tm
     probe = tmp_path / "probe.json"
     env = {key: value for key, value in os.environ.items() if not key.startswith(("PYTEST_", "ACT_VERIFY_"))}
     env.update(ACT_VERIFY_GRANTED_EFFECTS="scaling", GRANT_PROBE_OUT=str(probe),
-               PYTHONPATH=os.pathsep.join([str(REPO_ROOT / "tests"), str(REPO_ROOT / "tests" / "support"), str(REPO_ROOT / "scripts")]))
+               PYTHONPATH=os.pathsep.join([str(REPO_ROOT / "tests"), str(REPO_ROOT / "tests" / "support")]))
     result = subprocess.run([sys.executable, "-m", "pytest", "-p", "conftest", str(inner), "-q", "-p", "no:cacheprovider",
                              f"--basetemp={tmp_path / 'bt'}"], cwd=REPO_ROOT, env=env, capture_output=True, text=True,
                             timeout=300)
@@ -566,7 +566,7 @@ def _nested_session(tmp_path: Path, source: str, *, grant: str | None, holder: s
     env = _bare_env()
     env.update({context.CONTEXT_ENV: context.ROUTINE, context.ROOT_ENV: str(tree), "STAND_IN": str(stand_in),
                 "CONTEXT_FILE": str(effects.CONTEXT_PATH), "PROBE_DIR": str(probes),
-                "PYTHONPATH": os.pathsep.join([str(REPO_ROOT / "tests"), str(REPO_ROOT / "tests" / "support"), str(REPO_ROOT / "scripts")])})
+                "PYTHONPATH": os.pathsep.join([str(REPO_ROOT / "tests"), str(REPO_ROOT / "tests" / "support")])})
     if grant is not None:
         env[effects.GRANTED_ENV] = grant
     if holder is not None:

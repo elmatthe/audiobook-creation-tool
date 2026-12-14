@@ -31,6 +31,16 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P04-F1 transitional cleanup (2026-12-14).** Decisions: 2026-12-14 "v0.9.0 P04-F1".
+
+**Changed**
+- OmniVoice's messages about choosing the processor or the GPU on a Mac, and the setup plan's note, now name the settings
+  file where it is: `files/config/config.toml`.
+
+**Developers**
+- No tracked file remains under `scripts/`. The speech QA corpus is `files/dev-tools/quality_corpus.py`; the developer
+  guidance from the old READMEs is in `Briefing.md` §4.
+
 **D-90-1-R4 Windows closeout and pre-migration baseline (2026-12-09).** Decisions: 2026-12-09 "v0.9.0 D-90-1-R4".
 
 **Developers**

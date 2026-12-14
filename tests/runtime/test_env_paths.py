@@ -148,8 +148,8 @@ def test_only_the_authority_spells_these_places():
              # v0.9.0 P03-B: the managed tooling
              "env/python", "env/uv", "env/cache", "env/cache/uv", "env/cache/mirror", "env/uv/t", "env/uv/home"}
     spelling = {}
-    # P04-B/C: the application's source is the package under src/ plus the modules still kept under scripts/ (the
-    # same files the scan covered when everything was under scripts/). ``scripts/tts/engines`` stays the retired
+    # P04-B/C: the application's source is the package under src/ plus the three developer sources in files/dev-tools/
+    # (the same files the scan covered when everything was under scripts/). ``scripts/tts/engines`` stays the retired
     # spelling of the engine projects' place; they now live under ``env/projects/``.
     for path in [*source_probe.application_python_files(), *source_probe.RETAINED_SCRIPT_SOURCES]:
         found = {node.value for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))

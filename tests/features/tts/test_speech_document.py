@@ -90,7 +90,7 @@ def random_documents(count: int = 300, seed: int = 20260420) -> list[str]:
 
 
 def quality_corpus_texts() -> list[str]:
-    from scripts.tts import quality_corpus
+    import quality_corpus
 
     items = list(quality_corpus.ALL_ITEMS)
     texts = [item.text for item in items]

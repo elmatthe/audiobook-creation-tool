@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from act.core import config as shared_config
-from scripts.tts import quality_corpus as qc
+import quality_corpus as qc
 from act.features.tts.speech import classes, profiles
 from act.features.tts.speech.glossary import ENGINE_IDS
 from act.features.tts.speech.pipeline import OFF, SETTING_V1, build_snapshot, prepare

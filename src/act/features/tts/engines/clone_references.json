@@ -1,6 +1,6 @@
 {
  "schema_version": 1,
- "note": "The 6 bundled clone references, OmniVoice's, each in files/Cloned-Voice-Uploads/<file> (owner decision 2026-11-13; Qwen3-TTS's six were removed with that engine in v0.9.0 P01-C and Chatterbox Turbo's six in P01-D). OmniVoice: new owner-curated recordings used whole; the owner-written text is the clone prompt's reference text.",
+ "note": "The 6 bundled clone references, OmniVoice's, each in src/act/resources/voices/<file> (owner decision 2026-11-13; Qwen3-TTS's six were removed with that engine in v0.9.0 P01-C and Chatterbox Turbo's six in P01-D). OmniVoice: new owner-curated recordings used whole; the owner-written text is the clone prompt's reference text.",
  "entries": [
   {
    "backend": "omnivoice",

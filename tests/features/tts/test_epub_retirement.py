@@ -37,15 +37,15 @@ from source_probe import production_python_files  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[3]
 UNIVERSAL = REPO_ROOT / "src"
 TTS = UNIVERSAL / "act/features/tts"
-#: The two developer TTS sources the guards also read: the voice-sample tool (files/dev-tools/ since v0.9.0 P04-E,
-#: scripts/tts/ before; its guard id keeps the pre-move ``tts/`` name) and the QA corpus (still scripts/tts/).
-DEV_TTS_SOURCES = {REPO_ROOT / "files/dev-tools/generate_voice_samples.py", REPO_ROOT / "scripts/tts/quality_corpus.py"}
+#: The two developer TTS sources the guards also read, both in files/dev-tools/ (scripts/tts/ before): the voice-sample
+#: tool (since v0.9.0 P04-E) and the QA corpus (since P04-F1). Their guard ids keep the pre-move ``tts/`` names.
+DEV_TTS_SOURCES = {REPO_ROOT / "files/dev-tools/generate_voice_samples.py", REPO_ROOT / "files/dev-tools/quality_corpus.py"}
 
 
 def guarded_source(relative):
-    if relative == "tts/generate_voice_samples.py":
-        return REPO_ROOT / "files/dev-tools/generate_voice_samples.py"
-    return (REPO_ROOT / "scripts" if relative.startswith("tts/") else UNIVERSAL) / relative
+    if relative.startswith("tts/"):
+        return REPO_ROOT / "files/dev-tools" / relative.removeprefix("tts/")
+    return UNIVERSAL / relative
 
 #: The packager's folder (scripts/shared/ until v0.9.0 P04-E).
 DEV_TOOLS = REPO_ROOT / "files/dev-tools"
@@ -56,7 +56,7 @@ PROJECTS = (REPO_ROOT / "env" / "pyproject.toml", *sorted((REPO_ROOT / "env" / "
 README = REPO_ROOT / "README.md"
 
 #: Every production file Phase 5 touched or had to reason about. The guards below
-#: run over exactly these; nothing outside ``scripts/`` is ever scanned for the word.
+#: run over exactly these; apart from the two developer sources above, only ``src/`` is scanned for the word.
 PRODUCTION_TTS_SOURCES = (
     "act/features/tts/engines/__init__.py",
     "act/runtime/engines.py",
@@ -948,7 +948,7 @@ def test_the_production_guard_list_covers_every_production_tts_module():
 
 
 def test_every_guarded_path_is_production_source_and_nothing_else():
-    """The guards' scope, stated as data: only ``scripts/`` files are ever scanned.
+    """The guards' scope, stated as data: ``src/`` files and the two developer TTS sources, nothing else.
 
     This is what stops a bare repository-wide substring prohibition creeping in.
     Optional local archives, append-only history and release-history notes may

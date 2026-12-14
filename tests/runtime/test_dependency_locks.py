@@ -9,7 +9,7 @@ installed from its lock; the parity they proved is in the history (the parity te
   ``packaging``'s own marker evaluation and wheel-tag order, the way an installer reads a lock -- is pinned by count and
   by a digest of every (name, version, file, SHA-256). Those are the v0.8.1 sets. A re-lock that moved anything fails
   here before it could reach an installer; a deliberate dependency update (the developer workflow in
-  ``scripts/tts/README.md``) measures and records the new set in the same reviewed change.
+  ``md-instructions/Briefing.md``) measures and records the new set in the same reviewed change.
 * **The application's own reader.** ``act.runtime.env.engine_env.locked_artifacts`` (standard library only: the judgement of an
   earlier engine and the download figures run before any package exists) must read every engine lock exactly as the
   independent walk does, and must refuse what it does not understand.

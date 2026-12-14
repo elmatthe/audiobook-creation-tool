@@ -27,7 +27,6 @@ import test_ffmpeg_runtime_trust as ffmpeg_guards
 from source_probe import application_packages, application_python_files, production_python_files
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-SCRIPTS = REPO_ROOT / "scripts"
 
 BARE_FFMPEG = "import subprocess\nsubprocess.run(['ffmpeg', '-i', 'in.mp3', 'out.wav'])\n"
 CLEAN = "VALUE = 1\n"
@@ -65,20 +64,21 @@ def test_every_tracked_application_module_is_covered_on_the_real_tree():
     assert {"src/act/app/launcher.py", "src/act/features/tts/engines/omnivoice/worker.py"} <= covered
 
 
-def test_an_unregistered_tracked_top_level_folder_of_scripts_fails_until_it_is_registered(monkeypatch):
-    """A new production folder cannot silently escape review: it has to be added to APPLICATION_PACKAGES on purpose."""
-    monkeypatch.setattr(source_probe, "APPLICATION_PACKAGES", ("shared", "tts"))
-    with pytest.raises(AssertionError, match="artwork"):
-        test_every_tracked_top_level_folder_of_scripts_is_an_application_package()
+def test_a_file_tracked_under_scripts_again_is_reported(monkeypatch):
+    """The control for the check below: it fails on the listing Git would give for a returned file."""
+    listing = subprocess.CompletedProcess([], 0, stdout="scripts/dev_helpers/check.py\n", stderr="")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: listing)
+    with pytest.raises(AssertionError, match="dev_helpers"):
+        test_nothing_is_tracked_under_the_retired_scripts_folder()
 
 
-def test_every_tracked_top_level_folder_of_scripts_is_an_application_package():
+def test_nothing_is_tracked_under_the_retired_scripts_folder():
+    """v0.9.0 P04-F1: production is src/act and developer tools are files/dev-tools; no tracked file returns to scripts/."""
     result = subprocess.run(["git", "ls-files", "--", "scripts"], cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8")
     if result.returncode != 0:
         pytest.skip("not a git checkout")
-    folders = {p.split("/")[1] for p in result.stdout.split("\n") if p.count("/") >= 2}
-    registered = set(source_probe.APPLICATION_PACKAGES)
-    assert folders <= registered, f"register the new production folder(s) in source_probe.APPLICATION_PACKAGES: {sorted(folders - registered)}"
+    tracked = result.stdout.split()
+    assert tracked == [], f"tracked under the retired scripts/ folder: {tracked}"
 
 
 def test_nested_packages_are_covered_and_unregistered_folders_and_local_files_are_not(tmp_path):
@@ -195,9 +195,8 @@ def test_every_package_module_is_covered_and_the_package_keeps_its_approved_layo
     listed = [line for line in result.stdout.split("\n") if line]
     assert {"src/act/__init__.py", "src/act/__main__.py"} <= set(listed)
     assert package_layout_problems(listed) == []
-    covered = relative(production_python_files(SCRIPTS), REPO_ROOT)
+    covered = relative(production_python_files(REPO_ROOT / "src"), REPO_ROOT)
     assert {path for path in listed if path.endswith(".py")} <= covered
-    assert relative(application_python_files(SCRIPTS), SCRIPTS) <= {p.removeprefix("scripts/") for p in covered}
 
 
 @pytest.mark.parametrize("path, words", [
@@ -255,7 +254,7 @@ def test_a_package_module_meets_the_same_guards_as_a_scripts_module(monkeypatch,
 #: Scans that are broad ON PURPOSE: they inspect the whole shipped tree or a single package, or prove a file is absent.
 DELIBERATELY_BROAD = {
     "test_epub_retirement.py": 2,         # TTS.rglob: one package; tests/: the suite's own modules (P04-D: no longer flat)
-    "test_job_ui.py": 1,                  # the developer harness must be absent from the whole scripts tree
+    "test_job_ui.py": 1,                  # the developer harness must be absent from the whole shipped tree (src/)
     "test_plan3_boundaries.py": 1,        # same, by name
     "test_plan6_boundaries.py": 1,        # the adapter module exists somewhere under scripts
 }

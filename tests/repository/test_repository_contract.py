@@ -27,7 +27,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 from gate_locator import GATE_PATH, load_gate  # noqa: E402
-from source_probe import application_python_files, production_python_files  # noqa: E402
+from source_probe import RETAINED_SCRIPT_SOURCES, application_python_files, production_python_files  # noqa: E402
 MD_DIR = REPO_ROOT / "md-instructions"
 
 CANONICAL_DOCS = ("Briefing.md", "Changelog.md", "Decisions.md", "Feature-Map.md", "Handoff.md")
@@ -340,7 +340,7 @@ def test_config_template_toml_is_not_the_projects_config():
     verify = load_verify()
     assert verify.CONFIG_FILE.name == "config.toml"
     maintenance_module = REPO_ROOT / "src" / "act" / "runtime" / "maintenance" / "maintenance.py"
-    for path in production_python_files(REPO_ROOT / "scripts"):  # P04-B/C: scripts/ and src/act
+    for path in [*production_python_files(REPO_ROOT / "src"), *RETAINED_SCRIPT_SOURCES]:
         text = path.read_text(encoding="utf-8")
         if path == maintenance_module:
             continue

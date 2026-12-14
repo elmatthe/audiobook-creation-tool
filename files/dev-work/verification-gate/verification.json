@@ -1098,6 +1098,21 @@
       "scripts/README.md": [
         "tests/repository/test_layout_canary.py"
       ],
+      "scripts/artwork/README.md": [
+        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
+      ],
+      "scripts/m4b/README.md": [
+        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
+      ],
+      "scripts/mp3/README.md": [
+        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
+      ],
+      "scripts/shared/README.md": [
+        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
+      ],
+      "scripts/tts/README.md": [
+        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
+      ],
       "files/dev-tools/macos_p4b_omnivoice_qualify.py": [
         "tests/verification/test_macos_p5h_r1_evidence_tools.py"
       ],
@@ -1178,6 +1193,10 @@
         "tests/runtime/test_engine_policy.py"
       ],
       "scripts/tts/quality_corpus.py": [
+        "tests/features/tts/test_quality_corpus.py",
+        "tests/features/tts/test_speech_document.py"
+      ],
+      "files/dev-tools/quality_corpus.py": [
         "tests/features/tts/test_quality_corpus.py",
         "tests/features/tts/test_speech_document.py"
       ],

@@ -29,7 +29,7 @@ import pytest
 from pydub import AudioSegment
 
 from act.media.ffmpeg import utils as ffmpeg_utils
-from scripts.tts import quality_corpus as qc
+import quality_corpus as qc
 from act.features.tts.edge import epub2tts_edge as engine
 
 

@@ -157,7 +157,7 @@ def _params(voice: str = "af_heart") -> dict:
 def _one_full_chunk() -> str:
     """Prose that prepares and chunks to exactly one chunk of at least 2,900 characters (production's ceiling 3,000)."""
     from act.features.tts.engines import kokoro as ks
-    from scripts.tts.quality_corpus import LONGER_STRESS
+    from quality_corpus import LONGER_STRESS
     from act.features.tts.speech.pipeline import build_snapshot, prepare
     from act.features.tts.speech.profiles import KOKORO
 
@@ -225,7 +225,7 @@ def test_eb1_the_worker_loads_kokoro_on_the_cpu_in_float32_offline_with_the_pinn
 def _texts() -> dict:
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "files" / "dev-tools"))
     import omnivoice_p4_acceptance as p4  # the v0.8.0 tracks A and B, read from the tracked sources verbatim
-    from scripts.tts.quality_corpus import SUSTAINED_NARRATION
+    from quality_corpus import SUSTAINED_NARRATION
 
     return {"A": p4.track_a_source(), "B": p4.track_b_source(p4.track_b_items()), "C": SUSTAINED_NARRATION.text}
 

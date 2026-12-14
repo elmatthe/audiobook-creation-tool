@@ -26,18 +26,19 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 UNIVERSAL = REPO_ROOT / "src"
-# The old whole-tree guards covered these files, which are not application source. v0.9.0 P04-E moved the packager and
-# the voice-sample tool to files/dev-tools/ (scripts/shared/ and scripts/tts/ before); the corpus stays in scripts/tts/.
+# The old whole-tree guards covered these files, which are not application source. They are developer tools in
+# files/dev-tools/: the packager and the voice-sample tool since v0.9.0 P04-E (scripts/shared/ and scripts/tts/ before),
+# the QA corpus since P04-F1 (scripts/tts/ before).
 RETAINED_SCRIPT_SOURCES = (
     REPO_ROOT / "files/dev-tools/release.py",
     REPO_ROOT / "files/dev-tools/generate_voice_samples.py",
-    REPO_ROOT / "scripts/tts/quality_corpus.py",
+    REPO_ROOT / "files/dev-tools/quality_corpus.py",
 )
 #: Each retained source's id, relative to the old scripts/ root, wherever it lives now: guard ids stay what they were.
 _RETAINED_IDS = {
     REPO_ROOT / "files/dev-tools/release.py": "shared/release.py",
     REPO_ROOT / "files/dev-tools/generate_voice_samples.py": "tts/generate_voice_samples.py",
-    REPO_ROOT / "scripts/tts/quality_corpus.py": "tts/quality_corpus.py",
+    REPO_ROOT / "files/dev-tools/quality_corpus.py": "tts/quality_corpus.py",
 }
 
 

@@ -14,14 +14,11 @@ from __future__ import annotations
 import ast
 import builtins
 import hashlib
-import sys
 from pathlib import Path
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
-
 from source_probe import application_python_files  # noqa: E402
 from act.features.tts.engines.omnivoice import runtime as ov  # noqa: E402
 from act.runtime import support as runtime_support

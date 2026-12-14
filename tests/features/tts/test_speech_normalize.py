@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.tts import quality_corpus as qc
+import quality_corpus as qc
 from act.features.tts.speech import classes, integrity, numbers_en as num
 from act.features.tts.speech.classes import Edit, ProtectedSpan
 from act.features.tts.speech.normalize import (EXPAND, GLOSSARY_ONLY, NATIVE, RULESET_VERSION, normalize, resolve_modes,

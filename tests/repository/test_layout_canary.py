@@ -38,7 +38,6 @@ CODE_SUFFIXES = {".py", ".toml", ".bat", ".command", ".txt", ".cfg", ".ini"}
 #: v0.8.2 Phase 6 retired the pip-era package lists that also stood here (requirements.txt and its two hash locks,
 #: qwen3-requirements.txt, qwen3-artifacts.json): the base project is the root pyproject.toml + uv.lock, each engine's
 #: is under tts/engines/.
-TOP_LEVEL_SCRIPTS = {"launcher.py", "README.md"}
 PACKAGES = ("shared", "tts", "mp3", "m4b", "artwork")
 #: Sub-packages whose modules their parent package README also maps (B2 split ``m4b`` by tool).
 README_SUBPACKAGES = {"m4b": ("converter", "maker", "metadata")}
@@ -192,12 +191,9 @@ def test_until_the_move_the_shipped_application_and_its_launchers_never_reach_sr
 # The tracked tree
 # --------------------------------------------------------------------------- #
 def test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level():
-    tracked = git_lines("ls-files", "--", "scripts")
-    assert tracked
-    for path in tracked:
-        top = path.split("/")[1]
-        assert top in TOP_LEVEL_SCRIPTS or top in PACKAGES, f"unexpected tracked path under scripts/: {path}"
-        assert not path.startswith(("scripts/Universal/", "scripts/MacOS/", "scripts/Windows/")), path
+    """The approved top level is now empty: v0.9.0 P04-F1 retired the last tracked files under ``scripts/``. The folder
+    may still exist in a checkout (untracked local tools, ignored caches); Git must hold nothing under it."""
+    assert git_lines("ls-files", "--", "scripts") == []
 
 
 def test_no_tracked_code_or_configuration_file_names_the_old_layout():

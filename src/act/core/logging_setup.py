@@ -3,7 +3,7 @@
 Writes a timestamped log under ``files/runtime-data/logs/`` so a non-technical user can
 attach a log file when reporting a bug. Old session logs are pruned to keep the
 most recent ``logging.max_sessions`` sessions, which is configurable in the
-committed root ``config.toml``.
+committed ``files/config/config.toml``.
 
 **Why the configuration import is inside the function.** ``act.core.config``
 produces diagnostics that callers log, so if this module imported it at module

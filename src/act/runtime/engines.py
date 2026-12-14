@@ -13,8 +13,8 @@ optional-setup choices that install it. The app's scattered engine tables are **
   environment folders and required engine projects.
 
 Adding an engine is one :class:`EngineDefinition` here plus its own modules (installer, worker, synthesis); removing
-one is deleting its definition (``files/tests/test_engine_registry.py`` proves both on a disposable list). The steps
-are in ``scripts/tts/README.md``.
+one is deleting its definition (``tests/runtime/test_engine_registry.py`` proves both on a disposable list). The steps
+are in ``md-instructions/Briefing.md`` (Developer workflows).
 
 Every registered engine is offered on every supported platform (:data:`PLATFORMS`): v0.9.0 P01-E retired the
 per-engine platform list, whose only use was the macOS roster without Chatterbox Turbo (removed in P01-D). What an

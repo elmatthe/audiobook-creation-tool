@@ -1939,7 +1939,7 @@ def test_only_the_five_canonical_documents_keep_their_exact_names():
 
 
 def test_the_new_modules_ship_and_the_new_tests_do_not():
-    """``scripts/`` ships; ``files/`` never does. The split must stay strict."""
+    """``src/act/`` ships; ``files/`` and ``tests/`` never do. The split must stay strict."""
     for name in ALL_PLAN3_MODULES:
         assert (shared_source(name)).is_file()
     for name in ("test_importing.py", "test_job_control.py", "test_plan3_boundaries.py",

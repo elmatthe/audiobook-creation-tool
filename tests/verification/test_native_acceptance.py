@@ -276,7 +276,7 @@ def test_only_the_test_launcher_starts_the_channel_and_nothing_shipped_imports_i
 
     test_only = {"adapters", "journeys", "channel", "app_launcher", "app_session", "native_input", "control_target", "acceptance_runner",
                  "containment"}
-    # P04-B/C: src/act, plus the three tracked files that stayed under scripts/ (the whole tree this guard read before).
+    # P04-B/C: src/act, plus the three developer sources that were under scripts/ (the whole tree this guard read before).
     for path in [*application_python_files(), *RETAINED_SCRIPT_SOURCES]:
         for node in ast.walk(ast.parse(Path(path).read_text(encoding="utf-8"))):
             names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []

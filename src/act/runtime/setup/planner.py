@@ -626,7 +626,7 @@ def _hardware(facts: Facts, context: str) -> dict:
 
 #: macOS P4B: what the plan says about OmniVoice's hardware on a Mac (Windows' line is unchanged).
 OMNIVOICE_MAC_LIMIT = ("OmniVoice on a Mac needs Apple Silicon: it runs on the Mac's GPU, or on its processor if chosen in "
-                       "config.toml; no speed is promised.")
+                       "files/config/config.toml; no speed is promised.")
 #: macOS P4C: a Mac's limits name only the engines it offers (Windows' list is unchanged).
 MAC_LIMITS = [
     "Kokoro needs the app's CPython 3.12, 64-bit (in its own environment).",

@@ -50,7 +50,7 @@ from nltk.tokenize import sent_tokenize
 from act.features.tts.edge import batch_convert
 from act.features.tts.engines import kokoro as kokoro_synth
 from act.features.tts.engines.omnivoice import synth as ovs
-from scripts.tts import quality_corpus as qc
+import quality_corpus as qc
 from act.features.tts.edge.epub2tts_edge import intra_sentence_chunks
 
 

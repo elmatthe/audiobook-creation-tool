@@ -521,7 +521,7 @@ def test_the_state_file_is_local_disposable_and_not_tracked():
     ignored = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
     assert "files/runtime-data/" in ignored
     tracked = REPO_ROOT / "files" / "runtime-data" / ffmpeg_health.HEALTH_STATE_NAME
-    assert "runtime-data" not in {p.name for p in (REPO_ROOT / "scripts").iterdir()}
+    assert "runtime-data" not in {p.name for p in (REPO_ROOT / "src" / "act").iterdir()}
     assert tracked.parent.name == "runtime-data"
 
 

@@ -36,8 +36,11 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]  # <repo>/files/dev-tools/gener
 _SOURCE_ROOT = _REPO_ROOT / "src"
 if str(_SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(_SOURCE_ROOT))
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(1, str(_REPO_ROOT))
+#: This tool's own folder, for the QA corpus beside it (``quality_corpus``). Named for the ``-I`` run, which leaves a
+#: script's folder off the path; appended, so a tool's name never shadows the application.
+_TOOLS_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_DIR not in sys.path:
+    sys.path.append(_TOOLS_DIR)
 
 from act.media.ffmpeg import utils as ffmpeg_utils
 from act.core import paths  # noqa: E402
@@ -292,7 +295,7 @@ def _capture_edge_path_evidence(
 
     from act.features.tts.edge import batch_convert
     from act.features.tts import output_names
-    from scripts.tts import quality_corpus as qc
+    import quality_corpus as qc
     from act.features.tts.edge import runner as edge_runner
 
     item = qc.STRUCTURAL_STRESS_KOKORO_EDGE
@@ -360,7 +363,7 @@ def run_quality_suite(patterns: list[str], log: Callable[[str], None] = print) -
     evidence and stops — no production change, no subjective judgment (P1,
     P6, P12)."""
     from act.features.tts.edge import batch_convert
-    from scripts.tts import quality_corpus as qc
+    import quality_corpus as qc
 
     # A local engine's default logging may print a unicode arrow; a
     # non-UTF-8 Windows console (cp1252) raises UnicodeEncodeError on it
@@ -504,7 +507,7 @@ def final_items_for(voice_id: str) -> tuple:
     """Plan Section 9's workload: every final voice reads the short difficult
     text and the moderate sustained passage; the representative voice of each
     backend also reads the longer stress passage."""
-    from scripts.tts import quality_corpus as qc
+    import quality_corpus as qc
 
     items = (qc.DIFFICULT_SHORT, qc.SUSTAINED_NARRATION)
     if voice_id in FINAL_STRESS_VOICE_IDS:
@@ -746,7 +749,7 @@ def run_final_acceptance(patterns: list[str], log: Callable[[str], None] = print
     through the fully integrated production path, then mechanical validation.
     Returns the artifact rows and any protected-reference problems."""
     from act.core import output_paths
-    from scripts.tts import quality_corpus as qc
+    import quality_corpus as qc
 
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
