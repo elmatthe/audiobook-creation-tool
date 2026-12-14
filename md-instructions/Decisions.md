@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-F2: P04-F1 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); F2's native Windows launch and narration are canonical-checkout evidence, distinct from E6's fresh install; a lapsed Kokoro proof is checked unrecorded before a no-repair launch
 - 2026-12-14 — v0.9.0 P04-F1: P04-E ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); no tracked file remains under `scripts/`; the QA corpus is `files/dev-tools/quality_corpus.py`; historical route keys stay
 - 2026-12-14 — v0.9.0 P04-E7: P04-E6-R1 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); historical release archives stay in place; the first-run tripwire test requires `env/.venv` absent too; the macOS ZIP's base-only fresh installation passed natively; P04-E submitted to planning, not self-accepted; the plan's `dist/` and local-tool moves are not done
 - 2026-12-14 — v0.9.0 P04-E6-R1: P04-E6 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); the Windows-only test defect corrected in the test alone, which asserts the destination each platform reaches; macOS confirmation of the corrected test belongs to E7
@@ -173,6 +174,26 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-F2 Windows native launch and narration from the final layout; P04-F1 accepted with qualifications
+
+**Decision.**
+1. **P04-F1 (recorded from planning).** ACCEPTED WITH QUALIFICATIONS as an intermediate assignment. Overall 40%, P04
+   83.3%; P04-A to E accepted; P04-F implementation and final acceptance pending.
+2. **Two kinds of Windows evidence are kept apart.** E6 shows fresh base installation from a candidate archive. F2 shows
+   launch, the six panels and Edge and Kokoro narration from the canonical installed checkout at `31be7a7`. Neither
+   stands in for the other.
+3. **A lapsed Kokoro proof is checked without recording before a launch that must not repair.** The launcher proves
+   again after 168 h and repairs on failure; where an assignment forbids repair, run the same offline proof first.
+
+**Why.** A launch is normal use, but its self-heal is an engine repair, which F2 did not authorize.
+
+**Consequences.**
+- Both narrations produced decodable, non-silent audio; wording and voice quality are unverified.
+- Smart App Control refused nothing on this run; F1's refusal stays a recorded platform qualification.
+- P04-F is not accepted. F3 (macOS) is not started.
+
+Observations, limits and carried items: Handoff, P04-F2. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-F1 transitional cleanup: nothing tracked remains under `scripts/`, the QA corpus is a developer tool in `files/dev-tools/`; P04-E accepted with qualifications
 

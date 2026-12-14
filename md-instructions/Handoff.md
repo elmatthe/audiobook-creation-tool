@@ -6,6 +6,69 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F2 (Windows native launch and bounded narration) — 2026-12-14, Claude Code on HOME-PC, branch
+  `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 83.3%; P04-F is
+  not accepted; F3 not started. Documents only: no code, test, manifest, lock or skip rule changed.**
+  - **Planning's decision on P04-F1 (recorded from the assignment): ACCEPTED WITH QUALIFICATIONS as an intermediate
+    assignment.** Planning verified through GitHub the exact implementation and record commits, nothing tracked under
+    `scripts/`, the corpus as an unchanged relocation, five wording-only production changes and unchanged protected refs.
+  - **Source exercised:** `31be7a7` (tree `f931ab39`), a records-only commit over `3f0caf1` (tree `337fa985`); `src/` and
+    `env/` trees identical. This is the **canonical installed checkout**, not an extracted archive. Fresh-installation
+    evidence remains E6's.
+  - **A. Preflight.** Managed CPython 3.12.15, uv 0.13.10; base environment healthy; Kokoro engine environment ready and
+    all nine Kokoro voices' files verified; Edge sentence data present; FFmpeg 9.0.1 pair matches its recorded digests.
+    Both retained `3f0caf1` candidates match their recorded size, SHA-256 and 187 members (hashed, not rebuilt). The
+    recorded Kokoro proof was 179.7 h old against a 168 h limit, so a launch would prove again, and a failed proof starts
+    an engine repair. The same offline proof was run first without recording it: passed in 4.6 s.
+  - **B. Native launch.** Root `.bat` with the user's logon environment: launcher exit 0, window after 6.4 s (about 4.3 s
+    of it the Kokoro proof; not a baseline). `env/.venv` over the managed interpreter ran `src/act/__main__.py`;
+    venv-check healthy; no setup, repair or acquisition; no command named a `scripts/` path of the checkout. TTS
+    Audiobook, MP3 Tool, M4B Converter, M4B Maker, M4B Metadata and Cover Image each opened; no error, warning or
+    traceback in the session, launch or setup log. A launch and navigation smoke test only.
+  - **Input for both narrations:** new synthetic text, 193 bytes, SHA-256 `6d46aacd…26d1`. Output location pointed at the
+    ignored `files/dev-work/p04f2/out` with the app's own settings API before launch.
+  - **C. Edge** (`en-US-SteffanNeural`, rate +0%): 1 ok, 0 failed, 8.2 s. MP3 264,524 bytes, SHA-256 `cdb1ae70…b368`,
+    mono 24 kHz 160 kbit/s (192k requested; the app says it writes 160k), 13.14 s, full decode clean, mean −19.6 dB, peak
+    −3.4 dB.
+  - **D. Kokoro** (`af_heart`, speed 1.0): 1 ok, 0 failed, 6.4 s, synthesised by the worker from
+    `env/.venv-engines/kokoro`. MP3 236,684 bytes, SHA-256 `d8f619cc…cb98`, same format, 11.74 s, full decode clean, mean
+    −25.9 dB, peak −8.2 dB. The first Start press after choosing the voice started nothing (no process, no run folder):
+    the driver had left the voice list flagged visible, the likely cause, not proven. The second press ran it.
+  - **Smart App Control** (state 1, enforcing): nothing refused. Code Integrity events 3076, 3077, 3033 and 3089, and
+    Python or FFmpeg crash events: none from 09:30 to 09:43. This neither explains F1's refusal of spaCy's
+    `doc.cp312-win_amd64.pyd` nor rules out another.
+  - **E. Shutdown and isolation.** Window close (`WM_CLOSE`): app and Kokoro worker exited 0 within a second; all 74
+    recorded processes ended; the narration temp folder is empty. Before and after (size and mtime): `env/` changed only
+    in its two import-proof records; engine environments, models, configuration, `src/`, `dist/`, candidates, owner-local
+    files, the Downloads output folder and the v0.8.2 copy (126,667 entries, still running) unchanged.
+    - `settings.json`: the run changed `output_base_directory`, `tts.input_dir` and `last_tool`; after the close the saved
+      copy was put back, byte-identical.
+    - Logs: three added; the 30-session retention removed `session_2026-12-04_221755.log`.
+    - The open-file dialog opened in the remembered input folder (not captured, read or used) and may have added to
+      Windows' recent-file history (not inspected). Real pointer clicks were used only after at least 15 s without input
+      (3 h before the first).
+  - **Acquisition against service use:** no acquisition (no file added or changed under `env/` or the models). Edge used
+    its online service as usual. Network traffic was not monitored; no offline or isolation claim is made. By source,
+    Kokoro synthesis loads only pinned local files.
+  - **Limits:** neither file was listened to and no transcript was made, so wording and voice quality are unverified; one
+    short input and one voice per engine; panels were opened, not exercised; no full, changed, scaling, component or
+    quick gate; no candidate build; nothing on macOS. OmniVoice not run.
+  - **For planning:** a normal launch can start a Kokoro engine repair on its own when the weekly proof lapses and fails.
+  - **F1 findings carried:** candidate final rename `WinError 5` in 4 of 6 builds, all refused cleanly, cause unclassified;
+    the `acf0` Smart App Control block (its verdict unchanged); two obsolete developer tools reading retired files, to be
+    retired or archived under their own review; deferred stale comments and wording.
+  - **Also carried:** Windows `e9a7`, macOS `23fb`, Windows `8605`, `1ce1` and `acf0` (with `cda5` PASS), macOS `2167` and
+    the historical quick FAILs; owner-local deleted links; the Windows decoded-chunk cleanup failure (unclassified);
+    low-integrity Kokoro engine-lock access; Windows skip ceilings and num2words; missing sealed `e12e`; the
+    `real_clone_proof` routing gap; macOS D11b and D11c (continuous-route FFmpeg proof); owner visual review; the
+    relocated macOS GUI driver's admitted run; Kokoro offline-proof limits; P04-D changed-router gaps; canonical changed
+    NOT RUN; the `release.py` component regression; historical archives stay; owner-local tool moves not authorized;
+    earlier environment and interrupted-install work; Smart App Control and downloaded-file Gatekeeper evidence;
+    performance and UI baselines; six OmniVoice previews; P04-E-IR F1–F6; final full-gate obligations and prerequisites.
+  - **Next (P04-F3, HOME-MacOS, not from Windows):** confirm the final tracked layout; native `.command` launch and bounded
+    narration; the committed-source POSIX SIGTERM/SIGHUP demonstration the P04-E reviewer asked for; same-source focused
+    verification and package reconciliation.
+  - Evidence (ignored): `files/dev-work/p04f2/`. The two MP3s are evidence, not voice previews.
 - **v0.9.0 P04-F1 (final transitional cleanup and candidate packaging) — 2026-12-14, Claude Code on HOME-PC, branch
   `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 83.3%; P04-F is
   not accepted; F2 and F3 not started. Implemented, tested and packaged at `3f0caf1` (tree `337fa985`); implementation is
