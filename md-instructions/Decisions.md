@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-F1: P04-E ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); no tracked file remains under `scripts/`; the QA corpus is `files/dev-tools/quality_corpus.py`; historical route keys stay
 - 2026-12-14 — v0.9.0 P04-E7: P04-E6-R1 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); historical release archives stay in place; the first-run tripwire test requires `env/.venv` absent too; the macOS ZIP's base-only fresh installation passed natively; P04-E submitted to planning, not self-accepted; the plan's `dist/` and local-tool moves are not done
 - 2026-12-14 — v0.9.0 P04-E6-R1: P04-E6 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); the Windows-only test defect corrected in the test alone, which asserts the destination each platform reaches; macOS confirmation of the corrected test belongs to E7
 - 2026-12-13 — v0.9.0 P04-E6: P04-E5 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); base-only fresh installation approved on both platforms, no optional engines; historical `dist/` archives stay in place; the P04-E5 corrections confirmed on Windows; the Windows ZIP installs and launches from an empty folder; one Windows-only test defect reported, not corrected
@@ -172,6 +173,35 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-F1 transitional cleanup: nothing tracked remains under `scripts/`, the QA corpus is a developer tool in `files/dev-tools/`; P04-E accepted with qualifications
+
+**Decision.**
+1. **P04-E (recorded from planning).** ACCEPTED WITH QUALIFICATIONS. Overall 40%, P04 83.3%; P04-A to E accepted, P04-F
+   pending. Reviewed independently by Claude Code in a fresh session on HOME-MacOS, in place of an unavailable Codex CLI.
+2. **Review findings (recorded from the assignment).** F1: the external SIGTERM/SIGHUP demonstration ran before its
+   implementation commit; a bounded confirmation on committed source goes to the next macOS assignment. F2: the
+   case-sensitive-volume test-accounting limit is deferred to verification-policy review. F3: the narrow signal
+   finalization windows are kept for P05-C's process-ownership review. F4: stale configuration and resource path wording,
+   corrected here. F5: obsolete-looking routes, reconciled here. F6: the conservative routine argument refusal is accepted.
+3. **The QA corpus is `files/dev-tools/quality_corpus.py`**, imported by name like the other developer tools, content
+   unchanged; `structural_stress_chatterbox` keeps its name because the speech goldens are keyed by it.
+4. **No tracked file goes under `scripts/`**, and the layout tests say so. The folder itself and its cleanup protection
+   stay while it holds owner-local content. No recursive removal of it.
+5. **Historical route keys stay.** A route for a path that no longer exists fires only for a diff containing it; removing
+   it would turn a real deletion into an unrouted one.
+6. **README module maps are not recreated.** What still governs development is one section of the Briefing.
+
+**Why.** The corpus is developer and test text with no production reader. Keeping the old routes keeps deletion
+diagnostics honest. Stale comments inside panel modules and the dependency manifests were left alone: neither is one of
+F4's named paths, and a manifest edit changes an environment's identity.
+
+**Consequences.**
+- Six of 187 archive members differ from the P04-E pair, all wording; the version is unchanged.
+- Nothing on a development copy may rely on `import scripts.…`.
+- P04-F is not accepted; native launch and narration (F2, F3) have not started.
+
+Outcome, runs and open items: Handoff, P04-F1. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-E7 macOS confirmation and fresh installation: the macOS ZIP installs the base alone and opens; one test assertion covers `env/.venv`; P04-E6-R1 accepted with qualifications as an intermediate assignment
 

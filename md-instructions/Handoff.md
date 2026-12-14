@@ -6,6 +6,84 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F1 (final transitional cleanup and candidate packaging) — 2026-12-14, Claude Code on HOME-PC, branch
+  `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 83.3%; P04-F is
+  not accepted; F2 and F3 not started. Implemented, tested and packaged at `3f0caf1` (tree `337fa985`); implementation is
+  not acceptance.**
+  - **Planning's decision on P04-E (recorded from the assignment): ACCEPTED WITH QUALIFICATIONS; overall 40%, P04
+    83.3%; P04-A to E accepted, P04-F pending.** The independent review was Claude Code in a fresh session on
+    HOME-MacOS, substituting for an unavailable Codex CLI. Its findings and dispositions are in Decisions, P04-F1.
+  - **A. Preflight.** Fast-forward `8f3d761` → `d1f8163` (tree `d3f7bd8a`; two records and one test). `env/.venv`
+    CPython 3.12.15, uv 0.13.10. The owner's v0.8.2 app ran from its own Desktop folder; not touched. Tracked under
+    `scripts/` then: exactly seven (six READMEs and `tts/quality_corpus.py`).
+  - **B. Corpus.** `files/dev-tools/quality_corpus.py`, a pure rename (blob `a089b7eb` unchanged). Identity
+    `407fa95d7c524c64`, five items with unchanged text digests. No production consumer. Consumers repointed: four
+    developer tools and nine test modules (plus `source_probe` and the gate's route and coverage source). From an
+    unrelated folder under `-I`, with `scripts` imports blocked, the three developer consumers load it and only `src` and
+    `files/dev-tools` of the repository are added to the path. No speech or sample was generated.
+  - **C. Layout.** No tracked file remains under `scripts/`. The physical folder stays: the owner's untracked
+    `scripts/project-status.py`, ignored `__pycache__` trees and empty package folders. Guidance from the READMEs is in
+    `Briefing.md` §4 (Developer workflows); `README.md`'s developer link now names the Briefing. Layout tests require
+    nothing tracked under `scripts/` (two test ids renamed:
+    `test_every_tracked_top_level_folder_of_scripts_is_an_application_package` →
+    `test_nothing_is_tracked_under_the_retired_scripts_folder`, and its control →
+    `test_a_file_tracked_under_scripts_again_is_reported`). F4: four stale path wordings corrected; behaviour, resources
+    and hashes unchanged.
+  - **D. Gate consumers.** F5: no obsolete active route. All 23 route keys without a tracked file are historical paths
+    that route a diff containing their deletion; kept. Added: the corpus at its new path and the five unrouted README
+    deletions. `inventory.py check`: 0 problems, 270 features; no selector, scenario or skip rule changed. A read-only
+    changed plan (base `d1f8163`) has no `unmapped` gap: 9 `over-budget` gaps and 1 withheld real-engine module, so
+    INCOMPLETE. Canonical changed NOT RUN; P04-D's router gaps stand; no router change was needed.
+  - **E. Candidate (ignored, not promoted):** `files/releases/candidates/v0.8.2-3f0caf1ffb0d/`, CPython 3.12.15, zlib
+    1.3.2, Git 2.53.0.windows.2, AMD64; manifest SHA-256 `d4cf6829…a803`.
+    - `AudiobookTool-Windows-v0.8.2.zip`: 187 members, 4,958,716 bytes, SHA-256
+      `9861e7325f6e3b526b625bc9d3c6562fcf763b4251d2ca5163cf286aadf28096`.
+    - `AudiobookTool-MacOS-v0.8.2.zip`: 187 members, 4,959,235 bytes, SHA-256
+      `24533c463195d009b2f652264c95b8ef65bc48096c487a5094e10738a23db092`.
+    - Independent check (`p04e1/verify_zip.py`): 0 problems. Against the `edfd172` pair: same 187 names and order; six
+      members differ (`README.md`, `logging_setup.py`, `clone_references.json`, the OmniVoice `runtime.py`, `engines.py`,
+      `planner.py`), each a committed change. No `scripts/`, corpus, developer tool or test; under `files/` only the
+      configuration; six recordings match the reference list and the engine's pins.
+    - A repeat build is refused and `files/releases` and `dist/` are unchanged; an isolated rebuild is byte-identical.
+    - **The final rename raised `WinError 5` in 4 of 6 builds that reached it** (first real build, and three of four
+      isolated rebuild attempts). Each refused cleanly and left no `.building-*`. Much more often than recorded before;
+      `release.py` unchanged; cause not established.
+  - **F. Verification.**
+    - Direct: the 38 affected modules on the unchanged `d1f8163` and on `3f0caf1`: 3,681 collected, 3,660 passed, 21
+      skipped, 0 failed, the same outcome for every node but the two renamed ones. Red first: the corpus consumers and ten
+      layout checks failed before the move and removal.
+    - Focused `2026-12-14_084122_focused_acf0`, 78 modules (the router's 74 runnable plus release packaging, Plan 6
+      boundaries and uv provisioning; `test_macos_p2_kokoro_real.py` withheld as `real-engine`, run directly instead):
+      **FAIL** on the skip policy only. 6,027 passed, 0 failed, 172 skipped, 2 unexpected: num2words (inherited), and
+      `test_kokoro_health`'s real proof.
+    - That second skip was an environment block: Code Integrity (Smart App Control) refused
+      `env/.venv-engines/kokoro/…/spacy/tokens/doc.cp312-win_amd64.pyd` at 08:42:51 during the run (event 3077). The
+      same import succeeded afterwards. Supplemental focused `2026-12-14_085945_focused_cda5` (that module): **PASS**, 54
+      passed, 0 skips. `acf0` stays FAIL.
+    - Quick `2026-12-14_090027_quick_c904`: **FAIL on `doc-links` only** (43 links, all to two plans the owner deleted
+      locally). Committed tree `3f0caf1`: 7 documents, 59 links, 0 broken.
+    - Not run: full gate, canonical changed, scaling, the `release.py` component regression, native launch or
+      narration, installation, anything on macOS.
+  - **Left as found, for planning:** eight orphaned "Make the scripts/ root importable" comments in panel modules, an
+    unused `import sys as _sys` in `edge/batch_convert.py`, and other docstrings that name `scripts/` (44 lines in 26
+    files under `src/`); stale comments in the `env/` manifests (not altered; they name the old re-lock command); bare
+    "config.toml" in Preferences and cleanup messages; `macos_p4a_omnivoice.py` and `omnivoice_p1.py` (classified
+    obsolete) still read files retired in v0.8.2 Phase 6; `source_probe` keeps its pre-move-tree helper, which only its
+    synthetic tests use; the local, untracked agent entry file still says code lives in `scripts/`.
+  - **Carried unchanged:** Windows `e9a7`, macOS `23fb`, Windows `8605` and `1ce1`, macOS `2167` and the historical quick
+    FAILs stay FAIL; the Windows decoded-chunk cleanup failure (unclassified); low-integrity Kokoro engine-lock access;
+    Windows skip ceilings and num2words; missing sealed `e12e`; the `real_clone_proof` routing gap; macOS D11b and D11c;
+    owner visual review and E7's visual observations; the relocated macOS GUI driver's admitted execution; Kokoro
+    offline-proof limits; P04-D's changed-router gaps; canonical changed NOT RUN; the `release.py` component regression;
+    the stale-imported-authority and alternate linked-release-storage limitations; seven other developer tools without
+    self-refusal; historical releases and owner-local tools stay where they are; older gate scratch untouched; earlier
+    environment-ownership and interrupted-install work; Smart App Control and downloaded-file Gatekeeper evidence; native
+    performance and UI baselines; six deferred OmniVoice previews; native launch and narration (F2, F3); the final full
+    gate and its prerequisites.
+  - **Kept (ignored):** the candidate above; `files/dev-work/p04f1/` (tools, snapshots, logs); gate runs `acf0`, `cda5`,
+    `c904`. This session's temporary folders and rebuild copy were removed.
+  - **Next action:** STOP for independent planning review. Suggested next: P04-F2, a bounded Windows native launch and
+    short narration. Do not start it, F3 or P05.
 - **v0.9.0 P04-E7 (macOS native confirmation and final P04-E evidence closeout) — 2026-12-14, Claude Code on HOME-MacOS,
   branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 66.7%;
   P04-E awaits planning's final acceptance; P04-F not started. One test-only correction, `6d262b0` (tree `ea5f45e0`),
