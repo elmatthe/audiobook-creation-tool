@@ -6,6 +6,84 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F5 (final transitional shim removal and approved gate-prerequisite corrections) — 2026-12-14, Claude Code
+  on HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%,
+  P04 83.3%; P04-F is not accepted.** Start `043ba6c`; implementation `5987c8e` (tree `8c6ff5bc`). Everything below is
+  agent-run and not independently reviewed.
+  - **Planning's decision on P04-F4 (recorded from the assignment): ACCEPTED WITH QUALIFICATIONS** as an intermediate
+    assignment.
+  - **Shims removed (both).**
+    - `runtime/env/uv.py`: the pre-move `sys.path.insert` of `src/act/runtime` is gone. The entry prologue, pins,
+      environment ownership and commands are unchanged.
+    - `features/mp3/panel.py`: the 13-name re-export is gone; the panel imports only `ensure_ffmpeg_available`.
+      `processing.py` changed in two docstrings only. No MP3 algorithm changed.
+    - **Correction to P04-F4:** the re-export had four test consumers, not three. `test_mp3_write_id3.py` also pinned it;
+      the first wider run found it (1 failed, 1157 passed, 14 skipped).
+  - **D-90-6 (owner-approved, implemented).** Retired
+    `test_r3_a_sealed_historical_run_still_reads_back_and_its_own_identity_is_current` only, with its node and reason in
+    darwin `local-fixture-absent` (8 → 7), the pin in `test_macos_p1b_gate.py` and the `GATE.md` paragraph.
+    `coverage.json` names neither; all 270 features stay. The run was not recreated, and **no test now asserts that the
+    historical `e12e` run stayed readable.**
+    - Synthetic replacement, in `test_a_reader_that_brings_no_environment_cannot_read_current`: a privacy problem reads
+      `stale` without changing the recorded `PASS`, and reading changes no entry of the run folder (kind, size, time,
+      bytes). Four deliberately broken readers each fail it; the unbroken control passes.
+  - **Windows skip rules (owner-approved).**
+    - New `windows-optional-analysis-library-absent`: the one `num2words` node, the darwin rule's exact pattern, `max` 1.
+      `num2words` was not installed. Negative controls: other node or module, other library or reason, a second
+      occurrence; macOS keeps its own rule.
+    - `native-macos-p1b` 62 → 66 and `posix-normal-exit-retirement-p5c` 36 → 37, each now naming its nodes (`max` equals
+      the names). Both sets equal P04-F4's, node for node. An unlisted node with the same reason is now unexpected.
+  - **Native Windows runs.**
+    - Before the fixes, the new shim controls failed (3) and so did the new policy tests (`8 == 7`, rule missing,
+      `62 == 66`).
+    - `uv.py` as a script from an unrelated folder: `--help`, `uv -- --version` and `lock --check --offline --no-cache`
+      for base, Kokoro and OmniVoice all exit 0; the three lock hashes and the file count under `env/` unchanged.
+    - Focused `2026-12-14_120418_focused_9a1b` **PASS**: 84 modules, 3381 passed, 135 skipped, all within policy.
+    - Quick `2026-12-14_122238_quick_7a0f` **FAIL**, `doc-links` only (the owner's local plan deletions). The committed
+      tree: 7 documents, 59 links, 0 broken.
+    - `inventory.py check`: 270 features, 0 problems.
+    - Focused `..._122327_focused_797d` and `..._122403_focused_3ca4` (five `test_macos_p1b_*` modules) **FAIL**, each 54
+      passed, 53 skipped, 1 error (the Tcl finding below). Their skip check passed, 53 under `native-macos-p1b`. The
+      other 13 named nodes are in a module focused mode withholds, so only collection shows them.
+  - **Collection-only predictions (not gate results).** 16,185 nodes (P04-F4's 16,182, plus 4 new, less 1 retired), 510
+    marker skips. Adding the 134 run-time skips of the last executed full run (`e9a7`): under the `043ba6c` policy the Windows skip
+    check fails on `num2words` and both ceilings; under the policy now it **passes**. Setup, shared, TTS and MP3 component
+    skip checks also pass.
+  - **NEW finding (pre-existing, cause not established, not changed): Tk start-up fails intermittently in
+    `tests/app/test_macos_p1b_platform.py`.** At the `root` fixture Tcl reports it cannot read `init.tcl` or `auto.tcl`,
+    files that exist. 8 of 10 direct runs of the module had an error on `5987c8e`, and 8 of 10 on `043ba6c`'s source. The
+    same message is in a 2026-12-11 gate log (`..._214855_focused_8ac1`). No full-run log here shows it, but a full run executes this module, so it can
+    fail the final gate.
+  - **Routing (read-only plans; canonical changed NOT RUN).** Base `043ba6c`: 64 modules, 3 over-budget gaps (the three
+    edited files); owes a macOS run, `setup`, `shared` and `mp3` regressions and six native journeys. Bases `d1f8163`,
+    `6c60828`, `45785a3`: 12, 398, 596 gaps (P04-F4: 9, 395, 596); the difference is those 3 over-budget gaps, and the
+    old-path and withheld counts are unchanged. The planner calls the obligation `component:mp3-tool`, the reviewed
+    component is `mp3` (pre-existing).
+  - **Planning dispositions (recorded from the assignment).**
+    - Windows candidate rename: clean refusal and atomic no-replace accepted, with a release-build reliability
+      qualification. No automatic retries. The held-handle simulation does not establish the historical cause or holder.
+      At P09 a refused build is documented; a deliberate rerun keeps atomic non-overwrite and verifies hashes; if it
+      blocks release, a separately authorized investigation.
+    - Changed routing: no historical rename-routing correction. A later adequate same-source full run may satisfy
+      equivalent scope, after applicability and executed selectors are confirmed.
+    - Component regression: `setup`, `shared`, `tts` still owed (preferably by a same-source Windows full run; otherwise
+      planned separately); `mp3` is now owed too. None is complete.
+  - **Package identity.** Packaged `src/act` now differs from `3f0caf1`. The `3f0caf1` candidate pair keeps its
+    provenance and hashes and is not current. Not rebuilt; a new pair is owed after both platforms confirm.
+  - **Review.** The `code-review` skill returned no output, so it is not counted; the same agent read the diff.
+  - **Still unresolved (owner and planning):** `tts.kokoro-local`'s `engine.lock`; macOS `D11b`/`D11c` (nine features
+    unsatisfied).
+  - **Carried, unchanged:** full `e9a7` (Windows) and `23fb` (macOS) **FAIL**; Windows `8605`, `1ce1`, `acf0` FAIL, `cda5`
+    supplemental PASS; macOS `2167` FAIL; historical quick FAILs; the decoded-chunk cleanup defect; `real_clone_proof`
+    routing; owner visual review; the relocated macOS GUI driver's admitted run; Kokoro offline-proof limits; P04-D
+    router gaps; the Smart App Control refusal; obsolete developer tools and seven without self-refusal; deferred wording
+    and unused names; stale imported authority; linked release storage; old Windows gate scratch and historical archives
+    untouched; owner-local tool moves unauthorized; earlier environment and interrupted-install work; Gatekeeper and
+    performance/UI baselines; six deferred OmniVoice previews; the narrow signal finalization window.
+  - **Owner-local state** identical before and after. The owner's running v0.8.2 app was not touched.
+  - **Next action:** STOP for review. Smallest macOS confirmation: the edited test modules and darwin skip check
+    natively at this tip, quick, inventory and a collection census.
+
 - **v0.9.0 P04-F4 (final-verification readiness and Windows candidate-rename investigation) — 2026-12-14, Claude Code on
   HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent review and owner decisions. Accepted progress
   unchanged: overall 40%, P04 83.3%; P04-F is not accepted. Documents only: no code, test, manifest, lock, route,
@@ -3111,8 +3189,8 @@ Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (o
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
 
 **v0.9.0 P02-D (HOME-PC, agent-run, not independently reviewed; plan §16.27)**
-- **A Windows full gate would fail its skip check on 2 skips:** the sealed e12e test (D-90-6) and the `num2words`
-  comparison (not installed here; install only with permission).
+- **(Resolved by P04-F5, 2026-12-14) A Windows full gate would fail its skip check on 2 skips:** the sealed e12e test
+  (retired, D-90-6) and the `num2words` comparison (one exact Windows rule; still not installed).
 - **No gate mode reaches real-engine verification** (OmniVoice clone proof, 12 macOS real-Kokoro tests): native
   synthesis is owed at P03-D, P08 and P09.
 - **NOT RUN:** full gate; journeys; real installs, downloads and synthesis; native macOS (carried to P03-D: the
@@ -3803,14 +3881,12 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
-- **v0.9.0 P04-F4 (2026-12-14), before any full gate:** D-90-6 (retire the sealed-run test, adding two assertions
-  elsewhere); a narrow Windows `num2words` rule; the `tts.kokoro-local` `engine.lock` blocker; the macOS `D11b`/`D11c`
-  coverage blocker. Evidence and recommendations: Execution Snapshot, P04-F4.
+- **v0.9.0 P04-F4 (2026-12-14), before any full gate:** the `tts.kokoro-local` `engine.lock` blocker; the macOS
+  `D11b`/`D11c` coverage blocker. Evidence and recommendations: Execution Snapshot, P04-F4.
 - **v0.9.0 (plan §15).** **D-90-2 DECIDED 2026-12-04, Option A, and implemented:** Remove Earlier-Version Files… and its exclusive
   implementation removed in P02-A; files an earlier version left are untouched ([Decision](Decisions.md)). **D-90-5**
   (the `AGENTS.md` §10 sentence about "install, repair and migration mechanisms"; proposed wording in plan §15) is
-  PENDING after P02-D: not approved, `AGENTS.md` unchanged. **D-90-6** (new): retire the one test that reads the missing
-  sealed e12e run (recommended), or leave it failing a Windows full gate's skip check. **Open:** D-90-1 (Option A approved in principle; each removal still needs reviewed authorization; matrix in plan §16.51; the Edge Cancel wording found there; before P04-B),
+  PENDING after P02-D: not approved, `AGENTS.md` unchanged. **D-90-6 DECIDED 2026-12-14, retire, and implemented** in P04-F5 ([Decision](Decisions.md)). **Open:** D-90-1 (Option A approved in principle; each removal still needs reviewed authorization; matrix in plan §16.51; the Edge Cancel wording found there; before P04-B),
   D-90-3 (the canonical checkout's old environments and models, after P03-D), D-90-4 (`scripts/project-status.py`, P04-E);
   The foreign-folder policy at an engine's own path was decided and implemented in P02-C (refuse). **P02-B-R2:** the canonical
   checkout's `.venv` has no ownership record, so the app launched from it is refused; whether to keep developing with it

@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-F5: P04-F4 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); D-90-6, the narrow Windows `num2words` rule and exact-node skip ceilings OWNER APPROVED and implemented; both remaining transitional shims removed; the Kokoro lock and macOS `D11b`/`D11c` stay open
 - 2026-12-14 — v0.9.0 P04-F4: P04-F3 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the committed-source signal gap is closed; full-gate prerequisites are measured before a run; the candidate rename refusal gets no retry; D-90-6, `num2words`, the Kokoro lock and macOS `D11b`/`D11c` await the owner
 - 2026-12-14 — v0.9.0 P04-F3: P04-F2 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the final tracked layout confirmed natively on macOS; the `3f0caf1` candidate pair rebuilds byte-identically on macOS; F3's canonical-checkout launch and narration are kept apart from E7's fresh install; committed-source SIGTERM/SIGHUP shown; a selection that cannot be recovered is reported as comparable, not as parity
 - 2026-12-14 — v0.9.0 P04-F2: P04-F1 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); F2's native Windows launch and narration are canonical-checkout evidence, distinct from E6's fresh install; a lapsed Kokoro proof is checked unrecorded before a no-repair launch
@@ -176,6 +177,44 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-F5 transitional shims removed and three gate prerequisites corrected; P04-F4 accepted with qualifications
+
+**Decision.**
+1. **P04-F4 (recorded from planning).** ACCEPTED WITH QUALIFICATIONS as an intermediate assignment. Overall 40%, P04
+   83.3%; P04-A to E accepted; P04-F final acceptance pending.
+2. **Owner approvals (recorded from the assignment), all implemented in `5987c8e`:**
+   - **D-90-6, OWNER APPROVED:** retire the exact test that read the missing sealed `e12e` run, keeping its meaningful
+     synthetic controls. Retired: `test_r3_privacy.py::test_r3_a_sealed_historical_run_still_reads_back_and_its_own_identity_is_current`.
+     Replacement assertions, in `test_verification_gate_contract.py::test_a_reader_that_brings_no_environment_cannot_read_current`:
+     a privacy problem makes the identity `stale` and leaves the recorded status; reading a sealed synthetic run changes
+     nothing in its folder. The historical run's readability is no longer asserted.
+   - **The narrow Windows `num2words` rule:** `windows-optional-analysis-library-absent`, one node, one reason, `max` 1.
+   - **Skip ceilings only where measured, exact node lists preferred:** `native-macos-p1b` names 66 tests (`max` 66),
+     `posix-normal-exit-retirement-p5c` names 37 (`max` 37).
+3. **What these do not authorize:** retiring any other test, journey, feature or scenario; a general relaxation of
+   verification policy; installing `num2words`; changing the low-integrity Kokoro journey; changing security controls,
+   permissions or integrity protections; deferring or waiving macOS `D11b`/`D11c`.
+4. **Transitional shims:** `uv.py`'s pre-move `sys.path` insert and the MP3 panel's compatibility re-export are removed.
+   `core.paths.next_output_dir`, `avoid_input_overwrite`, the path APIs awaiting P05-A, script-entry delegation,
+   historical route keys, synthetic pre-move controls and the owner-local `scripts/` protections stay.
+5. **Windows candidate rename (planning).** Clean refusal and atomic no-replace are accepted with a release-build
+   reliability qualification. No automatic retry. At P09 a refused build is documented and a deliberate rerun keeps atomic
+   non-overwrite and verifies hashes; if it blocks release, it is investigated under a separate authorization.
+6. **Changed routing and component regression (planning).** No historical rename-routing correction. `setup`, `shared`
+   and `tts` regressions stay owed, preferably discharged by a valid same-source Windows full run; no run is treated as
+   done. `mp3` is owed by this change.
+
+**Why.** Each corrected item failed a gate check for a measured reason. Naming the tests keeps a larger ceiling from
+excusing a test nobody reviewed.
+
+**Consequences.**
+- Packaged `src/act` differs from `3f0caf1`; that candidate pair is not current and no new pair was built.
+- Open: `tts.kokoro-local`; `D11b`/`D11c`; an intermittent Tk start-up failure in `test_macos_p1b_platform.py`, found
+  here and present before this change.
+- P04-F is not accepted. P05 is not started.
+
+Evidence, runs and carried items: Handoff, P04-F5. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-F4 final-verification readiness and the Windows candidate rename; P04-F3 accepted with qualifications
 
