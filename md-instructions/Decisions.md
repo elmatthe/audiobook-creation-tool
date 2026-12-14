@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-F3: P04-F2 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the final tracked layout confirmed natively on macOS; the `3f0caf1` candidate pair rebuilds byte-identically on macOS; F3's canonical-checkout launch and narration are kept apart from E7's fresh install; committed-source SIGTERM/SIGHUP shown; a selection that cannot be recovered is reported as comparable, not as parity
 - 2026-12-14 — v0.9.0 P04-F2: P04-F1 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); F2's native Windows launch and narration are canonical-checkout evidence, distinct from E6's fresh install; a lapsed Kokoro proof is checked unrecorded before a no-repair launch
 - 2026-12-14 — v0.9.0 P04-F1: P04-E ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); no tracked file remains under `scripts/`; the QA corpus is `files/dev-tools/quality_corpus.py`; historical route keys stay
 - 2026-12-14 — v0.9.0 P04-E7: P04-E6-R1 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); historical release archives stay in place; the first-run tripwire test requires `env/.venv` absent too; the macOS ZIP's base-only fresh installation passed natively; P04-E submitted to planning, not self-accepted; the plan's `dist/` and local-tool moves are not done
@@ -174,6 +175,35 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-F3 macOS final-layout confirmation, native narration and committed-source POSIX signals; P04-F2 accepted with qualifications
+
+**Decision.**
+1. **P04-F2 (recorded from planning).** ACCEPTED WITH QUALIFICATIONS as an intermediate assignment. Overall 40%, P04
+   83.3%; P04-A to E accepted; P04-F implementation and final acceptance pending.
+2. **Three kinds of macOS evidence are kept apart.**
+   - E7 shows fresh base installation from a candidate archive.
+   - F3 shows launch, the six panels and Edge and Kokoro narration from the canonical installed checkout at `dbd4e11`.
+   - The `3f0caf1` candidate pair rebuilt on macOS byte-identical to HOME-PC's, which is package reproducibility.
+   - None of them is full application acceptance.
+3. **The committed-source POSIX signal demonstration owed by the P04-E review is given** (SIGTERM 143, SIGHUP 129, both
+   INCOMPLETE with their reason, stage groups emptied; SIGINT unchanged at 130). Planning decides whether it closes that
+   finding.
+4. **A focused selection that cannot be recovered exactly is reconstructed from the router and the stated additions,
+   and is reported as comparable, never as parity.** On macOS: 77 modules against Windows' 78.
+
+**Why.** Package bytes, an installation from them and a run of the developer checkout each prove different things.
+Claiming parity for a selection that cannot be shown equal would overstate the evidence.
+
+**Consequences.**
+- The same `3f0caf1` archives, `9861e732…` and `24533c46…`, come out of HOME-PC (zlib 1.3.2) and HOME-MacOS (zlib
+  1.2.12). Only the manifest's toolchain differs.
+- The macOS build had no rename problem; the Windows `WinError 5` stays open there.
+- Both narrations produced decodable, non-silent audio; wording and voice quality are unverified.
+- P04-F is not accepted. Its final full gate and the remaining obligations stand.
+
+Observations, runs, limits and carried items: Handoff, P04-F3. Signed: Claude Code (agent-run, not independently
+reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-F2 Windows native launch and narration from the final layout; P04-F1 accepted with qualifications
 

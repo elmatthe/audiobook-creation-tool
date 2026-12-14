@@ -6,6 +6,205 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F3 (macOS final-layout confirmation, native launch and narration, committed-source POSIX signals) —
+  2026-12-14, Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent review. Accepted
+  progress unchanged: overall 40%, P04 83.3%; P04-F is not accepted. Documents only: no code, test, manifest, lock or
+  skip rule changed.**
+  - **Planning's decision on P04-F2 (recorded from the assignment): ACCEPTED WITH QUALIFICATIONS as an intermediate
+    assignment**, like P04-F1 before it.
+  - **Sources.** Started, tested and launched at `dbd4e11` (tree `6ce0b586`). It holds two records-only commits over
+    `3f0caf1` (tree `337fa985`); `src/`, `env/`, launchers and gate are identical to `3f0caf1`. The candidate pair was
+    built from `3f0caf1` itself. This is the **canonical installed checkout**, not an extracted archive. Fresh
+    installation evidence remains E6's (Windows) and E7's (macOS).
+  - **A. Preflight.**
+    - Managed CPython 3.12.15 (build 20261009), uv 0.13.10.
+    - Base environment `healthy`, owned by this checkout, no package or record damage. Offline `uv lock --check` and
+      `uv sync --check` would make no changes (33 distributions).
+    - Kokoro environment `ready`, packages present. Its recorded proof was current: 159.8 h of the 168 h limit, so it
+      expired at 18:44 that day; the base import proof expired at 18:51. All 11 pinned Kokoro files, including
+      `af_heart`, were verified.
+    - FFmpeg 9.0.1 pair (`393e4c39…`, `7abc49fb…`) matches its record; its proof passes.
+    - No ACT application was running. The owner's v0.8.2 app on the Desktop was listed only.
+    - Owner-local state: nine deleted plan and history files; untracked `files/plans/archived-plans/`,
+      `ACT-v0.8.0-HOME-PC-Cleanup.md` and `files/run-temp/`. `scripts/` holds 175 files: the untracked
+      `project-status.py` and 174 ignored `.pyc` files in `__pycache__` folders. `Map-Repo-Structure.bat` and
+      `REPO-STRUCTURE.md` are ignored. All of it is unchanged at the end, hashes included.
+    - Candidates: the three P04-E pairs; no `3f0caf1` candidate yet.
+  - **A1. Final layout (native).**
+    - Nothing is tracked under `scripts/`.
+    - `src/` holds only `act`, and every tracked `.py` lies under `src/act`, `tests`, `files/dev-tools` or
+      `files/dev-work`.
+    - The settings authority is `files/config/config.toml`; no root `config.toml` exists. `tests/pytest.ini` is the only
+      pytest configuration (no `[tool.pytest]` in any TOML).
+    - Corpus: blob `a089b7eb`, identity `407fa95d7c524c64`. Its five items have the same character counts and text
+      SHA-256s as the pre-move blob (`3f0caf1~1:scripts/tts/quality_corpus.py`): `difficult_short` 836,
+      `structural_stress_chatterbox` 490, `structural_stress_kokoro_edge` 3,569, `sustained_narration` 5,050,
+      `longer_stress` 10,815.
+    - Run from an unrelated folder under `-I` with any `scripts` import blocked, the sample generator's module level
+      loads the corpus from `files/dev-tools`; only `src` and `files/dev-tools` were added to the path, and nothing
+      asked
+      for `scripts`. `--help` exited 0. No speech or sample was produced.
+    - Four developer tools, nine test modules and `source_probe` import the corpus by name. No tracked code imports
+      `scripts.*`; the remaining `scripts` identifiers in eight files are variable names holding `src/`.
+  - **B. Same-source verification.**
+    - The exact Windows F1 selector list is not on this Mac, so the selection was reconstructed. The read-only changed
+      plan with base `d1f8163` gives the same counts F1 recorded on Windows: 74 pytest selectors, 4 static checks, 1
+      withheld and 9 gaps (8 over-budget plus the withheld).
+    - The withheld module is `test_macos_p2_kokoro_real.py`: real-engine, and it skips at test time unless a full run
+      grants real-engine, so it was not run.
+    - Added release packaging, Plan 6 boundaries and uv provisioning: **77 modules**. Windows `acf0` had 78; the 78th
+      cannot be identified here. **Comparable, not exact parity.**
+    - Focused `2026-12-14_101438_focused_ce4a`, plan COMPLETE: **PASS**. 6,180 collected and executed, 6,010 passed, 0
+      failed, 170 skipped, all within policy: Windows-only bodies, plus num2words under its macOS rule. Tree unchanged;
+      270 features; 14 min.
+    - Focused `2026-12-14_104014_focused_f5c2` (`test_process_entry_contract.py`; the plan owes a native macOS run of
+      the entry contract at P04-F): **PASS**, 44 passed, 0 skips.
+    - Quick `2026-12-14_102910_quick_1111`: **PASS**. Doc-links passes here because this Mac's local deletions are not
+      linked.
+    - `inventory.py check`: 0 problems, 270 features. Committed-tree links at `dbd4e11`: 7 documents, 59 links, 0
+      broken.
+    - Not run: full, canonical changed, scaling, the `release.py` component regression.
+  - **C. Candidate reproduction (ignored, not promoted):** `files/releases/candidates/v0.8.2-3f0caf1ffb0d/`.
+    - HEAD was detached at `3f0caf1` for the build only and returned to the branch afterwards; the working-tree status
+      was identical.
+    - `AudiobookTool-Windows-v0.8.2.zip`: 187 members, 4,958,716 bytes, SHA-256 `9861e732…8096`.
+    - `AudiobookTool-MacOS-v0.8.2.zip`: 187 members, 4,959,235 bytes, SHA-256 `24533c46…b092`.
+    - **Both are byte-identical to F1's Windows-built pair.**
+    - Manifest: commit `3f0caf1`, tree `337fa985`. Toolchain CPython 3.12.15, zlib 1.2.12, Apple Git 2.54.0, darwin
+      arm64. It differs from the Windows manifest only in toolchain.
+    - Independent check (`p04e2m/tools/verify_zip.py`): 0 problems for each archive.
+      - Every member equals its committed blob; only `.bat` and `.cmd` members are CRLF.
+      - Every member is dated 1980-02-01, Unix, deflate; `0755` only for the launcher and `bootstrap_host_macos.sh`.
+      - All 187 members recompress identically with local zlib.
+    - Supplementary check (`p04f3/tools/c_extra.py`):
+      - The six recordings match the reference list and the engine's pins.
+      - Under `files/` there is only `config/config.toml`.
+      - No `scripts/`, corpus, developer tool, test, environment, cache or owner data.
+    - Isolated rebuild (`--dist` in scratch): identical archives and manifest. A repeat build is refused (exit 1);
+      nothing
+      is replaced and no `.building-*` is left.
+    - Each macOS build completed normally (about 1 s). `dist/` and the earlier candidates are unchanged. The Windows
+      `WinError 5` is not diagnosed here.
+  - **D. Native launch and narration.**
+    - **D1, no repair.**
+      - Both proofs were current, so the launch would neither prove again nor repair.
+      - The read-only diagnostics recorded no proof and changed no log.
+      - 28 session logs before the launch (limit 30).
+    - **Settings and launch.**
+      - Before launch, `settings.json` was saved. Through the app's settings API, `output_base_directory` was set to
+        `files/dev-work/p04f3/out` and `tts.input_dir` to `files/dev-work/p04f3/input`.
+      - The root `.command` was opened with `open`, the LaunchServices route a double-click uses. The chain was Terminal
+        bash → managed `python3.12 …/bootstrap/__main__.py --launch-only` → `env/.venv/bin/python src/act/__main__.py`.
+      - The window was on screen **2.38 s** after `open`. The launcher bash ended at 3.85 s and started
+        `close_terminal.py`, which the launcher starts only when `--launch-only` returns 0. The numeric exit code was
+        not
+        captured (the bash is not this agent's child).
+      - Setup log: environment healthy, FFmpeg verified, Kokoro health-check ok, from the record; no proof process ran.
+        No setup, repair or acquisition. No process named a path under `scripts/`.
+    - **Panels.** TTS Audiobook, M4B Converter, MP3 Tool, M4B Maker, Cover Image and M4B Metadata each logged "Loaded
+      tool" and showed "ready"; screenshots kept. A launch and navigation smoke test only.
+      - Thin line segments: the Shared box's top border shows a lighter segment above "Add/Remove Time…" in MP3 Tool and
+        above "Year" in M4B Metadata. Recorded, not corrected.
+    - **Input** for both narrations: new synthetic text, 235 bytes, SHA-256 `86cfa663…3e31`. F2's text exists only on
+      HOME-PC, so there is no cross-platform workload parity.
+    - **Edge** (`en-US-SteffanNeural`):
+      - Added through Add Files and the native panel's Go to path. 192k requested, written at 160k; rate +0% (a directly
+        added file uses Edge's own pace); 2 workers requested, 1 effective.
+      - Job: 1 ok, 0 failed, 10.6 s from Running to Finished.
+      - MP3: 310,124 bytes, SHA-256 `7f6f0ad8…a2d0`; mono, 24 kHz, 160 kbit/s, 15.43 s.
+      - Mechanical checks: full decode clean; mean −20.1 dB, peak −2.7 dB; three pauses below −50 dB longer than 0.5 s
+        (sentence breaks and the tail).
+    - **Kokoro** (`af_heart`, speed 1.0):
+      - The voice was chosen by opening and closing the dropdown with clicks. The first Start press started the job;
+        F2's Windows non-start was not seen.
+      - Worker: `env/.venv-engines/kokoro/bin/python …/local_worker.py kokoro`, a child of the app, with `HF_HOME` the
+        checkout's `files/runtime-data/models/huggingface`.
+      - Job: model cold-loaded, one chunk; 1 ok, 0 failed, 6.9 s.
+      - MP3: 272,204 bytes, SHA-256 `c9f6be94…f549`; same format, 13.53 s.
+      - Mechanical checks: decode clean; mean −26.0 dB, peak −8.3 dB; two sentence-break pauses.
+    - **Shutdown.**
+      - The close button ended the app, the Kokoro worker, the process guardian and the resource tracker within about
+        2 s. The worker's temp folder was removed.
+      - Terminal was started by this launch and left no window; it was quit by exact pid.
+    - **Before and after** (size and mtime):
+      - In the checkout, only `settings.json` and three added logs (launch, setup, session) changed. No log was removed
+        (29 sessions, no rotation).
+      - Unchanged: `env/` with both proofs, models, `files/bin`, `dist/`, the candidates, owner-local files, the owner's
+        v0.8.2 app (8,711 entries) and the user-level caches (6,435).
+      - `settings.json` differed only in the two keys set beforehand; the saved copy was put back byte-identical.
+      - Outside the checkout: Terminal and shell side effects (`~/.zsh_history`, `~/.zsh_sessions`, Terminal
+        preferences); the open/save panel and shared file-list preferences, from the file dialog; routine system
+        preference files.
+    - **Acquisition and network:** nothing acquired; no file added or changed under `env/`, the models or `files/bin`.
+      Sockets were sampled about every 0.4 s: during the Edge job, seven connections from the app to a Microsoft
+      endpoint on port 443; none were sampled during the Kokoro job. Sampling is not measurement, so no offline or
+      isolation claim is made.
+    - **Limits:**
+      - Neither file was listened to and no transcript was made: wording and voice quality are unverified.
+      - One short input and one voice per engine.
+      - Panels were opened, not exercised. OmniVoice was not run.
+  - **E. Committed-source POSIX signals (P04-E-IR F1).**
+    - Probe: the retained `p04e2m/tools/signal_real_gate.py` was reviewed first. It signals only the gate it starts, but
+      it took the first new run folder. The copy in `p04f3/tools` binds the run by a unique `--label` and by the stage's
+      parent being its own gate. It lists the stage group's members, and lists any other process that ended meanwhile.
+    - Source: `dbd4e11`; `verify.py` was last changed at `c017f0b` and is unmodified. Selector:
+      `test_verify_evidence.py`, as in E2.
+    - SIGTERM, `2026-12-14_103809_focused_f3cd`:
+      - Exit **143** after 0.01 s; INCOMPLETE `interrupted (SIGTERM)` during pytest; `--status` 3; no `results.json`.
+      - The stage (pid 13326, the gate's child, leading its group) is gone and its group is empty. Only the probe's own
+        `ps` ended meanwhile.
+    - SIGHUP, `…_103822_focused_a695`:
+      - Exit **129** after 20.0 s; INCOMPLETE `interrupted (SIGHUP)`; group empty.
+      - The 20 s matches E2's `18ff`: the stage was inside an in-process gate self-test, the documented `kill_wait`
+        escalation.
+      - Ended meanwhile: three Spotlight `mdworker_shared` processes and one accessibility agent (system churn).
+    - SIGINT, `…_103902_focused_2349`: exit **130** after 20.1 s; INCOMPLETE `interrupted (KeyboardInterrupt)`; group
+      empty. Ctrl-C behaviour is unchanged.
+    - Their scratch (`60cd`, `a85f`, `c1bf`) was removed after `--audit-scratch`. `1d5c` and `35a4` (2026-12-07, not
+      this assignment's) were left.
+    - SIGKILL remains a documented limitation. The finalization window stays with P05-C.
+  - **P04-F against the plan** (subject to planning review):
+    - Done across F1 to F3: nothing tracked under `scripts/`; launch and narration on HOME-PC (F2) and HOME-MacOS (F3);
+      the candidate build check, byte-identical on both; committed-source POSIX signals; the native macOS entry-contract
+      run.
+    - Not established by F3:
+      - That no transitional shim or compatibility re-export remains (not audited here).
+      - The final full gate and its prerequisites (D-90-6 and `e12e`, num2words, Windows skip ceilings).
+      - Canonical changed verification (NOT RUN) and P04-D's router gaps.
+      - The `release.py` component regression.
+      - Owner visual review.
+  - **Carried, unchanged:**
+    - FAIL verdicts and related runs: Windows `e9a7`, macOS `23fb`, Windows `8605`, `1ce1` and `acf0` (with `cda5`
+      PASS), macOS `2167` and the historical quick FAILs on owner-local deleted links.
+    - The Windows decoded-chunk cleanup failure (unclassified).
+    - Low-integrity Kokoro engine-lock access.
+    - Windows skip ceilings and num2words.
+    - Missing sealed `e12e`.
+    - The `real_clone_proof` routing gap.
+    - macOS D11b and D11c.
+    - Owner visual review, including the line segments above.
+    - The relocated macOS GUI driver's admitted run.
+    - Kokoro offline-proof limits.
+    - P04-D changed-router gaps; canonical changed NOT RUN.
+    - The `release.py` component regression.
+    - The Windows final-rename `WinError 5` (4 of 6 F1 attempts, cause unknown).
+    - The earlier Windows Smart App Control refusal.
+    - Two obsolete developer tools reading retired files.
+    - Deferred stale comments and wording.
+    - The stale-imported-authority and alternate linked-release-storage limitations.
+    - Seven other developer tools without self-refusal.
+    - Owner-local tool moves not authorized; historical archives stay.
+    - Older gate scratch untouched.
+    - Earlier environment-ownership and interrupted-install work.
+    - Downloaded-file Gatekeeper evidence.
+    - Performance and UI baselines; the 2.38 s window time is not a baseline.
+    - Six deferred OmniVoice previews.
+    - The remaining P04-E-IR findings: F2 to the policy review, F3 to P05-C.
+    - Final full-gate obligations and prerequisites.
+  - **Next:** STOP for independent planning review of F3 and of P04-F as a whole. Do not start P05.
+  - Evidence (ignored): `files/dev-work/p04f3/` (tools, evidence, screenshots, input, outputs); the candidate above;
+    gate
+    runs `ce4a`, `1111`, `f5c2`, `f3cd`, `a695`, `2349`. The two MP3s are evidence, not voice previews.
 - **v0.9.0 P04-F2 (Windows native launch and bounded narration) — 2026-12-14, Claude Code on HOME-PC, branch
   `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 83.3%; P04-F is
   not accepted; F3 not started. Documents only: no code, test, manifest, lock or skip rule changed.**
