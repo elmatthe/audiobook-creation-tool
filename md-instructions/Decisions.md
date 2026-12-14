@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-F9: P04-F8 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); F8's `cross_platform_root` confirmed natively on macOS Aqua Tk 9.0.4: each of the four tests gets its own fresh root through the unchanged `root` fixture, never `tk_root_session`, and its teardown is identical to `886ddce`; focused `8873` and quick `6bfc` PASS; `test_cmd_q_…`'s surviving root is pre-existing and left to planning
 - 2026-12-14 — v0.9.0 P04-F8: P04-F7 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the P1B platform module's four Windows-run tests take the suite's shared Tk root on Windows through `cross_platform_root` (test only), while macOS and Linux keep the module's fresh root; one interpreter instead of four, 10 of 10 module runs clean against 21 of 28 before; native macOS confirmation owed
 - 2026-12-14 — v0.9.0 P04-F7: P04-F6 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the intermittent Windows Tk start-up fault is a confirmed test-harness interaction (the P1B platform module's fresh root per test, pytest's descriptor-level capture and Tcl 8.6 keeping raw standard handle values), not a production, installation or file-access fault; nothing changed; a one-file test correction is proposed for review
 - 2026-12-14 — v0.9.0 P04-F6: P04-F5 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); both shim removals, D-90-6's synthetic reader, darwin `local-fixture-absent` 7 and the Windows-only rules confirmed natively on macOS; Tk fault not reproduced in 5 macOS trials; candidate rebuild, `D11b`/`D11c`, the Kokoro lock and the full gates stay owed
@@ -180,6 +181,43 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-F9 macOS confirmation of the P04-F8 Tk fixture correction; P04-F8 accepted with qualifications
+
+**Decision.**
+1. **P04-F8 (recorded from planning).** ACCEPTED WITH QUALIFICATIONS as an intermediate assignment. Overall 40%, P04
+   83.3%; P04-A to E accepted; P04-F is in progress and not accepted; P05 is not started.
+2. **macOS confirmation (tested at `7b2991b`, HOME-MacOS).** On Aqua Tk 9.0.4, under CPython 3.12.15 from `env/.venv`:
+   - `cross_platform_root` takes its non-Windows branch at setup, before any test patches `sys.platform`.
+   - Each of the four tests gets its own fresh root from the module's unchanged `root` fixture. It is never the shared
+     root, never from `tk_root_session`, and no gate scope is open.
+   - Teardown runs `cross_platform_root`, then `root` (which destroys the root), then `monkeypatch`, and every patched
+     name is restored.
+   - Per-test lifecycles match a native probe of the pre-F8 source (`886ddce`) exactly.
+3. **Evidence (agent-run, not independently reviewed).**
+   - Collection: 38 nodes before and after, with the same ids, order and markers. Only the four tests' fixture
+     changed. Their bodies are identical by AST once the rename is undone.
+   - Module runs: two plain and one corrected-probe run, each 38 passed with 0 skipped. A first probe run's 38
+     teardown errors were the probe's own fault and are kept as recorded.
+   - Mixed sequence with an existing shared root: 124 passed. The shared root kept its identity and stayed alive
+     throughout.
+   - Focused `8873` PASS (131 passed); quick `6bfc` PASS; inventory 270 features with 0 problems; committed-tree links
+     0 broken.
+4. **Not changed.** No code, test, helper, conftest, `pytest.ini`, policy, inventory, environment, security setting
+   or historical verdict changed.
+
+**Why.** F8 changed a test that also runs on macOS, and its Windows evidence could not show the macOS branch. This
+measures that branch natively, against the retained pre-F8 source.
+
+**Consequences.**
+- **A pre-existing observation, not classified as a defect.** In
+  `test_cmd_q_and_settings_are_registered_on_aqua_and_quit_is_the_one_close_path`, the fixture's `destroy` meets the
+  test's own patch, so its root survives until the process ends. This is identical at `886ddce`; planning may decide
+  whether it needs a disposition.
+- Historical native root lifecycles are not claimed audited.
+- No Windows rerun was made. Everything P04-F8 carries stays owed.
+
+Evidence: Handoff, P04-F9; `files/dev-work/p04f9/`. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-F8 Windows Tk test-fixture correction; P04-F7 accepted with qualifications
 

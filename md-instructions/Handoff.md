@@ -6,6 +6,140 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F9 (native macOS confirmation of the P04-F8 Tk fixture correction) — 2026-12-14, Claude Code on
+  HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%,
+  P04 83.3%; P04-F is not accepted; P05 is not started. Documents only: no code, test, helper, manifest, lock, policy,
+  inventory or historical verdict changed.** Started and tested at `7b2991b` (tree `42063730`); F8 implementation
+  `01e86ac` (tree `c7a8b651`); pre-change baseline `886ddce`. Everything below is agent-run and not independently
+  reviewed.
+  - **Planning's decision on P04-F8 (recorded from the assignment): ACCEPTED WITH QUALIFICATIONS** as an intermediate
+    assignment. Planning reviewed F8's ancestry, source diff, authorized paths, feature inventory, documents and
+    protected refs.
+  - **A. Preflight.**
+    - Fast-forward `182695d` → `7b2991b`. Lineage `886ddce` → `01e86ac` → `7b2991b`. `01e86ac` changes only
+      `tests/app/test_macos_p1b_platform.py`; `7b2991b` changes only this file and `Decisions.md`.
+    - Unchanged from the F7 start (`182695d`) to `7b2991b`: `src/act` (`79b99749`), `env/` (`c3973c60`), the gate folder
+      (`6765db65`: `verify.py`, `verification.json`, `coverage.json`), `tests/support/tk_gate.py`, `tests/conftest.py` and
+      `tests/pytest.ini`. So the package inputs are unchanged.
+    - Interpreter: `env/.venv/bin/python` → the managed `env/python/cpython-3.12.15-macos-aarch64-none`. CPython 3.12.15
+      (Clang 22.1.3), pytest 9.1.1, macOS 27.0.1 arm64.
+    - Tk, read from the module's own fresh roots: Tcl and Tk 9.0.4, `tk windowingsystem` = `aqua`. `tcl_library` is the
+      managed interpreter's `lib/tcl9.0`; neither `TCL_LIBRARY` nor `TK_LIBRARY` is set.
+    - No ACT application, gate, pytest or Tk process was running before or after.
+  - **B. Fresh-root ownership and teardown (native, observational).**
+    - Method: `files/dev-work/p04f9/tools/p04f9_probe.py`, a pytest plugin using hooks only. It patches nothing: not
+      tkinter, `tk_gate` or the tests. It records each root fixture's setup and finalizer order, `sys.platform` at each
+      point, the root's identity against `tk_gate._SHARED_ROOT`, open gate scopes and liveness (`winfo exists`). After each
+      teardown it reads back the names the four tests patch.
+    - **All four tests:**
+      - `cross_platform_root` was set up with `sys.platform` = `darwin`, before each test body patches anything. It
+        requested `root` dynamically, and yielded that same object.
+      - Each test got its own new root. None was the shared root, no gate scope was open during the call, and
+        `tk_gate.shared_root` was never reached: alone, the module creates no shared root.
+      - Finalizers ran in this order: `cross_platform_root` (root still alive), then `root` (`window.destroy()`; root
+        dead), then `monkeypatch`.
+      - After teardown, restored: `sys.platform`, `ui_theme.is_aqua`, `setup_panel.sys`, `launcher.sys.platform`,
+        `launcher.app_settings.set`, and the classes' `Tk.destroy` (the gate's tracker) and `Tk.__getattr__`.
+      - On the now-dead roots, the instance entries left by `monkeypatch`'s undo are harmless:
+        - `test_on_windows_…`: `destroy`, the original bound method.
+        - `test_nothing_mac_…`: `createcommand`, the original tkapp method.
+    - **Matched pre-F8 comparison:** the same probe on the retained `886ddce` source, exported with `git archive` and
+      run natively.
+      - Its 14 root-using tests show identical per-test lifecycles: fresh roots, no shared root, no scopes, liveness
+        after teardown, restoration and end state.
+      - In `test_the_optional_setup_panel_keeps_its_exact_windows_fonts`, `root` was already destroyed while that test's
+        `sys.platform` = `win32` patch was still active. That ordering predates F8. F8's branch is chosen at setup
+        only, so it is unaffected.
+    - **18 native tests:** they keep their original fixtures and `@native` (`skipif(sys.platform != "darwin")`) markers.
+      10 use `root`; 8 need no root.
+    - **Pre-existing observation, not caused by F8 and not classified as a defect:**
+      `test_cmd_q_and_settings_are_registered_on_aqua_and_quit_is_the_one_close_path` (native, unchanged) patches
+      `root.destroy`. Its `monkeypatch` is torn down after `root`, so the fixture's `window.destroy()` calls the
+      test's lambda.
+      - That root stays alive until the process ends, the only live non-shared root at session end. This is identical
+        at `886ddce`.
+      - It is not corrected here. Historical native root lifecycles are not claimed audited.
+  - **C. Collection and module runs (native, `-c tests/pytest.ini`, default capture).**
+    - Collection, actual before/after:
+      - `886ddce` (exported copy) and `7b2991b` each collect 38 nodes: the same ids, in the same order, with identical
+        own markers.
+      - 18 nodes carry `skipif`; none evaluates to a skip on darwin.
+      - Only the four tests' fixture changed, from `root` to `cross_platform_root`.
+      - AST: 25 test functions identical; the four affected ones are identical once F8's parameter rename and
+        `root = cross_platform_root` binding are undone. There are 75 `assert` statements before and after.
+      - No native collection artifact of this module from before F8 was retained, so the `886ddce` collection was made
+        here.
+    - Module runs, each a fresh process:
+
+      | Run | Instrumentation | Collected | Passed | Skipped | Failed | Errors | Exit |
+      |---|---|---|---|---|---|---|---|
+      | 1 | first probe version | 38 | 38 | 0 | 0 | **38** | **1** |
+      | 2 | none | 38 | 38 | 0 | 0 | 0 | 0 |
+      | 3 | none | 38 | 38 | 0 | 0 | 0 | 0 |
+      | 1b | corrected probe | 38 | 38 | 0 | 0 | 0 | 0 |
+
+      - Run 1 is kept as recorded. All 38 errors are the probe's own `AttributeError` at `p04f9_probe.py:91`, in its
+        teardown hookwrapper: it read `tkinter.Misc.createcommand`, which does not exist, since `createcommand` reaches
+        a root through `Tk.__getattr__`.
+      - No test's call phase failed. Run 1 is an instrumentation fault, not a module result.
+      - The probe was corrected so that it cannot raise, and run 1b was added and is disclosed. Runs 2 and 3 are the two
+        ordinary uninstrumented runs.
+  - **Mixed sequence with the probe:** `test_ui_theme.py` → the platform module → `test_tk_gate.py` →
+    `test_tk_finalisation.py`.
+    - Result: 124 collected, 124 passed, 0 skipped, exit 0.
+    - `test_ui_theme.py` created the one shared root. It kept the same identity and stayed alive before and after every
+      later test.
+    - The platform module's 14 roots, including the four tests', were all fresh and never the shared root. No gate
+      scope was open during that module.
+    - `test_tk_gate.py` and `test_tk_finalisation.py` then used the same shared root.
+  - **D. Official verification at `7b2991b`.**
+    - **Focused `2026-12-14_145828_focused_8873`: PASS** (exit 0).
+      - Selection: the module, `tests/verification/test_tk_gate.py` and `tests/verification/test_macos_p1b_gate.py`,
+        plus the guard `tests/repository/test_application_source_boundary.py`.
+      - Plan: COMPLETE, with 0 withheld, 0 obligations, 0 gaps, no journeys and no effects.
+      - Result: 131 collected, 131 passed, 0 failed, 0 skipped, 0 errors. That is the module 38, `test_tk_gate` 28,
+        `test_macos_p1b_gate` 39 and the guard 26.
+      - `skips` PASS (0); inventory 270 features; tree unchanged.
+    - **Quick `2026-12-14_145846_quick_6bfc`: PASS** (exit 0). Every check passes: `docnames`, `docs`, `doc-links`,
+      `json-validity`, `deps`, `config` and `import-smoke`.
+    - Both read back with `--status --require-current`: PASS, `exact`. A focused PASS is not a full-gate PASS.
+    - `inventory.py check`: 0 problems, 270 features.
+    - **Committed-tree links** (the quick `doc-links` rule applied to Git objects): 7 documents, 60 relative links,
+      0 broken at `7b2991b`. The same method gives F6's 60 at `094d288`.
+    - **Working-tree links:** pass. This Mac's owner-local deletions under `files/plans/` and `files/release-history/`
+      are not link targets, unlike HOME-PC's (`8c85`).
+  - **E. Preservation.**
+    - Owner-local state is identical before and after: the status listing (2,348 lines) and the tracked-diff digest.
+    - Unchanged under `env/`: the non-`.venv` file hashes, `.venv`'s 33 `dist-info` entries and its four marker
+      files. No file under `src/` is newer than the start.
+    - Unavoidable effects, all ignored paths:
+      - pytest rewrote `tests/app/__pycache__/test_macos_p1b_platform…pyc` after the fast-forward;
+      - quick's `deps` touched the empty `env/uv/t`.
+    - This assignment's `tests/.pytest_cache/` (made by the direct runs) was removed. `$TMPDIR/act-gate` is unchanged
+      (2 older entries).
+    - Direct runs used a contained `TMPDIR` and basetemp in the session scratchpad.
+    - No process was stopped. Nothing was installed, acquired, repaired or reconfigured.
+    - The five protected remote refs are unchanged. The stale local `master` (`bcd9061`) was not touched.
+  - **Tools.**
+    - Skills: `superpowers:verification-before-completion`.
+    - Available but not used: the other superpowers skills and the Vercel, LSEG, design, engineering, data and finance
+      plugins. MCP servers: claude-artifacts, claude-in-chrome, Claude Docs, Vercel, easel and Playwright.
+    - Not connected: desktop-commander, gitkraken, GitHub and definite.
+    - No MCP server was used. Nothing was installed, enabled, authenticated or configured.
+  - **Evidence:** `files/dev-work/p04f9/` (ignored): preflight snapshots, the probe and comparison tools, both
+    collections, every run's log, JUnit and probe JSON, the mixed sequence, gate logs, plan and readbacks, the link
+    report and a README. The pre-F8 export was removed after use; the README gives its exact `git archive` command.
+  - **Carried, unchanged:**
+    - Every historical verdict and everything P04-F8 carries. That includes the F8 Windows quick FAILs `8c85` and
+      `7089`; `7089` is named by planning's assignment, and no committed document records it.
+    - Still owed: the final-source candidate pair and the `setup`/`shared`/`tts`/`mp3` component regressions. The
+      Windows `tts.kokoro-local` engine-lock disposition. macOS `D11b`/`D11c` and the nine features. Native admission of
+      the macOS GUI driver. Owner visual review. The final cross-platform full gates.
+  - **Next action:** STOP for independent planning review.
+    - The four tests' fixture change holds natively on Aqua Tk 9: fresh roots, unchanged assertions and markers, and
+      clean teardown.
+    - Planning may decide whether the pre-existing surviving root of `test_cmd_q_…` needs a disposition.
+
 - **v0.9.0 P04-F8 (Windows Tk test-fixture correction and its regression verification) — 2026-12-14, Claude Code on
   HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04
   83.3%; P04-F is not accepted; P05 is not started. Test only: one test file changed. No production source, gate policy,
