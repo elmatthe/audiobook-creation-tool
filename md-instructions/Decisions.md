@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-F8: P04-F7 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the P1B platform module's four Windows-run tests take the suite's shared Tk root on Windows through `cross_platform_root` (test only), while macOS and Linux keep the module's fresh root; one interpreter instead of four, 10 of 10 module runs clean against 21 of 28 before; native macOS confirmation owed
 - 2026-12-14 — v0.9.0 P04-F7: P04-F6 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the intermittent Windows Tk start-up fault is a confirmed test-harness interaction (the P1B platform module's fresh root per test, pytest's descriptor-level capture and Tcl 8.6 keeping raw standard handle values), not a production, installation or file-access fault; nothing changed; a one-file test correction is proposed for review
 - 2026-12-14 — v0.9.0 P04-F6: P04-F5 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); both shim removals, D-90-6's synthetic reader, darwin `local-fixture-absent` 7 and the Windows-only rules confirmed natively on macOS; Tk fault not reproduced in 5 macOS trials; candidate rebuild, `D11b`/`D11c`, the Kokoro lock and the full gates stay owed
 - 2026-12-14 — v0.9.0 P04-F5: P04-F4 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); D-90-6, the narrow Windows `num2words` rule and exact-node skip ceilings OWNER APPROVED and implemented; both remaining transitional shims removed; the Kokoro lock and macOS `D11b`/`D11c` stay open
@@ -179,6 +180,45 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-F8 Windows Tk test-fixture correction; P04-F7 accepted with qualifications
+
+**Decision.**
+1. **P04-F7 (recorded from planning).** ACCEPTED WITH QUALIFICATIONS. The intermittent Windows Tk start-up failure is a
+   supported test-harness interaction; no production correction or environment repair is indicated. Overall 40%, P04
+   83.3%; P04-A to E accepted; P04-F is in progress and not accepted.
+2. **Correction (implementation `01e86ac`, one test file).** In `tests/app/test_macos_p1b_platform.py` the four tests
+   that also run on Windows take a new function-scoped fixture, `cross_platform_root`:
+   - on Windows, the suite's one shared interpreter through `tk_gate.tk_root_session`, reset before and after each
+     test;
+   - elsewhere, the module's existing fresh `root`, requested through `request.getfixturevalue`, exactly as before.
+
+   The 18 native macOS tests keep `root`. Node ids, markers, assertions, expected values and monkeypatches are
+   unchanged.
+3. **Ownership.** The shared root stays `tk_gate`'s: made once, destroyed at process exit. The per-test `monkeypatch`
+   that the conftest's autouse fixtures set up is torn down after this fixture. So a test's patch of the root is still
+   in place while the gate resets it. The reset uses neither patched method, and both are restored before the next
+   test.
+4. **Evidence (agent-run, not independently reviewed).**
+   - Interpreters started by the four tests: 4 before; 1 after, and 0 when another module made the shared root first.
+   - Module runs with an error: 21 of 28 before (F5, F7, F8), 0 of 10 after.
+   - Four one-line mutants each fail their own test at the intended assertion.
+   - Focused `5091` PASS; quick `8c85` FAIL on the owner-local doc links only.
+5. **Not changed.** Production source, `tk_gate.py`, the conftest, `pytest.ini`, `verification.json`, `coverage.json`,
+   `verify.py`, the skip policy, environments and security settings. No retry, skip, xfail, capture change or Tcl path
+   was added.
+
+**Why.** P04-F7 proposed this as the smallest correction. A Windows pytest process now starts one Tcl interpreter, as
+every other in-process GUI module's does, so no later start-up can meet a reused standard handle value.
+
+**Consequences.**
+- The four tests also run on macOS, through the unchanged fresh root. A native macOS confirmation is owed.
+- Ten clean runs support the structural change; they do not prove that the fault cannot recur.
+- The Windows full gate is still not declared ready: the `tts.kokoro-local` engine-lock blocker is unresolved.
+- P04-F is not accepted. P05 is not started.
+
+Evidence, trials and carried items: Handoff, P04-F8; `files/dev-work/p04f8/`. Signed: Claude Code (agent-run, not
+independently reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-F7 Windows Tk start-up fault: root cause confirmed, nothing changed; P04-F6 accepted with qualifications
 

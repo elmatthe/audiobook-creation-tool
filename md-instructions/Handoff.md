@@ -6,6 +6,135 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F8 (Windows Tk test-fixture correction and its regression verification) — 2026-12-14, Claude Code on
+  HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04
+  83.3%; P04-F is not accepted; P05 is not started. Test only: one test file changed. No production source, gate policy,
+  coverage inventory, skip rule, shared fixture, environment or historical verdict changed.** Started at `886ddce`
+  (tree `746cf84f`); implementation `01e86ac` (tree `c7a8b651`), tested there. Everything below is agent-run and not
+  independently reviewed.
+  - **Planning's decision on P04-F7 (recorded from the assignment): ACCEPTED WITH QUALIFICATIONS.** The intermittent
+    Windows Tk start-up failure is a supported test-harness interaction: the module's fresh root per test, pytest's
+    descriptor-level capture and Tcl 8.6 keeping raw standard handle values. No production correction or environment
+    repair is indicated. P04-A to E accepted; P04-F in progress.
+  - **The correction (`tests/app/test_macos_p1b_platform.py` only).**
+    - A new function-scoped fixture, `cross_platform_root`. On Windows it is `yield from tk_root_session(tk)`: the
+      process's one shared interpreter, reset before and after each test. Elsewhere it yields the module's existing
+      `root` fixture through `request.getfixturevalue("root")`, so macOS and Linux keep a fresh root per test exactly as
+      before. The import line becomes `from tk_gate import open_tk_root, tk_root_session`.
+    - The four tests that also run on Windows request it and bind `root = cross_platform_root` first:
+      `test_select_all_adds_command_only_where_tk_is_aqua`, `test_the_optional_setup_panel_keeps_its_exact_windows_fonts`,
+      `test_on_windows_the_close_is_exactly_as_before` and `test_nothing_mac_is_registered_where_tk_is_not_aqua`. Every
+      assertion, expected value, monkeypatch and marker is unchanged. The 18 native macOS tests keep `root`.
+    - **Ownership and teardown order on Windows.**
+      - The shared root belongs to `tk_gate`: `shared_root` makes it once, and it is destroyed at process exit. The
+        fixture opens one gate scope per test.
+      - The conftest's autouse sandbox fixtures request `monkeypatch`, so the one per-test `monkeypatch` is set up
+        before `cross_platform_root` and torn down after it. The gate's reset and Tk finalisation therefore run first,
+        and the test's patches are restored afterwards.
+      - Measured: during `test_nothing_mac_…`'s teardown reset its patched `createcommand` is still on the root. The
+        reset uses neither `createcommand` nor `destroy` on the root; it calls through `root.tk` and Tcl (source review
+        of `tk_gate`). After every test both resolve to the originals. `test_on_windows_…` undoes its own patches before
+        its last assertion, as before.
+      - pytest's undo sets the original bound method back as an instance attribute, so the shared root keeps `destroy`
+        and `createcommand` entries that behave exactly as the class's. Harmless; noted.
+    - Not done: no retry, skip, xfail, capture change, Tcl path, root manager or cleanup system. `tk_gate.py`, the
+      conftest, `pytest.ini`, `verification.json`, `coverage.json` and `verify.py` are unchanged.
+  - **B. Before the change (native, at `886ddce`).**
+    - Structural red-before: `p04f8_rootcount.py`, a passive plugin that counts `tkinter.Tk` constructions. The four
+      tests started **4** interpreters (roots 0 to 3), none of them the shared root, so the contract check failed.
+    - Five module runs under the default capture (`B0` with the probe, `B1` to `B4` plain): **3 with an error**.
+      - `B0`: `test_on_windows_…` (`tk.tcl`, at the third root).
+      - `B2`: the same test (`tk.tcl`).
+      - `B4`: `test_the_optional_setup_panel_…` (`init.tcl`).
+      - `B1` and `B3`: clean.
+    - With the retained evidence (F5 16 of 20, F7 2 of 3 direct runs, F8 3 of 5), **21 of 28** runs of the unmodified
+      module had at least one error.
+  - **D1. Structural, after (native):**
+    - **1** interpreter, made through `shared_root` by the first affected test's setup. All four tests received that
+      root, withdrawn as the gate leaves it.
+    - Each test's setup and teardown reset it and finalised Tk objects.
+    - After each test the root existed and answered, no gate scope was open, and `destroy`/`createcommand` resolved to
+      the originals. The contract holds (`D1-probe`, repeated as `D1b-probe`).
+  - **D2. Ten ordinary runs** (fresh processes, `env\.venv`, `-c tests/pytest.ini`, default capture): **10 of 10 clean**.
+    Each collected 38, passed 20, skipped 18, failed 0, errored 0.
+    - Before, 21 of 28 runs had an error. At that rate, ten clean runs by chance are about one in a million.
+    - This supports the structural change; it does not prove the fault cannot recur.
+  - **D3. Mixed sequences, under the probe:**
+    - `797d`'s six selectors in its order: 108 collected, 55 passed, 53 skipped, no failure (`797d`: 54 passed and 1
+      error). One interpreter, made by the platform module.
+    - `test_ui_theme.py`, then the module: the theme module made the shared root, and the platform module made
+      **none**.
+    - The module, then `test_tk_gate.py` and `test_ui_theme.py`: 102 collected, 82 passed, 20 skipped. One interpreter,
+      made by the platform module and reused by both.
+  - **D4. Assertion strength.**
+    - Method: one in-memory mutant per test, executed in the real module's globals by a scratch plugin. Each mutant is
+      the real function's source with one substring replaced; no file was changed.
+    - Each mutant failed only its own test, at the intended assertion, while the other 19 Windows-run tests passed. The
+      unmodified control (plugin loaded, nothing replaced) passed 20 of 20.
+      - `select_all_sequences` with the Aqua test inverted: line 177, "Windows and Linux: unchanged".
+      - `panel_font`'s Windows tuple without its style: line 216, `('Segoe UI', 12) == ('Segoe UI', 12, 'bold')`.
+      - `_on_close` with the one-close guard applied on Windows too: line 271 (one close recorded, not two).
+      - `_register_mac_application_commands` without its Aqua check: line 285 (`calls == []`).
+  - **D5. Shared-root controls:**
+    - `test_tk_gate.py` with `test_tk_finalisation.py`: 50 passed, no skip.
+    - The corrected module before them, under the probe: 70 passed and 18 skipped (the native ones). One interpreter,
+      no root other than the shared one alive at the end, and no new process left.
+  - **D6. Collection:** the same 38 node ids in the same order before and after, identical markers, 18 skip-marked.
+    Only the four tests' fixture name changed.
+  - **E. Official verification on `01e86ac`.**
+    - Focused `2026-12-14_143309_focused_5091` **PASS**.
+      - Selection: the module, `test_tk_gate.py`, `test_tk_finalisation.py`, the P1B `mainthread`,
+        `visual_remediation`, `filesystem`, `publication_cancel`, `containment`, `gate`, `closeout_gate` and
+        `output_guard` modules, plus the guard.
+      - Result: 301 collected, 200 passed, 101 skipped (53 native P1B, 48 Aqua geometry), each skip within its policy
+        rule; 270 features.
+      - `test_macos_p1b_gui_containment.py` was left out because the plan withholds it (native desktop, real app
+        launch).
+    - Quick `2026-12-14_143347_quick_8c85` **FAIL**, on `doc-links` only (the owner-local deletions under
+      `files/plans/`). Every other check passes.
+    - Committed-tree links: 60 relative links in 7 documents, 0 broken. In the working tree 43 are broken, every one an
+      owner-deleted tracked file.
+    - `inventory.py check`: 0 problems, 270 features.
+    - Unchanged: `verification.json`, `coverage.json`, `verify.py`, `tk_gate.py`, the conftest, `pytest.ini`, and
+      `env/`'s manifests and locks. The `src/act` tree is unchanged (`79b99749`), so the packaged content is unchanged.
+  - **Tools.**
+    - Skills: `superpowers:test-driven-development` (the structural count is the red-before control) and
+      `superpowers:verification-before-completion`.
+    - MCP: Context7, for pytest 9.1.1's rule that a fixture requested with `getfixturevalue` is torn down after the
+      fixture that requested it.
+    - Nothing was installed, authenticated or configured.
+  - **State.**
+    - Owner-local state was identical before and after: the status listing, plus a digest of the tracked diff and the
+      untracked files.
+    - No file under `env/` or `src/` is newer than the start. The owner's running v0.8.2 app was not touched.
+    - `tests/.pytest_cache/` was removed. It is ignored, and was made during D5 and the focused run by
+      `test_tk_finalisation.py`'s child pytest.
+  - **Evidence kept:** `files/dev-work/p04f8/`: the probe, checker, runners, mutant plugin, the logs, JUnit and JSON of
+    every trial, both collections and the plans.
+  - **Carried, unchanged:**
+    - Every historical verdict: `797d`, `3ca4`, `e9a7`, `23fb`, `8605`, `1ce1`, `acf0`, `2167` FAIL; `cda5`
+      supplemental PASS; F5 quick `7a0f` and `aa61` and F8 quick `8c85` FAIL on the owner-local doc links; historical
+      quick FAILs.
+    - The low-integrity `tts.kokoro-local` engine-lock journey failure. The Windows decoded-chunk cleanup failure. The
+      Smart App Control uncertainty. macOS `D11b`/`D11c` and nine unsatisfied features. Native admission of the
+      relocated macOS GUI driver. Owner visual review. Kokoro offline-proof limits. P04-D changed-router gaps and the
+      `real_clone_proof` routing gap.
+    - Canonical changed verification: NOT RUN. The `setup`, `shared`, `tts` and `mp3` component regressions. A
+      candidate pair from the final source; the `3f0caf1` pair is historical evidence. The final full gates. D-90-5's
+      `AGENTS.md` wording. All 270 feature ids. Historical `dist/` archives and owner-local developer tools stay where
+      they are. Everything else P04-F7 carries.
+    - Windows full-gate readiness: still not declared. The `tts.kokoro-local` engine-lock blocker is unresolved. This
+      module's Tk fault no longer needs to be declared in advance, but no full run has shown it.
+  - **Next action:** STOP for review.
+    - **Recommended smallest macOS confirmation (HOME-MacOS, at the published documentation commit):**
+      - Collect the module: 38 ids, the same markers.
+      - Run it natively a few times: all 38 nodes, where the four tests take the unchanged fresh root through
+        `getfixturevalue`.
+      - Run `test_tk_gate.py` and one quick run.
+      - No Windows rerun and no other change.
+    - After that: dispositions for `tts.kokoro-local` and `D11b`/`D11c`, a candidate pair from the final source, and the
+      final full gates.
+
 - **v0.9.0 P04-F7 (bounded Windows Tk start-up root-cause investigation) — 2026-12-14, Claude Code on HOME-PC, branch
   `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 83.3%; P04-F is
   not accepted; P05 is not started. Documents only: no code, test, manifest, lock, policy, inventory or historical
