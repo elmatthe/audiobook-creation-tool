@@ -6,6 +6,108 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-E7 (macOS native confirmation and final P04-E evidence closeout) — 2026-12-14, Claude Code on HOME-MacOS,
+  branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 66.7%;
+  P04-E awaits planning's final acceptance; P04-F not started. One test-only correction, `6d262b0` (tree `ea5f45e0`),
+  which is the tested commit. Implementation is not acceptance.**
+  - **Planning's decision on P04-E6-R1 (recorded from the assignment): QUALIFIED PASS as an intermediate assignment.**
+    Verified here: start `8f3d761` (tree `c15ddd2e`) and the correction `916a5ce` (tree `1109db90`) before it.
+  - **Owner decisions (recorded from the assignment):** base-only fresh extracted-copy installation approved (pinned uv
+    and CPython, the locked base packages and base resources; Kokoro and OmniVoice declined). **Historical release
+    archives stay where they are: not moved, deleted or reorganised.** Owner-local tool moves stay unauthorized.
+  - **A. Preflight.** Fast-forward `edfd172` → `8f3d761` (one test and two records; no owner-local path). `env/.venv`
+    CPython 3.12.15, uv 0.13.10, pytest 9.1.1. The 9 local deletions and 4 untracked paths were left as found.
+  - **B. E6-R1's test on macOS: PASS.** The corrected node passes; `test_release_packaging` 288 passed, 0 skipped.
+    Observed: the spelled path follows the link before `..` and resolves to the other fixture checkout's
+    `files/releases`; only that checkout's `dist/` is returned; the bare link returns none. With
+    `historical_release_roots` replaced in-process by four wrong answers the test fails each time, and passes observed
+    but unreplaced. `release.py` and the test unchanged.
+  - **C. The stale first-run assertion: corrected (`6d262b0`, one line, test only).** Gap reproduced: with `env/.venv`
+    made in the test's disposable copy the unchanged test passed (legacy `.venv` failed). Now `env/.venv` fails on the
+    new assertion, `.venv` still fails on the old one, and nothing made passes. Module 87 passed.
+  - **D. Fresh installation from the macOS ZIP: PASS (the first native macOS installation of a v0.9.0 ZIP).**
+    - **Archive:** the retained E5 candidate `v0.8.2-ccedc2d0bd1d`, provenance still `ccedc2d` (manifest SHA-256
+      `058c9728…`), `AudiobookTool-MacOS-v0.8.2.zip` 187 members, 4,959,218 bytes, `ce7ffc4f…4c85` (Windows sibling
+      `bbdf82e0…46a1`). The independent check (git and zipfile only) gave 0 problems against `ccedc2d` and against
+      `6d262b0`; the 190 Git entries (packaged scope, `.gitattributes`, `release.py`) are identical. Only the two
+      records and two tests differ between those commits. No new candidate; nothing promoted.
+    - **Extraction:** once, into a uniquely named folder in the agent's session scratch, outside the checkout: 187 files
+      equal in content and mode, no link, environment, cache, model or settings. No quarantine attribute, so
+      **Gatekeeper's prompt for a downloaded file was not exercised.** Before it: 513 GiB free; system and Homebrew
+      Pythons and a Homebrew FFmpeg present; no `uv` on the path; an existing user-level uv cache.
+    - **Launch:** LaunchServices `open` of the real `.command` (the double-click route), in Terminal with the login
+      environment. Stage 0 asked for exactly uv 0.13.10 and CPython 3.12.15 (answered y). **Kokoro was ticked by
+      default** and was unticked; OmniVoice was already unticked. Setup ended with no failure message and started the
+      app; the launcher's numeric exit status was not captured.
+    - **Acquired:** uv 14,700,626 B and CPython 25,165,569 B (GitHub); 28 locked wheels, 51,139,633 B
+      (files.pythonhosted.org); FFmpeg 9.0.1 `ffmpeg.zip` 28,447,413 B and `ffprobe.zip` 28,370,930 B
+      (ffmpeg.martin-riedl.de, signature team `KU3N25YGLU`); `punkt_tab.zip` 4,319,076 B (nltk_data `4f15a3d`). About
+      152 MB of pinned or locked artifacts; wire traffic was not measured. **Fresh FFmpeg acquisition was
+      demonstrated:** this Mac has a Homebrew FFmpeg, which the app does not use and nothing executed. No engine, engine
+      environment or model.
+    - **Installed:** 587,168,337 bytes in 7,828 files and 42 links, all leading inside the copy: `env/.venv` 172 MB,
+      `env/cache/uv` 143 MB, `files/bin` 132 MB, `env/python` 72 MB, `env/uv` 29 MB, the kept Python archive 25 MB, the
+      rest 14 MB. Consent to setup program 5.6 s; Begin Setup to app process 14.5 s.
+    - **Checked with the copy's own interpreter:** ownership, interpreter, uv, tooling and home problems none; health
+      `healthy`; no package or RECORD damage; uv, the kept archive and both FFmpeg programs equal their pins; `uv.lock`
+      `687c5af1…`; receipt profile `user`, 28 distributions; offline `uv lock --check` and `uv sync --locked --check`
+      exit 0, "Would make no changes"; root, configuration, settings, logs and `files/bin` inside the copy; the app ran
+      the copy's `env/.venv/bin/python` on the copy's `src/act/__main__.py`. The checks changed no entry.
+    - **GUI:** the six tool panels each opened and captured, no error or traceback in the logs; M4B Converter reports
+      "FFmpeg verified and ready". No file imported, nothing converted. Closed with the window's close button; no
+      process left.
+    - **Second launch:** app window 1.99 s after `open`; the launcher's Terminal window closed itself; no curl or uv run
+      and no connection recorded; only logs and `settings.json` changed. Closed the same way, no process left.
+    - **Measurement limits:** processes and connections were sampled, not traced, so short-lived ones may be missed;
+      connections were recorded as addresses.
+    - **Isolation, identical before and after (type, size, time):** the canonical `env/`, `.venv`, `.venv-engines`,
+      `files/bin`, `files/runtime-data`, `files/config`, `files/releases` and `dist/` (262,866 entries); the owner's
+      installed v0.8.2 app (8,711); the user-level uv, pip, Hugging Face, `.local`, nltk, Python and shell-startup
+      locations (6,435).
+    - **Side effects outside the copy:** the shell history gained the two launcher commands, and macOS's own Terminal
+      session housekeeping reported deleting 20 expired session files; Terminal, Spaces, recent-item and system
+      preference files changed; the app's `ACT-permits-<uid>` folder in the system temp was used and holds nothing from
+      this run (25 older entries of 7 and 12 December untouched). No output folder was created in Downloads. Other
+      OS-level writes were not measured.
+    - **Desktop:** no keyboard or mouse input for over an hour beforehand. Input was sent through Accessibility and
+      CGEvent only: keystrokes to the launcher's Terminal process, clicks only with the target frontmost. A full-screen
+      browser window was left as it was and brought back. One non-prompting Automation-permission probe hung and was
+      stopped; no prompt appeared and no permission changed.
+    - **Cleanup:** logs and records copied to evidence, then only that copy (8,767 entries) removed; no process or open
+      file referred to it; the Terminal it opened was quit.
+    - **Seen, not assessed:** thin line segments above the shared-settings fields on MP3 Tool and M4B Metadata. Owner
+      visual review stays owed.
+  - **E. Verification on `6d262b0`.** Focused `2026-12-14_074655_focused_ec22` (the three modules plus the mandatory
+    source-boundary guard): **PASS**, 433 passed, 0 skips, requested scope 3/3, cleanup PASS, tree unchanged. Quick
+    `2026-12-14_074912_quick_713c`: **PASS**. `inventory.py check`: 0 problems, 270 features. E5's 47-selector `4d5c`
+    PASS was not repeated: since `ccedc2d` only two test modules (both in this run) and the two records changed. Not
+    run: full gate, canonical changed, the `release.py` component regression, anything on Windows (the corrected line is
+    in a macOS-only node).
+  - **P04-E reconciliation (E1-E7).**
+    - `config.toml` in `files/config/`: E1; read by the installed copies, E6 (Windows) and E7 (macOS).
+    - Developer tools in `files/dev-tools/`, `files/Dockerfile` removed: E1. Their routine refusal: E3, E5; confirmed on
+      macOS E4, E5 and on Windows E6.
+    - Packager and candidates: E1; the pair byte-identical on both machines E1-E6. Reference-list and historical-`dist/`
+      protections E3, confirmed on macOS E4; E5's corrections confirmed on Windows E6, E6-R1 and macOS E5, E7.
+    - POSIX SIGTERM/SIGHUP stop: E2 (macOS). Private uv cache in the routine `deps` check: E3, confirmed E4.
+    - Fresh extracted-copy base installation and launch: Windows E6, macOS E7.
+    - **In the plan's P04-E text and not done:** moving `dist/` into `files/releases/` (the owner keeps the archives in
+      place), and moving `Map-Repo-Structure.bat`, `REPO-STRUCTURE.md` and `scripts/project-status.py` (D-90-4; not
+      authorized). Planning records these as deferred, or assigns them.
+    - Narration from an installed copy belongs to P04-F.
+    - **Blockers found: none.** Ready, in this agent's view, for independent planning acceptance with qualifications.
+  - **Still owed (carried unchanged):** historical full Windows `e9a7` and macOS `23fb`, Windows `8605` and `1ce1`, macOS
+    `2167` and the failed quick runs on the owner-local links stay FAIL; the Windows decoded-chunk cleanup defect
+    (unclassified); low-integrity Kokoro engine-lock access; Windows skip ceilings and num2words; missing sealed `e12e`;
+    the `real_clone_proof` routing gap; macOS D11b and D11c (genuine continuous-route FFmpeg qualification); owner
+    visual review; the relocated macOS driver's admitted native execution; Kokoro offline-proof limits; P04-D's
+    changed-router gaps; canonical changed NOT RUN; the `release.py` component regression; the transient Windows
+    final-rename `WinError 5`; the stale-imported-authority limitation; the alternate linked-release-storage limitation;
+    the seven `files/dev-tools/` programs without self-refusal; owner-local tool moves (not authorized); about 65 GiB of
+    older Windows gate scratch; earlier environment-ownership and interrupted-install obligations; Windows Smart App
+    Control; native performance and UI baselines; six deferred OmniVoice previews; P04-F and final milestone acceptance.
+  - **Kept (ignored):** `files/dev-work/p04e7m/` (tools, evidence, logs and screenshots); gate runs `ec22`, `713c`.
+  - **Next action:** STOP for independent planning review. Do not start P04-F.
 - **v0.9.0 P04-E6-R1 (Windows packaging test-fixture correction) — 2026-12-14, Claude Code on HOME-PC, branch
   `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 66.7%; P04-E
   stays incomplete; P04-F not started. Test-only correction `916a5ce` (tree `1109db90`); implementation is not
@@ -4123,6 +4225,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P04-E7 macOS native confirmation and P04-E evidence closeout (Claude Code, HOME-MacOS, 2026-12-14): E6-R1's test passes on macOS; the first-run tripwire test also requires no `env/.venv` (`6d262b0`, test only); the macOS ZIP of `ccedc2d` installs the base alone from an empty folder, opens all six tools and relaunches without acquiring anything; focused `ec22` and quick `713c` PASS; P04-E reconciled, awaiting planning; STOP for review.
 - v0.9.0 P04-E6-R1 Windows test-fixture correction (Claude Code, HOME-PC, 2026-12-14): the dot-dot releases test proves the destination each platform reaches (`916a5ce`, test only); focused `ba34` PASS, quick `85f5` FAIL on owner-local links only; shipped content unchanged; P04-E6 recorded as accepted with qualifications; STOP for review.
 - v0.9.0 P04-E6 Windows confirmation and authorized fresh installation (Claude Code, HOME-PC, 2026-12-13): the P04-E5 corrections hold on NTFS; the Windows ZIP of `edfd172` installs the base alone and opens all six tools; one new packaging test is wrong on Windows (not corrected); focused `1ce1` (51 modules) and quick `ff9c` FAIL for that and inherited items; candidate `v0.8.2-edfd172e9769` byte-identical to E1-E5; STOP for review.
 - v0.9.0 P04-E5 four bounded corrections (Claude Code, HOME-MacOS, 2026-12-13): help after `--` no longer lifts a routine refusal; the historical `dist/` check follows the releases folder through aliases; a redirected `candidates` is refused before any write; the two stale macOS first-run expectations name `files/config/config.toml`; focused `4d5c` (47 selectors) and quick `ee1f` PASS; candidate `v0.8.2-ccedc2d0bd1d` byte-identical to E1-E4; STOP for review.

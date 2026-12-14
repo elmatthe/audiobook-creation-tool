@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-E7: P04-E6-R1 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); historical release archives stay in place; the first-run tripwire test requires `env/.venv` absent too; the macOS ZIP's base-only fresh installation passed natively; P04-E submitted to planning, not self-accepted; the plan's `dist/` and local-tool moves are not done
 - 2026-12-14 — v0.9.0 P04-E6-R1: P04-E6 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); the Windows-only test defect corrected in the test alone, which asserts the destination each platform reaches; macOS confirmation of the corrected test belongs to E7
 - 2026-12-13 — v0.9.0 P04-E6: P04-E5 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); base-only fresh installation approved on both platforms, no optional engines; historical `dist/` archives stay in place; the P04-E5 corrections confirmed on Windows; the Windows ZIP installs and launches from an empty folder; one Windows-only test defect reported, not corrected
 - 2026-12-13 — v0.9.0 P04-E5: P04-E4 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); a `-h`/`--help` after `--` is not a help request to the routine refusal; a releases folder's history follows the resolved folder, not the spelling of `--dist`; a routine build judges `candidates/` before making or using it; the macOS first-run copy checks require exactly `files/config/config.toml` under `files/`; the stale-imported-authority limitation is kept as documented
@@ -171,6 +172,27 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-E7 macOS confirmation and fresh installation: the macOS ZIP installs the base alone and opens; one test assertion covers `env/.venv`; P04-E6-R1 accepted with qualifications as an intermediate assignment
+
+**Decision.**
+1. **P04-E6-R1 (recorded from planning).** QUALIFIED PASS as an intermediate assignment; overall 40%, P04 66.7%.
+2. **Owner (recorded from the assignment).** Historical release archives stay in their existing locations. Base-only
+   fresh installation with no optional engine or model. Owner-local tool moves are not authorized.
+3. **A first-run test proves both environment places empty:** the earlier top-level `.venv` and `env/.venv`.
+4. **A retained candidate is reused under its own provenance** (`ccedc2d`) when its packaged content, `.gitattributes`
+   and packager are shown identical in Git to the tested commit; it is not relabelled or rebuilt.
+5. **P04-E goes to planning with what it did not do stated:** the plan's `dist/` move and the local tool moves.
+
+**Why.** The old assertion passed with the canonical environment present. Rebuilding an identical pair proves nothing
+more. Planned work set aside by an owner decision is planning's to record, not this agent's to mark done.
+
+**Consequences.**
+- One test line changed; shipped content is unchanged.
+- On a Mac the app downloads its own FFmpeg even where Homebrew's is installed; the fresh installation showed it.
+- P04-F has not started. P04-E is not accepted until planning says so.
+
+Outcome and runs: Handoff, P04-E7. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-E6-R1 the dot-dot releases test proves the destination each platform reaches; P04-E6 accepted with qualifications as an intermediate assignment
 
