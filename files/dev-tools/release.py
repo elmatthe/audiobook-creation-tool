@@ -764,12 +764,34 @@ def historical_release_roots(dist_dir: Path) -> list[Path]:
     """The releases folder the same checkout used before this one (v0.9.0 P04-E3): when *dist_dir* is a checkout's
     ``files/releases`` (the default), that checkout's ``dist/``, where every release up to v0.8.2 was published and stays
     (this tool never writes there). Any other ``--dist`` is a releases folder of its own and has none, so an isolated
-    destination never depends on the maintainer's history."""
-    folder = Path(os.path.abspath(dist_dir))
-    if os.path.normcase(folder.name) == os.path.normcase(DIST_DIR.name) \
-            and os.path.normcase(folder.parent.name) == os.path.normcase(DIST_DIR.parent.name):
-        return [folder.parent.parent / HISTORICAL_DIST_NAME]
-    return []
+    destination never depends on the maintainer's history.
+
+    Judged on the folder *dist_dir* leads to, not on its spelling (v0.9.0 P04-E5): through links, relative paths and,
+    where the volume ignores case, other capitals."""
+    actual, named = os.path.realpath(dist_dir), os.path.abspath(dist_dir)
+    # The spelling given counts only while it still leads there (".." after a link can read as somewhere else).
+    spellings = [named, actual] if os.path.realpath(named) == actual else [actual]
+    checkouts = [Path(s).parent.parent for s in spellings if _is_releases_folder(Path(s))]
+    # This tool's own releases folder, also when it is a link and the storage it leads to is named directly.
+    if os.path.exists(actual) and os.path.exists(DIST_DIR) and os.path.samefile(actual, DIST_DIR):
+        checkouts.append(DIST_DIR.parent.parent)
+    roots = {}
+    for checkout in checkouts:
+        root = checkout / HISTORICAL_DIST_NAME
+        roots.setdefault(os.path.normcase(os.path.realpath(root)), root)
+    return list(roots.values())
+
+
+def _is_releases_folder(folder: Path) -> bool:
+    """Whether *folder* is ``files/releases`` of the checkout two levels up. An existing folder is compared as a folder,
+    so a case-sensitive volume keeps ``Files/Releases`` apart; one not made yet is judged by name, ignoring case."""
+    layout = (DIST_DIR.parent.name, DIST_DIR.name)
+    if (folder.parent.name.casefold(), folder.name.casefold()) != tuple(name.casefold() for name in layout):
+        return False
+    if not os.path.exists(folder):
+        return True
+    usual = folder.parent.parent.joinpath(*layout)
+    return os.path.exists(usual) and os.path.samefile(folder, usual)
 
 
 def same_version_releases(dist_dir: Path, version: str) -> list[Path]:

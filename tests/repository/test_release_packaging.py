@@ -2047,6 +2047,125 @@ def test_an_isolated_releases_folder_never_consults_anyone_s_history(tmp_path):
     assert published.is_dir() and (neighbour / fake_archive_name("Windows")).read_bytes() == b"someone else's"
 
 
+def directory_link(link: Path, target: Path) -> None:
+    """A real directory link at *link*: a symbolic link, or on a Windows account that may not create one, a junction."""
+    try:
+        os.symlink(target, link, target_is_directory=True)
+    except OSError:
+        if sys.platform != "win32":
+            raise
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+
+
+def case_alias(tmp_path: Path, monkeypatch) -> Path:
+    return tmp_path / "checkout" / "Files" / "Releases"
+
+
+def link_to_releases(tmp_path: Path, monkeypatch) -> Path:
+    link = tmp_path / "elsewhere"
+    directory_link(link, tmp_path / "checkout" / "files" / "releases")
+    return link
+
+
+def link_to_files(tmp_path: Path, monkeypatch) -> Path:
+    link = tmp_path / "other-files"
+    directory_link(link, tmp_path / "checkout" / "files")
+    return link / "releases"
+
+
+def relative_case_alias(tmp_path: Path, monkeypatch) -> Path:
+    monkeypatch.chdir(tmp_path / "checkout")
+    return Path("Files") / "Releases"
+
+
+def relative_link(tmp_path: Path, monkeypatch) -> Path:
+    link_to_releases(tmp_path, monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    return Path("elsewhere")
+
+
+ALIASES = (case_alias, link_to_releases, link_to_files, relative_case_alias, relative_link)
+
+
+@pytest.mark.parametrize("occupant", ["folder", "Windows", "MacOS"])
+@pytest.mark.parametrize("alias", ALIASES, ids=lambda alias: alias.__name__)
+def test_another_spelling_of_a_checkout_s_releases_folder_still_consults_its_dist(tmp_path, monkeypatch, alias, occupant):
+    """v0.9.0 P04-E5 (HOME-MacOS P04-E4: ``--dist Files/Releases`` and a link to ``files/releases`` published a version
+    the checkout's ``dist/`` already held). The historical folder follows the folder itself, not how it was spelled.
+    Where the case spelling names a different folder (a case-sensitive volume) it is a releases folder of its own."""
+    root, dist, candidate, historical = built_candidate_in_checkout(tmp_path)
+    if occupant == "folder":
+        (historical / release.release_dir_name(FAKE_VERSION)).mkdir()
+    else:
+        (historical / fake_archive_name(occupant)).write_bytes(b"published earlier")
+    spelled = alias(tmp_path, monkeypatch)
+    if not (os.path.exists(spelled) and os.path.samefile(spelled, dist)):
+        spelled.mkdir(parents=True)
+        assert release.historical_release_roots(spelled) == []
+        return
+    qualified, before_history, before_dist = snapshot(candidate), tree_state(historical), tree_state(dist)
+    spelled_candidate = spelled / release.CANDIDATES_DIRNAME / candidate.name
+    with pytest.raises(release.ReleaseError, match="never replaced or duplicated"):
+        release.promote(spelled_candidate, spelled)
+    assert release.main(["promote", str(spelled_candidate), "--dist", str(spelled)]) == 1
+    assert snapshot(candidate) == qualified
+    assert tree_state(historical) == before_history and tree_state(dist) == before_dist
+
+
+@pytest.mark.parametrize("alias", ALIASES, ids=lambda alias: alias.__name__)
+def test_an_alias_of_the_releases_folder_still_promotes_a_version_history_does_not_hold(tmp_path, monkeypatch, alias):
+    root, dist, candidate, historical = built_candidate_in_checkout(tmp_path)
+    (historical / "AudiobookTool-Windows-v9.9.8.zip").write_bytes(b"an earlier version")
+    spelled = alias(tmp_path, monkeypatch)
+    if not (os.path.exists(spelled) and os.path.samefile(spelled, dist)):
+        return
+    before = tree_state(historical)
+    published = release.promote(spelled / release.CANDIDATES_DIRNAME / candidate.name, spelled)
+    assert os.path.samefile(published, dist / release.release_dir_name(FAKE_VERSION))
+    assert tree_state(historical) == before
+
+
+def test_a_releases_folder_not_yet_made_is_found_through_its_linked_parents(tmp_path):
+    checkout = tmp_path / "checkout"
+    (checkout / "files").mkdir(parents=True)
+    directory_link(tmp_path / "whole", checkout)
+    directory_link(tmp_path / "part", checkout / "files")
+    expected = [Path(os.path.realpath(checkout)) / "dist"]
+    for spelled in (tmp_path / "part" / "releases", tmp_path / "whole" / "files" / "releases"):
+        found = release.historical_release_roots(spelled)
+        assert expected[0] in [Path(os.path.realpath(path)) for path in found], (spelled, found)
+
+
+def test_a_releases_folder_linked_out_of_its_checkout_keeps_that_checkout_s_history(tmp_path, monkeypatch):
+    """``files/releases`` itself a link to storage elsewhere: its own spelling still consults the checkout's ``dist/``,
+    and for this tool's own default folder the storage named directly does too."""
+    checkout, storage = tmp_path / "checkout", tmp_path / "storage"
+    (checkout / "files").mkdir(parents=True)
+    storage.mkdir()
+    directory_link(checkout / "files" / "releases", storage)
+    assert checkout / "dist" in release.historical_release_roots(checkout / "files" / "releases")
+    assert release.historical_release_roots(storage) == []
+    monkeypatch.setattr(release, "DIST_DIR", checkout / "files" / "releases")
+    assert release.historical_release_roots(storage) == [checkout / "dist"]
+
+
+def test_a_path_that_only_reads_like_a_checkout_s_releases_folder_stays_isolated(tmp_path):
+    """``<checkout>/link/../files/releases`` reads like the checkout's folder but the link leads elsewhere, so the
+    folder it names is someone else's: the checkout's ``dist/`` is not consulted."""
+    checkout, other = tmp_path / "checkout", tmp_path / "other"
+    checkout.mkdir()
+    (other / "inner").mkdir(parents=True)
+    (other / "files" / "releases").mkdir(parents=True)
+    directory_link(checkout / "link", other / "inner")
+    spelled = f"{checkout}{os.sep}link{os.sep}..{os.sep}files{os.sep}releases"
+    if not os.path.samefile(spelled, other / "files" / "releases"):
+        return  # Windows collapses ".." before following links: there the path really is the checkout's
+    found = [Path(os.path.realpath(path)) for path in release.historical_release_roots(spelled)]
+    assert found == [Path(os.path.realpath(other)) / "dist"]
+
+
 # --------------------------------------------------------------------------- #
 # Developer entry points stay behind; everything the app runs ships (v0.6.7, audit ACT67-AUD-012)
 # --------------------------------------------------------------------------- #
