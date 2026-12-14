@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-F7: P04-F6 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the intermittent Windows Tk start-up fault is a confirmed test-harness interaction (the P1B platform module's fresh root per test, pytest's descriptor-level capture and Tcl 8.6 keeping raw standard handle values), not a production, installation or file-access fault; nothing changed; a one-file test correction is proposed for review
 - 2026-12-14 — v0.9.0 P04-F6: P04-F5 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); both shim removals, D-90-6's synthetic reader, darwin `local-fixture-absent` 7 and the Windows-only rules confirmed natively on macOS; Tk fault not reproduced in 5 macOS trials; candidate rebuild, `D11b`/`D11c`, the Kokoro lock and the full gates stay owed
 - 2026-12-14 — v0.9.0 P04-F5: P04-F4 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); D-90-6, the narrow Windows `num2words` rule and exact-node skip ceilings OWNER APPROVED and implemented; both remaining transitional shims removed; the Kokoro lock and macOS `D11b`/`D11c` stay open
 - 2026-12-14 — v0.9.0 P04-F4: P04-F3 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the committed-source signal gap is closed; full-gate prerequisites are measured before a run; the candidate rename refusal gets no retry; D-90-6, `num2words`, the Kokoro lock and macOS `D11b`/`D11c` await the owner
@@ -178,6 +179,50 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-F7 Windows Tk start-up fault: root cause confirmed, nothing changed; P04-F6 accepted with qualifications
+
+**Decision.**
+1. **P04-F6 (recorded from planning).** ACCEPTED WITH QUALIFICATIONS. F5's shim removals and the authorized gate-policy
+   corrections are confirmed natively on Windows and macOS. Overall 40%, P04 83.3%; P04-A to E accepted; P04-F is in
+   progress and not accepted.
+2. **Finding (agent-run, not independently reviewed): classification 1, confirmed root cause.** The intermittent
+   "cannot read `init.tcl`" class of error in `tests/app/test_macos_p1b_platform.py` on Windows is a test-harness
+   interaction of three things:
+   - The module's own `root` fixture starts a fresh Tcl interpreter per test, four in one process on Windows.
+   - pytest's default capture closes and replaces the standard handles around every test phase.
+   - Tcl 8.6.15 keeps the raw standard handle values it first saw, and refuses a newly opened file whose handle value
+     equals one of them, without closing it or setting an error.
+3. **What the evidence is.**
+   - In the unmodified module, the library file each failure names was left open in the process at exactly the stdout
+     or stderr handle value from when the first root was created.
+   - A plain Python construction with no pytest reproduces the failure on demand. Its control differs only in making
+     Tcl's standard channels before the redirection, and never fails.
+   - The module had errors in 2 of 3 direct runs under the default capture and in 0 of 4 under `--capture=sys`.
+4. **What it is not.** Not production Tk start-up, not a damaged or mismatched Tcl/Tk installation, not a file-access
+   failure, and not the gate's environment handling. No evidence of antivirus, Smart App Control or another program's
+   handle was found, and the event logs for the trial windows are empty of it.
+5. **What is not claimed.**
+   - That the 2026-12-11 `8ac1` error and F5's failures had this cause: same node and message, handles not recorded.
+   - Any macOS exposure or absence of it.
+   - That a full run is or is not affected: it runs this module, and no retained full-run log shows the error.
+6. **Nothing was changed.** No source, test, gate policy, environment or historical verdict. `797d`, `3ca4`, `e9a7`,
+   `23fb` and the owner-local doc-link failures stand as recorded.
+7. **Proposed for planning's review, not decided:** in that one test file, give the four tests that run on Windows the
+   suite's shared root and leave the fresh root to the 18 native macOS tests. No retry, skip, Tcl path setting or
+   suite-wide capture change is proposed.
+
+**Why.** F5 found the fault and F6 could not reproduce it on macOS. A full Windows gate executes this module, so the
+cause had to be known before that run was planned.
+
+**Consequences.**
+- The Windows full gate is not declared ready: the `tts.kokoro-local` engine-lock blocker is unresolved.
+- On this fault alone, the risk is bounded to four nodes of one module, and the correction is one test file plus a small
+  macOS confirmation.
+- P04-F is not accepted. P05 is not started.
+
+Evidence, trials and carried items: Handoff, P04-F7; `files/dev-work/p04f7/`. Signed: Claude Code (agent-run, not
+independently reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-F6 macOS confirmation of the P04-F5 corrections; P04-F5 accepted with qualifications
 

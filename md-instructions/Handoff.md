@@ -6,6 +6,155 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F7 (bounded Windows Tk start-up root-cause investigation) — 2026-12-14, Claude Code on HOME-PC, branch
+  `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 83.3%; P04-F is
+  not accepted; P05 is not started. Documents only: no code, test, manifest, lock, policy, inventory or historical
+  evidence changed, and no correction was implemented.** Started and investigated at `182695d` (tree `4d28d3cb`); F5
+  implementation `5987c8e` (tree `8c6ff5bc`). Everything below is agent-run and not independently reviewed.
+  - **Planning's decision on P04-F6 (recorded from the assignment): ACCEPTED WITH QUALIFICATIONS.** F5's shim removals
+    and the authorized gate-policy corrections are confirmed natively on Windows and macOS. P04 checkpoints A to E are
+    accepted; P04-F is in progress.
+  - **Classification: 1, confirmed root cause. It is a test-harness interaction: not production Tk start-up, not the
+    installed environment, not a file-access failure and not the gate's environment handling.**
+  - **The mechanism (measured here unless marked).**
+    1. `tests/app/test_macos_p1b_platform.py` has its own `root` fixture: a fresh `tk.Tk()` per test, destroyed at
+       teardown. Four of its tests run on Windows and use it, so one pytest process starts four Tcl interpreters. By a
+       source search, the other in-process GUI modules take the one shared root (`tk_gate.tk_root_session`).
+    2. pytest's default capture replaces descriptors 0, 1 and 2 with `os.dup2` around every test phase. On Windows each
+       replacement closes the old handle. The standard handle values differed at every root creation under the default
+       capture (stdout 868, 948, 856, 948 in one run) and stayed the same throughout each run under `--capture=sys`
+       (208, 212 and 216 in one).
+    3. Tcl 8.6.15 makes its per-thread standard channels around the raw standard handle values, once, and keeps them.
+       (Source: `win/tclWinChan.c` and `generic/tclIO.c` at tag `core-8-6-15`, read through a fetch agent that paraphrased
+       them; not quoted.) Creating and destroying one root is enough to make them (`bind-lazy` below).
+    4. When Tcl opens a file, `OpenFileChannel` first looks for a file channel of the thread that records the same
+       handle value. A match with different permissions returns nothing: the new handle is not closed, and no message
+       or error code is set (same source).
+    5. So when Windows gives a later library-file open the old stdout or stderr value, `source` fails and reports
+       whatever error code was already there. Which file is hit depends on when that value is next reused.
+       - That explains the retained messages: `init.tcl` with "No error", and `auto.tcl`, `tk.tcl`, `msgs/en.msg`,
+         `scrlbar.tcl` and `ttk/*.tcl` with "no such file or directory".
+       - New here: `invalid command name "tcl_findLibrary"`, when the refused file is `tclIndex`.
+  - **Evidence that the file was opened, not unreadable.**
+    - After each failed start-up the process still held an open handle on the library file the message names.
+    - In the unmodified module (run `F1-fd`), root 2 failed on `init.tcl` with that handle left open at value 868, which
+      was stdout's value when root 0 was created. Root 3 failed with one left open at 856, root 0's stderr value.
+    - Python read the named file in full immediately after each constructed failure (`init.tcl`, 25,722 bytes).
+  - **Deterministic construction in plain Python, with no pytest and no suite code (`construct.py`, one fresh process
+    per arm).** The descriptor replacement and the forced reuse of the old stdout value are identical in all three arms.
+    - `bind-before` (control: Tcl's standard channels made before any redirection): 5 of 5 roots start.
+    - `bind-touch` (made while redirected, asked for explicitly): the next root fails on `init.tcl`, which is left open
+      at exactly the old stdout value (`0xb4`). The two roots after it start.
+    - `bind-lazy` (a root only created and destroyed while redirected): the same failure (`0xd0`).
+  - **Trials (19 Python invocations, 18 of them on `env\.venv` with `-B`; the budget was 24). Every failure is listed.**
+    - `identity` (1): one root starts; the identities below.
+    - `S-fd`, `S-no`, `S-sys` (3): bare pytest with its own rootdir, so no suite conftest; 30 fresh roots under each
+      capture mode. 90 of 90 start.
+    - One summary read (1), no Tk.
+    - `B1` (1): the suite's configuration, a fresh root per test, with probe instrumentation around each root. 30 of 30
+      start. (pytest exited 1 only because the conftest's collection reconcile rejects scratch items.)
+    - `C1` (1): the module, unmodified, run directly. 19 passed, 18 skipped, **1 error**:
+      `test_the_optional_setup_panel_keeps_its_exact_windows_fonts`, `init.tcl`, "No error".
+    - `D1` (1): the module's fixture verbatim for 30 tests under the suite's configuration. **1 of 30 failed**
+      (`tcl_findLibrary`; `tclIndex` left open at `0x398`).
+    - `E` (3): the construction above. The control is clean; both test arms fail as predicted.
+    - `F1-fd`, `F3-fd` (2): the module with a passive trace under the default capture. F1 has **2 errors**
+      (`test_on_windows_the_close_is_exactly_as_before` and `test_nothing_mac_is_registered_where_tk_is_not_aqua`); F3 is
+      clean.
+    - `F2`, `F4`, `F5`, `F6` (4): the same with `--capture=sys`. 4 of 4 clean; 16 of 16 roots start.
+    - `G1` (1): the six selectors of `797d` in its order, default capture, traced. Clean (55 passed, 53 skipped); only
+      the platform module creates roots in that sequence.
+    - One stray no-op on the system Python 3.13 (a shell slip: `raise SystemExit(1)`, no Tk). Counted, not diagnostic.
+    - Totals for the unmodified module today: under the default capture, 2 of 3 direct runs had errors (3 errors) and
+      one sequence run was clean; under `--capture=sys`, 0 of 4. A passing run does not cancel a failing one.
+  - **Identities (measured before the probes).**
+    - `env\.venv\Scripts\python.exe` runs CPython 3.12.15 (MSC v.1944, 64-bit) from
+      `env\python\cpython-3.12.15-windows-x86_64-none`. Tcl and Tk are 8.6.15, threaded, `win32`.
+    - `tcl_library` is that folder's `tcl\tcl8.6` and `tk_library` its `tcl/tk8.6`; the failing messages name the same
+      folders. No `TCL_LIBRARY`, `TK_LIBRARY`, `TCLLIBPATH`, `PYTHONHOME` or `PYTHONPATH` is set in the process, user
+      or machine environment.
+    - `DLLs\tcl86t.dll` is sha256 `a308beae…d3ef62f9` and `tk86t.dll` `20f48765…19560df4`; `_tkinter.pyd` loads from
+      the same folder.
+    - `init.tcl` is 25,722 bytes, sha256 `acacce15…ecd5db59`; `auto.tcl` is 21,578 bytes, `08113823…3cabcb99`. Python read
+      both in full and Tcl reports both readable. 832 files under `tcl8.6`, 175 under `tk8.6`.
+  - **Rejected, with the evidence.**
+    - Library resolution or an interpreter mismatch: the messages name the managed interpreter's own folders, and the
+      named files are found open in the failing process.
+    - A file-access failure, antivirus, Smart App Control, another program's handle or a damaged installation: the open
+      succeeded every time and Python read the file at once. The CodeIntegrity and Defender operational logs hold no
+      event in the trial window (13:50 to 14:06) or in F5's (12:23 to 12:27), and no Application event names Python or
+      Tcl.
+    - The gate's process or environment handling: gate stages and direct runs both use pytest's default capture
+      (`verify.py` passes no capture option). The fault occurs in both, and in the plain Python construction.
+    - "Interpreter churn inside pytest" by itself: 90 of 90 roots started in bare pytest.
+    - Working directory, temporary path, native-platform markers and import order: none is needed. The 18 native nodes
+      skip on Windows, and none of the four affected tests touches its root before it is made.
+  - **Not established.**
+    - Which Tcl or Tk call first asks for the standard channels during a root's life.
+    - Why the rate differs so much between shapes: most runs for the module, 1 of 29 exposed roots for its fixture
+      repeated, none with the instrumentation or without the suite's conftest. It depends on which freed value Windows
+      hands out next, which was not modelled.
+    - The stdin case (same permissions, so Tcl would hand back its own stdin channel): not observed.
+    - The text of `Tcl_FSEvalFileEx`: that fetch was cut short. The standard-channel and `OpenFileChannel` behaviour was
+      read.
+    - That the 2026-12-11 `8ac1` error and F5's failures had this cause. Same node, same message and same code, but
+      their handle values were not recorded, so that is an inference.
+    - Any macOS exposure. The code path is in Tcl's Windows-only source; macOS was not examined here. F6's five trials
+      were clean.
+  - **Production.** No production defect is indicated. The only descriptor replacement in `src/act` is
+    `features/tts/engines/local_worker.py` (`os.dup2(2, 1)`), a worker process that never imports tkinter. That is a
+    source search, not a runtime proof.
+  - **Smallest correction (proposed, NOT implemented).** In `tests/app/test_macos_p1b_platform.py` only: give the four
+    tests that run on Windows the suite's shared root (`tk_gate.tk_root_session`) through a second fixture, and leave the
+    fresh `root` fixture to the 18 native macOS tests, some of which must close their own root. The four are
+    `test_select_all_adds_command_only_where_tk_is_aqua`, `test_the_optional_setup_panel_keeps_its_exact_windows_fonts`,
+    `test_on_windows_the_close_is_exactly_as_before` and `test_nothing_mac_is_registered_where_tk_is_not_aqua`.
+    - Why it addresses the mechanism: the process then starts one interpreter on Windows, as every other GUI module's
+      does, so no later start-up can meet a reused value. None of the four needs a fresh interpreter: two never touch
+      the root, and the other two replace `destroy` before the close path runs.
+    - Red before, green after: count the interpreters the module starts on Windows (4 before, at most 1 after), which is
+      deterministic. Then 10 direct runs before and after: errors in most runs before, 10 clean after. A 2-in-3 failure
+      rate would give 10 clean runs by chance about once in 59,000.
+    - Negative controls: break one expected value in each of the four tests and see each fail, beside an unchanged
+      control. `test_tk_gate.py` stays unchanged and passing. No test is renamed, so node ids, skip rules and
+      `coverage.json` are untouched.
+    - Impact: production none; tests, one file. macOS confirmation is needed because the four tests also run there:
+      the module natively (38 nodes) and a quick run.
+    - Not proposed: `--capture=sys` for the whole suite (it changes capture for all 16,185 nodes), any retry, skip or
+      Tcl path setting, or a new guard (verification growth, which needs owner approval).
+  - **Windows full-gate readiness.** Not ready, and not declared ready: the `tts.kokoro-local` engine-lock blocker is
+    unresolved.
+    - On this fault alone: a full run executes this module under the default capture, so it can still error there. No
+      retained full-run log shows it.
+    - The risk is now bounded to this module's four nodes. A source search found no other Windows-run test module that
+      starts its own interpreter in the pytest process: `test_macos_p1b_mainthread.py`'s is native-only and the rest are
+      child programs. Application code that a test might drive into `tk.Tk()` was not traced.
+    - Running the full gate without the correction would be defensible only with this error declared beforehand as the
+      known harness fault. Applying the one-file correction first costs less than a failed full run.
+  - **Tools.** Skills used: `superpowers:systematic-debugging` and `superpowers:verification-before-completion`. One
+    web-fetch agent read the Tcl source. No MCP server was used (GitHub, Context7, Desktop Commander and others were
+    available). Nothing was installed, authenticated or configured.
+  - **State.** Owner-local state is identical before and after (status listing and tracked-diff digest `cf3908ac`). No
+    file under `env/`, `src/`, `tests/` or the gate is newer than the start. The owner's running v0.8.2 app was not
+    touched; it runs from its own folder on its own interpreter. No gate run, candidate build, download or narration.
+  - **Evidence kept:** `files/dev-work/p04f7/` (probe scripts, per-trial logs and JSON, `identity.json`, the preflight
+    status). Removed: the construction's empty capture files, the copy of the owner's tracked diff and the pytest
+    basetemp.
+  - **Carried, unchanged:**
+    - Every historical verdict: `797d`, `3ca4`, `e9a7`, `23fb`, `8605`, `1ce1`, `acf0`, `2167` FAIL; `cda5` supplemental
+      PASS; F5 quick `7a0f` and `aa61` FAIL on the owner-local doc links; historical quick FAILs.
+    - The low-integrity `tts.kokoro-local` engine-lock journey failure. The Windows decoded-chunk cleanup failure. The
+      Smart App Control uncertainty. macOS `D11b`/`D11c` and nine unsatisfied features. Native admission of the
+      relocated macOS GUI driver. Owner visual review. Kokoro offline-proof limits. P04-D changed-router gaps and the
+      `real_clone_proof` routing gap.
+    - Canonical changed verification: NOT RUN. The `setup`, `shared`, `tts` and `mp3` component regressions. A candidate
+      pair from the final source (the `3f0caf1` pair is historical evidence, not the candidate for `5987c8e`). The final
+      full gates. D-90-5's `AGENTS.md` wording. All 270 feature ids. Historical `dist/` archives and owner-local
+      developer tools stay where they are. Everything else P04-F6 carries.
+  - **Next action:** STOP for review. **Recommended smallest next assignment:** the one-file test correction above on
+    HOME-PC with its checks, then its macOS confirmation. After that: dispositions for `tts.kokoro-local` and
+    `D11b`/`D11c`, a candidate pair from the final source, and the final full gates.
+
 - **v0.9.0 P04-F6 (macOS confirmation of the P04-F5 shim removals and gate corrections; bounded Tk comparison) —
   2026-12-14, Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent review. Accepted
   progress unchanged: overall 40%, P04 83.3%; P04-F is not accepted. Documents only: no code, test, manifest, lock,
