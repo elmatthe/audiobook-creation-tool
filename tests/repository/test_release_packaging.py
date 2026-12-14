@@ -2225,18 +2225,23 @@ def test_a_releases_folder_linked_out_of_its_checkout_keeps_that_checkout_s_hist
 
 
 def test_a_path_that_only_reads_like_a_checkout_s_releases_folder_stays_isolated(tmp_path):
-    """``<checkout>/link/../files/releases`` reads like the checkout's folder but the link leads elsewhere, so the
-    folder it names is someone else's: the checkout's ``dist/`` is not consulted."""
+    """``<checkout>/link/../files/releases`` reads like the checkout's folder, and which folder it names is the
+    platform's rule. POSIX follows the link before ``..``, so it names someone else's and the checkout's ``dist/`` is not
+    consulted. Windows collapses ``..`` before following links, so there it is the checkout's own folder and only the
+    checkout's ``dist/`` is consulted. Both folders exist, so the one reached is proved, not assumed (v0.9.0 P04-E6)."""
     checkout, other = tmp_path / "checkout", tmp_path / "other"
-    checkout.mkdir()
-    (other / "inner").mkdir(parents=True)
-    (other / "files" / "releases").mkdir(parents=True)
+    for owner in (checkout, other):
+        (owner / "files" / "releases").mkdir(parents=True)
+    (other / "inner").mkdir()
     directory_link(checkout / "link", other / "inner")
     spelled = f"{checkout}{os.sep}link{os.sep}..{os.sep}files{os.sep}releases"
-    if not os.path.samefile(spelled, other / "files" / "releases"):
-        return  # Windows collapses ".." before following links: there the path really is the checkout's
+    reached, unrelated = (checkout, other) if sys.platform == "win32" else (other, checkout)
+    assert os.path.samefile(spelled, reached / "files" / "releases")
+    assert not os.path.samefile(spelled, unrelated / "files" / "releases")
     found = [Path(os.path.realpath(path)) for path in release.historical_release_roots(spelled)]
-    assert found == [Path(os.path.realpath(other)) / "dist"]
+    assert found == [Path(os.path.realpath(reached)) / "dist"]
+    # The link itself leads to a folder that is nobody's releases folder: an isolated destination, with no history.
+    assert release.historical_release_roots(checkout / "link") == []
 
 
 # --------------------------------------------------------------------------- #
