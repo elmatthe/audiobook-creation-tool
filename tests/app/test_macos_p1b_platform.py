@@ -35,7 +35,7 @@ PACKAGE = SOURCE_ROOT / "act"
 
 from act.ui import appearance, job_ui, setup_panel as optional_setup_panel, theme as ui_theme
 from act.core import output_paths  # noqa: E402
-from tk_gate import open_tk_root  # noqa: E402
+from tk_gate import open_tk_root, tk_root_session  # noqa: E402
 from act.features.tts import publication, worker_limits  # noqa: E402
 
 NATIVE_P1B = "native macOS only (P1B): Aqua Tk 9 shell, POSIX containment and macOS filesystem checks"
@@ -48,6 +48,21 @@ def root():
     window.geometry("400x300+40+40")
     yield window
     window.destroy()
+
+
+@pytest.fixture
+def cross_platform_root(request):
+    """The root for the four tests that also run on Windows (v0.9.0 P04-F8).
+
+    On Windows: the suite's one shared interpreter, reset around each test (``tk_gate.tk_root_session``), as every
+    other in-process GUI module uses. A second ``tk.Tk()`` in one Windows pytest process can fail to start: Tcl 8.6
+    keeps the raw standard handle values it first saw, and pytest's default capture closes and replaces them (P04-F7).
+    Elsewhere: this module's own fresh ``root``, exactly as before.
+    """
+    if sys.platform == "win32":
+        yield from tk_root_session(tk)
+    else:
+        yield request.getfixturevalue("root")
 
 
 def _touchpad(widget, dx: int, dy: int) -> None:
@@ -156,7 +171,8 @@ def test_the_cover_browser_canvas_answers_the_trackpad(root):
 # --------------------------------------------------------------------------- #
 #  Select All (MAC-037)
 # --------------------------------------------------------------------------- #
-def test_select_all_adds_command_only_where_tk_is_aqua(root, monkeypatch):
+def test_select_all_adds_command_only_where_tk_is_aqua(cross_platform_root, monkeypatch):
+    root = cross_platform_root
     monkeypatch.setattr(ui_theme, "is_aqua", lambda _w: False)
     assert job_ui.select_all_sequences(root) == ("<Control-a>", "<Control-A>"), "Windows and Linux: unchanged"
     monkeypatch.setattr(ui_theme, "is_aqua", lambda _w: True)
@@ -194,7 +210,8 @@ def test_the_log_font_is_consolas_everywhere_but_macos():
         "status": ("Segoe UI", 9), "button": ("Segoe UI", 9), "mono": ("Consolas", 9)}
 
 
-def test_the_optional_setup_panel_keeps_its_exact_windows_fonts(root, monkeypatch):
+def test_the_optional_setup_panel_keeps_its_exact_windows_fonts(cross_platform_root, monkeypatch):
+    root = cross_platform_root
     monkeypatch.setattr(optional_setup_panel.sys, "platform", "win32")
     assert optional_setup_panel.panel_font(root, 12, "bold") == ("Segoe UI", 12, "bold")
     assert optional_setup_panel.panel_font(root, 9) == ("Segoe UI", 9)
@@ -236,10 +253,11 @@ def test_cmd_q_and_settings_are_registered_on_aqua_and_quit_is_the_one_close_pat
     assert destroyed == [True]
 
 
-def test_on_windows_the_close_is_exactly_as_before(root, monkeypatch):
+def test_on_windows_the_close_is_exactly_as_before(cross_platform_root, monkeypatch):
     """Windows control: the one-close guard is POSIX only; each close request on Windows runs the close as at v0.8.0."""
     import act.app.launcher as launcher
 
+    root = cross_platform_root
     app = launcher.LauncherApp.__new__(launcher.LauncherApp)
     app.root = root
     app.current_key = "mp3_tool"
@@ -253,9 +271,10 @@ def test_on_windows_the_close_is_exactly_as_before(root, monkeypatch):
     assert saved == [("last_tool", "mp3_tool")] * 2 and destroyed == [True, True]
 
 
-def test_nothing_mac_is_registered_where_tk_is_not_aqua(root, monkeypatch):
+def test_nothing_mac_is_registered_where_tk_is_not_aqua(cross_platform_root, monkeypatch):
     import act.app.launcher as launcher
 
+    root = cross_platform_root
     monkeypatch.setattr(ui_theme, "is_aqua", lambda _w: False)
     app = launcher.LauncherApp.__new__(launcher.LauncherApp)
     app.root = root
