@@ -678,7 +678,9 @@ def build_candidate(repo_root: Path = None, dist_dir: Path = None, os_names=None
     and checked; an ordinary failure removes it, an interrupted run leaves it (never a candidate)."""
     repo_root = Path(repo_root or REPO_ROOT)
     dist_dir = Path(dist_dir or DIST_DIR)
-    _check_routine_destination("build a candidate", dist_dir)
+    candidates = dist_dir / CANDIDATES_DIRNAME
+    # Both, before anything is made: the staging folder may itself be a link that leads elsewhere (v0.9.0 P04-E5).
+    _check_routine_destination("build a candidate", dist_dir, candidates)
     os_names = tuple(os_names or RELEASE_OS_NAMES)
     commit = resolve_commit(repo_root)
     dirty = uncommitted_changes(repo_root)
@@ -687,7 +689,6 @@ def build_candidate(repo_root: Path = None, dist_dir: Path = None, os_names=None
                            "candidate is a commit: " + ", ".join(dirty))
     selection = select(repo_root, commit, os_names)  # every check on the commit, before anything is written
     version = selection.version
-    candidates = dist_dir / CANDIDATES_DIRNAME
     final = candidates / candidate_dir_name(version, commit)
     if os.path.lexists(final):
         raise ReleaseError(f"a candidate of this commit already exists: {final}. Candidates are never replaced; "

@@ -93,7 +93,8 @@ process of this checkout (gate stage or direct run):
   `release.py` (`release-build`) and `generate_voice_samples.py` (`real-engine`, `external-network`) call
   `refuse_under_routine` first in their `__main__` (`--help` stays usable; a `-h`/`--help` after a standalone `--` is
   an ordinary argument, not a help request, and is refused, P04-E5), and the packager's imported build and
-  promotion may write only inside the session's disposable roots (`check_disposable_operation`), so a routine process
+  promotion may write only inside the session's disposable roots (`check_disposable_operation`; a build judges its
+  `candidates/` staging folder too, so a link there cannot lead it out, P04-E5), so a routine process
   can never build into or promote within the real `files/releases`. The folder's other programs are classified
   `refused` in the entrypoint table but do not check the marker themselves (the self-guard contract still exempts them,
   as before P04-E); the samples tool's in-process synthesis stays under the audit hook below.

@@ -1945,6 +1945,79 @@ def test_imported_builds_and_promotions_refuse_a_destination_outside_the_routine
     assert (tree_state(release.DIST_DIR) if release.DIST_DIR.exists() else None) == real_releases
 
 
+def routine_session_in(tmp_path: Path, monkeypatch) -> tuple[Path, Path, list]:
+    """Narrow the routine session's disposable roots to ``<tmp>/inside``, so ``<tmp>/foreign`` stands for any place a
+    routine run may not write, and record every folder asked for. Returns both and the record."""
+    inside, foreign = tmp_path / "inside", tmp_path / "foreign"
+    (inside / "releases").mkdir(parents=True)
+    (foreign / ".building-someone-elses").mkdir(parents=True)
+    (foreign / "kept.txt").write_bytes(b"someone else's")
+    monkeypatch.setenv("ACT_VERIFY_DISPOSABLE", str(inside))
+    made: list[str] = []
+    real_mkdir = os.mkdir
+
+    def recording_mkdir(path, *args, **kwargs):
+        made.append(os.path.realpath(os.fspath(path)))
+        return real_mkdir(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "mkdir", recording_mkdir)
+    return inside, foreign, made
+
+
+def foreign_state(foreign: Path) -> tuple:
+    entries = [foreign, *sorted(foreign.rglob("*"))]
+    return tree_state(foreign), [(str(path), path.stat().st_mtime_ns) for path in entries]
+
+
+@pytest.mark.parametrize("redirect", ["existing folder", "missing folder", "through ..", "link chain"])
+def test_a_redirected_candidates_folder_is_refused_before_anything_is_written(tmp_path, monkeypatch, redirect):
+    """v0.9.0 P04-E5 (HOME-MacOS P04-E4: ``candidates`` linked out of the disposable root received a ``.building-*``
+    folder before the refusal). The folder the candidate would be staged in is judged before it is made or used."""
+    import routine_effects as effects
+
+    root = fake_repo(tmp_path / "repo")
+    inside, foreign, made = routine_session_in(tmp_path, monkeypatch)
+    dist = inside / "releases"
+    candidates = dist / release.CANDIDATES_DIRNAME
+    target = foreign
+    if redirect == "missing folder":
+        target = foreign / "not-there"
+        target.mkdir()
+    if redirect == "through ..":
+        target = inside / ".." / "foreign"
+    if redirect == "link chain":
+        directory_link(inside / "hop", foreign)
+        target = inside / "hop"
+    directory_link(candidates, target)
+    if redirect == "missing folder":
+        target.rmdir()
+    before = foreign_state(foreign)
+    made.clear()
+    with effects.expected_refusals("release-build"), pytest.raises(PermissionError, match="release-build") as refused:
+        release.build_candidate(root, dist)
+    assert "disposable roots" in str(refused.value)
+    outside = os.path.realpath(foreign)
+    assert [path for path in made if path == outside or path.startswith(outside + os.sep)] == []
+    assert foreign_state(foreign) == before
+
+
+@pytest.mark.parametrize("candidates_is", ["absent", "a folder", "a link that stays inside"])
+def test_a_candidate_still_builds_inside_the_disposable_root(tmp_path, monkeypatch, candidates_is):
+    root = fake_repo(tmp_path / "repo")
+    inside, foreign, made = routine_session_in(tmp_path, monkeypatch)
+    dist = inside / "releases"
+    if candidates_is == "a folder":
+        (dist / release.CANDIDATES_DIRNAME).mkdir()
+    if candidates_is == "a link that stays inside":
+        (inside / "store").mkdir()
+        directory_link(dist / release.CANDIDATES_DIRNAME, inside / "store")
+    before = foreign_state(foreign)
+    candidate = release.build_candidate(root, dist)
+    assert release.verify_pair(candidate)["version"] == FAKE_VERSION
+    assert_no_building_left(dist)
+    assert foreign_state(foreign) == before
+
+
 # --------------------------------------------------------------------------- #
 # The releases folder before P04-E still counts (v0.9.0 P04-E3; HOME-MacOS P04-E2 D2)
 # --------------------------------------------------------------------------- #
