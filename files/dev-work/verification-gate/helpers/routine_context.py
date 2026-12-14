@@ -135,13 +135,15 @@ def launch_role(relative_or_path: str) -> tuple[str, str, str] | None:
 
 def data_only_shape(args, data_only=(), anywhere=()) -> bool:
     """Whether the arguments after an entrypoint's script are a data-only invocation: ``--help``/``-h`` as the sole argument,
-    a reviewed data-only flag of that entrypoint as the first argument, or an ``anywhere`` flag as a standalone token."""
+    a reviewed data-only flag of that entrypoint as the first argument, or an ``anywhere`` flag as a standalone token
+    before any standalone ``--`` (v0.9.0 P04-E5: after it argparse reads every token as an ordinary argument)."""
     args = [str(arg) for arg in args]
     if len(args) == 1 and args[0] in DATA_ONLY:
         return True
     if args and args[0] in set(data_only):
         return True
-    return bool(set(anywhere) & set(args))
+    options = args[:args.index("--")] if "--" in args else args
+    return bool(set(anywhere) & set(options))
 
 
 def synthetic_fixture(root, environ=None) -> dict | None:

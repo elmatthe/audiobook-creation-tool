@@ -698,7 +698,47 @@ HELP_TOOL_RUNS = (
     ("files/dev-tools/release.py", ["build", "--help"]),
     ("files/dev-tools/release.py", ["promote", "-h"]),
     ("files/dev-tools/generate_voice_samples.py", ["--help"]),
+    ("files/dev-tools/release.py", ["-h"]),
+    ("files/dev-tools/release.py", ["build", "-h", "--dist", "x"]),
+    ("files/dev-tools/generate_voice_samples.py", ["-h"]),
+    ("files/dev-tools/generate_voice_samples.py", ["no-such-voice", "--help"]),
 )
+#: v0.9.0 P04-E5 (HOME-MacOS P04-E4: ``generate_voice_samples.py heart -- -h`` was not refused): after a standalone
+#: ``--`` argparse reads ``-h``/``--help`` as ordinary arguments, so neither asks for help. No voice pattern here selects
+#: a voice, so even a run that was wrongly let through could synthesise nothing.
+END_OF_OPTIONS_RUNS = (
+    ("files/dev-tools/generate_voice_samples.py", ["--", "-h"]),
+    ("files/dev-tools/generate_voice_samples.py", ["--", "--help"]),
+    ("files/dev-tools/generate_voice_samples.py", ["no-such-voice", "--", "-h"]),
+    ("files/dev-tools/generate_voice_samples.py", ["--quality-suite", "no-such-voice", "--", "--help"]),
+    ("files/dev-tools/release.py", ["promote", "--", "-h"]),
+    ("files/dev-tools/release.py", ["build", "--", "--help"]),
+)
+ENGINE_AND_NETWORK_MODULES = frozenset({"aiohttp", "edge_tts", "huggingface_hub", "kokoro", "numpy", "omnivoice",
+                                        "pydub", "soundfile", "torch", "transformers"})
+
+
+@pytest.mark.parametrize("args,help_request", [
+    (["-h"], True), (["--help"], True), (["build", "--help"], True), (["voice", "-h"], True), (["-h", "--", "x"], True),
+    (["--", "-h"], False), (["voice", "--", "--help"], False), (["promote", "--", "-h"], False), (["--", "--", "-h"], False),
+])
+def test_only_a_help_option_argparse_would_read_is_a_help_request(args, help_request):
+    assert context.data_only_shape(args, anywhere=frozenset({"--help", "-h"})) is help_request
+
+
+@pytest.mark.parametrize("relative,args", END_OF_OPTIONS_RUNS,
+                         ids=[f"{Path(tool).stem} {' '.join(args)}" for tool, args in END_OF_OPTIONS_RUNS])
+def test_a_help_token_after_the_end_of_options_does_not_lift_the_routine_refusal(tmp_path, relative, args):
+    before = _tool_outputs()
+    result = subprocess.run([sys.executable, "-X", "importtime", str(REPO_ROOT / relative), *args], cwd=tmp_path,
+                            capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+    lines = result.stderr.splitlines()
+    said = "\n".join(line for line in lines if not line.startswith("import time:"))
+    imported = {line.rsplit("|", 1)[-1].strip().split(".")[0] for line in lines if line.startswith("import time:")}
+    assert result.returncode == context.REFUSED_EXIT, (result.stdout[-500:], said[-1500:])
+    assert f"{relative}: refused (" in said and "routine verification" in said, said[-1500:]
+    assert result.stdout == "" and not imported & ENGINE_AND_NETWORK_MODULES, sorted(imported & ENGINE_AND_NETWORK_MODULES)
+    assert _tool_outputs() == before and os.listdir(tmp_path) == []
 
 
 def test_the_relocated_developer_tools_refuse_routine_execution_before_any_effect(tmp_path):

@@ -91,7 +91,8 @@ process of this checkout (gate stage or direct run):
   own bytes, so a copy anywhere refuses as the original does.
 - **Developer tools (v0.9.0 P04-E3).** The two tools P04-E moved into `files/dev-tools/` refuse themselves too:
   `release.py` (`release-build`) and `generate_voice_samples.py` (`real-engine`, `external-network`) call
-  `refuse_under_routine` first in their `__main__` (`--help` stays usable), and the packager's imported build and
+  `refuse_under_routine` first in their `__main__` (`--help` stays usable; a `-h`/`--help` after a standalone `--` is
+  an ordinary argument, not a help request, and is refused, P04-E5), and the packager's imported build and
   promotion may write only inside the session's disposable roots (`check_disposable_operation`), so a routine process
   can never build into or promote within the real `files/releases`. The folder's other programs are classified
   `refused` in the entrypoint table but do not check the marker themselves (the self-guard contract still exempts them,
