@@ -648,6 +648,7 @@ def test_the_setup_launchers_tripwires_record_and_refuse_without_a_window(tmp_pa
     assert kinds.count("network-attempt") == 2, kinds
     assert done.stdout.count("refused") == 3, "the install and the two network attempts are refused; the two stand-ins only record"
     assert not (app / ".venv").exists() and files_of_a_copy(app) == SHIPPED_FILES
+    assert not (app / "env" / ".venv").exists(), "the environment this version builds is env/.venv, outside files/"
     assert frj.activity_problems([{"kind": k} for k in kinds] + [{"kind": "exit", "code": 2}], []), "and the judge refuses that record"
 
 
