@@ -540,6 +540,30 @@ def test_the_journey_never_presses_begin_setup():
     assert "Begin Setup" in source, "it is looked for (still offered, enabled), never pressed"
 
 
+def files_of_a_copy(app: Path) -> list[str]:
+    """Everything under a fresh copy's ``files/``, folders included. A new extracted application has exactly the shipped
+    defaults there (v0.9.0 P04-E: ``files/config/config.toml``): no runtime data, log, cache, model or owner file."""
+    return sorted(path.relative_to(app).as_posix() for path in (app / "files").rglob("*"))
+
+
+SHIPPED_FILES = ["files/config", "files/config/config.toml"]
+
+
+@pytest.mark.parametrize("planted", ["files/runtime-data/", "files/runtime-data/settings.json",
+                                     "files/runtime-data/logs/setup_2026-11-18.log", "files/runtime-data/models/x",
+                                     "files/runtime-data/python-packages/a.whl", "files/bin/ffmpeg", "files/cache/",
+                                     "files/config/config.local.toml", "files/surprise.txt"])
+def test_anything_else_under_a_copy_s_files_is_not_the_shipped_layout(tmp_path, planted):
+    shipped = tmp_path / "files" / "config" / "config.toml"
+    shipped.parent.mkdir(parents=True)
+    shipped.write_text("", encoding="utf-8")
+    assert files_of_a_copy(tmp_path) == SHIPPED_FILES
+    extra = tmp_path / planted
+    extra.parent.mkdir(parents=True, exist_ok=True)
+    extra.mkdir() if planted.endswith("/") else extra.write_text("x", encoding="utf-8")
+    assert files_of_a_copy(tmp_path) != SHIPPED_FILES
+
+
 def test_the_journeys_copy_carries_the_tracked_env_projects_and_nothing_generated(tmp_path):
     """v0.9.0 P04-B/C-R5-A (D-R4-8): since P03 the base and engine project definitions are tracked under ``env/``; the
     first-run window reads their locks for its size estimates, and Clear Downloaded Data leaves them in place. The copy
@@ -558,8 +582,9 @@ def test_the_journeys_copy_carries_the_tracked_env_projects_and_nothing_generate
                         "env/uv.lock"]
     for name in projects:
         assert (app / name).read_bytes() == (REPO_ROOT / name).read_bytes(), name
-    for generated in ("env/.venv", "env/.venv-engines", "env/python", "env/uv", "env/cache", "files"):
+    for generated in ("env/.venv", "env/.venv-engines", "env/python", "env/uv", "env/cache"):
         assert not (app / generated).exists(), f"{generated} is generated or owner-local, never copied"
+    assert files_of_a_copy(app) == SHIPPED_FILES, "only the shipped defaults under files/"
     assert [setup.ENV_PROJECT_FILE.fullmatch(name) is not None for name in
             ("env/uv.lock", "env/projects/omnivoice/uv.lock", "env/.venv/pyvenv.cfg", "env/python/x/uv.lock",
              "env/cache/uv.lock", "env/projects/kokoro/.venv/pyproject.toml")] == [True, True, False, False, False, False]
@@ -622,7 +647,7 @@ def test_the_setup_launchers_tripwires_record_and_refuse_without_a_window(tmp_pa
     assert kinds[0] == "started" and "run-setup-called" in kinds and "open-folder" in kinds and "launch-gui" in kinds
     assert kinds.count("network-attempt") == 2, kinds
     assert done.stdout.count("refused") == 3, "the install and the two network attempts are refused; the two stand-ins only record"
-    assert not (app / ".venv").exists() and not (app / "files").exists()
+    assert not (app / ".venv").exists() and files_of_a_copy(app) == SHIPPED_FILES
     assert frj.activity_problems([{"kind": k} for k in kinds] + [{"kind": "exit", "code": 2}], []), "and the judge refuses that record"
 
 
