@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-13 — v0.9.0 P04-E5: P04-E4 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); a `-h`/`--help` after `--` is not a help request to the routine refusal; a releases folder's history follows the resolved folder, not the spelling of `--dist`; a routine build judges `candidates/` before making or using it; the macOS first-run copy checks require exactly `files/config/config.toml` under `files/`; the stale-imported-authority limitation is kept as documented
 - 2026-12-13 — v0.9.0 P04-E4: P04-E3 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); its four corrections confirmed natively on macOS unchanged; the candidate pair of `069e99d` equals E1-E3 byte for byte; four findings proposed to planning and not corrected (help after `--` in the routine refusal, alias spellings of `files/releases` in the historical check, a linked `candidates` folder, a stale P04-E1 test expectation); Windows/macOS selector parity not claimed
 - 2026-12-13 — v0.9.0 P04-E3: P04-E2 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); the packager judges a commit's `clone_references.json` with the application's own authority (`omnivoice.runtime.load_references`, imported from the packager's checkout; a commit whose authority files differ is refused); `promote` refuses a version a checkout's historical `dist/` already holds (only for that checkout's `files/releases`; other `--dist` folders stay isolated); `release.py` and `generate_voice_samples.py` refuse routine execution themselves, and the packager's imported build and promotion write only inside a routine session's disposable roots; the gate's `deps` check gives uv a private empty cache in its own uv operation folder, never `env/cache/uv`
 - 2026-12-13 — v0.9.0 P04-E2: P04-E1 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); on POSIX the gate handles SIGTERM and SIGHUP as an interruption (its stage's tree stopped, INCOMPLETE `interrupted (SIGTERM|SIGHUP)`, exit 143/129; Ctrl-C unchanged; SIGKILL a documented limitation); equal archive bytes from different commits stay separate candidates; the packager's clone-reference completeness (D1), `promote`'s blindness to `dist/` (D2) and the dev tools' routine self-refusal are proposed corrections, not made
@@ -168,6 +169,32 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-13 — v0.9.0 P04-E5 bounded corrections from the native macOS confirmation: help after `--`, aliased releases folders, redirected candidate staging and two stale macOS expectations; P04-E4 accepted with qualifications as an intermediate assignment
+
+**Decision.**
+1. **P04-E4 (recorded from planning).** QUALIFIED PASS as an intermediate assignment; P04-E stays incomplete; overall
+   40%, P04 66.7%.
+2. **A help option is one argparse would read.** For the developer tools' `-h`/`--help`-anywhere exception, only tokens
+   before the first standalone `--` count.
+3. **History follows the folder, not its spelling.** `historical_release_roots` judges the resolved destination (links,
+   relative paths, other capitals where the volume ignores case). The spelling given still counts while it leads to the
+   same folder, so a linked `files/releases` keeps its checkout's `dist/`. A folder that only reads like a checkout's
+   releases folder stays isolated; no tag lookup or new release policy.
+4. **Judge a staging folder before making it.** `build_candidate` checks the releases folder and its `candidates`
+   folder together against the routine disposable roots. This is ownership of stable paths, not a filesystem sandbox.
+5. **A fresh copy's `files/` is closed:** exactly `config/config.toml`.
+6. **Kept as a limitation, not fixed:** authority files changed inside one process after import can agree with the
+   commit while older code judges. The release command imports them fresh; module loading is not redesigned.
+
+**Why.** Each of the first four was reproduced in P04-E4 and again by a failing test before the change; each correction
+is the smallest one at the point of decision.
+
+**Consequences.**
+- Developer tools, gate helper, gate policy text and tests only; no packaged byte changed (the pair equals E4's).
+- Windows confirmation of the corrections is owed; native extracted-copy first-run setup remains consent-dependent.
+
+Outcome and runs: Handoff, P04-E5. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-13 — v0.9.0 P04-E4 native macOS confirmation of P04-E3: the four corrections hold on macOS, the candidate pair reproduces byte for byte, four narrow findings go to planning uncorrected; P04-E3 accepted with qualifications as an intermediate assignment
 

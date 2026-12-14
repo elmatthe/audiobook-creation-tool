@@ -6,6 +6,87 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-E5 (four bounded corrections from the native macOS confirmation) — 2026-12-13, Claude Code on HOME-MacOS,
+  branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 66.7%;
+  P04-E stays incomplete; P04-F not started. Implemented and tested at `ccedc2d` (tree `1e12f810`); implementation is
+  not acceptance.**
+  - **Planning's decision on P04-E4 (recorded from the assignment): QUALIFIED PASS as an intermediate assignment.**
+    Planning verified the tested commit `069e99d` (tree `8375bd29`) and the documents tip `4beb782` (tree `00a735c7`),
+    the start of this assignment. P04-E1, E2 and E3 stay QUALIFIED PASS.
+  - **A. Help after `--` (`c5d8f80`, `routine_context.py`).** Defect: `data_only_shape` counted `-h`/`--help` anywhere,
+    so `generate_voice_samples.py heart -- -h` was not refused (E4). Now the `anywhere` help flags count only before the
+    first standalone `--`; `release.py` and `generate_voice_samples.py` are the only users of that rule. New controls:
+    9 argument shapes; 6 program runs after `--` (exit 2, empty stdout, no engine or network module imported, no output
+    change), every samples case naming no voice so nothing could be synthesised if let through; 4 more help forms.
+    Red before: all 6 program runs and the 4 after-`--` shapes failed (samples stopped at "No voice matched"). E4's
+    reproducer rerun on the fixed code (disposable copy without `env/`, deny-network): `heart -- -h`, `-- -h`,
+    `promote -- -h` and `build -- --help` now exit 2, nothing created or imported.
+  - **B. Releases folder by another spelling (`7f8e883`, `release.py` `historical_release_roots`).** Defect:
+    `--dist Files/Releases` (case-insensitive volume) or a link to `files/releases` consulted no `dist/` and promoted
+    past a published version (E4). The historical folder is now judged on the resolved destination, plus the spelling
+    given only while it still leads there; an existing folder is compared as a folder (a case-sensitive volume keeps
+    other capitals apart), one not made yet by name ignoring case; this tool's own `files/releases` is also recognised
+    by identity when it is a link and its storage is named directly. New controls (synthetic checkouts): case, link to
+    releases, link to `files`, relative case and relative link spellings, each against a historical folder and both
+    loose ZIPs (refused, candidate, history and releases unchanged) and each still promoting an unpublished version;
+    not-yet-made folders through linked parents; `<checkout>/link/../files/releases` that leads elsewhere stays
+    isolated. Limit: for a different checkout whose `files/releases` is itself a link, naming its storage directly is
+    not recognised (nothing says which checkout links there). The case-sensitive branch has no volume here to run on.
+    E4's B3 fixtures rerun: both alias cases now REFUSED; unrelated versions and custom `--dist` unchanged; the real
+    `dist/` read only, unchanged.
+  - **C. Redirected `candidates` (`c49f9bd`, `release.py` `build_candidate`).** Defect: with `<dist>/candidates` linked
+    out of the routine disposable roots, a `.building-*` folder was made through the link before the refusal (E4). The
+    routine check now judges `candidates` together with the releases folder, before anything is read or made. New
+    controls narrow the disposable root to a folder inside the test's own temporary area and record every `os.mkdir`:
+    a link to an existing folder, to a missing one, through `..` and a link chain are each refused with no folder asked
+    for outside and the outside folder's contents and modification times unchanged; `candidates` absent, a folder or a
+    link staying inside still builds. Red before: all 4 refusals failed. E4's C reproducer rerun: the redirected case is
+    refused and the outside target's modification time no longer changes. Outside routine verification nothing changes
+    (a non-routine synthetic build through a linked `candidates` succeeded). Stable paths only; no claim against
+    concurrent hostile changes.
+  - **D. Stale macOS first-run expectations (`ccedc2d`, the test module only).** Since P04-E1 a fresh copy has
+    `files/config/config.toml`. The two assertions now require `files/` to hold exactly `config/` and `config.toml`;
+    9 planted cases (runtime data, logs, models, packages, FFmpeg, cache, a second config, a stray file) each break it.
+    Red before: the 2 tests failed (76 passed); after: the module's 87 pass. No production change. Observed, not
+    changed: the tripwire test still checks only the old `.venv` place, not `env/.venv`. `2167` stays FAIL.
+  - **Deferred, unchanged:** the stale-imported-authority limitation (E4's contrived probe still builds its 7-entry
+    list after the fix; not claimed fixed); the seven other `files/dev-tools/` programs without self-refusal.
+  - **Runs.** Red run (new tests on the unchanged code): 32 failed, 16 passed. Direct green (routine guard, release
+    packaging, first-run choices, both reference modules): 485 passed, 0 skipped. Each shared file's intermediate state
+    before its commit: 281 and 288 passed. Focused `2026-12-13_184818_focused_4d5c` on `ccedc2d` with E4's 47 selectors
+    (`p04e4m/evidence/e1-selectors.txt`, including `test_macos_p5_first_run_choices.py`): **PASS**, 3,004 collected and
+    executed, 2,853 passed, 0 failed, 151 skips within rules (the same tally as `616e`: windows-gate-harness 104,
+    windows-process-and-job-mechanics 25, windows-dialog-containment 9, windows-launch-layout 5,
+    windows-filesystem-mechanics 3, windows-cmd-shell 2, local-fixture-absent 1, optional-analysis-library-absent 1,
+    work-area-process-creation-time-windows-only 1), requested scope 47/47, inventory 270, 592 s. It includes the
+    private uv-cache and POSIX interruption controls. Quick `2026-12-13_185824_quick_ee1f`: **PASS** (`deps` with the
+    private cache, 7 documents' links). `inventory.py check`: 0 problems, 270 features. No selector added: the changed
+    router (plan only, base `4beb782`) names no module outside the 47; it reports `release.py` over its 40-module budget
+    (148 reach it), so the known component regression stays owed (status INCOMPLETE; canonical changed NOT RUN). No
+    skip rule, ceiling, coverage exclusion or dependency changed; no full gate.
+  - **Candidate (ignored, not promoted):** `files/releases/candidates/v0.8.2-ccedc2d0bd1d/`, commit `ccedc2d`, tree
+    `1e12f810`, Python 3.12.15, zlib 1.2.12, Git 2.54.0 (Apple Git-157), darwin arm64; manifest SHA-256 `058c9728…84ff`.
+    Git: the packaged scope (189 entries) is identical at `069e99d` and `ccedc2d`.
+    - `AudiobookTool-Windows-v0.8.2.zip`: 187 members, 4,958,699 bytes, SHA-256 `bbdf82e0…46a1`.
+    - `AudiobookTool-MacOS-v0.8.2.zip`: 187 members, 4,959,218 bytes, SHA-256 `ce7ffc4f…4c85`.
+    - Both equal E4's byte for byte; independent check (`verify_zip.py`) 0 problems, 187 members recompress identically,
+      the six WAVs the pinned recordings. A repeat build is refused with `files/releases` unchanged; earlier candidates
+      unchanged; no `.building-*` left. Isolated rebuild not repeated (same toolchain determinism already shown).
+  - **State.** Owner-local state (9 deletions, 4 untracked roots; 2,348 `status -uall` lines), `env/cache`, `env/uv/t`
+    (empty), E4's evidence and gate scratch `1d5c`/`35a4` identical before and after; `dist/` unchanged.
+  - **Owed for Windows (none run there):** the four corrections and the new tests (links are made as junctions where a
+    symbolic link is not permitted; the `..` case returns early there because Windows collapses `..` first); case
+    aliases and junctioned `files`/`releases` on NTFS; redirected `candidates` through a junction; a rebuilt pair.
+  - **Still owed (unchanged unless named):** Windows `e9a7`, macOS `23fb`, Windows `8605`, quick `4fb4` and macOS `2167`
+    stay FAIL; `2982` and `616e` PASS for their narrower scopes. Windows decoded-chunk cleanup (open, unclassified);
+    low-integrity Kokoro engine-lock access; Windows skip ceilings and num2words; missing sealed `e12e`; the
+    `real_clone_proof` routing gap; owner-local document links; macOS D11b and D11c; owner visual review; the relocated
+    macOS driver's admitted native execution; Kokoro network-proof limits; P04-D's changed-router gaps; historical
+    archive and owner-local tool moves; earlier environment-ownership and interrupted-install checks; Smart App Control
+    risk; the transient Windows candidate rename WinError 5; six deferred OmniVoice previews; P04-F.
+  - **Consent needed (not run):** native first-run setup from a freshly extracted ZIP on both platforms (uv about
+    15 MB, CPython about 25 MB, a base environment about 0.3 GB plus its package cache, a disposable copy).
+  - **Kept (ignored):** the candidate above; `files/dev-work/p04e5m/` (tools and evidence); gate runs `4d5c`, `ee1f`.
 - **v0.9.0 P04-E4 (native macOS confirmation of P04-E3) — 2026-12-13, Claude Code on HOME-MacOS, branch
   `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 66.7%; P04-E
   stays incomplete; P04-F not started. Documents only: no correction was authorized.**
@@ -3916,6 +3997,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P04-E5 four bounded corrections (Claude Code, HOME-MacOS, 2026-12-13): help after `--` no longer lifts a routine refusal; the historical `dist/` check follows the releases folder through aliases; a redirected `candidates` is refused before any write; the two stale macOS first-run expectations name `files/config/config.toml`; focused `4d5c` (47 selectors) and quick `ee1f` PASS; candidate `v0.8.2-ccedc2d0bd1d` byte-identical to E1-E4; STOP for review.
 - v0.9.0 P04-E4 native macOS confirmation of P04-E3 (Claude Code, HOME-MacOS, 2026-12-13): the four corrections hold natively (references, historical `dist/`, routine refusal, private uv cache); focused `2167` FAIL (2 stale P04-E1 expectations in `test_macos_p5_first_run_choices.py`), focused `616e` and quick `8c3f` PASS; candidate `v0.8.2-069e99d65d7f` byte-identical to E1-E3; four findings proposed to planning, none corrected; STOP for review.
 - v0.9.0 P04-E3 packaging protections and Windows routine `deps` uv-cache isolation (Claude Code, HOME-PC, 2026-12-13): the packager judges the clone-reference list by the app's own rules (`0fe69bd`), `promote` refuses a version in the checkout's historical `dist/` (`bdf8963`), both relocated dev tools refuse routine execution (`54bca88`), the `deps` check gives uv a private empty cache (`c017f0b`); focused `2982` PASS (`8605` FAIL on the inherited num2words skip), quick `4fb4` FAIL on owner-local doc links; candidate `v0.8.2-c017f0b095bc` byte-identical to E1; STOP for review.
 - v0.9.0 P04-E2 native macOS verification and POSIX gate signal cleanup (Claude Code, HOME-MacOS, 2026-12-13): relocation focused `a8bc` and quick `7268` PASS on `7691600`; the candidate pair rebuilt byte-identical to HOME-PC's; SIGTERM/SIGHUP stop the gate's tree like Ctrl-C (`b9684c9`, focused `5f48`, quick `3c49`); D1 and D2 gaps confirmed and proposed; STOP for review.
