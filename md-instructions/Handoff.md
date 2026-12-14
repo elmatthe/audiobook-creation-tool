@@ -6,6 +6,154 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F6 (macOS confirmation of the P04-F5 shim removals and gate corrections; bounded Tk comparison) —
+  2026-12-14, Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent review. Accepted
+  progress unchanged: overall 40%, P04 83.3%; P04-F is not accepted. Documents only: no code, test, manifest, lock,
+  policy, inventory or evidence changed.** Started and tested at `094d288` (tree `a7e4c639`); implementation `5987c8e`
+  (tree `8c6ff5bc`). Everything below is agent-run and not independently reviewed.
+  - **Planning's decision on P04-F5 (recorded from the assignment): ACCEPTED WITH QUALIFICATIONS** as an intermediate
+    assignment. Planning verified both shim removals, no MP3 algorithm change, the exact `e12e` test retirement, the
+    synthetic reader assertions, the Windows `num2words` rule, the two exact-node Windows rules, the darwin
+    `local-fixture-absent` correction, and that `skip_policy` is the only changed top-level section of `verification.json`.
+  - **A. Preflight.**
+    - Fast-forward `650dbdb` → `094d288`. `5987c8e` is an ancestor; `094d288` changes only this file and `Decisions.md`.
+      F5's implementation (`043ba6c..5987c8e`) is the 13 files listed under P04-F5.
+    - `env/.venv`: CPython 3.12.15, uv 0.13.10, pytest 9.1.1. Nothing tracked under `scripts/`.
+    - No ACT application, gate or pytest process was running. The owner's v0.8.2 copy on the Desktop was not touched.
+    - **Package identity.** `src/act` tree `79b99749` at `5987c8e` (`a685f932` at `3f0caf1` and `043ba6c`); `env/` tree
+      unchanged (`c3973c60`). The `3f0caf1` pair still matches its SHA-256s (`9861e732…`, `24533c46…`); it remains
+      valid for its own source but is **not the candidate for `5987c8e`**. Not rebuilt or relabelled.
+    - Owner-local state identical before and after (digests of status, `.gitignore`, `scripts/` (175 files),
+      `archived-plans/`, `release-history/`, `files/run-temp/`, `dist/` (20 files), `Map-Repo-Structure.bat`,
+      `REPO-STRUCTURE.md` and the four candidate folders).
+  - **B1. `uv.py` (native).**
+    - The removed lines are the two-line pre-move `sys.path` insert. The entry prologue is unchanged: `src` first, every
+      entry inside `src/act` dropped, and `act`'s origin checked.
+    - Run as a script from an unrelated folder, every command exits 0: `--help`, plus `uv -- --version` and
+      `uv -- lock --check --offline --no-cache` for base, Kokoro and OmniVoice (35, 100 and 91 packages resolved).
+    - Read-only health, using the app's own sync options:
+      - Base: `sync --check --locked --offline --no-cache --group dev` would make no changes (33 packages).
+      - Kokoro: the same with `--inexact` would make no changes (97). Its spaCy model is installed outside the lock by
+        design.
+      - Without those options, `sync --check` says "outdated", because it would drop the dev group and the model. That
+        is the bare command's default behaviour, not damage.
+    - The six manifest and lock hashes, and the 113,771 files under `env/`, are unchanged.
+    - The new `test_the_uv_command_run_as_a_script_leaves_nothing_inside_the_package_on_the_path[isolated|not-isolated]`
+      passes natively.
+  - **B2. MP3 (inspection; tests in D1).**
+    - The panel takes `ensure_ffmpeg_available` by name; its module import of `processing` (line 206) predates F5.
+    - An AST scan of all 593 tracked `.py` files finds none of the 12 removed names reached through the panel. The
+      three remaining `mp3_tool.ensure_ffmpeg_available` uses are the retained name.
+    - `processing.py` changed in two docstrings only; no algorithm changed.
+  - **C1. D-90-6.**
+    - Collection shows that only `test_r3_a_sealed_historical_run_still_reads_back_and_its_own_identity_is_current` was
+      retired.
+    - `test_a_reader_that_brings_no_environment_cannot_read_current` passes natively. The synthetic sealed `PASS` reads
+      back valid and is `exact` with its recorded environment.
+    - With `private_tracked: 1` it is `stale`, the status stays `PASS`, and every difference is `privacy:`. The run
+      folder is unchanged (kind, size, time and digest of every entry).
+    - Negative controls, synthetic and scratch-only (a pytest plugin wrapping `runstore.read_run_status`; nothing tracked
+      changed): the unbroken control passes. Four broken readers each fail at the intended assertion: privacy ignored
+      (`exact`), status changed to `FAIL`, a file written, `results.json`'s time moved.
+    - **No test establishes that the historical `e12e` run stayed readable.**
+  - **C2. Darwin `local-fixture-absent`.**
+    - `max` 7; seven unique node ids, all collected.
+    - The retired node and its reason are gone, and no darwin or win32 rule matches its skip text.
+    - The other darwin rules are unchanged. The policy pin `test_windows_excuses_only_the_dev_work_local_fixture_absence_and_nothing_wider`
+      passes natively.
+  - **C3. Windows-only rules (source inspection and cross-platform policy tests; no Windows evidence claimed).**
+    - `windows-optional-analysis-library-absent`: one node, the darwin pattern, `max` 1.
+    - `native-macos-p1b`: 66 unique nodes, `max` 66. `posix-normal-exit-retirement-p5c`: 37 unique nodes, `max` 37.
+      Patterns unchanged.
+    - None is a darwin rule. Both new policy tests pass natively.
+    - On macOS all 103 named nodes are collected, none is marker-skipped, and all ran unskipped in the last macOS full
+      run (`23fb`).
+    - Supplemental direct run (narrower than a gate run): five of their six modules, 83 passed, 0 skipped. The sixth,
+      `test_macos_p1b_gui_containment.py` (13 nodes), declares `native-desktop`/`real-app-launch`, so only a full run
+      admits it.
+  - **D1. Runs (native, `env/.venv`, `tests/pytest.ini`).**
+    - **Direct:** the 8 F5 test modules plus 11 consumers (`test_ffmpeg_runtime_trust`, `test_mp3_combine`,
+      `test_mp3_duration_authority`, `test_mp3_hardening`, `test_speech_normalize`, `test_uv_provisioning`,
+      `test_dependency_locks`, `test_kokoro_uv_project`, `test_omnivoice_uv_project`, `test_verification_coverage`,
+      `test_verify_evidence`).
+      - 1,066 passed, 0 failed, 98 skipped.
+      - Skips: 96 Windows-only gate-harness bodies, `num2words` and one Windows-only creation-time test.
+    - **Focused `2026-12-14_130835_focused_4c88`: PASS.** The same 19 selectors plus the guard: plan COMPLETE, 0
+      withheld, 0 gaps.
+      - 1,190 collected and executed, 1,092 passed, 0 failed, 98 skipped.
+      - Skip tally, all within policy: `windows-gate-harness` 96, `optional-analysis-library-absent` 1,
+        `work-area-process-creation-time-windows-only` 1. Inventory 270 features. Tree unchanged.
+      - Comparable to F5's Windows `9a1b` (84 modules), not parity.
+    - **Quick `2026-12-14_131352_quick_8338`: PASS**, including `doc-links` and `deps`.
+    - **`inventory.py check`:** 0 problems, 270 features.
+    - **Committed-tree links** (the `doc-links` rule applied to the commit's own tree): 7 documents, 60 links, 0 broken
+      at `094d288`. F5's 59 plus its new `Decisions.md` link.
+  - **D2. Darwin collection census (collection only; no test ran; predictions, not gate results).**
+    - Method: `pytest -c tests/pytest.ini tests --collect-only` (the gate's collection arguments), with a scratch plugin
+      that evaluates each item's skip marks.
+    - 16,188 nodes, all unique; no mark failed to evaluate. 348 marker skips, all within the darwin policy.
+    - Every darwin `nodeids` entry (21 rules) resolves to a collected node. None is unresolved, duplicated within a rule
+      or named by two rules.
+    - Against `dd25` (`a16b018`, 16,074): +151/−37.
+      - F5's share: +4 (`test_process_entry_contract` 2, `test_macos_p1b_gate` 2), −1 (the retired `e12e` test) and one
+        renamed `test_mp3_write_id3` test.
+      - The rest come from P04-E1..E7 and F1, mostly `test_release_packaging` (+92/−29).
+      - So `043ba6c` would collect 16,185 on macOS. Windows also collected 16,185 at F5; the two platforms' totals are
+        not compared.
+    - **Inherited run-time skips** (from `23fb` at `46bcef6`, ids mapped to the moved paths): of 479 skips, 478 map to a
+      current node. The one that does not is the retired `e12e` test.
+      - 348 are now marker skips; 130 happen at run time (`windows-gate-harness` 56, `below-the-aqua-minimum` 27,
+        `windows-filesystem-mechanics` 17, `m4b-continuous-darwin-build-deferred` 17, `windows-design-shell` 5,
+        `windows-cmd-shell` 3, `case-insensitive-filesystem` 2, `local-fixture-absent` 2, `optional-analysis-library-absent`
+        1).
+    - **Predicted darwin skip check: PASS**, 478 skips, 0 problems.
+      - `local-fixture-absent` is 5 of 7 (`23fb` had 6 of 8, one of them `e12e`).
+      - 18 rules sit exactly at their ceiling.
+      - `kokoro-p2-real-opt-in` (12) skips only when real-engine is not granted.
+  - **D3.** No new macOS full-gate prerequisite failure was found. The census predicts no skip problem, and the new
+    controls pass natively. Still owed: `D11b`/`D11c` (nine coverage features), canonical changed (NOT RUN), the
+    `setup`/`shared`/`tts`/`mp3` component regressions and the final full gates. The Kokoro and base proofs recorded at
+    F3 lapse at 18:44 and 18:51 today, so a later full run would prove them again: check first.
+  - **E. Bounded Tk comparison (native).**
+    - Setup: `tests/app/test_macos_p1b_platform.py` at `094d288`, `env/.venv` (CPython 3.12.15, Tcl/Tk 9.0.4 Aqua).
+      `tcl_library` is the managed interpreter's own `lib/tcl9.0`, where `init.tcl` and `auto.tcl` both exist. No
+      `TCL_LIBRARY` or `TK_LIBRARY` is set. macOS 27.0.1.
+    - **5 of 5 trials:** each collected 38, passed 38, with 0 failed, 0 errors and 0 skipped (3–6 s).
+      - Every `root` fixture initialized Tk, and no Tcl initialization message appeared.
+      - No leftover process, and each trial's temp folder was empty.
+    - **The Windows fault was not reproduced in these trials.** That does not prove it is Windows-only.
+      - Ordinary differences (inherited, not measured here): Windows runs Tk 8.6 and skips this module's 18 native
+        nodes. Here the module runs whole on Aqua Tk 9, with one fresh `tk.Tk()` per `root`.
+      - No matched-source baseline was needed.
+  - **Observation (not classified as a defect):** tests that end containment owners leave empty `0700`
+    `ACT-permits-<uid>/<pid>-…` folders in `TMPDIR`. Five were left in this assignment's contained scratch, and 25 older
+    ones (Dec 12 or earlier) sit in the system temp, untouched.
+  - **Review and tools.** The `verification-before-completion` skill was used. The F5 source diff (25 lines in `src/`)
+    and test diff were read in full by this agent; no separate code-review skill was run. `systematic-debugging` was not
+    invoked, because no failure arose. No MCP server was used.
+  - **No new macOS correctness defect found.**
+  - **Carried, unchanged:**
+    - Full `e9a7` and `23fb` FAIL. Windows `8605`, `1ce1` and `acf0` FAIL; `cda5` supplemental PASS. macOS `2167` FAIL.
+      F5 focused `797d` and `3ca4` FAIL; F5 quick `7a0f` and `aa61` FAIL. Historical quick FAILs.
+    - The intermittent Windows Tk start-up fault. The low-integrity `tts.kokoro-local` engine-lock failure. macOS
+      `D11b`/`D11c` and nine unsatisfied features. The Windows decoded-chunk cleanup failure. The Smart App Control
+      refusal. The `real_clone_proof` routing gap.
+    - Owner visual review. The relocated macOS GUI driver's admitted run. Kokoro offline-proof limits. Historical
+      changed-router gaps. Canonical changed NOT RUN. The `setup`, `shared`, `tts` and `mp3` component regressions. The
+      `mp3-tool`/`mp3` routing-name mismatch.
+    - A candidate rebuild from the final approved source. Obsolete tools and deferred wording. Historical archives and
+      owner-local files. Earlier environment and interrupted-install work. D-90-5 pending. Old gate scratch (two Dec 7
+      `act-gate` folders here, untouched).
+    - Gatekeeper, performance and UI baselines. Six deferred OmniVoice previews. Final full gates and independent
+      acceptance.
+    - The Windows candidate rename stays an accepted clean refusal with a P09 release-build obligation, and no automatic
+      retry. P04-E-IR's committed-source POSIX signal gap stays closed by F3.
+  - **Next action:** STOP for review. **Recommended next bounded assignment:** the Windows Tk start-up investigation
+    on HOME-PC, before the Windows full gate. It should compare the managed interpreter's Tcl library path and any
+    `TCL_LIBRARY`, the file reads at `init.tcl`/`auto.tcl` (antivirus or Smart App Control), and module-alone against
+    in-suite runs. After that: dispositions for `tts.kokoro-local` and `D11b`/`D11c`, then a candidate pair from the final
+    source, then the final full gates.
+
 - **v0.9.0 P04-F5 (final transitional shim removal and approved gate-prerequisite corrections) — 2026-12-14, Claude Code
   on HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%,
   P04 83.3%; P04-F is not accepted.** Start `043ba6c`; implementation `5987c8e` (tree `8c6ff5bc`). Everything below is

@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-F6: P04-F5 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); both shim removals, D-90-6's synthetic reader, darwin `local-fixture-absent` 7 and the Windows-only rules confirmed natively on macOS; Tk fault not reproduced in 5 macOS trials; candidate rebuild, `D11b`/`D11c`, the Kokoro lock and the full gates stay owed
 - 2026-12-14 — v0.9.0 P04-F5: P04-F4 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); D-90-6, the narrow Windows `num2words` rule and exact-node skip ceilings OWNER APPROVED and implemented; both remaining transitional shims removed; the Kokoro lock and macOS `D11b`/`D11c` stay open
 - 2026-12-14 — v0.9.0 P04-F4: P04-F3 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the committed-source signal gap is closed; full-gate prerequisites are measured before a run; the candidate rename refusal gets no retry; D-90-6, `num2words`, the Kokoro lock and macOS `D11b`/`D11c` await the owner
 - 2026-12-14 — v0.9.0 P04-F3: P04-F2 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the final tracked layout confirmed natively on macOS; the `3f0caf1` candidate pair rebuilds byte-identically on macOS; F3's canonical-checkout launch and narration are kept apart from E7's fresh install; committed-source SIGTERM/SIGHUP shown; a selection that cannot be recovered is reported as comparable, not as parity
@@ -177,6 +178,45 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-F6 macOS confirmation of the P04-F5 corrections; P04-F5 accepted with qualifications
+
+**Decision.**
+1. **P04-F5 (recorded from planning).** ACCEPTED WITH QUALIFICATIONS as an intermediate assignment. Overall 40%, P04
+   83.3%; P04-A to E accepted; P04-F1 to F5 accepted as intermediate assignments; P04-F final acceptance pending.
+2. **Owner decisions implemented in `5987c8e`, preserved unchanged:**
+   - D-90-6: the exact `e12e` test retirement, with its retained synthetic controls.
+   - The exact Windows `num2words` rule.
+   - The evidence-supported exact-node ceilings of 66 and 37.
+3. **What P04-F6 confirms on macOS (native, at `094d288`; `src/act` identical to `5987c8e`):**
+   - Both shim removals.
+   - The synthetic reader's assertions, with four negative controls.
+   - The darwin `local-fixture-absent` rule at 7 exact nodes.
+   - That the three Windows-only rules give darwin nothing.
+   - Focused `4c88` and quick `8338` PASS; the inventory has 270 features.
+   - A collection-only census predicting a darwin skip PASS (478 skips, 0 problems).
+   - Five clean Tk trials of `test_macos_p1b_platform.py`.
+4. **What it does not establish:**
+   - That the historical `e12e` run stayed readable.
+   - Any Windows result.
+   - That the Windows Tk fault is Windows-only. Not reproduced here is not proof.
+   - Any skip verdict of a full run, which is a prediction only.
+   - Canonical changed, the component regressions and the full gates, which stay owed.
+5. **Unchanged qualifications:**
+   - The Windows candidate rename stays a clean refusal with a P09 release-build obligation. No automatic retry, and no
+     weakened safety check.
+   - P04-E-IR's committed-source POSIX signal gap stays closed by F3.
+   - A candidate pair from the final approved source is still owed; the `3f0caf1` pair is not current for `5987c8e`.
+
+**Why.** The darwin skip rules are exact, so the F5 policy edit and the four new controls had to be shown on macOS before
+any macOS full gate.
+
+**Consequences.**
+- No macOS correctness defect and no new macOS full-gate prerequisite failure were found.
+- The recommended next bounded assignment is the Windows Tk start-up investigation on HOME-PC.
+- P04-F is not accepted. P05 is not started.
+
+Evidence, runs and carried items: Handoff, P04-F6. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-F5 transitional shims removed and three gate prerequisites corrected; P04-F4 accepted with qualifications
 
