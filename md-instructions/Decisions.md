@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-E6-R1: P04-E6 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); the Windows-only test defect corrected in the test alone, which asserts the destination each platform reaches; macOS confirmation of the corrected test belongs to E7
 - 2026-12-13 — v0.9.0 P04-E6: P04-E5 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); base-only fresh installation approved on both platforms, no optional engines; historical `dist/` archives stay in place; the P04-E5 corrections confirmed on Windows; the Windows ZIP installs and launches from an empty folder; one Windows-only test defect reported, not corrected
 - 2026-12-13 — v0.9.0 P04-E5: P04-E4 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); a `-h`/`--help` after `--` is not a help request to the routine refusal; a releases folder's history follows the resolved folder, not the spelling of `--dist`; a routine build judges `candidates/` before making or using it; the macOS first-run copy checks require exactly `files/config/config.toml` under `files/`; the stale-imported-authority limitation is kept as documented
 - 2026-12-13 — v0.9.0 P04-E4: P04-E3 accepted as an intermediate assignment (QUALIFIED PASS; overall 40%, P04 66.7%); its four corrections confirmed natively on macOS unchanged; the candidate pair of `069e99d` equals E1-E3 byte for byte; four findings proposed to planning and not corrected (help after `--` in the routine refusal, alias spellings of `files/releases` in the historical check, a linked `candidates` folder, a stale P04-E1 test expectation); Windows/macOS selector parity not claimed
@@ -170,6 +171,25 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-E6-R1 the dot-dot releases test proves the destination each platform reaches; P04-E6 accepted with qualifications as an intermediate assignment
+
+**Decision.**
+1. **P04-E6 (recorded from planning).** QUALIFIED PASS as an intermediate assignment: the fresh Windows base
+   installation and the native E5 confirmation are accepted with their limitations. P04-E stays incomplete; overall
+   40%, P04 66.7%.
+2. **A platform difference is asserted, not skipped.** The test makes both possible destinations and asserts which one
+   the platform reaches (Windows collapses `..` first, POSIX follows the link first) and that only that folder's
+   `dist/` is consulted.
+3. **No production change.** `release.py` already judges the folder the operating system would write to.
+
+**Why.** The old test compared a folder that does not exist on Windows and raised before its Windows branch.
+
+**Consequences.**
+- One test changed; shipped content is unchanged. The POSIX branch is to be confirmed on macOS in E7.
+- Focused `1ce1` stays FAIL; its inherited skips (num2words, sealed `e12e`) are untouched.
+
+Outcome and runs: Handoff, P04-E6-R1. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-13 — v0.9.0 P04-E6 Windows confirmation and the first authorized fresh Windows installation: the four P04-E5 corrections hold, the ZIP installs the base alone and opens, one new test is wrong on Windows; P04-E5 accepted with qualifications as an intermediate assignment
 

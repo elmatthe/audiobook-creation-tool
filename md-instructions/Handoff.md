@@ -6,6 +6,39 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-E6-R1 (Windows packaging test-fixture correction) — 2026-12-14, Claude Code on HOME-PC, branch
+  `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%, P04 66.7%; P04-E
+  stays incomplete; P04-F not started. Test-only correction `916a5ce` (tree `1109db90`); implementation is not
+  acceptance.**
+  - **Planning's decision on P04-E6 (recorded from the assignment): QUALIFIED PASS as an intermediate assignment.** The
+    Windows fresh extracted-copy base installation and the native confirmation of the E5 corrections are accepted, with
+    their reported limitations. That installation stays historical evidence of `edfd172`; it was not repeated.
+  - **Defect (test only), reproduced on `11f7590`:**
+    `test_a_path_that_only_reads_like_a_checkout_s_releases_folder_stays_isolated` raised `FileNotFoundError` (WinError 3)
+    from `os.path.samefile`: Windows reads `<checkout>/link/../files/releases` as the checkout's own `files/releases`,
+    which the fixture never made. `release.py` behaves correctly and was not changed.
+  - **Correction (`tests/repository/test_release_packaging.py`, that test only):** both `files/releases` folders are
+    made; the destination reached is asserted per platform (Windows: the checkout's; POSIX: the other's, the original
+    assertion) together with "not the other one"; the historical roots must be exactly that folder's owner's `dist/`;
+    the link itself, an isolated destination, has none. No early return or skip; the junction helper as before.
+  - **Native Windows evidence:** the test passes; with `historical_release_roots` replaced in-process by four wrong
+    answers it fails each time, and passes unreplaced (`p04e6r1/mutation-check.txt`). `test_release_packaging` 285
+    passed and `test_routine_guard` 32 passed, 0 skipped. Focused `2026-12-14_062646_focused_ba34` (the packaging module
+    plus the mandatory guard) on `916a5ce`: **PASS**, 311 passed, 0 skips, requested scope 1/1, tree unchanged. Quick
+    `2026-12-14_063020_quick_85f5`: **FAIL on `doc-links` only** (the owner's local plan deletions). Committed tree: 7
+    documents, 59 links, 0 broken. `inventory.py check`: 0 problems, 270 features.
+  - **Shipped content unchanged:** only that test differs from `11f7590`; every archive member path, `.gitattributes`
+    and the `src/act` file list are identical in Git at `edfd172` and `916a5ce`. No candidate rebuilt; earlier
+    candidates and `dist/` untouched.
+  - **Owed on macOS (E7):** run the corrected test (the POSIX branch has not run since this change); the approved
+    base-only fresh installation; the stale first-run test's check of only the old `.venv` place (not `env/.venv`).
+  - **Still owed (unchanged):** every P04-E6 item except this test. Windows `1ce1` stays FAIL, with its two inherited
+    unexpected skips (num2words, the sealed `e12e`); quick runs stay FAIL on the owner-local links; the `release.py`
+    component regression is owed. Owner decisions stand: base-only fresh installation on both platforms, no optional
+    engines or models; historical archives stay in place; owner-local tool moves not authorized. About 65 GiB of older
+    abandoned gate scratch is a separate owner-maintenance matter; none of it was touched.
+  - **Kept (ignored):** `files/dev-work/p04e6r1/`; gate runs `ba34`, `85f5`. This assignment's scratch was removed.
+  - **Next action:** STOP for independent planning review. Do not start P04-E7 or P04-F.
 - **v0.9.0 P04-E6 (Windows confirmation of P04-E5 and one authorized base-only fresh installation) — 2026-12-13, Claude
   Code on HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall
   40%, P04 66.7%; P04-E stays incomplete; P04-F not started. Documents only: no correction was authorized or made.
@@ -4090,6 +4123,7 @@ The ten-node skip rule is implemented. Native download-consent placement (9A-04)
 
 ## Recent Checkpoints (newest first; cite by `git log`, not by tip)
 
+- v0.9.0 P04-E6-R1 Windows test-fixture correction (Claude Code, HOME-PC, 2026-12-14): the dot-dot releases test proves the destination each platform reaches (`916a5ce`, test only); focused `ba34` PASS, quick `85f5` FAIL on owner-local links only; shipped content unchanged; P04-E6 recorded as accepted with qualifications; STOP for review.
 - v0.9.0 P04-E6 Windows confirmation and authorized fresh installation (Claude Code, HOME-PC, 2026-12-13): the P04-E5 corrections hold on NTFS; the Windows ZIP of `edfd172` installs the base alone and opens all six tools; one new packaging test is wrong on Windows (not corrected); focused `1ce1` (51 modules) and quick `ff9c` FAIL for that and inherited items; candidate `v0.8.2-edfd172e9769` byte-identical to E1-E5; STOP for review.
 - v0.9.0 P04-E5 four bounded corrections (Claude Code, HOME-MacOS, 2026-12-13): help after `--` no longer lifts a routine refusal; the historical `dist/` check follows the releases folder through aliases; a redirected `candidates` is refused before any write; the two stale macOS first-run expectations name `files/config/config.toml`; focused `4d5c` (47 selectors) and quick `ee1f` PASS; candidate `v0.8.2-ccedc2d0bd1d` byte-identical to E1-E4; STOP for review.
 - v0.9.0 P04-E4 native macOS confirmation of P04-E3 (Claude Code, HOME-MacOS, 2026-12-13): the four corrections hold natively (references, historical `dist/`, routine refusal, private uv cache); focused `2167` FAIL (2 stale P04-E1 expectations in `test_macos_p5_first_run_choices.py`), focused `616e` and quick `8c3f` PASS; candidate `v0.8.2-069e99d65d7f` byte-identical to E1-E3; four findings proposed to planning, none corrected; STOP for review.
