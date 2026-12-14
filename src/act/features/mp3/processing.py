@@ -8,8 +8,8 @@ controller.
 UTF-8 concat list and its escaping, duration probing, ``seconds_to_hms``, the
 FAST MP3 concat, WAV normalisation and concat, silence generation, and the
 signed-time append and trim — moved here verbatim from ``mp3_tool.py`` so the
-processing engine and the panel share one copy. The panel re-exports them under
-the names its tests and callers already use.
+processing engine and the panel share one copy. Callers import them from this
+module.
 
 **The Write ID3 engine** (focused plan section 23) runs one frozen Phase 5
 ``RunPlan`` and reads nothing else — no widget, no live workspace. For every
@@ -358,7 +358,7 @@ def ffprobe_duration_seconds(path: Path) -> Optional[float]:
 def _decode_duration_seconds(path: Path) -> Optional[float]:
     """Measure decodable audio, not the MPEG header's claimed duration.
 
-    The historical helper name is retained for the panel's public re-export.
+    The historical name ``ffprobe_duration_seconds`` is retained for its callers.
     Split MP3s can retain the original Info/Xing frame count; both ffprobe's
     format/stream duration and Mutagen then describe audio no longer present.
     Fully decode through the pinned FFmpeg instead. ``asetpts`` starts at zero

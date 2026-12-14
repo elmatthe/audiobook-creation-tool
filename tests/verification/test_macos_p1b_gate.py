@@ -232,8 +232,13 @@ def test_windows_excuses_only_the_dev_work_local_fixture_absence_and_nothing_wid
     stand_ins = darwin_rules["windows-engine-stand-ins-and-named-mutex"]
     assert stand_ins["max"] == 34 and re.search(stand_ins["pattern"], ENGINE_ENV_REASON)
     assert re.search(stand_ins["pattern"], GUARD_REASON)
-    # Revision 51: 8, the whole partition's (the Jack Ryan, A4 listening and sealed e12e owner fixtures joined it)
-    assert darwin_rules["local-fixture-absent"]["max"] == 8 and re.search(darwin_rules["local-fixture-absent"]["pattern"], DEV_WORK_REASON)
+    # Revision 51: 8, the whole partition's. v0.9.0 P04-F5 (D-90-6, owner-approved): 7, the one test that read the sealed
+    # e12e run from this checkout's outputs was retired, and no rule on either platform excuses its reason any more.
+    fixtures = darwin_rules["local-fixture-absent"]
+    assert fixtures["max"] == 7 == len(fixtures["nodeids"]) and re.search(fixtures["pattern"], DEV_WORK_REASON)
+    assert not any("sealed_historical_run" in node for node in fixtures["nodeids"])
+    retired = "the sealed e12e run is not in this checkout's outputs"
+    assert not any(re.search(rule["pattern"], retired) for rule in windows + darwin)
     assert "windows-dev-work-local-fixture-absent" not in darwin_rules
 
 
@@ -722,3 +727,76 @@ def test_the_open_handle_skip_is_excused_on_darwin_for_exactly_one_test_and_one_
     ):
         problems, tally = pytest_reports.skip_policy_problems([skip], [], darwin)
         assert len(problems) == 1 and problems[0].startswith("unexpected skip:") and tally == {}, skip
+
+
+#: v0.9.0 P04-F5 (owner-approved): the one comparison against num2words, a library no environment locks or installs. macOS
+#: already excused it by name; Windows now excuses the same node for the same reason, once.
+NUM2WORDS_SKIP_ID = "tests/features/tts/test_speech_normalize.py::test_the_verbalizer_agrees_with_num2words_where_installed"
+NUM2WORDS_SKIP_REASON = "could not import 'num2words': No module named 'num2words'"
+
+
+def test_windows_excuses_the_absent_num2words_comparison_for_exactly_one_node_and_one_reason():
+    windows, darwin = POLICY["skip_policy"]["win32"], POLICY["skip_policy"]["darwin"]
+    rule_id = "windows-optional-analysis-library-absent"
+    rule = next((item for item in windows if item["id"] == rule_id), None)
+    assert rule is not None
+    assert rule["max"] == 1 and rule["nodeids"] == [NUM2WORDS_SKIP_ID] and len(rule["why"]) > 80
+    mac = next(item for item in darwin if item["id"] == "optional-analysis-library-absent")
+    assert rule["pattern"] == mac["pattern"], "the same precise missing-library allowance, no wider"
+    assert not any(item["id"] == rule_id for item in darwin)
+
+    recorded = {"id": NUM2WORDS_SKIP_ID, "reason": NUM2WORDS_SKIP_REASON}
+    assert pytest_reports.skip_policy_problems([recorded], [], windows) == ([], {rule_id: 1})
+    assert pytest_reports.skip_policy_problems([recorded], [], darwin) == ([], {mac["id"]: 1}), "macOS keeps its own rule"
+    problems, _ = pytest_reports.skip_policy_problems([recorded, recorded], [], windows)
+    assert len(problems) == 1 and rule_id in problems[0] and "more than" in problems[0]
+
+    module, name = NUM2WORDS_SKIP_ID.split("::")
+    for skip in (
+        {"id": NUM2WORDS_SKIP_ID + "[extra]", "reason": NUM2WORDS_SKIP_REASON},
+        {"id": f"tests/features/tts/test_other.py::{name}", "reason": NUM2WORDS_SKIP_REASON},
+        {"id": f"{module}::test_an_unreviewed_test", "reason": NUM2WORDS_SKIP_REASON},
+        {"id": NUM2WORDS_SKIP_ID, "reason": "could not import 'librosa': No module named 'librosa'"},
+        {"id": NUM2WORDS_SKIP_ID, "reason": NUM2WORDS_SKIP_REASON + " (unreviewed)"},
+        {"id": NUM2WORDS_SKIP_ID, "reason": "No module named 'num2words'"},
+    ):
+        problems, tally = pytest_reports.skip_policy_problems([skip], [], windows)
+        assert len(problems) == 1 and problems[0].startswith("unexpected skip:") and tally == {}, skip
+
+
+#: v0.9.0 P04-F5 (owner-approved): two Windows rules that excused any test giving their reason now name their tests. Each
+#: ceiling is the count of the names (66 and 37, measured by the P04-F4 collection census and reproduced in P04-F5).
+P04_F5_EXACT_WINDOWS_RULES = {"native-macos-p1b": 66, "posix-normal-exit-retirement-p5c": 37}
+
+
+def test_the_windows_rules_made_exact_accept_their_own_nodes_and_reason_and_nothing_else():
+    windows, darwin = POLICY["skip_policy"]["win32"], POLICY["skip_policy"]["darwin"]
+    rules = {rule["id"]: rule for rule in windows}
+    seen: set = set()
+    for rule_id, count in P04_F5_EXACT_WINDOWS_RULES.items():
+        rule = rules[rule_id]
+        nodes = rule.get("nodeids") or []
+        assert rule["max"] == count == len(nodes) == len(set(nodes)), rule_id
+        assert not seen & set(nodes), rule_id
+        seen |= set(nodes)
+        for node in nodes:
+            module, _, name = node.partition("::")
+            assert module.startswith("tests/") and f"def {name.split('[')[0]}(" in (REPO_ROOT / module).read_text(
+                encoding="utf-8"), node
+        reason = re.sub(r"\\(.)", r"\1", rule["pattern"][2:-2])
+        every = [{"id": node, "reason": reason} for node in nodes]
+        assert pytest_reports.skip_policy_problems(every, [], windows) == ([], {rule_id: count}), rule_id
+        # The pattern alone used to excuse any node: an unlisted one, in the same module too, is unexpected now.
+        for stranger in (f"{nodes[0].partition('::')[0]}::test_an_unreviewed_test", "tests/core/test_elsewhere.py::test_x",
+                         nodes[0] + "[extra]"):
+            problems, tally = pytest_reports.skip_policy_problems([{"id": stranger, "reason": reason}], [], windows)
+            assert len(problems) == 1 and problems[0].startswith("unexpected skip:") and tally == {}, (rule_id, stranger)
+        for wrong in (reason + " (unreviewed)", "native macOS only", "POSIX"):
+            problems, _ = pytest_reports.skip_policy_problems([{"id": nodes[0], "reason": wrong}], [], windows)
+            assert problems and problems[0].startswith("unexpected skip:"), (rule_id, wrong)
+        problems, _ = pytest_reports.skip_policy_problems(every + every[:1], [], windows)
+        assert len(problems) == 1 and rule_id in problems[0] and "more than" in problems[0]
+        # Windows only: macOS runs these tests and excuses none of them.
+        assert not any(item["id"] == rule_id for item in darwin)
+        problems, tally = pytest_reports.skip_policy_problems([{"id": nodes[0], "reason": reason}], [], darwin)
+        assert problems and tally == {}, rule_id

@@ -115,9 +115,12 @@ process of this checkout (gate stage or direct run):
   engine worker or any child; the worker loads only the verified local files, and a separate network-denied run
   (`sandbox-exec`) of the same worker route is the evidence that it needs no network (Handoff, R5-A2). No acquisition,
   install or download happens in any of them.
-- **Missing historical evidence is not excused on Windows.** `test_r3_privacy.py`'s sealed `e12e` run is no longer in
-  `outputs/`; a Windows full run records its skip as unexpected (`skips` FAIL). It is never recreated. Its disposition
-  is owner decision D-90-6 (plan section 15).
+- **The sealed `e12e` readback test is retired (owner decision D-90-6).** `test_r3_privacy.py` read that run from
+  `outputs/`, which no longer holds it, so a Windows full run recorded its skip as unexpected. The run is not recreated.
+  v0.9.0 P04-F5 retired that one test and its macOS allowance (`local-fixture-absent`, 8 -> 7). The reader is pinned on a
+  synthetic sealed run instead (`test_a_reader_that_brings_no_environment_cannot_read_current`): a privacy problem reads
+  stale without changing the recorded status, and reading alters nothing in the run folder. No test asserts that the
+  historical run itself stayed readable.
 - **Declared boundaries.** A test calls `routine_effects.require(effect, ...)` immediately before real heavyweight work;
   `admitted()` is False everywhere except inside a test of a pytest session `verify.py` granted, whose own module declares
   that effect for it in `ACT_EFFECTS`. `verify.py` sets `ACT_VERIFY_GRANTED_EFFECTS` on two stages alone and scrubs it

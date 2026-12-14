@@ -281,6 +281,43 @@ def test_the_managed_python_runs_the_entry_with_no_environment_and_no_site(copy)
     assert Path(facts["executable"]).resolve() == managed_python().resolve()
 
 
+#: Runs the real ``uv.py`` the way ``python <path> --help`` does (its folder leads ``sys.path``, ``__name__`` is
+#: ``__main__``), then reports what stayed on the path. ``--help`` ends in argparse, before any uv call.
+UV_AS_SCRIPT = '''
+import json, os, runpy, sys
+from importlib.util import find_spec
+
+script = sys.argv[1]
+sys.path[0] = os.path.dirname(script)
+sys.argv = [script, "--help"]
+try:
+    runpy.run_path(script, run_name="__main__")
+    status = None
+except SystemExit as exc:
+    status = exc.code
+print()
+print(json.dumps({"status": status, "path": sys.path,
+                  "bare_names": {name: find_spec(name) is not None
+                                 for name in ("assets", "env", "engines", "long_paths", "support")}}))
+'''
+
+
+@pytest.mark.parametrize("isolated", [True, False], ids=["isolated", "not-isolated"])
+def test_the_uv_command_run_as_a_script_leaves_nothing_inside_the_package_on_the_path(copy, isolated):
+    """v0.9.0 P04-F5: after the prologue, the developer command adds no import root. A pre-move line put
+    ``src/act/runtime`` back at the head of ``sys.path``, so the runtime's modules were importable by a bare name."""
+    before = snapshot(copy)
+    flags = ["-I", "-B"] if isolated else ["-B"]
+    result = run(base_python(), *flags, "-c", UV_AS_SCRIPT, copy / "src" / "act" / "runtime" / "env" / "uv.py",
+                 cwd=copy / "elsewhere")
+    assert "check-lock" in result.stdout, "the command's own help was printed"
+    facts = report(result)
+    assert facts["status"] == 0
+    assert inside_package(copy, facts["path"]) == [], facts["path"]
+    assert not any(facts["bare_names"].values()), facts["bare_names"]
+    assert snapshot(copy) == before
+
+
 def test_the_suite_interpreters_have_no_act_installed():
     """Nothing named ``act`` is installed for the prologue to find instead (P04-A installs ACT nowhere)."""
     for name, python in sorted(INTERPRETERS.items()):

@@ -1136,8 +1136,19 @@ def test_the_session_reading_a_pass_does_not_make_it_stale(passing_run):
     assert status.returncode == 0 and "current: exact" in status.stdout, status.stdout
 
 
+def _run_folder_facts(directory: Path) -> dict:
+    """Every entry of a run folder, itself included: kind, size, modification time and, for a file, its bytes' digest."""
+    facts = {}
+    for path in [directory, *sorted(directory.rglob("*"))]:
+        stat = path.lstat()
+        digest = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+        facts[path.relative_to(directory).as_posix()] = (path.is_dir(), stat.st_size, stat.st_mtime_ns, digest)
+    return facts
+
+
 def test_a_reader_that_brings_no_environment_cannot_read_current(passing_run):
     _tree, directory = passing_run
+    before = _run_folder_facts(directory)
     load_gate("act_verify_contract_no_environment")
     from helpers import runstore
 
@@ -1147,6 +1158,14 @@ def test_a_reader_that_brings_no_environment_cannot_read_current(passing_run):
     assert (outcome["status"], outcome["current"]) == ("PASS", "stale"), outcome["current"]
     assert outcome["identity_differences"] == ["environment unavailable"]
     assert runstore.read_run_status(directory, recorded, results["environment"])["current"] == "exact"
+    # v0.9.0 P04-F5 (D-90-6): the two things only the retired sealed-historical-run test asserted. A privacy problem makes
+    # the identity stale and leaves the recorded result what it was; and reading a run, however it is asked, changes
+    # nothing in its folder.
+    violated = runstore.read_run_status(directory, {**recorded, "private_tracked": 1}, results["environment"])
+    assert (violated["status"], violated["valid"], violated["current"]) == ("PASS", True, "stale"), violated["problems"]
+    assert violated["identity_differences"] and all(
+        item.startswith("privacy:") for item in violated["identity_differences"]), violated["identity_differences"]
+    assert _run_folder_facts(directory) == before, "reading the run changed its folder"
 
 
 def test_a_run_with_a_marker_left_behind_is_incomplete_whatever_its_result_says(passing_run):

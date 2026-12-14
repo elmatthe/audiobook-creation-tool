@@ -32,7 +32,7 @@ the Plan 3 importer and job-control adapters and the Phase 3 MP3 model:
 Phase 7 moved the proven FFmpeg helpers (concat lists, FAST/Safe concat, WAV
 normalisation, signed-time append/trim, timestamp text) into
 ``mp3/mp3_processing.py`` beside the Write ID3 and Combine engines that
-consume the frozen plan; they are re-exported here under their original names.
+consume the frozen plan; callers import them from there.
 
 Phase 5 adds the frozen plan: a processing button validates the workspace,
 reserves **one** MP3 Tool run for the whole operation through the shared
@@ -347,24 +347,7 @@ def _remembered_dir(key: str) -> Path:
     return settings.remembered_dir(key)
 
 
-# The proven FFmpeg helpers moved to ``mp3_processing`` at Phase 7 of the
-# focused MP3 redesign, where the Write ID3 engine shares them. They are
-# re-exported here under their original names for every existing caller.
-from act.features.mp3.processing import (  # noqa: E402,F401
-    add_silence_to_mp3,
-    concat_mp3s_fast,
-    concat_wavs_to_mp3,
-    ensure_ffmpeg_available,
-    ffmpeg_escape_listfile_path,
-    ffprobe_duration_seconds,
-    make_silence_wav,
-    normalize_to_wav,
-    run_ff,
-    save_error_log,
-    seconds_to_hms,
-    trim_from_end_mp3,
-    write_concat_listfile,
-)
+from act.features.mp3.processing import ensure_ffmpeg_available  # noqa: E402
 
 
 # ---------------------------

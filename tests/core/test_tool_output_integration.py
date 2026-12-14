@@ -343,7 +343,9 @@ def test_mp3_tool_keeps_the_signed_time_helpers_for_its_processing_phases():
     with the worker. What the redesign carries forward are the proven helpers —
     append and trim — which Phase 7's ``mp3_processing`` applies to every track
     of every Book at zero, positive and negative Time, with real-media tests of
-    its own (``test_mp3_write_id3.py``). The panel re-exports them by identity.
+    its own (``test_mp3_write_id3.py``). They are imported from
+    ``act.features.mp3.processing`` alone: the panel's compatibility re-export was
+    removed in v0.9.0 P04-F5.
     """
     from act.features.mp3 import processing as mp3_processing, panel as mp3_tool
 
@@ -353,10 +355,12 @@ def test_mp3_tool_keeps_the_signed_time_helpers_for_its_processing_phases():
     declared = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
     helpers = {"add_silence_to_mp3", "trim_from_end_mp3", "concat_mp3s_fast",
                "normalize_to_wav", "concat_wavs_to_mp3", "write_concat_listfile",
-               "ffprobe_duration_seconds", "seconds_to_hms"}
+               "ffprobe_duration_seconds", "seconds_to_hms", "ffmpeg_escape_listfile_path",
+               "make_silence_wav", "run_ff", "save_error_log"}
     assert helpers <= declared
-    for name in helpers:
-        assert getattr(mp3_tool, name) is getattr(mp3_processing, name), name
+    for name in sorted(helpers):
+        assert getattr(mp3_processing, name).__module__ == mp3_processing.__name__, name
+        assert not hasattr(mp3_tool, name), f"the panel offers {name} a second way"
 
 
 def test_mp3_tool_retired_its_local_run_folder_helper():

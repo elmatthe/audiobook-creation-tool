@@ -1,8 +1,8 @@
 """Privacy and no-follow containment before evidence (v0.8.2 Phase 1A-1 R3, correction group R3-04; review finding C2).
 
 Every control here builds a throwaway Git repository under ``tmp_path`` and plants only inert sentinel text
-(``INERT_PRIVATE_SENTINEL``); no owner-private file of this checkout is read, untracked or deleted. The one real-checkout
-read is the sealed status of an existing gate run, read back unchanged.
+(``INERT_PRIVATE_SENTINEL``); no owner-private file of this checkout is read, untracked or deleted, and no run in this
+checkout's gate outputs is read.
 
 What is pinned:
 
@@ -13,10 +13,15 @@ What is pinned:
   withholds itself, the change set refuses, and nothing beneath a link is named;
 * rename similarity never runs over a private side; Git's stderr never escapes into an error; a private argument is never
   logged; equal digests never make an identity current over a privacy problem;
-* public look-alike names stay eligible and a sealed historical run still reads back.
+* public look-alike names stay eligible.
 
 v0.9.0 P01-A retired the incremental evidence ledger (``verify.py --evidence``, ``helpers/evidence_ledger.py``); its blob map,
 historical maps and clean-filter controls left with it. The fingerprint, change-set and argv controls stay.
+
+v0.9.0 P04-F5 (owner decision D-90-6) retired the test that read one historical run (sealed ``e12e``) from this
+checkout's outputs, which no longer hold it. The maintained reader's behaviour is pinned on a synthetic sealed run in
+``test_verification_gate_contract.py::test_a_reader_that_brings_no_environment_cannot_read_current``; no test asserts
+that the historical run itself stayed readable.
 """
 
 from __future__ import annotations
@@ -355,20 +360,3 @@ def test_r3_public_prefix_lookalikes_of_local_only_entries_stay_eligible(tmp_pat
     assert found["sha256"] and all(any(line.endswith(name) for line in found["dirty_tracked"]) for name in lookalikes)
     assert set(lookalikes) <= set(git_changes.collect(root, local_only=LOCAL_ONLY).paths())
     assert module.redact_argv(["--test", *lookalikes], LOCAL_ONLY) == ["--test", *lookalikes]
-
-
-def test_r3_a_sealed_historical_run_still_reads_back_and_its_own_identity_is_current():
-    folder = next((GATE_DIR / "outputs").glob("*_e12e"), None)
-    if folder is None:
-        pytest.skip("the sealed e12e run is not in this checkout's outputs")
-    before = sorted((path.relative_to(folder).as_posix(), path.stat().st_size, path.stat().st_mtime_ns)
-                    for path in folder.rglob("*") if path.is_file())
-    outcome = runstore.read_run_status(folder)
-    assert outcome["valid"] and outcome["status"] in runstore.RESULTS, outcome["problems"]
-    results = outcome["results"]
-    recorded = results["identity"]["start"]
-    assert runstore.read_run_status(folder, recorded, results["environment"])["current"] == "exact"
-    violated = runstore.read_run_status(folder, {**recorded, "private_tracked": 1}, results["environment"])
-    assert violated["valid"] and violated["current"] == "stale" and violated["status"] == outcome["status"]
-    assert sorted((path.relative_to(folder).as_posix(), path.stat().st_size, path.stat().st_mtime_ns)
-                  for path in folder.rglob("*") if path.is_file()) == before

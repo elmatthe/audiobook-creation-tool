@@ -73,8 +73,6 @@ import uuid
 from dataclasses import dataclass
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
-if __package__ in (None, ""):  # run as a script (developer commands): ``scripts`` is the import root
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from act.core.paths import REPO_ROOT
 from act.runtime.env import env_paths  # noqa: E402  (standard library only, imports nothing of the app)
 

@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 
 from act.media.ffmpeg import utils as ffmpeg_utils
-from act.features.mp3 import panel as mp3_tool
+from act.features.mp3 import processing as mp3_processing
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -69,18 +69,18 @@ TRICKY = [
 
 
 def test_a_plain_path_is_simply_quoted(tmp_path):
-    line = mp3_tool.ffmpeg_escape_listfile_path(tmp_path / "tone.mp3")
+    line = mp3_processing.ffmpeg_escape_listfile_path(tmp_path / "tone.mp3")
     assert line == f"file '{tmp_path / 'tone.mp3'}'"
 
 
 def test_a_space_needs_no_escape_inside_the_quotes(tmp_path):
     path = tmp_path / "two tones.mp3"
-    assert mp3_tool.ffmpeg_escape_listfile_path(path) == f"file '{path}'"
+    assert mp3_processing.ffmpeg_escape_listfile_path(path) == f"file '{path}'"
 
 
 def test_backslashes_are_left_alone(tmp_path):
     """Inside single quotes every character is literal — doubling corrupts."""
-    line = mp3_tool.ffmpeg_escape_listfile_path(tmp_path / "tone.mp3")
+    line = mp3_processing.ffmpeg_escape_listfile_path(tmp_path / "tone.mp3")
     assert "\\\\" not in line
     assert str(tmp_path / "tone.mp3") in line
 
@@ -90,45 +90,45 @@ def test_one_apostrophe_uses_the_documented_close_escape_reopen_form():
     path = Path("/mnt/share/file 3'.wav")
     stem = str(path).replace("'", "")          # native separators, quote removed
     head, tail = stem.split("file 3")
-    line = mp3_tool.ffmpeg_escape_listfile_path(path)
+    line = mp3_processing.ffmpeg_escape_listfile_path(path)
     assert line == f"file '{head}file 3'\\''{tail}'"
     assert "'\\''" in line
 
 
 def test_every_apostrophe_is_escaped():
     path = Path("/a/o'clock's 'x'.mp3")
-    line = mp3_tool.ffmpeg_escape_listfile_path(path)
+    line = mp3_processing.ffmpeg_escape_listfile_path(path)
     assert line.count("'\\''") == str(path).count("'") == 4
     assert line.startswith("file '") and line.endswith("'")
 
 
 def test_unicode_survives_untouched():
     path = Path("/a/Résumé Ñ 作品.mp3")
-    assert mp3_tool.ffmpeg_escape_listfile_path(path) == f"file '{path}'"
+    assert mp3_processing.ffmpeg_escape_listfile_path(path) == f"file '{path}'"
 
 
 def test_the_quoting_is_balanced_for_every_tricky_name(tmp_path):
     """Outside the escapes, quotes must pair up — an odd count truncates."""
     for name in TRICKY:
-        line = mp3_tool.ffmpeg_escape_listfile_path(tmp_path / f"{name}.mp3")
+        line = mp3_processing.ffmpeg_escape_listfile_path(tmp_path / f"{name}.mp3")
         assert line.replace("'\\''", "").count("'") == 2, name
 
 
 def test_the_listfile_preserves_order_and_one_entry_per_line(tmp_path):
     paths = [tmp_path / f"{index:02d} o'clock.mp3" for index in range(5)]
     listfile = tmp_path / "inputs.txt"
-    mp3_tool.write_concat_listfile(paths, listfile)
+    mp3_processing.write_concat_listfile(paths, listfile)
     lines = listfile.read_text(encoding="utf-8").splitlines()
     assert len(lines) == len(paths)
     for line, path in zip(lines, paths):
-        assert line == mp3_tool.ffmpeg_escape_listfile_path(path)
+        assert line == mp3_processing.ffmpeg_escape_listfile_path(path)
 
 
 def test_the_listfile_is_written_as_utf8(tmp_path):
     """ffmpeg reads the list as UTF-8; an ANSI write mojibakes non-ASCII."""
     path = tmp_path / "Résumé.mp3"
     listfile = tmp_path / "inputs.txt"
-    mp3_tool.write_concat_listfile([path], listfile)
+    mp3_processing.write_concat_listfile([path], listfile)
     assert "Résumé" in listfile.read_bytes().decode("utf-8")
 
 
@@ -160,7 +160,7 @@ def test_ffmpeg_really_concatenates_through_a_directory_with_that_name(tmp_path,
     sources = [tone(work / f"{index} {name}.mp3", freq=330 + index * 110)
                for index in range(1, 3)]
     listfile = work / "inputs.txt"
-    mp3_tool.write_concat_listfile(sources, listfile)
+    mp3_processing.write_concat_listfile(sources, listfile)
     out = work / f"combined {name}.mp3"
     done = subprocess.run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y",
                            "-f", "concat", "-safe", "0", "-i", str(listfile),
@@ -176,7 +176,7 @@ def test_a_filename_with_an_apostrophe_concatenates_even_in_a_plain_directory(tm
     """The quote may be in the file part, not only the parent."""
     sources = [tone(tmp_path / "one o'clock.mp3"), tone(tmp_path / "two o'clock.mp3", freq=550)]
     listfile = tmp_path / "inputs.txt"
-    mp3_tool.write_concat_listfile(sources, listfile)
+    mp3_processing.write_concat_listfile(sources, listfile)
     out = tmp_path / "combined.mp3"
     done = subprocess.run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y",
                            "-f", "concat", "-safe", "0", "-i", str(listfile),
@@ -195,7 +195,7 @@ def test_the_sources_are_byte_identical_afterwards(tmp_path):
                for index in range(1, 3)]
     before = [hashlib.sha256(p.read_bytes()).hexdigest() for p in sources]
     listfile = work / "inputs.txt"
-    mp3_tool.write_concat_listfile(sources, listfile)
+    mp3_processing.write_concat_listfile(sources, listfile)
     out = work / "combined.mp3"
     subprocess.run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y",
                     "-f", "concat", "-safe", "0", "-i", str(listfile),
@@ -212,7 +212,7 @@ def test_input_order_is_preserved_audibly(tmp_path):
     first = tone(work / "first.mp3", seconds=1, freq=330)
     second = tone(work / "second.mp3", seconds=3, freq=880)
     listfile = work / "inputs.txt"
-    mp3_tool.write_concat_listfile([first, second], listfile)
+    mp3_processing.write_concat_listfile([first, second], listfile)
     lines = listfile.read_text(encoding="utf-8").splitlines()
     assert "first.mp3" in lines[0] and "second.mp3" in lines[1]
     out = work / "combined.mp3"
@@ -229,8 +229,8 @@ def test_input_order_is_preserved_audibly(tmp_path):
 
 
 #: Where the FFmpeg helpers live since the focused MP3 plan's Phase 7 moved
-#: them out of the panel: ``mp3_tool`` re-exports them, but the code — and so
-#: every structural guard below — is here.
+#: them out of the panel: the code — and so every structural guard below — is
+#: here.
 HELPERS_SOURCE = REPO_ROOT / "src" / "act" / "features" / "mp3" / "processing.py"
 
 
@@ -332,6 +332,6 @@ def test_the_listfile_lives_inside_the_operation_directory(tmp_path):
 
 def test_a_failure_still_records_the_ffmpeg_error_text(tmp_path):
     """The log keeps the real stderr, so a failure is never silent."""
-    mp3_tool.save_error_log(tmp_path, "FAST PATH", ["ffmpeg", "-i", "x"], "boom: no such file")
+    mp3_processing.save_error_log(tmp_path, "FAST PATH", ["ffmpeg", "-i", "x"], "boom: no such file")
     text = (tmp_path / "ffmpeg_log.txt").read_text(encoding="utf-8")
     assert "FAST PATH" in text and "boom: no such file" in text and "CMD:" in text

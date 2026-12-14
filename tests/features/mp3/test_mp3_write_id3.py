@@ -514,7 +514,7 @@ def test_validation_refuses_the_wrong_frames(sources, reserve):
 # --------------------------------------------------------------------------- #
 
 
-def test_the_processing_module_owns_the_ffmpeg_helpers_and_the_panel_reexports_them():
+def test_the_processing_module_owns_the_ffmpeg_helpers_and_the_panel_takes_only_the_one_it_uses():
     from act.features.mp3 import panel as mp3_tool
 
     tree = ast.parse(MODULE.read_text(encoding="utf-8"))
@@ -526,9 +526,10 @@ def test_the_processing_module_owns_the_ffmpeg_helpers_and_the_panel_reexports_t
                    "ensure_ffmpeg_available", "write_id3_run", "write_id3_book",
                    "validate_staged_track"):
         assert helper in declared, helper
+    assert mp3_tool.ensure_ffmpeg_available is proc.ensure_ffmpeg_available  # the panel's own FFmpeg question
     for name in ("run_ff", "write_concat_listfile", "seconds_to_hms", "save_error_log",
-                 "add_silence_to_mp3", "trim_from_end_mp3", "ensure_ffmpeg_available"):
-        assert getattr(mp3_tool, name) is getattr(proc, name), name
+                 "add_silence_to_mp3", "trim_from_end_mp3"):
+        assert not hasattr(mp3_tool, name), f"the panel offers {name} a second way"
 
 
 def test_the_processing_module_reaches_no_tk_controller_or_second_planner():
