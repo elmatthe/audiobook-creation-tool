@@ -242,15 +242,18 @@ def test_cmd_q_and_settings_are_registered_on_aqua_and_quit_is_the_one_close_pat
     opened, saved, destroyed = [], [], []
     app.open_preferences = lambda: opened.append(True)
     monkeypatch.setattr(launcher.app_settings, "set", lambda key, value: saved.append((key, value)))
-    monkeypatch.setattr(root, "destroy", lambda: destroyed.append(True))
-    app._register_mac_application_commands()
-    root.tk.call("::tk::mac::ShowPreferences")
-    assert opened == [True]
-    root.tk.call("::tk::mac::Quit")
-    root.tk.call("::tk::mac::Quit")  # a second Cmd+Q, or a signal at the same moment: still one close
-    app._on_close()
-    assert saved == [("last_tool", "mp3_tool")]
-    assert destroyed == [True]
+    # The recording stand-in lives only inside this block (v0.9.0 P04-F10): the fixture's own ``window.destroy()``
+    # must reach the real method, or the root outlives the test.
+    with monkeypatch.context() as recording:
+        recording.setattr(root, "destroy", lambda: destroyed.append(True))
+        app._register_mac_application_commands()
+        root.tk.call("::tk::mac::ShowPreferences")
+        assert opened == [True]
+        root.tk.call("::tk::mac::Quit")
+        root.tk.call("::tk::mac::Quit")  # a second Cmd+Q, or a signal at the same moment: still one close
+        app._on_close()
+        assert saved == [("last_tool", "mp3_tool")]
+        assert destroyed == [True]
 
 
 def test_on_windows_the_close_is_exactly_as_before(cross_platform_root, monkeypatch):
