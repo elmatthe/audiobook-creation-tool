@@ -502,10 +502,11 @@ def test_the_gate_refuses_a_policy_whose_exclusions_are_unsound(tmp_path):
 
 
 #: The darwin skip rules the real policy declares platform-exclusive. Each names exact node ids, and its own text says the mechanism is
-#: Windows' and (where one exists) where its macOS counterpart is tested natively.
+#: Windows' and (where one exists) where its macOS counterpart is tested natively. The last one (v0.9.0 P04-F21) is D11b: macOS has no
+#: counterpart, an owner-approved conservative platform limitation (ACT72-076, still open).
 DARWIN_EXCLUSIVE = {"windows-process-and-job-mechanics", "windows-filesystem-mechanics", "windows-launch-layout", "windows-design-shell",
                     "below-the-aqua-minimum", "windows-gate-harness", "windows-engine-stand-ins-and-named-mutex", "local-engine-windows-only",
-                    "windows-cmd-shell", "windows-dialog-containment"}
+                    "windows-cmd-shell", "windows-dialog-containment", "work-area-recovery-windows-only"}
 VENV_HEALTH_MACOS = "tests/runtime/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python"
 
 
@@ -516,9 +517,10 @@ def test_the_real_policy_declares_only_platform_exclusive_evidence_and_keeps_def
     assert set(declared["darwin"]["rules"]) == DARWIN_EXCLUSIVE and set(declared["darwin"]) == {"rules"}
     assert declared["win32"] == {"nodes": {f"{VENV_HEALTH_MACOS}[{case}]": "posix-venv-interpreter-links"
                                            for case in ("dangling", "link-elsewhere", "linked-bin", "plain-file", "uv-link")}}
-    # A deferral is owed evidence, never inapplicable: the deferred macOS build's proofs and the open work-area gap (ACT72-076).
+    # A deferral is owed evidence, never inapplicable: D11c, the deferred macOS build's proofs, stays applicable and owed. D11b, the
+    # work-area rule, is no deferral since v0.9.0 P04-F21: an owner-approved platform limitation, listed above.
     darwin = {rule["id"]: rule for rule in policy["skip_policy"]["darwin"]}
-    for owed in ("m4b-continuous-darwin-build-deferred", "work-area-recovery-windows-only"):
+    for owed in ("m4b-continuous-darwin-build-deferred",):
         assert owed in darwin and owed not in declared["darwin"]["rules"], owed
     mac = model.platform_exclusions(policy, "darwin")
     deferred = set(darwin["m4b-continuous-darwin-build-deferred"]["nodeids"])

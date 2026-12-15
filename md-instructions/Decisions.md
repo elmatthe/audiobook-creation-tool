@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-15 — v0.9.0 P04-F21/F21-R1: P04-F20 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); owner decision macOS D11b Option A reconciled: the exact 36-node rule `work-area-recovery-windows-only` is platform-exclusive on macOS, an accepted limitation and no longer a deferral (supersedes R5-B1's listing of it as owed); Windows keeps every obligation, macOS every own-process and link protection; ACT72-076 stays open; D11c stays owed
 - 2026-12-15 — v0.9.0 P04-F20: P04-F19 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); owner decisions: Windows Kokoro Option B (one bounded ordinary final-source narration and an exception assessment), macOS D11b Option A (conservative limitation accepted; reconciliation later; no coverage change now), macOS D11c Option B (later bounded exploratory continuous-route qualification; not executed); the authorized narration ran once and passed every measurable journey media criterion with the journey's own oracle (decoded 5.29 s, RMS 0.0448, 160,000 bit/s, clean decode and close); 23 of 30 journey items now directly supported, 3 not supportable by ordinary evidence; the journey's FAILs stand; an exception is recommended for consideration, not granted
 - 2026-12-15 — v0.9.0 P04-F19: P04-F18 ACCEPTED (overall 40%, P04 83.3%; all eight routine component regressions passed at the provisional final source, component PASSes, not full-gate PASSes); the Windows `tts.kokoro-local` journey mapped check by check against retained evidence (30 items: 10 directly supported by F2's ordinary record at `31be7a7`, 17 partially, 3 not supportable by ordinary evidence: the sealed acceptance run, containment, the acceptance verdict); the journey's FAILs stand, no exception approved; the smallest next verification proposed (one ordinary narration at the final source measured with the journey's own oracle), not executed; the owner's Kokoro and D11b/D11c decisions still open
 - 2026-12-15 — v0.9.0 P04-F18: P04-F17 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%; the macOS `setup` and `shared` obligations satisfied; the residue's attribution is likely, not reproduced; runtime-data was checked by size and time only); macOS `tts` regression `7186` PASS (5,534 passed, 174 skipped within policy) and `mp3` regression `4796` PASS (909 passed, 21 skipped, all 12 native MP3 layout nodes passed), each from a COMPLETE plan at the archive source's code, 0 outcome changes by id against `6d90`/`0d43`/`23fb`; all four macOS component regressions run and passed (12,044 unique ids, 11,742 passed, 302 skipped); 270 features; 35 D11b nodes skipped and D11c not selected, so the nine macOS features stay unsatisfied; E2 NOT RUN; 57 unique plan obligations, the owner decisions and the final full gates still owed
@@ -192,6 +193,40 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-15 — v0.9.0 P04-F21 and F21-R1 macOS D11b reconciled as an owner-approved platform limitation; P04-F20 accepted with qualifications
+
+**Decision.**
+1. **P04-F20 (recorded from planning).** ACCEPTED WITH QUALIFICATIONS: sufficient to consider F11's narrow Windows Kokoro exception,
+   which is not granted. The restricted journey and its FAILs stand. Overall 40%, P04 83.3%; P04-F in progress; P05 not started.
+2. **macOS D11b, Option A (the owner's decision).** macOS keeps leaving another process's work area untouched. The exact 36-node darwin
+   rule `work-area-recovery-windows-only` is therefore platform-exclusive evidence (`coverage.platform_exclusive`): its nodes ask
+   nothing and earn nothing on macOS, stay skipped there, and stay required on Windows. This supersedes R5-B1's treatment of the rule
+   as a deferral. No recovery was implemented.
+3. **What it does not waive.** Every own-process contract on macOS, including refusing to create work under a linked root. The junction
+   test of that refusal is Windows-specific only by mechanism. Every Windows contract.
+4. **ACT72-076 stays open** as an accepted limitation: a terminated process's leftovers may remain, unverifiable material stays
+   untouched, and no time at which macOS clears its temporary folder is guaranteed.
+5. **D11c stays a deferral:** applicable and owed, seven features, 17 entries. Its rule is unchanged.
+6. **The test contract follows the decision (F21-R1, authorized by planning).** The test that pins the exact darwin exclusion set now
+   names the D11b rule there and no longer among the owed deferrals. It stays an exact set, written out in the test.
+
+**Why.** R5-B1 kept the rule out because D11b was undecided. It is decided now, so the gap is a limitation, not owed evidence. F21 changed
+the policy, its focused run `7c19` FAILED on the test that pinned the old decision, and F21 rightly stopped unpublished, having no
+authority over tests. F21-R1 corrected that one test; focused `5ffc` PASS.
+
+**Consequences.**
+- A replay of `23fb` reads 260 of 267 instead of 258 because 20 entries stopped applying, not because anything more was executed.
+  `23fb` stays FAIL; a macOS full gate is still owed.
+- The policy and test digests moved, so the eight component PASSes are no longer current by the gate's readback. They stay valid
+  history; nothing in source, locks or packaged inputs changed.
+- The lineage from the archive source `e7d05d0` is no longer documents-only. The provisional pair stands unchanged.
+- KX-10's leftover `.work` folder (a standard-mode build's own run folder) is outside this contract and stays an open observation.
+- Owed: HOME-PC's focused confirmation (NOT RUN); a maintained macOS linked-root refusal test (proposed); D11c's exploratory
+  qualification; the Windows Kokoro exception decision; the remaining closeout list in Handoff.
+
+Evidence: Handoff, P04-F21 and F21-R1; `files/dev-work/p04f21/`, `files/dev-work/p04f21-r1/`. Signed: the owner for decision 2; Claude
+Code for the rest (agent-run, not independently reviewed).
 
 ## 2026-12-15 — v0.9.0 P04-F20 owner decisions on Windows Kokoro, macOS D11b and D11c; final-source ordinary Kokoro narration verified on HOME-PC; P04-F19 accepted with qualifications
 

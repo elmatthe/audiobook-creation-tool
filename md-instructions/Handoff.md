@@ -6,6 +6,71 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F21 and F21-R1 (macOS D11b reconciled as an owner-approved platform limitation; its test contract corrected) —
+  2026-12-15, Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent planning review. Accepted progress
+  unchanged: overall 40%, P04 83.3%; F21, F21-R1 and P04-F are not accepted; P05 is not started.** Verification policy, contract
+  wording, one test and these two documents only: no production code, evaluator, skip ceiling, node id, packaged input,
+  environment or historical verdict changed, and no macOS recovery was added. Everything below is agent-run and not independently
+  reviewed.
+  - **Recorded from planning and the owner.** P04-F20 is **ACCEPTED WITH QUALIFICATIONS** (F2's first-Start anomaly unexplained; F20's
+    changed click helper still to be located and traced on Windows; raw evidence agent-reported; some preservation by size and time
+    only; one old session log removed by normal retention; owner listening outstanding). Owner decision **D11b Option A**: macOS keeps
+    its conservative limitation, and another process's work area there stays untouched. F21 reconciles that decision; F21-R1
+    authorized the test correction and this publication.
+  - **Policy.** `work-area-recovery-windows-only` (36 exact nodes, max 36, reason unchanged) joined
+    `coverage.platform_exclusive.darwin.rules`, with its explanatory texts. `ACT.TTS.CLEANUP` and `ACT.MAKER.STAGING` now say which
+    contracts are Windows' alone (recovering another process's workspace; Windows sharing and handle mechanics). macOS still owes every
+    own-process one: creation, manifest, cleanup, cancellation, staging, atomic publication, input preservation and link protection.
+    `verification.json` `cf6a0aa2…61a9`, `coverage.json` `1ecd50e2…04c6`. Inventory: 0 problems, 270 ids, 267 release-required.
+  - **ACT72-076 stays open.** It is an accepted product limitation, not a recovery fix. A terminated process's leftovers may remain,
+    unverifiable material is never touched, and no time at which macOS clears its temporary folder is guaranteed.
+  - **F21's stop.** Focused `2026-12-15_122309_focused_7c19` **FAIL** (300 passed, 1 failed, 96 approved skips):
+    `test_the_real_policy_declares_only_platform_exclusive_evidence_and_keeps_deferrals_owed` still pinned D11b as a deferral
+    (`assert set(declared["darwin"]["rules"]) == DARWIN_EXCLUSIVE …`). F21 had no authority over tests, so it stopped unpublished.
+    Its verdict stands. F21's quick `…_122646_quick_ce52` was PASS.
+  - **F21-R1's correction.** That test alone: the rule added to the pinned exact set, removed from the tuple of owed deferrals, and
+    the comments now separate D11b from D11c. Name, node id, exact-set assertion and every D11c, Windows and journey assertion kept.
+    In-memory controls: the authorized policy is accepted; the earlier policy and five ways of listing D11c, or the
+    process-creation-time rule, are rejected.
+  - **Focused `2026-12-15_124110_focused_5ffc` PASS** (397 executed: 301 passed, 96 approved skips), read back current `exact` before
+    these documents were written. By id against `7c19`: the same 397 nodes, one outcome changed, the corrected test. One canonical quick
+    run follows on the final tree, documents included, so its id and result are in the commit message and in
+    `files/dev-work/p04f21-r1/quick/`, not here.
+  - **Coverage replay of `23fb` (applicability, not executed coverage; `23fb` stays FAIL).** 258 of 267 under the old policy, 260 under
+    the new one. 20 mapped D11b entries (19 TTS, 1 Maker) became inapplicable (155 -> 175); applicable 3,478 -> 3,458; satisfied 3,441
+    both times; skipped and unsatisfied 37 -> 17. No skip became a pass. The 16 unmapped nodes of the rule earn nothing. The two features
+    gained are the two above: 11 of 11 and 15 of 15 retained items pass. `23fb` predates P04-D, so its ids were translated through Git's
+    renames and three parameter ids paired from the inventory's own history. The replay's inputs are byte-identical to the committed files.
+  - **D11c unchanged and owed:** seven Converter features, 17 entries over 16 nodes, rule and ceiling untouched.
+  - **Controls.** Removing the exclusion restores 258 and every row; unrelated approved skips earn nothing; taking away any retained item
+    unsatisfies its feature; near-identical ids inherit nothing. F21's first version of the unrelated-skip control was wrong: it took a
+    real-Kokoro node for a skipped one, but the full run `23fb` had passed it. It was rebuilt on nodes that run really skipped and holds;
+    both outputs are kept (`p04f21/controls/`).
+  - **Linked-root protection is NOT waived.** `test_a_workspace_or_root_that_is_a_junction_is_refused` is Windows-specific by mechanism
+    (`mklink /J`), but refusing to create work under a linked root is required on both platforms. F21's native probe saw macOS refuse a
+    symlinked root and leave its target unchanged. That is one run of an agent's own script: no maintained test, no coverage
+    credit. No macOS test maps it. Proposed for a later P04 closeout assignment: a maintained macOS regression test of
+    linked-root refusal and of unrelated files being preserved. Not added here.
+  - **KX-10.** The `.work` folder it left belongs to a standard-mode build's own run folder (P04-F12), outside the custom-folder
+    recovery contract. D11b does not resolve it; the scenario's record and the observation stay as they are.
+  - **Windows.** Exclusions, skip rules and all 3,738 applicable entries are identical by comparison. Native Windows replay and focused
+    confirmation: **NOT RUN**. The restricted `tts.kokoro-local` journey stays unresolved and no exception is granted.
+  - **Component results.** The eight PASSes stay valid history. The four macOS ones (`4dac`, `a40b`, `7186`, `4796`) now read `stale
+    ['test_digest', 'policy_digest']`; source, locks and environment still match. None of the four ran the changed module or reads the
+    changed rule. The Windows four were not read here; the same comparison makes them stale too. None was rerun, no digest rewritten.
+  - **Candidates.** Windows `6efbe6c8…1ad5`, macOS `4196d74f…586a`, manifest `e25d9a23…eb94`: unchanged, 187 members each, source still
+    `e7d05d0`. The lineage from `e7d05d0` is no longer documents-only: it now holds verification-policy and test changes, but no packaged
+    input changed.
+  - **Preservation (by content).** After the focused run: `src/`, the other tests, the gate's code, `env/` (113,907 files), runtime data
+    (40,529), releases, `dist/`, earlier evidence (F21's included), the 2,323 owner-local files and the nine owner-local deletions
+    unchanged; the one addition was that run's output folder. The final comparison is in `p04f21-r1/preflight/`.
+  - **Carried qualifications, not corrected.** `GATE.md` and the rule `work-area-process-creation-time-windows-only` say "two tests" where
+    the rule holds one node. ACT72-076's older `evidence` text still says macOS purges its temporary folder "on its own schedule".
+  - **Still owed:** HOME-PC's focused confirmation; the linked-root test; the D11c exploratory qualification; the Windows Kokoro
+    exception decision and F20's qualifications; the macOS GUI driver's admitted execution; owner listening and visual review;
+    canonical changed verification (NOT RUN); the historical routing gaps; E2 if requested; the final full gates on both platforms.
+  - **Evidence (ignored):** `files/dev-work/p04f21/` (F21, unchanged) and `files/dev-work/p04f21-r1/`; each `README.md` lists its files.
+  - **Next action:** STOP for independent planning review of P04-F21 and F21-R1.
 - **v0.9.0 P04-F20 (final-source Windows Kokoro native application verification) — 2026-12-15, Claude Code on HOME-PC,
   branch `feature/p04-bc-candidate`. STOP for independent planning review. Accepted progress unchanged: overall 40%, P04
   83.3%; P04-F is not accepted; P05 is not started. One bounded ordinary narration, authorized by the owner; documents only
@@ -6103,6 +6168,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P04-F21/F21-R1 (2026-12-15):** D11b Option A is reconciled in the verification policy (a replay of `23fb` reads 260 of 267; not a gate result); ACT72-076 stays open as an accepted limitation. Planning reviews F21 and F21-R1. Still undecided: the Windows Kokoro exception. D11c Option B is decided and not yet executed; its seven features stay owed.
 - **v0.9.0 P04-F20 (2026-12-15):** the owner decided: Windows Kokoro **Option B** (one bounded ordinary final-source narration and an exception assessment: done in F20; 23 of the 30 journey items now directly supported, 3 not supportable by ordinary evidence; final exception acceptance is planning's review, nothing granted); macOS D11b **Option A** (the conservative limitation accepted; the precise requirement and coverage reconciliation is a later planning assignment; the nine features stay unsatisfied until then); macOS D11c **Option B** (a later bounded exploratory continuous-route qualification with existing owned FFmpeg tooling; not executed). Still the owner's: the `listen-kokoro` verdict on `files/dev-work/p04f20/out/…/Second Story-Kokoro Female (Default) - Heart (en-US).mp3`, and owner visual review.
 - **v0.9.0 P04-F19 (2026-12-15):** planning ACCEPTED P04-F18; all eight routine component regressions have passed. The Windows `tts.kokoro-local` check-level mapping is recorded (30 items: 10 directly supported by F2's retained ordinary record, 17 partially, 3 not supportable by ordinary evidence: the sealed acceptance run, containment and the acceptance verdict). No exception is approved. Still waiting on the owner: the Windows Kokoro disposition (F11) and the macOS D11b/D11c decisions (F12) below; the proposed next verification (Execution Snapshot, P04-F19 C) waits on the first.
 - **v0.9.0 P04-F18 (2026-12-15):** planning ACCEPTED P04-F17 WITH QUALIFICATIONS. The macOS `tts` (`7186`) and `mp3` (`4796`) component regressions PASS at the provisional final source, so all four routine component regressions have passed on both platforms. Planning reviews F18. Still waiting on the owner: the Windows Kokoro exception and the D11b/D11c decisions below.

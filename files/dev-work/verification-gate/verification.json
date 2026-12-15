@@ -124,7 +124,7 @@
     "about": "Since v0.7.2 Phase 4 the routine gate requires the reviewed inventory: schema 2, inventory_reviewed, every discovered surface mapped, every application source file reviewed as it is now. Required in full and changed runs.",
     "require_reviewed_inventory": true,
     "platform_exclusive": {
-      "about": "v0.9.0 P04-B/C-R5-B1: the routine coverage evidence this policy declares inapplicable on a platform (coverage_model.platform_exclusions). Per platform, rules lists skip rules of that platform that are platform-exclusive, each with exact node ids; nodes maps a single exact test id to a pattern-only skip rule of that platform. A journey is inapplicable only where acceptance.darwin_map classes it not-applicable. Nothing else makes an item inapplicable: not a reason text, a generic approved skip, a missing node, a runtime refusal or a deferral. Skip acceptance and ceilings are unchanged by this block. Deliberately not listed: m4b-continuous-darwin-build-deferred (owed macOS evidence while that build is unqualified) and work-area-recovery-windows-only (the open gap ACT72-076, owner decision D11b deferred). A required feature with no item applicable on a platform earns nothing there; release accountability still needs both platforms' applicable evidence on the same source.",
+      "about": "v0.9.0 P04-B/C-R5-B1: the routine coverage evidence this policy declares inapplicable on a platform (coverage_model.platform_exclusions). Per platform, rules lists skip rules of that platform that are platform-exclusive, each with exact node ids; nodes maps a single exact test id to a pattern-only skip rule of that platform. A journey is inapplicable only where acceptance.darwin_map classes it not-applicable. Nothing else makes an item inapplicable: not a reason text, a generic approved skip, a missing node, a runtime refusal or a deferral. Skip acceptance and ceilings are unchanged by this block. Deliberately not listed: m4b-continuous-darwin-build-deferred (owed macOS evidence while that build is unqualified). Listed since v0.9.0 P04-F21: work-area-recovery-windows-only, an owner-accepted product limitation of macOS (D11b Option A, 2026-12-15; ACT72-076 stays open), no longer a deferral; macOS has no such recovery, and these nodes earn nothing there. A required feature with no item applicable on a platform earns nothing there; release accountability still needs both platforms' applicable evidence on the same source.",
       "darwin": {
         "rules": [
           "windows-process-and-job-mechanics",
@@ -136,7 +136,8 @@
           "windows-engine-stand-ins-and-named-mutex",
           "local-engine-windows-only",
           "windows-cmd-shell",
-          "windows-dialog-containment"
+          "windows-dialog-containment",
+          "work-area-recovery-windows-only"
         ]
       },
       "win32": {
@@ -939,7 +940,7 @@
         "id": "work-area-recovery-windows-only",
         "max": 36,
         "pattern": "^(recovering\\ another\\ process's\\ files\\ is\\ proved\\ on\\ Windows\\ only)$",
-        "why": "Recovery of another process's work area is proved on Windows only. On macOS the optional D11b counterpart (shared/work_area.py on the P1A start-time reader) is not implemented in P1B; the gap is open issue ACT72-076 in coverage.json's ledger, not hidden.",
+        "why": "Recovery of another process's work area is proved on Windows only. On macOS the optional D11b counterpart (shared/work_area.py on the P1A start-time reader) is not implemented in P1B; the gap is open issue ACT72-076 in coverage.json's ledger, not hidden. v0.9.0 P04-F21: it is still not implemented. The owner accepted the conservative limitation for the current release scope (D11b Option A, 2026-12-15): macOS leaves another process's work area untouched. coverage.platform_exclusive therefore lists this rule; its nodes stay skipped, never passed, on macOS, and Windows still owes all of them.",
         "nodeids": [
           "tests/features/m4b_maker/test_maker_staging_release.py::test_a_killed_makers_work_area_is_recovered_by_the_next_custom_build_and_nothing_else_is",
           "tests/features/tts/test_tts_work_area.py::test_a_damaged_or_foreign_manifest_leaves_the_workspace_exactly_as_it_is[absolute-entry]",
