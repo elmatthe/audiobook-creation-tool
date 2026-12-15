@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-15 — v0.9.0 P04-F19: P04-F18 ACCEPTED (overall 40%, P04 83.3%; all eight routine component regressions passed at the provisional final source, component PASSes, not full-gate PASSes); the Windows `tts.kokoro-local` journey mapped check by check against retained evidence (30 items: 10 directly supported by F2's ordinary record at `31be7a7`, 17 partially, 3 not supportable by ordinary evidence: the sealed acceptance run, containment, the acceptance verdict); the journey's FAILs stand, no exception approved; the smallest next verification proposed (one ordinary narration at the final source measured with the journey's own oracle), not executed; the owner's Kokoro and D11b/D11c decisions still open
 - 2026-12-15 — v0.9.0 P04-F18: P04-F17 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%; the macOS `setup` and `shared` obligations satisfied; the residue's attribution is likely, not reproduced; runtime-data was checked by size and time only); macOS `tts` regression `7186` PASS (5,534 passed, 174 skipped within policy) and `mp3` regression `4796` PASS (909 passed, 21 skipped, all 12 native MP3 layout nodes passed), each from a COMPLETE plan at the archive source's code, 0 outcome changes by id against `6d90`/`0d43`/`23fb`; all four macOS component regressions run and passed (12,044 unique ids, 11,742 passed, 302 skipped); 270 features; 35 D11b nodes skipped and D11c not selected, so the nine macOS features stay unsatisfied; E2 NOT RUN; 57 unique plan obligations, the owner decisions and the final full gates still owed
 - 2026-12-15 — v0.9.0 P04-F17: P04-F16 ACCEPTED (overall 40%, P04 83.3%; all four Windows component regressions satisfied, not a full-gate PASS); macOS `setup` regression `4dac` PASS (3,225 passed, 83 skipped within policy, including the release.py modules) and `shared` regression `a40b` PASS (4,400 passed, 93 skipped), each from a COMPLETE plan at the archive source's code, 0 outcome changes by id against `23fb` and `383e`/`6a22`; 7,468 unique ids; 270 features; D11b/D11c and the nine macOS features unchanged and not exercised; one mode-000 test-fixture folder left in `setup`'s scratch, classified (seen before in `4d58`) and removed; 40 plan obligations, the GUI driver's admission, owner checks and the full gates still owed
 - 2026-12-15 — v0.9.0 P04-F16: P04-F15 ACCEPTED (overall 40%, P04 83.3%; the Windows `setup` and `shared` obligations, including the broader `release.py` one, satisfied); Windows `tts` regression `a1b4` PASS (5,419 passed, 289 skipped within policy, the `num2words` node under its approved rule) and `mp3` regression `94ad` PASS (839 passed, 91 skipped), each from a COMPLETE plan at the archive source's code, 0 outcome changes by id against `49dd`/`6260`/`e9a7` and `b626`/`e9a7`; all four Windows component regressions discharged (12,041 unique ids); 270 features; 57 unique plan obligations, the Windows Kokoro decision, D11b/D11c and the final full gates still owed
@@ -190,6 +191,45 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-15 — v0.9.0 P04-F19 Windows Kokoro journey evidence mapped check by check; P04 closeout readiness recorded; P04-F18 accepted
+
+**Decision.**
+1. **P04-F18 (recorded from planning).** ACCEPTED. All eight planned routine component regressions have passed at the
+   provisional final source (Windows `f2e2`, `216a`, `a1b4`, `94ad`: 12,041 unique ids, 11,621 passed, 420 approved skips;
+   macOS `4dac`, `a40b`, `7186`, `4796`: 12,044 unique ids, 11,742 passed, 302 approved skips; no test failure). They are
+   component PASSes, not full-gate PASSes; none is owed again unless later implementation invalidates it. Overall 40%, P04
+   83.3%; P04-F is not accepted; P05 is not started. No Windows Kokoro exception, D11b/D11c waiver, platform exclusion or
+   policy change is approved.
+2. **The `tts.kokoro-local` mapping (agent-made, at `523b8cd`; read-only).** The journey's 30 obligations (applicability,
+   four execution-context items, eight interaction steps, its 15 recorded checks, two provenance items) were mapped one by
+   one against retained records. 10 are directly supported by P04-F2's retained ordinary record at `31be7a7` (one MP3,
+   exists, codec, container, full decode, 160,000 bit/s, source digest unchanged, exit, exit status 0, no process left);
+   17 only partially (different oracle, input, method or context; F2's first Start press started nothing, cause unproven);
+   3 cannot be supported by ordinary evidence (the sealed acceptance-stage run, the Low-integrity containment, the
+   acceptance verdict with its coverage judgement). No evidence exists at the final source itself; F2 is
+   source-equivalent for Kokoro's route by inspection only.
+3. **Categories kept apart.** Ordinary Kokoro narration succeeds at normal integrity; the restricted journey has never
+   passed with the runtime-use lock in place (all six records FAIL; its two PASSes predate the lock); the lock's fail-closed
+   refusal under containment is shown by those FAILs, while at normal integrity the lock is held only by source inference;
+   no listening; no gate-sealed record since `2cf1`. The historical FAIL verdicts stay as recorded.
+4. **Proposed, not authorized:** after the owner chooses F11's disposition 1, one bounded ordinary narration on HOME-PC at
+   code equal to `e7d05d0`, with the journey's fixture, its readiness rule, one real Start click and its own media oracle,
+   recorded as application evidence under the named exception, never as the journey's PASS. It cannot supply the sealed
+   verdict, containment, the gate's state read, ACT72-082's extracted-copy check or the owner's listening.
+
+**Why.** P04-F11 classified the failure and recommended disposition 1, but left the alternative evidence unmapped.
+Planning needs the exact gaps to recommend an owner disposition and to size the next assignment.
+
+**Consequences.**
+- Still owed: the owner's Windows Kokoro disposition; macOS D11b and D11c (F12) and the nine macOS features; the macOS GUI
+  driver's admitted execution; owner listening and visual review; E2's classification; the final full gates on both
+  platforms. Canonical changed verification is NOT RUN; the historical routing gaps stay documented.
+- The provisional candidate pair stands (Windows `6efbe6c8…1ad5`, macOS `4196d74f…586a`). A production change to the lock
+  (F11's disposition 5) would change archive members and invalidate it; a gate or policy disposition would not change its
+  bytes but would end the documents-only lineage from `e7d05d0` and change the policy digest.
+
+Evidence: Handoff, P04-F19; `files/dev-work/p04f19/`. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-15 — v0.9.0 P04-F18 macOS `tts` and `mp3` component regressions PASS at the provisional final source; P04-F17 accepted with qualifications
 
