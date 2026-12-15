@@ -719,6 +719,40 @@ def test_a_workspace_or_root_that_is_a_junction_is_refused(temp, tmp_path):
     assert tree(books) == before
 
 
+def test_a_linked_work_area_root_is_refused_without_touching_target(temp, tmp_path):
+    """Native on both platforms: a junction on Windows, a symbolic link to a folder elsewhere. The junction test above also
+    needs recovery of other processes' workspaces, which is proved on Windows only."""
+    books = victim(tmp_path)
+    books_before = tree(books)
+    root = temp / work_area.ROOT_NAME
+    if WINDOWS:
+        junction(root, books)
+    else:
+        root.symlink_to(books, target_is_directory=True)
+    try:
+        points_at = os.readlink(root)
+        assert root.is_dir() and os.path.samefile(root, books), "followed, it is a folder like any other"
+        assert tree(temp) == {f"{work_area.ROOT_NAME}/": "link"}
+        with pytest.raises(work_area.WorkAreaError) as refused:
+            work_area.new_folder("edge")
+        message = str(refused.value)
+        assert str(root) in message and "is a link or not a folder" in message, "it names the link and what is wrong with it"
+        assert "Remove it, then use Retry Failed" in message, "it says what to do"
+        assert tree(temp) == {f"{work_area.ROOT_NAME}/": "link"} and os.readlink(root) == points_at, "the link is as it was"
+        assert tree(books) == books_before, "nothing was made, changed or removed behind the link"
+    finally:
+        (os.rmdir if WINDOWS else os.unlink)(root)  # the link itself, as the person would; never what it points at
+    assert not os.path.lexists(root) and tree(books) == books_before
+
+    root.mkdir()  # the control: a real folder in the same place is used, and cleaned up after
+    folder = work_area.new_folder("edge")
+    assert folder.path.parent.parent == root and folder.path.is_dir()
+    (folder.path / "part0.flac").write_bytes(b"F" * 100)
+    assert folder.close() and not folder.path.exists()
+    assert_no_workspace(temp)
+    assert work_area._is_real_folder(root) and tree(books) == books_before
+
+
 @windows_only
 def test_a_folder_swapped_for_a_junction_while_it_is_being_removed_is_left(temp, tmp_path, monkeypatch):
     """The swap lands at the worst instant: after the folder was listed, before it is opened."""

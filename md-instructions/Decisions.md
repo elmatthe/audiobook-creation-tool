@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-15 — v0.9.0 P04-F24: P04-F23 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the linked work-area root's refusal, required on both platforms, now has one maintained test with no platform marker, mapped additively to `ACT.TTS.CLEANUP` (3,743 -> 3,744 items; ids and required flags unchanged); macOS focused `7a3c` PASS (85 passed, 34 approved skips); its Windows run is owed; D11b Option A, ACT72-076 and D11c unchanged
 - 2026-12-15 — v0.9.0 P04-F23: P04-F22 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); F21/F21-R1's policy and test contract confirmed natively on Windows: Windows applicability identical before and after (3,738 items, all 20 mapped D11b entries applicable), `e9a7` replay 267 of 267 under both policies (FAIL unchanged), focused `dc5d` PASS (397 passed, 0 skipped, `exact`), the four Windows component PASSes now `stale ['test_digest', 'policy_digest']` only, no rerun owed for this change; F20's helper change lived only in F20's own copy of P04-E6's `window.py` (it also added `SWP_NOACTIVATE`); the first-Start anomaly's cause stays unresolved
 - 2026-12-15 — v0.9.0 P04-F22: P04-F21 ACCEPTED WITH QUALIFICATIONS, P04-F21-R1 ACCEPTED (overall 40%, P04 83.3%); macOS D11c Option B executed once: EXPLORATORY PASS (one 17.8 s AAC-LC book, genuine continuous and seeking routes on the owned Riedl 9.0.1 pair, six of six MP3s byte-identical); not a build qualification, no coverage credit: the pair stays out of `QUALIFIED_BUILDS`, production keeps seeking on macOS, all 17 D11c entries and seven features stay owed; the disposition of D11c is still open
 - 2026-12-15 — v0.9.0 P04-F21/F21-R1: P04-F20 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); owner decision macOS D11b Option A reconciled: the exact 36-node rule `work-area-recovery-windows-only` is platform-exclusive on macOS, an accepted limitation and no longer a deferral (supersedes R5-B1's listing of it as owed); Windows keeps every obligation, macOS every own-process and link protection; ACT72-076 stays open; D11c stays owed
@@ -195,6 +196,35 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-15 — v0.9.0 P04-F24 the linked work-area root's refusal gets one maintained test on both platforms; P04-F23 accepted with qualifications
+
+**Decision.**
+1. **Recorded from planning.** P04-F23 ACCEPTED WITH QUALIFICATIONS: the Windows confirmation of F21/F21-R1 is complete; the eight
+   component PASSes stay accepted with stale digests and no rerun is owed; F20's helper provenance is substantially established, its
+   anomaly's cause unresolved; no further ordinary Windows Kokoro narration is required; the restricted journey stays unresolved and no
+   unconditional exception is granted. Overall 40%, P04 83.3%; P04-F in progress; P05 not started.
+2. **One portable test, not a macOS twin.** `test_a_linked_work_area_root_is_refused_without_touching_target` proves the common contract with
+   each platform's own link: a junction on Windows, a symbolic link elsewhere. It has no skip and needs no exclusion. The Windows junction
+   test stays as it is, because it also proves recovery of another process's workspace.
+3. **One additive mapping under `ACT.TTS.CLEANUP`.** It applies on both platforms. No contract text, feature id, required flag, other
+   mapping, skip rule or evaluator changed.
+4. **Earlier measurements keep their own mapping.** `23fb`'s 260 of 267 and `e9a7`'s 267 of 267 were measured without this entry. Neither
+   run is credited with it, and both stay FAIL.
+5. **F23's record, clarified and not rewritten.** Its preservation of `env/` and runtime data is claimed by size and time only. The tree it
+   abbreviates as `0e82056d…a5cc` is `0e82056d…e6cc` in Git.
+
+**Why.** D11b Option A accepted that macOS does not recover another process's workspace. It never waived refusing to work under a linked
+root. The only mapped proof of that refusal was skipped on macOS for an unrelated reason, so a regression there would have passed unseen.
+
+**Consequences.**
+- Focused `2026-12-15_140521_focused_7a3c` PASS on macOS: 85 passed, 34 approved skips, the new node executed and passed. On Windows the
+  new node is NOT RUN, and owed.
+- The test and policy digests moved again. The `tts` component PASSes predate the new node; their other results stand.
+- ACT72-076 stays open and no recovery was added. D11c's 17 entries and seven features stay owed.
+
+Evidence: Handoff, P04-F24; `files/dev-work/p04f24/`. Signed: planning for decision 1 and for authorizing the test and its mapping;
+Claude Code for the rest (agent-run, not independently reviewed).
 
 ## 2026-12-15 — v0.9.0 P04-F23 Windows confirms F21/F21-R1's verification policy and test contract; P04-F22 accepted with qualifications
 

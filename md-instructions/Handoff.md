@@ -6,6 +6,86 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F24 (one maintained regression test of the linked work-area root's refusal, mapped and passed natively on macOS) —
+  2026-12-15, Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent planning review. Verdict: PASS on
+  macOS; the new test's Windows run is NOT RUN. Accepted progress unchanged: overall 40%, P04 83.3%; F24 and P04-F are not accepted; P05
+  is not started.** One test, one coverage entry and these two documents only. No production code, other test, evaluator, router,
+  `verification.json`, skip rule, ceiling, contract text, packaged input or environment changed, and no recovery was added. Everything
+  below is agent-run and not independently reviewed.
+  - **Recorded from planning.** P04-F23 is **ACCEPTED WITH QUALIFICATIONS**. F21/F21-R1's Windows confirmation is complete (`dc5d`: 397
+    passed, 0 skipped; Windows applicability unchanged; `e9a7` 267 of 267 under both policies, still FAIL). The eight component PASSes stay
+    accepted with stale digests and no rerun is owed. F20's helper provenance is substantially established, not full byte identity; the
+    first-Start anomaly's cause is unresolved. No further ordinary Windows Kokoro narration is required, the restricted journey stays
+    unresolved and no unconditional release exception is granted. F23's quick `31d3` stays FAIL on the owner-local document links.
+  - **Two clarifications to F23's entry below, whose text is left as written.**
+    - **Preservation.** For `env/` and runtime data, F23's entry claims size and time only; its completion report spoke of content hashes.
+      The narrower claim stands. The raw evidence is on HOME-PC and was not read here.
+    - **Tree.** F23 abbreviates `e1ea7be`'s tree as `0e82056d…a5cc`. Git gives `0e82056d5db21cd298fd47a4a6fac781bdd5e6cc`, so it is
+      `0e82056d…e6cc`: a transcription error in the last four digits; the commit was the right one.
+  - **Start.** Local `e1ea7be`; the one incoming commit, F23, was inspected first (these two documents only); normal fast-forward to
+    `e875258a00bc8a2c07e0c79794cb978f4a8a6b23`, tree `74e418d5362a9b3be5e13cddaddcf5ea73c9aa40`, equal to the remote. macOS 27.0.1 arm64,
+    `env/.venv/bin/python` (CPython 3.12.15), uv 0.13.10; read-only checks.
+  - **The test.**
+    `tests/features/tts/test_tts_work_area.py::test_a_linked_work_area_root_is_refused_without_touching_target`. It has no platform
+    marker: the root is a real junction on Windows (the module's own `junction` helper) and a real symbolic link to a folder elsewhere,
+    always to a synthetic folder under the test's own `tmp_path`. It asserts:
+    - Followed, the link is an ordinary folder, so only the link check can refuse it.
+    - The real `work_area.new_folder("edge")` raises `WorkAreaError`. Its message names the root, says "is a link or not a folder" and says
+      to remove it and use Retry Failed. The error that wraps an unrelated `OSError` would not match.
+    - The link is still a link to the same place, and its target holds exactly the same files and bytes: no workspace, manifest or entry.
+    - Removing the link itself leaves the target unchanged.
+    - Control: a real folder in the same place is used for an owned entry, which is then removed with its workspace.
+  - **It can fail.** The contract already held, so the test passed at once. Broken copies of `_new_workspace`, made in memory by a scratch
+    plugin, all fail it: the check removed, a plain `OSError`, a refusal after writing through the link, a refusal after removing the link,
+    and everything refused. The unmodified function passes through the same plugin. No production file was edited.
+  - **The mapping.** One `behavior` entry under `ACT.TTS.CLEANUP`, beside the kept junction entry. `coverage.json` is now
+    `3a2b91de…f2df` (was `1ecd50e2…04c6`); without that entry it equals the previous one. `verification.json` is unchanged
+    (`cf6a0aa2…61a9`). Inventory: 0 problems.
+
+    | Count | Before | After |
+    |---|---|---|
+    | Feature ids / release-required | 270 / 267 | 270 / 267 |
+    | Verification items, all features | 3,743 | 3,744 |
+    | Routine items of required features | 3,633 | 3,634 |
+    | Of those, applicable on Windows | 3,628 | 3,629 |
+    | Of those, applicable on macOS | 3,458 | 3,459 |
+    | `ACT.TTS.CLEANUP`, applicable on Windows | 30 | 31 |
+    | `ACT.TTS.CLEANUP`, applicable on macOS | 11 | 12 |
+
+  - **Evaluator controls (synthetic outcomes, in memory, the gate's own evaluator).** The new entry applies on both platforms. With it alone
+    missing, `ACT.TTS.CLEANUP` is the one unsatisfied feature on either. Passes invented for all 36 D11b nodes cannot replace it. The gate
+    counts a node as passed only if its call passed and no phase failed, so failed, skipped and missing all leave it unsatisfied.
+  - **History.** `23fb`'s 260 of 267 and `e9a7`'s 267 of 267 belong to the previous mapping and stand as measured. Neither run holds the
+    new node, so under the new mapping it is unexecuted and unsatisfied there. No outcome was invented and no replay was rebuilt.
+    Both runs stay FAIL.
+  - **Focused `2026-12-15_140521_focused_7a3c` PASS** (COMPLETE plan: the two modules and the source-boundary guard; no gap, obligation or
+    withheld item): 119 executed, **85 passed, 34 approved skips, 0 failed**. Read back current `exact` before these documents were
+    written.
+    - Work area: 44 nodes, 10 passed (the new one among them), 34 skipped. Coverage: 49 passed. Source boundary: 26 passed.
+    - By id against `7186`, the work-area module gained exactly the new node (43 -> 44), lost none and changed no outcome. The other two
+      modules equal `5ffc`'s. All 34 skips are nodes of `work-area-recovery-windows-only`; none is new.
+  - **Windows: NOT RUN for the new node.** Its junction branch was written from the existing helper and has never executed. It is owed at
+    the next suitable HOME-PC assignment or the final Windows full gate.
+  - **Component currency.** The eight PASSes were already stale on the test and policy digests; both moved again, and nothing in source,
+    locks or packaged inputs did. New since F21: the macOS `tts` run `7186` selected this module, so it lacks the new node (and so must
+    Windows `a1b4`, which predates it). Their results for every older node stand. No digest was rewritten and no rerun is proposed.
+  - **Unchanged.** D11b Option A (36 nodes, 20 mapped, 16 unmapped, the same reason and ceiling) and the process-creation-time rule.
+    ACT72-076 stays open: another process's leftovers on macOS are still not recovered. D11c: 17 nodes, 17 entries, seven features, owed;
+    F22 stays exploratory evidence only. The Windows Kokoro restricted journey stays unresolved.
+  - **Candidates.** The `e7d05d0` pair is unchanged: Windows `6efbe6c8…1ad5`, macOS `4196d74f…586a`, manifest `e25d9a23…eb94`. No packaged
+    input changed.
+  - **Preservation (by content, after the focused run).** `env/` (113,907 files), runtime data (40,529), `files/bin`, config, releases,
+    `dist/`, 1,296 earlier evidence files, the 199 earlier gate outputs and 2,323 owner-local files: identical; the nine owner deletions
+    kept. Of 727 tracked files present, only F23's two documents and the two edited files differ. The final comparison is in
+    `p04f24/preflight/`.
+  - **Still owed:** the new node on Windows; D11c's disposition; the Windows Kokoro exception decision and F20's qualifications; the macOS
+    GUI driver's admitted execution; owner listening (`listen-kokoro`) and visual review; canonical changed verification (NOT RUN); the
+    historical routing gaps; E2 if requested; the final full gates on both platforms at one final source. Carried, uncorrected:
+    `GATE.md`'s "two tests" for the one-node process-creation-time rule and ACT72-076's older `evidence` wording.
+  - **Gate.** One canonical quick run follows on the final tree, documents included; its id and result are in the commit message and
+    `p04f24/quick/`. No full, changed, component or real-engine run.
+  - **Evidence (ignored):** `files/dev-work/p04f24/` (`README.md` lists it).
+  - **Next action:** STOP for independent planning review of P04-F24.
 - **v0.9.0 P04-F23 (Windows native confirmation of F21/F21-R1's verification policy and test contract; component currency; F20
   helper provenance) — 2026-12-15, Claude Code on HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent planning review.
   Verdict: PASS for the confirmation. Accepted progress unchanged: overall 40%, P04 83.3%; F23 and P04-F are not accepted; P05 is not
@@ -6349,6 +6429,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P04-F24 (2026-12-15):** nothing new to decide. The maintained linked-root refusal test exists and passes on macOS; its Windows run is owed. Planning accepted F23 with qualifications. Still undecided: D11c's disposition and the Windows Kokoro exception; still the owner's: `listen-kokoro` and visual review.
 - **v0.9.0 P04-F22 (2026-12-15):** the D11c exploratory comparison ran once: EXPLORATORY PASS (six of six chapters byte-identical on one small book with the owned Riedl 9.0.1 pair). It qualifies nothing; the 17 D11c entries and seven features stay owed. To decide: complete native Darwin qualification, a separately approved product-scope disposition, or leaving D11c open. Planning accepted F21 (with qualifications) and F21-R1. Still undecided: the Windows Kokoro exception.
 - **v0.9.0 P04-F21/F21-R1 (2026-12-15):** D11b Option A is reconciled in the verification policy (a replay of `23fb` reads 260 of 267; not a gate result); ACT72-076 stays open as an accepted limitation. Planning reviews F21 and F21-R1. Still undecided: the Windows Kokoro exception. D11c Option B is decided and not yet executed; its seven features stay owed.
 - **v0.9.0 P04-F20 (2026-12-15):** the owner decided: Windows Kokoro **Option B** (one bounded ordinary final-source narration and an exception assessment: done in F20; 23 of the 30 journey items now directly supported, 3 not supportable by ordinary evidence; final exception acceptance is planning's review, nothing granted); macOS D11b **Option A** (the conservative limitation accepted; the precise requirement and coverage reconciliation is a later planning assignment; the nine features stay unsatisfied until then); macOS D11c **Option B** (a later bounded exploratory continuous-route qualification with existing owned FFmpeg tooling; not executed). Still the owner's: the `listen-kokoro` verdict on `files/dev-work/p04f20/out/…/Second Story-Kokoro Female (Default) - Heart (en-US).mp3`, and owner visual review.

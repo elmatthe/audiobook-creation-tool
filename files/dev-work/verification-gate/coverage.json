@@ -3705,6 +3705,10 @@
           },
           {
             "kind": "behavior",
+            "test": "tests/features/tts/test_tts_work_area.py::test_a_linked_work_area_root_is_refused_without_touching_target"
+          },
+          {
+            "kind": "behavior",
             "test": "tests/features/tts/test_tts_work_area.py::test_a_folder_swapped_for_a_junction_while_it_is_being_removed_is_left"
           },
           {
