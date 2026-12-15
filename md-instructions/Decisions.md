@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-F13: P04-F12 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%; D11b/D11c and the Windows Kokoro disposition still pending, no exclusion or waiver); a provisional final-source candidate pair was built on macOS by `release.py build` from `e7d05d0` (tree `3492a644`, version 0.8.2): Windows `6efbe6c8` and macOS `4196d74f`, 187 members each, verified against the committed blobs and the closed allowlist, byte-identical on a second build, differing from the F1 pair (`3f0caf1`) in exactly three F5 source files; focused packaging module (314 passed) and quick PASS; not promoted or installed; Windows reproduction owed
 - 2026-12-14 — v0.9.0 P04-F12: P04-F11 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%; the Windows Kokoro exception stays pending the owner); macOS D11b (work-area recovery, 20 entries over 20 nodes) and D11c (continuous-route build, 17 over 16) reconciled against the current inventory (nine features, 37 over 36, unchanged) and classified as deferred platform prerequisites plus owner product decisions, not application defects; KX-10's retained standard-mode `.work` is outside `work_area.recover`; the owned Riedl pair is unqualified and has never given genuine continuous-route evidence, and the scaling harness is Windows-bound; Revision 49 and plan §1 conflict; recommendations and costs recorded, nothing implemented, waived or excepted
 - 2026-12-14 — v0.9.0 P04-F11: P04-F10 ACCEPTED (overall 40%, P04 83.3%); the Windows `tts.kokoro-local` engine-lock failure is classified as a verification fixture defect (the Low-integrity journey runs the candidate in place, and the Kokoro worker must write-open a lock in the candidate's own folder) with both refusals expected security behaviour; no application defect and no correction; recommended, owner decision pending: keep the journey and its FAIL, and accept a normal-integrity Kokoro narration at the final source under a recorded release exception; investigation only, nothing implemented
 - 2026-12-14 — v0.9.0 P04-F10: P04-F9 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the native Cmd+Q test's surviving fresh root (a confirmed low-severity test-harness defect, identical at `886ddce`) is corrected in one test function by scoping its recording `root.destroy` to a `monkeypatch.context()` (`f06900a`); the root is now destroyed at teardown, with assertions, markers and node ids unchanged; exceptional-path control, 38/38 module runs, 124/124 mixed, focused `6a6e` and quick `cbab` PASS
@@ -184,6 +185,42 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-F13 provisional final-source candidate pair built and verified on macOS from `e7d05d0`; P04-F12 accepted with qualifications
+
+**Decision.**
+1. **P04-F12 (recorded from planning).** ACCEPTED WITH QUALIFICATIONS as a readiness assessment; planning
+   independently verified the nine outstanding macOS features, 37 owed entries over 36 nodes against GitHub's
+   inventory and skip policies. The D11b/D11c decisions and the Windows Kokoro disposition remain pending; no exclusion,
+   waiver, exception or policy change is authorized. Overall 40%, P04 83.3%; P04-F is in progress and not accepted; P05
+   is not started.
+2. **The candidate pair.** `files/releases/candidates/v0.8.2-e7d05d0e09d1/` (ignored, not promoted), built by the
+   maintained `release.py build` from Git commit `e7d05d0` (tree `3492a644…`), version 0.8.2 unchanged. Windows
+   `6efbe6c8…1ad5` (187 members, 4,958,422 bytes) and macOS `4196d74f…586a` (187 members, 4,958,941 bytes). It is
+   provisional final-source candidate evidence, not a release or an approved distributable; nothing was extracted,
+   launched, installed or promoted.
+3. **Verified (agent-run, not independently reviewed).** Every member is on the closed allowlist and equals its committed
+   blob; only `.bat` and `.cmd` members are CRLF; launchers and `bootstrap_host_macos.sh` are 0755; deterministic ZIP
+   settings; 0 problems from an independent verifier; six clone references match the list and the engine's pins; the
+   manifest names the right commit and tree. A second build of the same commit is byte-identical.
+4. **Against the historical F1 pair (`3f0caf1`).** Same 187 members; exactly three differ (`mp3/panel.py`,
+   `mp3/processing.py`, `runtime/env/uv.py`, from F5's `5987c8e`). The F1 pair stays valid historical evidence. Nothing
+   packaged changed after `5987c8e`.
+5. **Regression.** Focused packaging module PASS (314 passed, 0 skipped); quick PASS. No full, changed or component
+   gate was run.
+6. **Windows reproduction is still owed** (scope in the Handoff, P04-F13 H). A later change to `src/act/`, the six
+   `env/` files, the configuration, a launcher, `README.md`, `LICENSE` or `release.py` makes this pair historical and
+   requires a rebuild; a documents-only or test-only commit does not change the archive bytes.
+
+**Why.** The final-source pair was owed after F5 changed packaged source, and the existing packager gives a deterministic,
+committed-bytes build whose output can be compared byte for byte.
+
+**Consequences.**
+- The pair supports, but does not complete, the final candidate step. Qualification of the pair on Windows, any
+  promotion and any release remain the maintainer's and the owner's decisions.
+- Every historical verdict stands. The D11b/D11c obligations and the Windows Kokoro decision are unchanged.
+
+Evidence: Handoff, P04-F13; `files/dev-work/p04f13/`. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-F12 macOS D11b/D11c readiness and evidence reconciliation; P04-F11 accepted with qualifications
 
