@@ -6,6 +6,140 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F15 (Windows `setup` and `shared` component regressions) — 2026-12-15, Claude Code on HOME-PC, branch
+  `feature/p04-bc-candidate`. STOP for independent planning review. Accepted progress unchanged: overall 40%, P04
+  83.3%; P04-F is not accepted; P05 is not started. Documents only: no production, test, fixture, configuration,
+  environment, lock, verification-policy, skip-policy or inventory change; nothing was rerun, waived or excluded.**
+  Start and tested commit `80a7568` (`80a7568b38bcc89a231f9ff3d022af8bc872e513`, tree
+  `6966a0bd9352965530f323c596ce41503e81614e`): 74 ahead of `0.9.0` and 0 behind; 2 ahead of the archive source
+  `e7d05d0` (tree `3492a644…`) and 0 behind, with Handoff and Decisions the only difference. So the tested source and
+  tests equal the provisional candidate pair's source. Everything below is agent-run and not independently reviewed.
+  - **Verdicts (each component on its own).** `setup` `2026-12-15_063136_regression_f2e2`: **PASS**. `shared`
+    `2026-12-15_063945_regression_216a`: **PASS**. Both read back with `--status --require-current`: PASS, current
+    exact. These are component regressions, not a full gate.
+  - **Planning's decisions (recorded from the assignment).** P04-F14-R1 is **ACCEPTED WITH QUALIFICATIONS**: the
+    Windows-built pair reproduced both F13 macOS-built archives byte for byte from the same source. Planning
+    **recognizes the pair at `files/releases/candidates/v0.8.2-e7d05d0e09d1/` as the provisional final-source candidate
+    pair for P04** (Windows `6efbe6c8…1ad5`, macOS `4196d74f…586a`, manifest `2e0c72ab…6e88`). It is not promoted,
+    released, extracted, installed or launched. P04-F14 stays BLOCKED at Checkpoint B; R1 does not overwrite it. The
+    Windows Kokoro exception and the macOS D11b/D11c dispositions stay pending the owner. No policy exception, platform
+    waiver or coverage exclusion is approved.
+  - **Planning's finding on 311 (Windows) against 314 (macOS) packaging tests (recorded; source-level).** In
+    `tests/repository/test_release_packaging.py`, `OCCUPANTS` includes `"dangling-link"` only when `os.name != "nt"`
+    (line 1616, re-read here). Exactly three tests are parametrized over it:
+    `test_a_candidate_appearing_during_the_build_is_left_untouched`,
+    `test_the_publishing_rename_never_replaces_anything` and
+    `test_a_destination_created_during_promotion_is_never_overwritten`. That accounts for the three extra macOS cases.
+    The two platforms' collection manifests were not compared, and the packaging gate was not rerun for this. This
+    run's setup component executed the same 285 packaging-module nodes that F14-R1's `a3c7` did (285 + 26 guard = 311).
+  - **A. Preflight.** Canonical checkout path (computer name `ELIJAHMATTHEW`), branch, commit and tree as required.
+    The five protected refs equal the remote (`0.9.0` `45785a3`, `master` `cf2ab5b`, `0.8.2` `e5433d0`, `v0.8.1`
+    `6a7be75`, `v0.8.2` `7f7ffc9`). The stale local `master` (`bcd9061`) and `0.8.2` (`a86538b`) were left alone.
+    Interpreter `env\.venv\Scripts\python.exe`: CPython 3.12.15 on the managed `env\python\cpython-3.12.15-windows-x86_64-none`,
+    uv 0.13.10, no system site packages. Packages: base 34, Kokoro 100, OmniVoice 88 dist-infos. No health check
+    that could repair anything was run, and nothing was launched. The F14 inventory helper's snapshot equals F14-R1's
+    final one in status, owner-local content (23 lines), `dist/`, environments, `release.py` and gate policy. 164 GiB
+    free, commit 29.0 of 40.6 GB, no pending restart. The owner's v0.8.2 application (its own Desktop copy, not this
+    checkout, running since 2026-12-13, no OmniVoice worker) was left alone. No other ACT, gate or pytest process was
+    running.
+  - **Official plans (`--plan`, captured before either run; exit 3; both COMPLETE, 0 gaps; policy digest
+    `a2212d0c…`).**
+
+    | | `setup` | `shared` |
+    |---|---|---|
+    | Selectors (function-level) | 79 (19) | 94 (15) |
+    | Modules, guard included | 61 | 83 |
+    | Required guard | `test_application_source_boundary.py` | the same |
+    | Scope items | 843 | 423 |
+    | Withheld | 0 | 4: the `test_close_during_work.py` arms converter and maker, plain and forced (`native-desktop`, `real-app-launch`) |
+    | Obligations | 6: three native journeys (`setup.first-run-refuses-a-folder-too-deep`, `setup.first-run-choices-and-cancel`, `setup.clear-downloaded-data`), two owner checks (`ACT.SETUP.FIRST-RUN`, `ACT.SETUP.MACOS-LAUNCH`), one qualification test (the first-run force-quit node) | 34: 25 native journeys, two owner visual checks (`ACT.SHARED.APPEARANCE`, `ACT.SHARED.BUTTON-ROLES`), seven qualification tests (two `test_root_lifetime`, two Windows and three macOS close-during-work) |
+
+    The selector, module and test counts equal the historical estimates (setup 79 / 61 / 3,305; shared 94 / 83 / 4,493
+    with four withheld).
+  - **B. `setup` (`--mode regression --component setup`, run once).** 06:31:32–06:39:19 (-06:00), 7 min 47 s; pytest
+    428 s; peak 2.28 GB. 3,305 collected and executed: **3,082 passed, 0 failed, 0 errors, 223 skipped**.
+    - Checks: policy, source identity, interpreter, process ownership, error mode, pytest, cleanup, requested scope
+      (843 of 843), error mode held, skips (223, each within its rule), coverage inventory (270 features) and tree
+      all PASS. Obligations NOT RUN (6, outside the scope). Acceptance and coverage N/A (23 of 267 entries touched;
+      only a full run judges them).
+    - Skips: `posix-venv-interpreter-links` 58, `native-macos-p5i-posix-containment` 79,
+      `posix-normal-exit-retirement-p5c` **37 (its exact max of 37 node ids since F5)**, `-p5b` 18, `-p5a` 18,
+      `macos-interpreter-link-chain-needs-symlinks` 5, `native-macos-p1a` 3, symbolic-link privilege 3, POSIX
+      process-id probe 1, `macos-pinned-archives-not-downloaded` 1. P04-F4 predicted a `p5c` FAIL (37 of 36); that was
+      before F5's correction, and it did not occur.
+    - **`release.py`:** `test_release_packaging` 285 passed, `test_release_installer` 19, `test_tk_proof` 15. This is
+      the broad `release.py` component obligation, now executed natively.
+    - **By id against full `e9a7`** (`8ef0d01`, Windows): 3,204 common ids, **0 outcome changes**, skip tallies equal.
+      There are 101 new ids: 92 packaging (P04-E/F packager), 3 config, 3 maintenance, 2 source-boundary and 1
+      repository contract. `e9a7` also held the first-run force-quit node, skipped on Windows under `p5b`; routine
+      plans now list it as a qualification obligation. Against the R3 multi-component `b626`: 3,203 common, 0
+      changes. No standalone Windows setup run is retained (`183c` is gone from `outputs/`).
+  - **C. `shared` (`--mode regression --component shared`, run once).** 06:39:41–06:50:57, 11 min 16 s; pytest 651 s
+    (`d776`: 660 s); peak 1.56 GB. 4,493 collected and executed: **4,324 passed, 0 failed, 0 errors, 169 skipped**.
+    - Checks: the same set PASS, with requested scope 423 of 423 and skips 169 within rules. Obligations NOT RUN (34);
+      coverage N/A (31 of 267).
+    - Skips: `native-macos-p5i-posix-containment` 89, Aqua geometry 48, Aqua native size 16, aqua branch 2,
+      symbolic-link privilege 10, case-insensitive 3, `native-macos-close-during-work` 1.
+    - **By id against `d776`** (`8ef0d01`): 4,485 common ids, **0 outcome changes**, skip tallies equal (the same
+      against `e9a7`). The difference is +8/−5: three `test_settings_allowlist` parameters re-keyed by source line
+      (709→714, 1767→1750, 1750→1733), two retired `scripts/` source-boundary tests replaced by two new ones, and
+      three new config tests.
+    - **Contracts executed and passing here:**
+      - Root lifetime: `test_tk_teardown_on_main_thread` and the routine `test_root_lifetime` function. Its two heavy
+        functions stay qualification obligations.
+      - Close during work: the routine observer functions of `test_close_during_work` and
+        `test_macos_close_during_work`, and `test_close_stops_media_children`.
+      - Settings: `test_config`, `test_settings`, `test_settings_allowlist`, the preferences UIs.
+      - Cancellation: `test_job_control`, `test_job_controller`, `test_ffmpeg_cancel`, `test_cancel_semantics`,
+        `test_metadata_remux_cancel`, `test_book_workspace`.
+      - Runtime ownership: `test_omnivoice_setup`, `test_ffmpeg_runtime_trust`, `test_no_window_guard`.
+      - Media: `test_m4b_staging`, `test_image_capabilities`, remux and probe.
+    - **The F8 and F10 corrections** (`tests/app/test_macos_p1b_platform.py`) are in neither component. No new
+      evidence for them is claimed.
+  - **D. Reconciliation.**
+    - Each run's requested-scope check reconciled every requested item with executed node ids. The skip check applied
+      the unchanged rules exactly.
+    - The components overlap in 9 modules (8 plus the guard) and 333 ids, with identical outcomes in both runs. That
+      gives 7,798 executions over **7,465 unique ids (7,137 passed, 328 skipped) in 135 modules**.
+    - `helpers/inventory.py check`: 0 problems, 270 features.
+    - The historical comparisons use retained JUnit only. A missing node inventory was not reconstructed.
+  - **Obligations now satisfied by native execution:** the Windows `setup` component regression (including the broad
+    `release.py` one) and the Windows `shared` component regression, at the provisional final source.
+  - **Still owed:**
+    - The `tts` and `mp3` component regressions.
+    - Whether macOS needs its own setup and shared runs at this source is planning's decision. Its last `shared` runs,
+      `6a22` and `383e`, were on older source.
+    - The 40 plan obligations above, including the four withheld close-during-work arms and the two `test_root_lifetime`
+      heavy functions.
+    - The Windows `tts.kokoro-local` disposition; macOS D11b/D11c and its nine features.
+    - The macOS GUI driver's native admission; owner visual review; the final cross-platform full gates.
+  - **E. Preservation and cleanup.**
+    - The inventory snapshots before the runs, after them and at the end are identical, apart from this record. They
+      cover HEAD, the tracked diff, the 23 owner-local status lines and their content, `src/act`, `release.py`, gate
+      policy and `coverage.json`, the environment markers (with times) and package lists, `files/releases` (15 files,
+      the pair included) and `dist/` (24 files).
+    - The candidate pair's three hashes are as expected, before and after. The 24 F14 and F14-R1 evidence files are
+      hash-identical.
+    - No worktree and no branch were made. Both runs removed their own gate scratch. `--audit-scratch` lists 95 earlier
+      folders (67.52 GiB), left alone. The owner's application was not touched; nothing was installed, acquired,
+      repaired or reconfigured.
+  - **Record discrepancy found (no further action).** F14-R1's retained `files/dev-work/p04f14-r1/status-focused.txt`
+    holds an INVALID readback ("not a directory": the reader was given a bare run id). Its Handoff entry reports PASS,
+    current exact. Read back correctly here, `a3c7` is **PASS**, current `docs-only`, as expected after that documents
+    commit. The run is valid; only the retained readback file is wrong.
+  - **Tools.**
+    - Used: Bash, PowerShell, Read, Write and Edit; the gate's `--plan`, regression, `--status` and `--audit-scratch`
+      modes; `helpers/inventory.py check`; the retained `p04f14/tools/inventory.py`; a new read-only by-id comparer
+      (`p04f15/tools/compare.py`).
+    - Skills: none beyond the session's default.
+    - Available and not used: the superpowers, agent-skills, engineering and other skills; the MCP servers Context7,
+      GitHub, claude-in-chrome, Playwright, desktop-commander, gitkraken, Vercel, Claude Docs, claude-artifacts and
+      stitch.
+    - `plugin:data:definite` could not connect. Nothing was installed, enabled, configured or authenticated.
+  - **Evidence (ignored):** `files/dev-work/p04f15/` (`README.md` lists the files: plans, gate output, readbacks,
+    comparisons, inventories and hashes). The gate runs are `.../verification-gate/outputs/` `f2e2` (3.7 MB) and
+    `216a` (4.2 MB).
+  - **Next action:** STOP for independent planning review.
 - **v0.9.0 P04-F14-R1 (one deliberate Windows rebuild of the F13 candidate pair) and P04-F14 (the refused first
   attempt) — 2026-12-14, Claude Code on HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent planning
   review. Accepted progress unchanged: overall 40%, P04 83.3%; P04-F is not accepted; P05 is not started. Documents
@@ -5222,6 +5356,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P04-F15 (2026-12-15):** planning recognizes the pair at `files/releases/candidates/v0.8.2-e7d05d0e09d1/` as the provisional final-source candidate pair (not promoted; promotion or any release needs the maintainer's authorization). The Windows `setup` and `shared` component regressions PASS at that source (`f2e2`, `216a`). Still waiting on the owner: the Windows Kokoro exception and the D11b/D11c decisions below.
 - **v0.9.0 P04-F14-R1 (2026-12-14), the candidate pair:** the one deliberate Windows rebuild reproduced the F13 pair at `files/releases/candidates/v0.8.2-e7d05d0e09d1/` byte for byte (Windows `6efbe6c8…1ad5`, macOS `4196d74f…586a`); the first attempt (P04-F14) stays BLOCKED by `WinError 5`. Planning decides whether the pair stands as the provisional final-source candidate pair; promotion or any release needs the maintainer's authorization. The D11b/D11c and Windows Kokoro decisions below are unchanged.
 - **v0.9.0 P04-F13 (2026-12-14), the candidate pair:** the provisional macOS-built pair at `files/releases/candidates/v0.8.2-e7d05d0e09d1/` is not promoted; Windows reproduction (scope: Execution Snapshot, P04-F13 H) is owed, and promotion or any release needs the maintainer's authorization. The D11b/D11c and Windows Kokoro decisions below are unchanged.
 - **v0.9.0 P04-F12 (2026-12-14), macOS `D11b`/`D11c` (owner decisions needed):** (1) D11b: accept the macOS gap

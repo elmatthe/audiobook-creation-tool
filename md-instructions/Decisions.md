@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-15 — v0.9.0 P04-F15: P04-F14-R1 ACCEPTED WITH QUALIFICATIONS by planning (overall 40%, P04 83.3%), and the reproduced pair (Windows `6efbe6c8`, macOS `4196d74f`, from `e7d05d0`) recognized as the provisional final-source candidate pair for P04 (not promoted); planning's source-level explanation of 311 against 314 packaging tests recorded (`OCCUPANTS` adds `dangling-link` off Windows, in three tests); Windows `setup` regression `f2e2` PASS (3,082 passed, 223 skipped within policy) and `shared` regression `216a` PASS (4,324 passed, 169 skipped), each from a COMPLETE plan at the archive source's code, 0 outcome changes by id against `e9a7`/`d776`; 270 features; `tts`, `mp3`, journeys, qualification, owner checks and full gates still owed
 - 2026-12-14 — v0.9.0 P04-F14 and F14-R1: P04-F14 reviewed by planning as BLOCKED at Checkpoint B (its one Windows build of `e7d05d0` refused the final candidate rename with `WinError 5`, cleanly, not retried), failure handling and preservation accepted with qualifications (overall 40%, P04 83.3%); the owner then authorized one deliberate rebuild, which exited 0 and reproduced F13's macOS-built pair byte for byte on Windows (Windows `6efbe6c8`, macOS `4196d74f`, 187 members each; zlib 1.3.2 against 1.2.12), verified against the committed blobs, the allowlist and the six pinned references; focused packaging PASS (311 passed, 0 skipped), quick FAIL on owner-local deleted-plan links only (committed tree 0 broken), 270 features; five refusals in eight recorded Windows attempts; not promoted
 - 2026-12-14 — v0.9.0 P04-F13: P04-F12 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%; D11b/D11c and the Windows Kokoro disposition still pending, no exclusion or waiver); a provisional final-source candidate pair was built on macOS by `release.py build` from `e7d05d0` (tree `3492a644`, version 0.8.2): Windows `6efbe6c8` and macOS `4196d74f`, 187 members each, verified against the committed blobs and the closed allowlist, byte-identical on a second build, differing from the F1 pair (`3f0caf1`) in exactly three F5 source files; focused packaging module (314 passed) and quick PASS; not promoted or installed; Windows reproduction owed
 - 2026-12-14 — v0.9.0 P04-F12: P04-F11 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%; the Windows Kokoro exception stays pending the owner); macOS D11b (work-area recovery, 20 entries over 20 nodes) and D11c (continuous-route build, 17 over 16) reconciled against the current inventory (nine features, 37 over 36, unchanged) and classified as deferred platform prerequisites plus owner product decisions, not application defects; KX-10's retained standard-mode `.work` is outside `work_area.recover`; the owned Riedl pair is unqualified and has never given genuine continuous-route evidence, and the scaling harness is Windows-bound; Revision 49 and plan §1 conflict; recommendations and costs recorded, nothing implemented, waived or excepted
@@ -186,6 +187,47 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-15 — v0.9.0 P04-F15 Windows `setup` and `shared` component regressions PASS at the provisional final source; P04-F14-R1 accepted with qualifications
+
+**Decision.**
+1. **P04-F14-R1 (recorded from planning).** ACCEPTED WITH QUALIFICATIONS. Planning recognizes the pair at
+   `files/releases/candidates/v0.8.2-e7d05d0e09d1/` (Windows `6efbe6c8…1ad5`, macOS `4196d74f…586a`, manifest
+   `2e0c72ab…6e88`, from `e7d05d0`, tree `3492a644…`) as the provisional final-source candidate pair for P04. It is not
+   promoted, released, extracted, installed or launched. P04-F14 stays BLOCKED at Checkpoint B. Overall 40%, P04
+   83.3%; P04-F is not accepted; P05 is not started. The Windows Kokoro exception and D11b/D11c stay with the owner; no
+   exception, waiver or exclusion is approved.
+2. **311 against 314 (planning's source-level finding).** `tests/repository/test_release_packaging.py` builds
+   `OCCUPANTS` with `"dangling-link"` only when `os.name != "nt"`, and exactly three tests are parametrized over it
+   (`test_a_candidate_appearing_during_the_build_is_left_untouched`, `test_the_publishing_rename_never_replaces_anything`,
+   `test_a_destination_created_during_promotion_is_never_overwritten`). That explains macOS's three extra cases. The
+   platforms' collection manifests were not compared, and the packaging gate was not rerun for it.
+3. **Windows component regressions (agent-run, each once, at `80a7568`; code and tests equal to `e7d05d0`).**
+   - `setup` `2026-12-15_063136_regression_f2e2`: plan COMPLETE (79 selectors, 61 modules, 0 withheld, 6
+     obligations). **PASS**: 3,305 executed, 3,082 passed, 0 failed, 223 skipped within the unchanged rules
+     (`posix-normal-exit-retirement-p5c` at its exact 37). `test_release_packaging` passed 285 and
+     `test_release_installer` 19, so the broad `release.py` component obligation is now executed natively.
+   - `shared` `2026-12-15_063945_regression_216a`: plan COMPLETE (94 selectors, 83 modules, 4 withheld
+     close-during-work arms, 34 obligations). **PASS**: 4,493 executed, 4,324 passed, 0 failed, 169 skipped within
+     rules.
+   - Both read back PASS, current exact. By id: setup 0 outcome changes on 3,204 ids against full `e9a7`; shared 0 on
+     4,485 against `d776` and `e9a7`. Union 7,465 unique ids over 135 modules (333 shared ids, identical outcomes).
+     Inventory 0 problems, 270 features.
+
+**Why.** The setup, shared, tts and mp3 component regressions were owed for P04 (P04-E2, P04-F5). The P04-F15 assignment
+authorized `setup` and `shared` as separate routine runs on the final source.
+
+**Consequences.**
+- The Windows `setup` and `shared` obligations are discharged at the provisional final source.
+- Still owed: `tts` and `mp3`; the 40 journeys, owner checks and qualification tests these plans list (including
+  the four withheld close-during-work arms and the two `test_root_lifetime` heavy functions); the macOS GUI driver's
+  admission; owner visual review; the final full gates on both platforms. Whether macOS needs its own setup and shared
+  runs at this source is planning's call.
+- No PASS here is a full-gate PASS. The F8 and F10 module is in neither component, and no evidence for it is claimed.
+- F14-R1's retained focused readback file is an INVALID bare-id readback. Read correctly, `a3c7` is PASS (now
+  `docs-only`).
+
+Evidence: Handoff, P04-F15; `files/dev-work/p04f15/`. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-F14 refused Windows build and P04-F14-R1 deliberate rebuild: the F13 candidate pair reproduced byte for byte on Windows
 
