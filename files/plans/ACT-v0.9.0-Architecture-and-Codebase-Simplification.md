@@ -847,11 +847,17 @@ Changelog user-visible); E historical resources and evidence organized (`files/d
 `files/release-history/`, archived plans incl. `Developer-Experience-Upgrade.md`); F repository cleanliness and an
 agent-navigation review.
 
+Carried from P04 (owner, P04-F26): canonical changed verification and the changed-routing improvements.
+
 ### P08 — Compatibility and regression closeout
 
 A bounded OmniVoice Windows Smart App Control investigation (section 14, R3); B native Windows application acceptance;
 C native Apple Silicon macOS acceptance; D performance comparison against the P01 baseline; E correct confirmed
 regressions, document remaining limits.
+
+Carried from P04 (owner, P04-F26), each a separate qualification: Windows `m4b-scaling`, Windows `edge-low-memory`, Windows
+`close-during-work`, `macos-native-dialogs`, `macos-kx10`, `macos-visual`. Also review the release disposition of the narrow
+Windows `tts.kokoro-local` exception. ACT72-082 and the owner's listening and visual approval stay pre-release obligations.
 
 ### P09 — Release preparation
 

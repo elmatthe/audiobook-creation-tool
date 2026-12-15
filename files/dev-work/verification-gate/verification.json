@@ -124,7 +124,7 @@
     "about": "Since v0.7.2 Phase 4 the routine gate requires the reviewed inventory: schema 2, inventory_reviewed, every discovered surface mapped, every application source file reviewed as it is now. Required in full and changed runs.",
     "require_reviewed_inventory": true,
     "platform_exclusive": {
-      "about": "v0.9.0 P04-B/C-R5-B1: the routine coverage evidence this policy declares inapplicable on a platform (coverage_model.platform_exclusions). Per platform, rules lists skip rules of that platform that are platform-exclusive, each with exact node ids; nodes maps a single exact test id to a pattern-only skip rule of that platform. A journey is inapplicable only where acceptance.darwin_map classes it not-applicable. Nothing else makes an item inapplicable: not a reason text, a generic approved skip, a missing node, a runtime refusal or a deferral. Skip acceptance and ceilings are unchanged by this block. Deliberately not listed: m4b-continuous-darwin-build-deferred (owed macOS evidence while that build is unqualified). Listed since v0.9.0 P04-F21: work-area-recovery-windows-only, an owner-accepted product limitation of macOS (D11b Option A, 2026-12-15; ACT72-076 stays open), no longer a deferral; macOS has no such recovery, and these nodes earn nothing there. A required feature with no item applicable on a platform earns nothing there; release accountability still needs both platforms' applicable evidence on the same source.",
+      "about": "v0.9.0 P04-B/C-R5-B1: the routine coverage evidence this policy declares inapplicable on a platform (coverage_model.platform_exclusions). Per platform, rules lists skip rules of that platform that are platform-exclusive, each with exact node ids; nodes maps a single exact test id to a pattern-only skip rule of that platform. A journey is inapplicable only where acceptance.darwin_map classes it not-applicable. Nothing else makes an item inapplicable: not a reason text, a generic approved skip, a missing node, a runtime refusal or a deferral. Skip acceptance and ceilings are unchanged by this block. Listed since v0.9.0 P04-F21: work-area-recovery-windows-only, an owner-accepted product limitation of macOS (D11b Option A, 2026-12-15; ACT72-076 stays open), no longer a deferral; macOS has no such recovery, and these nodes earn nothing there. Listed since v0.9.0 P04-F26: m4b-continuous-darwin-build-deferred, the owner-approved seeking-only scope of the macOS Converter for v0.9.0; its 14 nodes drive or admit the continuous route, which production refuses there. A required feature with no item applicable on a platform earns nothing there; release accountability still needs both platforms' applicable evidence on the same source.",
       "darwin": {
         "rules": [
           "windows-process-and-job-mechanics",
@@ -137,7 +137,8 @@
           "local-engine-windows-only",
           "windows-cmd-shell",
           "windows-dialog-containment",
-          "work-area-recovery-windows-only"
+          "work-area-recovery-windows-only",
+          "m4b-continuous-darwin-build-deferred"
         ]
       },
       "win32": {
@@ -505,13 +506,12 @@
       },
       {
         "id": "m4b-continuous-darwin-build-deferred",
-        "max": 17,
-        "pattern": "\\AmacOS continuous\\-route FFmpeg build qualification is deferred to v0\\.9\\.0\\Z",
+        "max": 14,
+        "pattern": "\\AmacOS continuous\\-route FFmpeg build qualification is deferred beyond v0\\.9\\.0\\Z",
         "nodeids": [
           "tests/media/test_m4b_continuous.py::test_a_book_whose_audio_is_damaged_fails_on_the_continuous_route_without_publishing",
           "tests/media/test_m4b_continuous.py::test_a_killed_process_fails_its_book_and_retry_repeats_it_exactly[decoder]",
           "tests/media/test_m4b_continuous.py::test_a_killed_process_fails_its_book_and_retry_repeats_it_exactly[encoder]",
-          "tests/media/test_m4b_continuous.py::test_a_rate_lame_does_not_take_keeps_the_seeking_route",
           "tests/media/test_m4b_continuous.py::test_an_occupied_destination_fails_the_book_and_foreign_files_are_left_alone",
           "tests/media/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[mono22k]",
           "tests/media/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape[noelst]",
@@ -520,13 +520,11 @@
           "tests/media/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_in_every_metadata_mode[replace]",
           "tests/media/test_m4b_continuous.py::test_both_routes_write_the_same_bytes_in_every_metadata_mode[strip]",
           "tests/media/test_m4b_continuous.py::test_cancel_during_a_late_chapter_reaps_both_processes_and_keeps_the_finished_book",
-          "tests/media/test_m4b_continuous.py::test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap[gap]",
-          "tests/media/test_m4b_continuous.py::test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap[overlap]",
           "tests/media/test_m4b_continuous.py::test_pause_between_chapters_then_resume_gives_the_same_bytes",
           "tests/media/test_m4b_continuous.py::test_the_packet_scan_proves_a_real_book_and_its_total",
           "tests/media/test_m4b_continuous.py::test_two_copies_of_one_book_get_numbered_folders_on_the_continuous_route"
         ],
-        "why": "v0.8.2 Revision 49, owner-approved release scope: macOS continuous-route FFmpeg build qualification and these 17 build-dependent real-media proofs are deferred to v0.9.0. They are exactly the 17 setup errors of the retained Mac JUnit (macos-p1b/perfile-p1b-final, Revisions 38-39): every test that takes the module's books fixture. test_m4b_continuous.require_qualified_build skips them with this reason only on Darwin and only when the resolved pair is the adopted Riedl 9.0.1 build (fingerprints e6aa4f98402b/0d8e15ffcfb2) and it is still unqualified; a missing FFmpeg or any other unqualified build still fails loudly. Production keeps every book on the seeking route for that build (the portable controls and test_the_production_check_keeps_the_deferred_darwin_build_on_the_seeking_route run). Windows runs all 17 on its qualified build; this rule is Darwin's only. These skips are evidence of nothing: the continuous route stays unqualified on macOS until v0.9.0."
+        "why": "v0.9.0 P04-F26, owner-approved product scope (2026-12-15), replacing v0.8.2 Revision 49's deferral to v0.9.0: the macOS M4B Converter is seeking-only for v0.9.0, and qualifying a Darwin FFmpeg build for the continuous route is deferred beyond it. These 14 real-media proofs take test_m4b_continuous's books fixture: 13 force the continuous route and one proves the packet scan that admits a book to it, which production never reaches on an unqualified build. require_qualified_build skips them with this reason only on Darwin and only when the resolved pair is the adopted Riedl 9.0.1 build (fingerprints e6aa4f98402b/0d8e15ffcfb2) and it is still unqualified; a missing FFmpeg or any other unqualified build still fails loudly. Revision 49's other three nodes (the 96 kHz book that keeps the seeking route, and FFmpeg's own seek at half-sample ties, overlap and gap) need no qualified build: they take seeking_books, run on macOS and stay required there. coverage.platform_exclusive lists this rule, so its nodes ask nothing and earn nothing on macOS; they are skipped, never passed. Windows still owes all of them on its qualified build. If the Darwin build is qualified, remove this rule and its listing."
       },
       {
         "id": "windows-process-and-job-mechanics",

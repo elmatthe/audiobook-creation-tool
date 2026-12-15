@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-15 — v0.9.0 P04-F26: P04-F25 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); three owner decisions: the macOS M4B Converter is seeking-only for v0.9.0, continuous-route qualification deferred beyond it (supersedes Revision 49's "to v0.9.0"; the D11c rule, now 14 exact nodes, is platform-exclusive on macOS); a narrow Windows Kokoro P04 acceptance exception for the restricted journey's documented engine-lock refusal, only if it recurs; six qualifications carried to P08, changed-mode and routing improvements to P07. Windows applicability unchanged
 - 2026-12-15 — v0.9.0 P04-F25: P04-F24 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); native `macos-close-during-work` `9104` PASS at `3f39695` (7 nodes, 11 checks), its first run since the test relocation; it does not discharge the relocated GUI driver, whose admitted execution stays NOT RUN and owed to the macOS full gate; the macOS full plan is COMPLETE, yet a full run cannot PASS while D11c's seven features are owed (260 of 267 at best); D11c, D11b Option A and ACT72-076 unchanged
 - 2026-12-15 — v0.9.0 P04-F24: P04-F23 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the linked work-area root's refusal, required on both platforms, now has one maintained test with no platform marker, mapped additively to `ACT.TTS.CLEANUP` (3,743 -> 3,744 items; ids and required flags unchanged); macOS focused `7a3c` PASS (85 passed, 34 approved skips); its Windows run is owed; D11b Option A, ACT72-076 and D11c unchanged
 - 2026-12-15 — v0.9.0 P04-F23: P04-F22 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); F21/F21-R1's policy and test contract confirmed natively on Windows: Windows applicability identical before and after (3,738 items, all 20 mapped D11b entries applicable), `e9a7` replay 267 of 267 under both policies (FAIL unchanged), focused `dc5d` PASS (397 passed, 0 skipped, `exact`), the four Windows component PASSes now `stale ['test_digest', 'policy_digest']` only, no rerun owed for this change; F20's helper change lived only in F20's own copy of P04-E6's `window.py` (it also added `SWP_NOACTIVATE`); the first-Start anomaly's cause stays unresolved
@@ -197,6 +198,39 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-15 — v0.9.0 P04-F26 owner's closeout decisions: macOS Converter seeking-only, a narrow Windows Kokoro exception, qualifications carried to P07 and P08; P04-F25 accepted with qualifications
+
+**Decision.**
+1. **Recorded from planning.** P04-F25 ACCEPTED WITH QUALIFICATIONS; its close-during-work qualification (`9104`) stays accepted. The P04
+   closeout assessment is accepted subject to planning's corrections. Overall 40%, P04 83.3%; P05 not started.
+2. **Owner: the macOS M4B Converter is seeking-only for v0.9.0 (D11c).** Continuous-route qualification on macOS is deferred beyond v0.9.0.
+   This supersedes Revision 49's deferral *to* v0.9.0 and agrees with plan §1. No build is qualified and route selection is unchanged.
+3. **Owner: a narrow Windows Kokoro exception for P04 acceptance.** It covers one thing: the restricted `tts.kokoro-local` journey's documented
+   engine-lock access refusal (F11: the Low-integrity application cannot write-open the Medium-labelled `engine.lock`), and only if that
+   failure recurs. The journey, its applicability, the engine locks, the containment and every actual verdict stay as they are: the journey
+   still reads FAIL. Any other failure of it is not covered. P08 reviews the release disposition.
+4. **Owner: carried forward.** To P08, each a separate qualification: Windows `m4b-scaling`, Windows `edge-low-memory`, Windows
+   `close-during-work`, `macos-native-dialogs`, `macos-kx10`, `macos-visual`. To P07: canonical changed verification and the routing
+   improvements. ACT72-082 and the owner's listening and visual approval stay pre-release obligations. E2 stays a watch item unless actual
+   verification establishes a material defect.
+5. **How decision 2 is applied (Claude Code).** `m4b-continuous-darwin-build-deferred` is listed under `coverage.platform_exclusive.darwin`, cut
+   from 17 exact nodes to 14. The other three never start the continuous route (a real 96 kHz book that keeps the seeking route; FFmpeg's own
+   seek at half-sample ties, `overlap` and `gap`). Only a shared fixture skipped them; a small `seeking_books` fixture lets them run, and macOS
+   still requires them.
+
+**Why.** What macOS does not offer in v0.9.0 cannot be owed there; what it does offer must stay proved. The three retained nodes are the
+real-media evidence of the fallback and of exact chapter boundaries on the build macOS uses.
+
+**Consequences.**
+- macOS: 14 mapped entries (13 nodes; the fourteenth node is unmapped) in seven features no longer apply; each feature keeps between 6 and 31
+  applicable items. The evaluator can now reach 267 of 267 (synthetic; not a gate result). Windows: 3,705 applicable items before and after.
+- Accepted with decision 2: the seeking route has no check of the decoded sample count. A book with damaged audio inside an intact index can
+  convert with the damaged part missing unless the length is off by more than 3%. The continuous route refuses such a book.
+- The deferral's reason now says "beyond v0.9.0", in the test and the rule together. 270 features, 267 required, ids and evaluator unchanged.
+
+Evidence: Handoff, P04-F26; `files/dev-work/p04f26/`. Signed: the owner, Elijah Matthew, for decisions 2 to 4 (recorded from the assignment);
+planning for 1; Claude Code for the rest (agent-run, not independently reviewed).
 
 ## 2026-12-15 — v0.9.0 P04-F25 macOS close-during-work qualified at the P04 source; the full gate's readiness read, not run; P04-F24 accepted with qualifications
 

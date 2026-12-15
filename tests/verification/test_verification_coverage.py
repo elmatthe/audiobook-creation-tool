@@ -502,30 +502,66 @@ def test_the_gate_refuses_a_policy_whose_exclusions_are_unsound(tmp_path):
 
 
 #: The darwin skip rules the real policy declares platform-exclusive. Each names exact node ids, and its own text says the mechanism is
-#: Windows' and (where one exists) where its macOS counterpart is tested natively. The last one (v0.9.0 P04-F21) is D11b: macOS has no
-#: counterpart, an owner-approved conservative platform limitation (ACT72-076, still open).
+#: Windows' and (where one exists) where its macOS counterpart is tested natively. The last two are owner-approved macOS scope: D11b
+#: (v0.9.0 P04-F21; no counterpart, ACT72-076 still open) and D11c (P04-F26; the macOS Converter is seeking-only for v0.9.0).
 DARWIN_EXCLUSIVE = {"windows-process-and-job-mechanics", "windows-filesystem-mechanics", "windows-launch-layout", "windows-design-shell",
                     "below-the-aqua-minimum", "windows-gate-harness", "windows-engine-stand-ins-and-named-mutex", "local-engine-windows-only",
-                    "windows-cmd-shell", "windows-dialog-containment", "work-area-recovery-windows-only"}
+                    "windows-cmd-shell", "windows-dialog-containment", "work-area-recovery-windows-only",
+                    "m4b-continuous-darwin-build-deferred"}
+#: The seven features whose mapped evidence holds continuous-route proofs.
+CONTINUOUS_FEATURES = {f"ACT.CONVERTER.{name}" for name in ("CORRUPT", "PRIMING", "SAFE-PUBLISH", "CANCEL", "PAUSE", "RETRY", "SCALING")}
+#: What Revision 49 skipped with them although it never starts that route: required on macOS since P04-F26.
+SEEKING_RETAINED = {f"tests/media/test_m4b_continuous.py::{name}" for name in (
+    "test_a_rate_lame_does_not_take_keeps_the_seeking_route",
+    "test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap[overlap]",
+    "test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap[gap]")}
 VENV_HEALTH_MACOS = "tests/runtime/test_venv_recovery.py::test_the_macos_interpreter_must_be_uv_s_link_to_this_copy_s_own_python"
 
 
-def test_the_real_policy_declares_only_platform_exclusive_evidence_and_keeps_deferrals_owed():
+def test_the_real_policy_declares_only_platform_exclusive_evidence_and_keeps_the_rest_owed():
     coverage, policy = _real()
     assert model.platform_exclusion_problems(policy) == []
     declared = policy["coverage"]["platform_exclusive"]
     assert set(declared["darwin"]["rules"]) == DARWIN_EXCLUSIVE and set(declared["darwin"]) == {"rules"}
     assert declared["win32"] == {"nodes": {f"{VENV_HEALTH_MACOS}[{case}]": "posix-venv-interpreter-links"
                                            for case in ("dangling", "link-elsewhere", "linked-bin", "plain-file", "uv-link")}}
-    # A deferral is owed evidence, never inapplicable: D11c, the deferred macOS build's proofs, stays applicable and owed. D11b, the
-    # work-area rule, is no deferral since v0.9.0 P04-F21: an owner-approved platform limitation, listed above.
+    # D11c (P04-F26): exactly the proofs of the continuous route, which macOS does not offer in v0.9.0. The seeking checks beside them
+    # are no part of it: they stay applicable and owed on macOS.
     darwin = {rule["id"]: rule for rule in policy["skip_policy"]["darwin"]}
-    for owed in ("m4b-continuous-darwin-build-deferred",):
-        assert owed in darwin and owed not in declared["darwin"]["rules"], owed
     mac = model.platform_exclusions(policy, "darwin")
     deferred = set(darwin["m4b-continuous-darwin-build-deferred"]["nodeids"])
     mapped = {item["test"] for feature in coverage["features"] for item in model.routine_of(feature) if item["kind"] == "behavior"}
-    assert len(deferred & mapped) == 16 and not deferred & set(mac["tests"]), "the 16 mapped deferred nodes stay owed on macOS"
+    assert len(deferred) == 14 and deferred <= set(mac["tests"]) and len(deferred & mapped) == 13
+    assert SEEKING_RETAINED <= mapped and not SEEKING_RETAINED & set(mac["tests"]), "the seeking checks stay owed on macOS"
     not_applicable = {key for key, entry in policy["acceptance"]["darwin_map"].items() if entry["class"] == "not-applicable"}
     assert set(mac["scenarios"]) == not_applicable and len(not_applicable) == 7
-    assert model.platform_exclusions(policy, "win32")["scenarios"] == {}, "every journey applies on Windows"
+    win = model.platform_exclusions(policy, "win32")
+    assert win["scenarios"] == {} and not (deferred | SEEKING_RETAINED) & set(win["tests"]), "Windows owes every journey and all 17 proofs"
+
+
+def test_the_macos_scope_can_satisfy_every_required_feature_and_still_owes_the_seeking_evidence():
+    """v0.9.0 P04-F26, the real policy and inventory through the real evaluator, synthetic outcomes only: with everything applicable on
+    macOS passing and nothing else, all 267 required features are satisfied, none by having nothing to do. Windows gets no such credit,
+    and losing one retained seeking check, or any other applicable item of the seven Converter features, is still noticed on macOS."""
+    coverage, policy = _real()
+    registry = {key: {} for key in policy["acceptance"]["darwin_map"]}
+    routine = {feature["id"]: model.routine_of(feature) for feature in coverage["features"] if feature["release_required"]}
+    assert len(coverage["features"]) == 270 and len(routine) == 267
+    mac = model.platform_exclusions(policy, "darwin")
+    tests = {item["test"] for items in routine.values() for item in items if item["kind"] == "behavior"} - set(mac["tests"])
+    journeys = {item["scenario"] for items in routine.values() for item in items if item["kind"] != "behavior"} - set(mac["scenarios"])
+
+    def unsatisfied(platform: str, missing: str | None = None) -> set[str]:
+        result = model.evaluate(coverage, scenarios=registry, passed_tests=tests - {missing}, passed_scenarios=journeys - {missing},
+                                exclusions=model.platform_exclusions(policy, platform))
+        assert result.required == 267 and result.platform_inapplicable == []
+        return set(result.unsatisfied)
+
+    assert unsatisfied("darwin") == set(), "267 of 267 on applicable evidence"
+    assert CONTINUOUS_FEATURES <= unsatisfied("win32"), "Windows still owes the continuous route's proofs"
+    for feature in sorted(CONTINUOUS_FEATURES):
+        applicable = {item.get("test") or item["scenario"] for item in routine[feature]} & (tests | journeys)
+        assert len(applicable) >= 4, (feature, applicable)
+        for item in sorted(applicable):
+            assert feature in unsatisfied("darwin", item), (feature, item)
+    assert SEEKING_RETAINED <= tests

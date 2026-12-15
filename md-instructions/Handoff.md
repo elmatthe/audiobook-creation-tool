@@ -6,6 +6,39 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F26 (owner decisions recorded, D11c reconciled, P04 source frozen) — 2026-12-15, Claude Code on HOME-MacOS, branch
+  `feature/p04-bc-candidate`. STOP for independent planning review. Verdict: PASS at its bounded scope. Accepted progress unchanged: overall 40%,
+  P04 83.3%; F26 and P04-F are not accepted; P05 is not started.** Policy, one contract sentence, tests and documents only; no production code,
+  evaluator, route selection, packaged input or environment changed. Agent-run, not independently reviewed. No full gate was run.
+  - **Decisions.** F25 is ACCEPTED WITH QUALIFICATIONS (planning). The owner's three decisions are in [Decisions](Decisions.md), P04-F26: macOS
+    seeking-only for v0.9.0; the narrow Windows Kokoro exception, only if the documented lock refusal recurs, with the journey's FAIL kept; the
+    carry-forward, also noted in the active plan under P07 and P08.
+  - **D11c, node by node (Revision 49's 17).**
+
+    | Nodes | What they need | macOS now |
+    |---|---|---|
+    | 13: both routes' bytes (6), two copies, damaged audio, killed process and Retry (2), Cancel, Pause, occupied destination | force the continuous decoder | not applicable |
+    | 1: the packet scan | admits a book to that route; never reached on an unqualified build | not applicable |
+    | 3: the 96 kHz book that keeps the seeking route; FFmpeg's seek at half-sample ties (`overlap`, `gap`) | FFmpeg only; skipped through a shared fixture | **run and required** |
+
+  - **What still proves the Converter on macOS.** Boundaries: the two tie checks and the `test_m4b_commands.py` seam tests. Corrupt sources: the
+    preflight refusals and `converter.corrupt-source`. Publication: `test_m4b_publication_order.py` and `test_m4b_execution.py`. Cancel: both
+    5 s cases (`[continuous]` exercises the seeking fallback on macOS, as its docstring now says), the reaping tests and the journey. Pause, Retry:
+    their job, retry and publication tests. Fallback: the 96 kHz book and the portable refusals.
+  - **Applicability.** macOS 3,515 -> 3,501 routine items (3,459 -> 3,445 of required features): exactly 14 removed, none added. Windows 3,705 and
+    3,629, identical before and after. Synthetic best case on macOS 267 of 267. In memory, the contract tests fail on the previous policy and
+    on each of five weakened ones.
+  - **Focused `2026-12-15_150113_focused_d75d` PASS:** 257 passed, 14 skipped (the 14 above), 48 s: the four changed test modules and the 65 exact
+    applicable tests of the seven features outside them. The three retained nodes passed natively. On Windows the changed tests are NOT RUN.
+  - **A second pin moved with the rule:** `tests/verification/test_macos_p1b_gate.py` held the same 17 nodes, reason and fixture. It now also
+    proves that a skip of a retained node is refused.
+  - **Archives.** The `e7d05d0` pair stays the P04 candidate: no packaged path changed since its source, so no rebuild. Windows `6efbe6c8…1ad5`,
+    macOS `4196d74f…586a`, manifest `e25d9a23…eb94`.
+  - **Currency.** Test and policy digests moved again: `9104` and the component PASSes stay accepted for their own sources and read stale.
+  - **Still owed.** For P04: the final full gates on both platforms at this source, with the macOS GUI driver's admitted execution and F24's and
+    F26's tests on Windows inside them. P07, P08 and pre-release: as decided.
+  - **Gate.** One canonical quick run follows on the final tree, documents included; its id and result are in the commit message.
+  - **Next action:** STOP for planning's review; then the consolidated macOS full verification session at the frozen source.
 - **v0.9.0 P04-F25 (native macOS close-during-work qualification at the current P04 source; read-only full-gate readiness) — 2026-12-15,
   Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent planning review. Verdict: the named qualification is
   PASS; the macOS full plan is COMPLETE; the macOS full gate is NOT RUN. Accepted progress unchanged: overall 40%, P04 83.3%; F25 and P04-F
@@ -5685,8 +5718,9 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## In Progress
 
-**Finding 9A-03 remains OPEN** for the native first-run force-quit test (owed in the admitted macOS full run). Its 17 M4B
-continuous-route proofs are deferred to v0.9.0 on macOS by owner decision (Revision 49): unexecuted, never passed.
+**Finding 9A-03 remains OPEN** for the native first-run force-quit test (owed in the admitted macOS full run). Of its 17 M4B
+continuous-route proofs, 14 are deferred on macOS beyond v0.9.0 by owner decision (P04-F26; first Revision 49): unexecuted, never
+passed. The other three run there since P04-F26.
 The identified 298-case routine campaign reached cross-platform acceptance. 9A-05 stays closed at native macOS
 routine scope. The Revision 43 historical FAIL remains. Phase 9B-1 stays closed at its accepted scope.
 
@@ -6507,6 +6541,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P04-F26 (2026-12-15):** the owner decided D11c (macOS seeking-only for v0.9.0), the narrow Windows Kokoro P04 exception and the carry-forward to P07 and P08 ([Decisions](Decisions.md)). Nothing is pending for P04's final native sessions. Still the owner's, before release: `listen-kokoro` and visual review.
 - **v0.9.0 P04-F25 (2026-12-15):** D11c's disposition now decides whether the final macOS full gate can pass. Its plan is COMPLETE, but coverage can reach only 260 of 267 while the seven D11c features are owed. The choices are F22's: complete native Darwin qualification, a separately approved product-scope disposition, or leaving D11c open. Planning accepted F24 with qualifications. Still undecided: the Windows Kokoro exception; still the owner's: `listen-kokoro` and visual review.
 - **v0.9.0 P04-F24 (2026-12-15):** nothing new to decide. The maintained linked-root refusal test exists and passes on macOS; its Windows run is owed. Planning accepted F23 with qualifications. Still undecided: D11c's disposition and the Windows Kokoro exception; still the owner's: `listen-kokoro` and visual review.
 - **v0.9.0 P04-F22 (2026-12-15):** the D11c exploratory comparison ran once: EXPLORATORY PASS (six of six chapters byte-identical on one small book with the owned Riedl 9.0.1 pair). It qualifies nothing; the 17 D11c entries and seven features stay owed. To decide: complete native Darwin qualification, a separately approved product-scope disposition, or leaving D11c open. Planning accepted F21 (with qualifications) and F21-R1. Still undecided: the Windows Kokoro exception.

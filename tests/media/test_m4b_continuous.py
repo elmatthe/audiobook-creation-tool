@@ -311,15 +311,17 @@ def test_the_qualified_builds_are_exactly_the_builds_the_reference_pins():
                     build["ffmpeg_fingerprint"], build["ffprobe_fingerprint"])
 
 
-#: v0.8.2 Revision 49, owner-approved release scope: macOS continuous-route build qualification is deferred to v0.9.0.
+#: Owner-approved product scope: the macOS Converter is seeking-only for v0.9.0, and the continuous route's build
+#: qualification there is deferred beyond it (v0.9.0 P04-F26, replacing v0.8.2 Revision 49's "to v0.9.0").
 #: This is the one deferred build, by the production fingerprints (m4b_continuous.executable_fingerprint) of the adopted
 #: Riedl 9.0.1 arm64 ffmpeg/ffprobe (ffmpeg_portable.MACOS_RIEDL_9_0_1). Only on Darwin, only with exactly this pair, and
-#: only for the 17 real-media proofs that take the ``books`` fixture, is the proof skipped with DEFERRED_DARWIN_REASON;
-#: the gate's darwin rule ``m4b-continuous-darwin-build-deferred`` admits exactly those 17 node IDs. Any other unqualified
-#: or changed build, and a missing FFmpeg, still fail loudly. Production keeps such a book on the seeking route.
+#: only for the 14 real-media proofs that take the ``books`` fixture, is the proof skipped with DEFERRED_DARWIN_REASON;
+#: the gate's darwin rule ``m4b-continuous-darwin-build-deferred`` admits exactly those 14 node IDs. Any other unqualified
+#: or changed build, and a missing FFmpeg, still fail loudly. Production keeps such a book on the seeking route, and the
+#: checks of FFmpeg's own seek and of that route take ``seeking_books``, which needs no qualified build.
 DEFERRED_DARWIN_BUILD = ("e6aa4f98402bd8e575378396693d7004712439aa9dcfdf00535fe8303e31597a",
                          "0d8e15ffcfb29d37c6d96f41866b83d9c7665ed17a3ad413640840a8eb534caa")
-DEFERRED_DARWIN_REASON = "macOS continuous-route FFmpeg build qualification is deferred to v0.9.0"
+DEFERRED_DARWIN_REASON = "macOS continuous-route FFmpeg build qualification is deferred beyond v0.9.0"
 
 
 def deferred_build_reason(platform: str, pair) -> str | None:
@@ -335,8 +337,8 @@ def _resolved_pair() -> tuple:
 
 
 def require_qualified_build() -> None:
-    """The real-media proofs below need the build the route is qualified on, or a loud verdict: never a skip, except the
-    one owner-deferred Darwin build above (Revision 49), which is a policy-checked skip and never a pass."""
+    """The continuous route's real-media proofs need the build it is qualified on, or a loud verdict: never a skip, except
+    the one owner-deferred Darwin build above, which is a policy-checked skip and never a pass."""
     require_ffmpeg()
     reason = m4b_continuous.build_refusal()
     if reason is not None:
@@ -825,6 +827,17 @@ def books(tmp_path_factory) -> dict:
         "noelst": make_book(folder, "NoEditList", edit_list=False),
         "mono22k": make_book(folder, "Mono22k", rate=22050, channels=1),
         "s48k": make_book(folder, "Stereo48k", rate=48000),
+    }
+
+
+@pytest.fixture(scope="module")
+def seeking_books(tmp_path_factory) -> dict:
+    """Books for the checks that never start the continuous route (v0.9.0 P04-F26): FFmpeg's own output-side seek and a book
+    that keeps the seeking route. They need FFmpeg, not a qualified build, so they run on macOS too."""
+    require_ffmpeg()
+    folder = tmp_path_factory.mktemp("seeking_media")
+    return {
+        "plain": make_book(folder, "NoCover", cover=False),
         "r96k": make_book(folder, "Stereo96k", rate=96000),
     }
 
@@ -844,12 +857,13 @@ def _tie_micros(rate: int, fraction_tenths: int, near: int) -> int:
 
 
 @pytest.mark.parametrize("fraction, neighbour, expect", [(5, 5, "overlap"), (4, 4, "gap")], ids=["overlap", "gap"])
-def test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap(books, fraction, neighbour, expect):
+def test_ffmpeg_selects_by_the_half_up_rule_at_ties_and_neighbours_overlap_or_gap(seeking_books, fraction, neighbour,
+                                                                             expect):
     """The rule the route reproduces, checked against FFmpeg's own output-side seek where rounding matters most.
 
     Two neighbours whose sample positions both end in exactly .5 overlap by one sample (each rounds up); both ending
     in .4 leave a gap of one (each rounds down, their sum rounds up). FFmpeg must keep exactly the model's samples."""
-    source = books["plain"]
+    source = seeking_books["plain"]
     rate, frame = 44100, 8
     full = _decode(source)
     s1 = _tie_micros(rate, fraction, 2_000_000)
@@ -1012,9 +1026,12 @@ def test_both_routes_write_the_same_bytes_for_each_qualified_stream_shape(books,
     assert results["once"][2].count("decoder") == 1 and "seek" not in results["once"][2]
 
 
-def test_a_rate_lame_does_not_take_keeps_the_seeking_route(books, make_panel, children, monkeypatch, tmp_path):
+def test_a_rate_lame_does_not_take_keeps_the_seeking_route(seeking_books, make_panel, children, monkeypatch, tmp_path):
+    """A real 96 kHz book through the real panel: one seeking encode for every chapter and no decoder. On macOS this is the
+    fallback on real media; there the unqualified build would refuse the route too, so the rate rule itself is proved by
+    ``test_anything_else_keeps_the_seeking_route[96 kHz]``, on every platform."""
     monkeypatch.setattr(m4b_continuous, "MIN_SAVED_PREFIX_SECONDS", float("-inf"))
-    plan = run_split(make_panel(), [books["r96k"]], tmp_path)
+    plan = run_split(make_panel(), [seeking_books["r96k"]], tmp_path)
     assert plan.items[0].continuous is None
     assert "decoder" not in kinds(children) and kinds(children).count("seek") == len(LENGTHS_MS)
 

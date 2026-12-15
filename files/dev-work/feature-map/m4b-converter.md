@@ -278,7 +278,7 @@ Source: the panel is `src/act/features/m4b_converter/panel.py` (`M4BConverterUI`
 
 - Real Windows Media Foundation decoding of a real xHE-AAC book (owner's real-book check; no automated coverage).
 - 1000+ chapter and multi-hour split runs, and the continuous route's speed and output identity at scale (the m4b-scaling qualification, run on its own, not by the routine gate; it passed on HOME-PC on 2026-11-10 and must run again for another machine, FFmpeg build or route change).
-- The continuous route is qualified per FFmpeg build. The Riedl 9.0.1 macOS build still uses the seeking route. The fallback has a routine control, and 17 real-media proof cases are owed after separate native build qualification. HE-AAC and xHE-AAC keep their existing routes. [Independent review](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-review-revision-39)
+- The continuous route is qualified per FFmpeg build. The Riedl 9.0.1 macOS build is not qualified: the macOS Converter is seeking-only for v0.9.0 (owner, P04-F26). The fallback and FFmpeg's own seek are proved there on real media; the 14 continuous-route proofs are required on Windows only. HE-AAC and xHE-AAC keep their existing routes. [Independent review](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-independent-review-revision-39)
 - Visual approval of the captured screenshots and display scales other than 100% (owner).
 - macOS behaviour, including the aac_at xHE-AAC route (not a qualified platform).
 - No native journey yet presses Pause/Resume, Retry Failed, Auto-number tracks or Open Output Folder in the Converter, or converts a chapterless or malformed-chapter book; those rely on automated tests only.

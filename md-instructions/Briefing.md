@@ -396,7 +396,7 @@ corrected). **Phase 9**: Codex's independent review (9A) is final; its Windows r
 the `fresh-windows` and `optional-engines` qualification adapters) has been independently reviewed. The Windows worker and bounded
 adapter corrections passed routine controls; 9B-1U was independently closed. Windows admission has independent source and inert acceptance (9B-2). The strict Windows qualification boundary is
 deferred to v0.9.0. The macOS ownership handoff is implemented and independently reviewed (Revisions 47–49); macOS continuous-route
-FFmpeg build qualification is deferred to v0.9.0 (the seeking route stays in use on macOS). The in-scope release qualification is
+FFmpeg build qualification is deferred beyond v0.9.0 (owner, P04-F26: the macOS Converter is seeking-only for v0.9.0). The in-scope release qualification is
 pending. See Handoff and the active plan.
 
 **Pending decisions:** D-2 external scratch, D-3 ACL-locked folders, D-4 the owner's uncommitted plan/release-history archiving (see

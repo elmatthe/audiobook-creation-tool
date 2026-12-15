@@ -182,7 +182,8 @@ def test_cancel_clicked_while_a_late_chapter_encodes_settles_within_5_s_and_keep
     of the long book's 900 s chapters. ``continuous``: the route forced, as ``test_m4b_continuous``'s late-chapter Cancel
     forces it, with a book that route takes (``continuous_book``), so the book's decoder and its late chapter's encoder are
     both running when Cancel is clicked; on a build the route is not qualified for, production keeps the book on the
-    seeking route, and that is asserted instead. The run's worker runs on its own thread as in the application. Once the
+    seeking route, and that is asserted instead. So on macOS, whose Converter is seeking-only for v0.9.0 (P04-F26), the
+    ``continuous`` case is evidence of Cancel on the seeking fallback, never of the continuous route. The run's worker runs on its own thread as in the application. Once the
     interrupted book's first chapter is published and FFmpeg is encoding a later one, Cancel is clicked through the run's
     own control on the Tk thread: CANCELLED within 5 s of the click, every FFmpeg of the run reaped by then, the finished
     book's two chapters kept and valid, nothing of the interrupted book left, staged or published, the sources untouched."""
