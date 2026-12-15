@@ -2110,6 +2110,17 @@ def loaded_heap():
     gc.collect()  # the links close a cycle, so that clearing alone would leave about 720,000 of them for some later test (measured)
 
 
+def _take_the_suites_thread_start_collection() -> None:
+    """Take the suite's once-per-test thread-start ``gc.collect`` now, before anything is counted (v0.9.0 P04-F27).
+
+    ``tk_gate.finalise_before_thread`` (the suite's ``Thread.start`` hook; production has none) runs it at a test's first thread
+    start while an earlier test's private Tk root still exists, even a closed one. Started inside the counted window, the first
+    worker would have that collection counted as its request's own: the macOS full run a8bc read 2 where the request asked for 1."""
+    boundary = threading.Thread(target=lambda: None, name="f27-gate-boundary")
+    boundary.start()
+    boundary.join()
+
+
 def _cancel_workers_inside_refusing_requests(workers: int, monkeypatch, tmp_path, refusing_client) -> float:
     """The failing test's scenario, for any number of workers: how long from Cancel until the last of them has ended as one."""
     from act.features.tts.edge import epub2tts_edge as engine
@@ -2165,6 +2176,7 @@ def test_on_a_loaded_heap_eight_workers_share_their_collections_and_their_wait_d
         asked.append(1)
         return real_collect(*arguments)
 
+    _take_the_suites_thread_start_collection()
     with _Collections() as one_worker:
         alone = _cancel_workers_inside_refusing_requests(1, monkeypatch, tmp_path, refusing_client)
         _wait_for_the_collector_to_end()
