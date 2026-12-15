@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-15 — v0.9.0 P04-F16: P04-F15 ACCEPTED (overall 40%, P04 83.3%; the Windows `setup` and `shared` obligations, including the broader `release.py` one, satisfied); Windows `tts` regression `a1b4` PASS (5,419 passed, 289 skipped within policy, the `num2words` node under its approved rule) and `mp3` regression `94ad` PASS (839 passed, 91 skipped), each from a COMPLETE plan at the archive source's code, 0 outcome changes by id against `49dd`/`6260`/`e9a7` and `b626`/`e9a7`; all four Windows component regressions discharged (12,041 unique ids); 270 features; 57 unique plan obligations, the Windows Kokoro decision, D11b/D11c and the final full gates still owed
 - 2026-12-15 — v0.9.0 P04-F15: P04-F14-R1 ACCEPTED WITH QUALIFICATIONS by planning (overall 40%, P04 83.3%), and the reproduced pair (Windows `6efbe6c8`, macOS `4196d74f`, from `e7d05d0`) recognized as the provisional final-source candidate pair for P04 (not promoted); planning's source-level explanation of 311 against 314 packaging tests recorded (`OCCUPANTS` adds `dangling-link` off Windows, in three tests); Windows `setup` regression `f2e2` PASS (3,082 passed, 223 skipped within policy) and `shared` regression `216a` PASS (4,324 passed, 169 skipped), each from a COMPLETE plan at the archive source's code, 0 outcome changes by id against `e9a7`/`d776`; 270 features; `tts`, `mp3`, journeys, qualification, owner checks and full gates still owed
 - 2026-12-14 — v0.9.0 P04-F14 and F14-R1: P04-F14 reviewed by planning as BLOCKED at Checkpoint B (its one Windows build of `e7d05d0` refused the final candidate rename with `WinError 5`, cleanly, not retried), failure handling and preservation accepted with qualifications (overall 40%, P04 83.3%); the owner then authorized one deliberate rebuild, which exited 0 and reproduced F13's macOS-built pair byte for byte on Windows (Windows `6efbe6c8`, macOS `4196d74f`, 187 members each; zlib 1.3.2 against 1.2.12), verified against the committed blobs, the allowlist and the six pinned references; focused packaging PASS (311 passed, 0 skipped), quick FAIL on owner-local deleted-plan links only (committed tree 0 broken), 270 features; five refusals in eight recorded Windows attempts; not promoted
 - 2026-12-14 — v0.9.0 P04-F13: P04-F12 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%; D11b/D11c and the Windows Kokoro disposition still pending, no exclusion or waiver); a provisional final-source candidate pair was built on macOS by `release.py build` from `e7d05d0` (tree `3492a644`, version 0.8.2): Windows `6efbe6c8` and macOS `4196d74f`, 187 members each, verified against the committed blobs and the closed allowlist, byte-identical on a second build, differing from the F1 pair (`3f0caf1`) in exactly three F5 source files; focused packaging module (314 passed) and quick PASS; not promoted or installed; Windows reproduction owed
@@ -187,6 +188,44 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-15 — v0.9.0 P04-F16 Windows `tts` and `mp3` component regressions PASS at the provisional final source; P04-F15 accepted
+
+**Decision.**
+1. **P04-F15 (recorded from planning).** ACCEPTED. The Windows `setup` (`f2e2`) and `shared` (`216a`) component
+   obligations, including the broader `release.py` one, are satisfied at the provisional final source. F14-R1's
+   original INVALID saved readback and F15's corrected `a3c7` readback (PASS) both stay recorded. Overall 40%, P04
+   83.3%; P04-F is not accepted; P05 is not started.
+2. **Windows component regressions (agent-run, each once, at `664c276`, tree `b3005ab3…`; code and tests equal to
+   `e7d05d0`).**
+   - `tts` `2026-12-15_085108_regression_a1b4`: plan COMPLETE (134 selectors, 98 modules, 0 withheld, 19
+     obligations). **PASS**: 5,708 executed, 5,419 passed, 0 failed, 289 skipped within the unchanged rules,
+     including the one `num2words` node under `windows-optional-analysis-library-absent` (the skip that failed `0f5d`,
+     `6260` and `49dd`). 19 min 14 s.
+   - `mp3` `2026-12-15_091036_regression_94ad`: plan COMPLETE (30 selectors, 30 modules, 0 withheld, 7 obligations).
+     **PASS**: 930 executed, 839 passed, 0 failed, 91 skipped within rules. 4 min 49 s.
+   - Both read back PASS, current exact. By id: `tts` 0 outcome changes on 5,706 ids against `49dd`, `6260` and
+     `e9a7` (and on 5,682 against pre-move `0f5d`); `mp3` 0 on 927 against `b626` and `e9a7`. The id differences are
+     the known source-boundary replacements, the `src/act` launch-self-heal parameters, and F5's renamed MP3 ownership
+     test (no re-export reintroduced).
+   - Deduplicated: `tts` and `mp3` 6,434 unique ids (204 shared); all four Windows components 12,041 unique ids
+     (11,621 passed, 420 skipped) in 216 modules, 2,005 ids in two or more runs, no outcome differences. Inventory 0
+     problems, 270 features.
+
+**Why.** The `tts` and `mp3` component regressions were the last two of the four owed for P04 (P04-E2, P04-F5); the
+P04-F16 assignment authorized them as separate routine runs on the final source.
+
+**Consequences.**
+- All four Windows component regressions are discharged at the provisional final source.
+- Still owed: the 57 unique obligations the four plans list (35 native journeys, 12 owner checks, 10 qualification
+  entries, including `scenario:edge-low-memory`, `real_clone_proof` and the withheld close-during-work arms); the
+  Windows `tts.kokoro-local` disposition; macOS D11b/D11c; whether macOS needs its own component runs at this source;
+  the macOS GUI driver's admission; owner visual review; the final full gates on both platforms.
+- No PASS here is a full-gate PASS: the four components leave 4,119 of `e9a7`'s 16,055 ids, in 103 modules, untouched.
+  D-90-6's replacement assertions and the E2 decoded-chunk test are in neither plan; no evidence for them is claimed.
+- The routine `tts` run is not evidence for the restricted Windows Kokoro journey.
+
+Evidence: Handoff, P04-F16; `files/dev-work/p04f16/`. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-15 — v0.9.0 P04-F15 Windows `setup` and `shared` component regressions PASS at the provisional final source; P04-F14-R1 accepted with qualifications
 

@@ -6,6 +6,178 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F16 (Windows `tts` and `mp3` component regressions) — 2026-12-15, Claude Code on HOME-PC, branch
+  `feature/p04-bc-candidate`. STOP for independent planning review. Accepted progress unchanged: overall 40%, P04
+  83.3%; P04-F is not accepted; P05 is not started. Documents only: no production, test, fixture, configuration,
+  environment, lock, verification-policy, skip-policy, routing or inventory change; nothing was rerun, waived or
+  excluded.** Start and tested commit `664c276` (`664c2769296bca851ac86cfc184b7f2efa726021`, tree
+  `b3005ab3700d2e3babd753d647c33c84c06923a7`, resolved with Git): 75 ahead of `0.9.0` and 0 behind; 3 ahead of the
+  archive source `e7d05d0` (tree `3492a644…`) and 0 behind, with Handoff and Decisions the only difference. So the
+  tested source and tests equal the provisional candidate pair's source. Everything below is agent-run and not
+  independently reviewed.
+  - **Verdicts (each component on its own).** `tts` `2026-12-15_085108_regression_a1b4`: **PASS**. `mp3`
+    `2026-12-15_091036_regression_94ad`: **PASS**. Both read back with `--status <run folder> --require-current`:
+    PASS, current exact. These are component regressions, not a full gate.
+  - **Planning's decision (recorded from the assignment).** P04-F15 is **ACCEPTED**: the Windows `setup` (`f2e2`) and
+    `shared` (`216a`) component obligations, including the broader `release.py` one, are satisfied at this source.
+    Planning independently verified the published tip, ancestry, documents-only change, protected refs, policy and the
+    270-feature inventory. F14-R1's original INVALID saved readback and F15's corrected `a3c7` readback (PASS) both
+    stay as recorded. Packaging verification is not repeated.
+  - **A. Preflight.** Canonical checkout (computer `ELIJAHMATTHEW`), branch, commit and tree as required. The five
+    protected refs equal the remote (`0.9.0` `45785a3`, `master` `cf2ab5b`, `0.8.2` `e5433d0`, `v0.8.1` `6a7be75`,
+    `v0.8.2` `7f7ffc9`); the stale local `master` (`bcd9061`) and `0.8.2` (`a86538b`) were left alone; no worktree.
+    Interpreter `env\.venv\Scripts\python.exe`: CPython 3.12.15 on the managed
+    `env\python\cpython-3.12.15-windows-x86_64-none`, uv 0.13.10, no system site packages. Nothing that could repair
+    anything was run. 164 GiB free; commit 30.9 of 43.5 GB; CPU 6%; both pending-restart keys absent
+    (`PendingFileRenameOperations` is present; it is not a restart key). The owner's v0.8.2 application (its own
+    Desktop copy, `launcher.py` only, since 2026-12-13, no OmniVoice worker) was idle and left alone throughout. The
+    F14 inventory helper's snapshot, the 15 `files/releases` files, the 24 `dist/` files and the 24 F14/F14-R1 evidence
+    files equal F15's final records.
+  - **Official plans (`--plan`, captured before either run; exit 3; both COMPLETE, 0 gaps; policy digest
+    `a2212d0c…`).**
+
+    | | `tts` | `mp3` |
+    |---|---|---|
+    | Selectors (function-level) | 134 (37) | 30 (0) |
+    | Modules, guard included | 98 | 30 |
+    | Features routed | 53 | 28 |
+    | Required guard | `test_application_source_boundary.py` | the same |
+    | Scope items | 1,070 | 345 |
+    | Withheld / journeys / static | 0 / 0 / 0 | 0 / 0 / 0 |
+    | Obligations | 19: 10 native journeys, 7 owner listening/visual checks, `scenario:edge-low-memory`, and `test_omnivoice_phase1.py::test_real_clone_proof` (`real-engine`) | 7: 6 native journeys (`mp3.write-id3-then-combine`, `mp3.unreadable-track`, `mp3.typed-values-survive-first-import`, `launcher.six-tools-at-three-sizes`, the two `shutdown.mp3-*`), owner `ACT.MP3.LAYOUT` |
+
+    Target platform Windows, executable now, no activation. The `tts` counts equal P04-F4's prediction (134 / 98 /
+    5,708). The plans overlap in 7 modules (6 plus the guard) and one obligation (`launcher.six-tools-at-three-sizes`).
+    `real_clone_proof` stays a routing limitation: listed as an obligation, not run, the opt-in not enabled.
+  - **B. `tts` (`--mode regression --component tts`, run once).** 08:51:04–09:10:18 (-06:00), 19 min 14 s; pytest
+    1,124 s; peak 3.24 GB. 5,708 collected and executed: **5,419 passed, 0 failed, 0 errors, 289 skipped**.
+    - Checks: policy, source identity, interpreter, process ownership, error mode, pytest, cleanup, requested scope
+      (1,070 of 1,070), error mode held (3 non-critical `0x8001` drifts repaired at test boundaries, the same kind as
+      `49dd`'s 3 and `6260`'s 2), skips, coverage inventory (270 features) and tree all PASS. Obligations NOT RUN (19);
+      acceptance and coverage N/A (39 of 267 entries touched).
+    - Skips by rule: `native-macos-p5i-posix-containment` 88, `posix-venv-interpreter-links` 58,
+      `native-macos-p1b-aqua-geometry` 48, `posix-synthesis-worker-retirement-p5d` 44, `native-macos-p2` 21,
+      `posix-process-groups-p5a` 18, `posix-fcntl-simulation` 8, `no-symlink-privilege` 2,
+      `windows-real-symlink-privilege-not-held` 1, and **`windows-optional-analysis-library-absent` 1** (its one named
+      node, `test_speech_normalize.py::test_the_verbalizer_agrees_with_num2words_where_installed`; rule unchanged).
+      That node made `0f5d`, `6260` and `49dd` FAIL on `skips`; under F5's approved rule it is within policy.
+    - **By id:** against `49dd` (`8ef0d01`), `6260` (R3) and full `e9a7`: 5,706 common ids, **0 outcome changes**,
+      skip tallies equal. +2/−2: the two `scripts/` source-boundary tests replaced by two new ones (as in F15's
+      `shared`). Against the pre-move baseline `0f5d` (`c160d17`): 5,682 common, 0 changes, skip tallies equal; +26/−3
+      (the 21 `test_launch_self_heal` `src/act` parameters for `[m4b_numbering.py]`, and five source-boundary tests
+      for two).
+    - **Contracts, as selected (module: passed/skipped):**
+      - PDF and TXT import: `test_tts_importing` 81 (including the PDF-and-TXT-only catalog), `test_pdf_text_cleaning`
+        65, `test_tts_text_bom` 11, `test_tts_contentless_source` 6.
+      - Text preparation and sentences: `test_tts_preparation` 39, `test_segmentation_source_span` 36,
+        `test_sentence_data` 35, `test_speech_document` 995, `test_speech_normalize` 242/1, `test_speech_glossary`
+        44, `test_speech_pipeline` 42, `test_omnivoice_speech` 278.
+      - Voice and engine registry: `test_engine_registry` 16, `test_engine_policy` 275, `test_voice_labels` 79.
+      - Retired-engine and retired-voice refusals: `test_engine_policy` (removed engine offered nowhere, every removed
+        voice and component refused in its engine's words), `test_epub_retirement` 168.
+      - Edge dispatch: `test_edge_failures` 61, `test_edge_publication` 72, `test_edge_narration_integrity` 22,
+        `test_edge_direct_concurrency` 14, `test_edge_direct_pcm_assembly` 8, `test_edge_cli_m4b_interrupt` 20,
+        `test_edge_tts_pin` 6.
+      - Kokoro dispatch: `test_local_engine_worker` 32/21 (`native-macos-p2`), `test_kokoro_health` 28,
+        `test_kokoro_journey_applicability` 17, `test_kokoro_env` 13, `test_kokoro_uv_project` 6, `test_kokoro_timing_wiring` 4,
+        `test_kokoro_pipeline_cache` 3.
+        Routine only; no real Kokoro.
+      - OmniVoice dispatch: `test_omnivoice_synth` 93/7, `test_omnivoice_layout` 75, `test_omnivoice_phase1` 75,
+        `test_omnivoice_setup` 65, `test_omnivoice_reference` 43/1, `test_omnivoice_gui` 30, `test_local_synthesis`
+        22. With the owner's app idle there was no OmniVoice mutex contention.
+      - Output processing and publication: `test_assembly_on_disk` 73, `test_tool_output_integration` 73,
+        `test_mp3_finalization` 30, `test_macos_p5_assembly_on_disk` 14, `test_tts_output_names` 68.
+      - Cancellation, cleanup and recovery: `test_low_memory` 107, `test_cancel_semantics` 93, `test_tts_jobs` 93,
+        `test_tts_worker_concurrency` 74, `test_tts_work_area` 43, `test_batch_convert_folders` 23,
+        `test_close_stops_media_children` 12, `test_tk_teardown_on_main_thread` 2.
+      - The relocated developer voice-sample helper (`files/dev-tools/generate_voice_samples.py`): `test_voice_samples`
+        10.
+      - **D-90-6 is not selected by `tts`** (nor `mp3`): its replacement assertions
+        (`test_verification_gate_contract.py`) and retained controls (`test_r3_privacy.py`) are outside both plans. No
+        new D-90-6 evidence is claimed.
+    - No real engine, optional preview, model acquisition or opt-in proof ran. This is not evidence for the restricted
+      Windows `tts.kokoro-local` journey, which stays a separate open obligation.
+  - **C. `mp3` (`--mode regression --component mp3`, run once).** 09:10:33–09:15:22, 4 min 49 s; pytest 265 s; peak
+    1.23 GB. 930 collected and executed: **839 passed, 0 failed, 0 errors, 91 skipped**.
+    - Checks: the same set PASS, with requested scope 345 of 345, 0 error-mode drifts and skips 91 within rules.
+      Obligations NOT RUN (7); coverage N/A (18 of 267).
+    - Skips by rule: `native-macos-p1b-aqua-geometry` 48, `native-macos-p5i-posix-containment` 29,
+      `native-macos-only` 12 (all of `test_mp3_tool_layout`, Aqua metrics), `no-symlink-privilege` 2.
+    - **By id against R3's `b626` and full `e9a7`** (both Windows): 927 common ids, **0 outcome changes**, skip
+      tallies equal. +3/−3: the two source-boundary replacements, and
+      `test_mp3_write_id3::test_the_processing_module_owns_the_ffmpeg_helpers_and_the_panel_takes_only_the_one_it_uses`
+      replacing `..._and_the_panel_reexports_them` (P04-F5's `5987c8e`, the accepted import correction; no re-export
+      was reintroduced). No standalone Windows `mp3` regression was retained before this one. R2's `ee7e` (a staged
+      pre-R3 tree) had 15 MP3 structure-test failures since corrected; it is not a meaningful baseline.
+    - **Contracts, as selected:**
+      - File and folder import, ordering and grouping: `test_mp3_workflow` 103, `test_mp3_tool_ui` 52,
+        `test_mp3_cp1_remediation` 51, `test_import_readback` 27, `test_clear_all_imports` 17,
+        `test_mp3_metadata_precedence` 8, `test_mp3_panel_branches` 11.
+      - Track preparation, chapters and timing: `test_mp3_duration_authority` 68, `test_mp3_plan` 60/2,
+        `test_mp3_concat_paths` 25, `test_mp3_combine` 24, `test_mp3_write_id3` 23, `test_mp3_preparation` 19.
+      - Cancellation and publication: `test_ffmpeg_cancel` 47, `test_mp3_adoption_lifecycle` 43,
+        `test_mp3_orchestration` 27, `test_mp3_staging_release` 10, `test_close_stops_media_children` 12.
+      - UI responsiveness: `test_mp3_preparation`'s heartbeat tests (press under 0.5 s, the owner's 13-book workload)
+        passed as threshold assertions. They do not re-measure the historical preparation timings, which stay
+        historical.
+      - Canonical ownership: `test_mp3_hardening` 15, `test_mp3_orchestration` and `test_mp3_workflow`'s module
+        structure tests, `test_mp3_artwork` 26.
+      - Layout on Windows: `test_mp3_tool_appearance` 23; `test_mp3_tool_layout` is all macOS-skipped.
+  - **Decoded-chunk cleanup (E2).** Neither plan selects
+    `tests/features/tts/test_macos_p5h_r1_assembly.py::test_cancel_while_a_part_is_decoded`; it is a TTS disk-assembly
+    test, not an MP3 one. Observed: `tts` ran `test_assembly_on_disk` (73) and `test_macos_p5_assembly_on_disk` (14),
+    all passed; neither run's reports mention `chunk_001`; both runs removed their scratch (`--audit-scratch` lists the
+    same 95 earlier folders, 67.52 GiB, as after F15). E2 stays unclassified; no repetition, stress test or correction.
+  - **D. Reconciliation.**
+    - Each run's requested-scope check reconciled every requested item with executed node ids; the skip check applied
+      the unchanged rules.
+    - `tts` and `mp3` share 204 ids in 7 modules, identical outcomes: 6,638 executions over **6,434 unique ids (6,131
+      passed, 303 skipped) in 121 modules**.
+    - **All four Windows components at the provisional final source** (`f2e2`, `216a`, `a1b4`, `94ad`): 14,436
+      executions over **12,041 unique ids (11,621 passed, 420 skipped) in 216 modules**; 2,005 ids ran in two or more
+      components, every one with the same outcome. Pairs: setup/shared 333, setup/tts 966, setup/mp3 73, shared/tts
+      850, shared/mp3 401, tts/mp3 204. The union reproduces F15's setup/shared figures exactly (7,465).
+    - Against full `e9a7` (`8ef0d01`): the union covers 11,936 of its 16,055 ids, adds 105, and does not touch 4,119
+      ids in 103 of its 319 modules. Four component PASSes are not a full-gate PASS.
+    - Obligations across the four plans: 66 listed entries, **57 unique** (35 native journeys, 12 owner checks, 10
+      qualification entries); `tts` and `mp3` add 17 beyond F15's 40. The four withheld close-during-work arms are
+      `shared`'s. None is satisfied by these runs.
+    - `helpers/inventory.py check`: 0 problems, 270 features.
+    - Historical comparisons use retained JUnit only; no missing collection was reconstructed.
+  - **Obligations now satisfied by native execution:** the Windows `tts` and `mp3` component regressions at the
+    provisional final source. With F15, all four owed Windows component regressions are discharged.
+  - **Still owed:**
+    - The 57 unique plan obligations above (journeys, owner listening and visual checks, `scenario:edge-low-memory`,
+      `real_clone_proof`, the heavyweight and withheld nodes).
+    - The Windows `tts.kokoro-local` disposition; macOS D11b/D11c and its nine features.
+    - Whether macOS needs its own component runs at this source (planning's call); the macOS GUI driver's native
+      admission; owner visual review; the final cross-platform full gates.
+    - E2's classification by comparable baseline execution, if planning wants it.
+  - **E. Preservation and cleanup.**
+    - The inventory snapshots before and after the runs are identical (HEAD, the tracked diff, the 23 owner-local
+      status lines and their content, `src/act`, `release.py`, gate policy and `coverage.json`, environment markers
+      and package lists, `files/releases` and `dist/`). `verification.json` `d669c378…`, `coverage.json` `2a5c17c1…`;
+      no tracked gate, `src`, `tests`, `release.py` or `env` change.
+    - The candidate pair's three hashes are as expected, before and after (Windows `6efbe6c8…1ad5`, macOS
+      `4196d74f…586a`, manifest `2e0c72ab…6e88`); the other 12 candidate files and the 24 `dist/` files are unchanged.
+      The 24 F14/F14-R1 and 28 F15 evidence files are hash-identical.
+    - One self-caused deviation, corrected: importing F15's `compare.py` from the new union helper wrote
+      `files/dev-work/p04f15/tools/__pycache__/compare.cpython-312.pyc` (09:10:42). I removed that file and folder; the
+      F15 folder's hashes then equalled the pre-run record.
+    - No worktree or branch was made. Both runs removed their own gate scratch; the 95 older scratch folders were left
+      alone. The owner's application was not touched; nothing was installed, acquired, repaired or reconfigured.
+  - **Tools.**
+    - Used: Bash, PowerShell, Read, Write and Edit; the gate's `--plan`, regression, `--status` and `--audit-scratch`
+      modes; `helpers/inventory.py check`; the retained `p04f14/tools/inventory.py` and `p04f15/tools/compare.py`; two
+      new read-only helpers (`p04f16/tools/plan_summary.py`, `p04f16/tools/union.py`).
+    - Skills: none invoked beyond the session's default.
+    - Available and not used: the superpowers, agent-skills, engineering and other skills; the MCP servers Context7,
+      GitHub, claude-in-chrome, Playwright, chrome-devtools, desktop-commander, gitkraken, Vercel, Claude Docs,
+      claude-artifacts, stitch and sequential-thinking.
+    - `plugin:data:definite` could not connect. Nothing was installed, enabled, configured or authenticated.
+  - **Evidence (ignored):** `files/dev-work/p04f16/` (`README.md` lists the files). The gate runs are
+    `.../verification-gate/outputs/` `a1b4` (5.9 MB) and `94ad` (1.5 MB).
+  - **Next action:** STOP for independent planning review of P04-F16.
 - **v0.9.0 P04-F15 (Windows `setup` and `shared` component regressions) — 2026-12-15, Claude Code on HOME-PC, branch
   `feature/p04-bc-candidate`. STOP for independent planning review. Accepted progress unchanged: overall 40%, P04
   83.3%; P04-F is not accepted; P05 is not started. Documents only: no production, test, fixture, configuration,
@@ -5356,6 +5528,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P04-F16 (2026-12-15):** planning ACCEPTED P04-F15. The Windows `tts` (`a1b4`) and `mp3` (`94ad`) component regressions PASS at the provisional final source, so all four Windows component regressions are discharged. The pair stays unpromoted (promotion or any release needs the maintainer's authorization). Still waiting on the owner: the Windows Kokoro exception and the D11b/D11c decisions below.
 - **v0.9.0 P04-F15 (2026-12-15):** planning recognizes the pair at `files/releases/candidates/v0.8.2-e7d05d0e09d1/` as the provisional final-source candidate pair (not promoted; promotion or any release needs the maintainer's authorization). The Windows `setup` and `shared` component regressions PASS at that source (`f2e2`, `216a`). Still waiting on the owner: the Windows Kokoro exception and the D11b/D11c decisions below.
 - **v0.9.0 P04-F14-R1 (2026-12-14), the candidate pair:** the one deliberate Windows rebuild reproduced the F13 pair at `files/releases/candidates/v0.8.2-e7d05d0e09d1/` byte for byte (Windows `6efbe6c8…1ad5`, macOS `4196d74f…586a`); the first attempt (P04-F14) stays BLOCKED by `WinError 5`. Planning decides whether the pair stands as the provisional final-source candidate pair; promotion or any release needs the maintainer's authorization. The D11b/D11c and Windows Kokoro decisions below are unchanged.
 - **v0.9.0 P04-F13 (2026-12-14), the candidate pair:** the provisional macOS-built pair at `files/releases/candidates/v0.8.2-e7d05d0e09d1/` is not promoted; Windows reproduction (scope: Execution Snapshot, P04-F13 H) is owed, and promotion or any release needs the maintainer's authorization. The D11b/D11c and Windows Kokoro decisions below are unchanged.
