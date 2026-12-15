@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-F12: P04-F11 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%; the Windows Kokoro exception stays pending the owner); macOS D11b (work-area recovery, 20 entries over 20 nodes) and D11c (continuous-route build, 17 over 16) reconciled against the current inventory (nine features, 37 over 36, unchanged) and classified as deferred platform prerequisites plus owner product decisions, not application defects; KX-10's retained standard-mode `.work` is outside `work_area.recover`; the owned Riedl pair is unqualified and has never given genuine continuous-route evidence, and the scaling harness is Windows-bound; Revision 49 and plan §1 conflict; recommendations and costs recorded, nothing implemented, waived or excepted
 - 2026-12-14 — v0.9.0 P04-F11: P04-F10 ACCEPTED (overall 40%, P04 83.3%); the Windows `tts.kokoro-local` engine-lock failure is classified as a verification fixture defect (the Low-integrity journey runs the candidate in place, and the Kokoro worker must write-open a lock in the candidate's own folder) with both refusals expected security behaviour; no application defect and no correction; recommended, owner decision pending: keep the journey and its FAIL, and accept a normal-integrity Kokoro narration at the final source under a recorded release exception; investigation only, nothing implemented
 - 2026-12-14 — v0.9.0 P04-F10: P04-F9 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the native Cmd+Q test's surviving fresh root (a confirmed low-severity test-harness defect, identical at `886ddce`) is corrected in one test function by scoping its recording `root.destroy` to a `monkeypatch.context()` (`f06900a`); the root is now destroyed at teardown, with assertions, markers and node ids unchanged; exceptional-path control, 38/38 module runs, 124/124 mixed, focused `6a6e` and quick `cbab` PASS
 - 2026-12-14 — v0.9.0 P04-F9: P04-F8 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); F8's `cross_platform_root` confirmed natively on macOS Aqua Tk 9.0.4: each of the four tests gets its own fresh root through the unchanged `root` fixture, never `tk_root_session`, and its teardown is identical to `886ddce`; focused `8873` and quick `6bfc` PASS; `test_cmd_q_…`'s surviving root is pre-existing and left to planning
@@ -183,6 +184,65 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-F12 macOS D11b/D11c readiness and evidence reconciliation; P04-F11 accepted with qualifications
+
+**Decision.**
+1. **P04-F11 (recorded from planning).** ACCEPTED WITH QUALIFICATIONS as an investigation only. The Windows Kokoro
+   release-exception proposal stays pending explicit owner approval and review of its evidence coverage; it was not
+   implemented and the Windows journey was not modified. P04-F10 is accepted; no further standalone Tk investigation is
+   authorized. Overall 40%, P04 83.3%; P04-F is in progress and not accepted; P05 is not started.
+2. **Scope.** A bounded readiness and evidence-reconciliation assignment at `7ae1a28`. Documents only. No application,
+   test, fixture, policy or inventory change, no gate, no route forcing, no scaling run, no acquisition. Nothing below is
+   implemented, waived or excepted, and nothing below passes the D11b or D11c native qualification.
+3. **Counts reconcile with the current inventory (agent's, not independently reviewed).** 270 feature ids, 267
+   release-required; nine unsatisfied on macOS; 37 owed entries over 36 nodes: D11b 20 over 20 (rule
+   `work-area-recovery-windows-only`: 36 ids, 20 mapped to `ACT.TTS.CLEANUP` 19 and `ACT.MAKER.STAGING` 1), D11c 17 over
+   16 (rule `m4b-continuous-darwin-build-deferred`: 17 ids, 16 mapped to seven Converter features). The 258 of 267 is a
+   retained read-only replay of `23fb`, not a completed canonical gate; `23fb` and `e9a7` stay FAIL.
+4. **D11b classification: a deferred platform prerequisite and an owner product decision, not an application defect.**
+   Another process's work area is recovered on Windows only; on macOS `owner_state` is UNKNOWN, a manifest records
+   `created: 0` and `recover` returns before scanning other workspaces. The reader (`process_start_time`) exists and is
+   unused by `work_area`. The 20 mapped nodes are `windows_only` tests: 13 portable in principle, 4 needing symlink
+   counterparts, 3 Windows share-mode mechanics. The safe direction holds (nothing another process may own is touched).
+5. **KX-10's "Book Two's staging left in place and not reported" is not an established defect and is not governed by
+   `work_area.recover`.** That staging is a *standard* Maker build's `M4B-Maker-N/.work`; only a custom-folder build
+   uses the owned work area and its recovery, on either platform. The scenario's note attributing it to ACT72-076 is a
+   mis-attribution by its wording. Whether a later start should report an abandoned `.work` is new behaviour that no
+   recorded contract asks for.
+6. **D11c classification: a deferred platform prerequisite and an owner product decision, not an application defect.**
+   The owned FFmpeg is the Riedl 9.0.1 arm64 pair, byte-identical to its recorded pin and refused by
+   `build_refusal()`, so macOS has never had genuine continuous-route evidence. Small synthetic checks show the build
+   has the native `aac` decoder (the default for AAC-LC), `pcm_f32le`, `libmp3lame` and a packet scan that the
+   production `check_packet_lines` accepts. Byte identity of the two routes on this build is unmeasured. The
+   `[continuous]` node of the Cancel journey equivalent passes on macOS by asserting the seeking fallback and is not
+   continuous-route evidence.
+7. **The scaling harness cannot run on macOS.** `scaling/` is bound to Job Objects, `kernel32` and
+   `ReadDirectoryChangesW`. A Darwin qualification needs new verification infrastructure, about three hours of quiet
+   machine time (Windows figure; macOS unmeasured), about 0.6 GB of cache and pinned per-build digests. Another FFmpeg
+   build is not necessary on present evidence.
+8. **Planning must reconcile two standing texts.** Revision 49's consequence says v0.9.0 must qualify a Darwin build; the
+   v0.9.0 plan §1 lists macOS continuous-route qualification and major verification infrastructure as explicitly
+   deferred unless the owner asks.
+9. **Recommended (nothing authorized).** Owner decisions first (Handoff, P04-F12 H). Smallest closure if both gaps are
+   accepted: a policy-only assignment adding the two rules to `coverage.platform_exclusive.darwin.rules`, with the
+   `[continuous]` node labelled as fallback evidence (expected 260 of 267 for D11b alone and 267 of 267 for both, not
+   yet replayed). That reverses R5-B1's "a deferral, not an exclusion" and needs explicit owner approval. Implementing
+   D11b conflicts with plan §1 unless the owner asks. For D11c, a cheap exploratory byte-identity probe precedes any
+   Darwin harness.
+
+**Why.** The two gaps are documented, fail safe and leave the application correct: D11b costs disk until macOS purges
+temporary files, D11c costs speed on very long books. Closing them by passing tests would need either new application
+behaviour or new verification infrastructure, which the plan and `AGENTS.md` §4 reserve for the owner.
+
+**Consequences.**
+- On macOS the nine features stay unsatisfied, and a macOS full run whose acceptance passes still FAILs coverage on
+  them, until the owner decides D11b and D11c. This does not depend on the Windows Kokoro decision.
+- Every historical verdict and retained record stands. No feature obligation was waived and no exception granted.
+- Still owed for P04: the owner's Windows Kokoro decision; D11b/D11c; the final-source candidate pair and component
+  regressions; native admission of the macOS GUI driver; owner visual review; the final cross-platform full gates.
+
+Evidence: Handoff, P04-F12; `files/dev-work/p04f12/`. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-F11 classification and recommended disposition of the Windows Kokoro engine-lock journey failure; P04-F10 accepted
 

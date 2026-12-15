@@ -6,6 +6,240 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F12 (macOS D11b/D11c closeout readiness and evidence reconciliation) — 2026-12-14, Claude Code on
+  HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent planning review and owner decisions. Accepted
+  progress unchanged: overall 40%, P04 83.3%; P04-F is not accepted; P05 is not started. Documents only,
+  investigation only: no production code, test, fixture, helper, manifest, lock, environment, package input,
+  verification policy or coverage inventory changed. This is a readiness assessment. It is not a pass of the D11b or
+  D11c native qualification, and no obligation was waived or excepted.** Started at `7ae1a28`
+  (`7ae1a2829e4415f1878cbaba4c4243eda38659ba`, tree `82881bb380b78cdfe134ca00c800b4f225935b01`), reached by a
+  fast-forward from `b003994`. Everything below is agent-run and not independently reviewed.
+  - **Verdict: QUALIFIED PASS (of the assessment).** Qualifications: the D11b required behaviour is read from source,
+    the module's own contract and the retained records, not observed on another process's work area (none exists on
+    this Mac); the 258-of-267 figure is a retained read-only replay, not a completed canonical gate; the Riedl build's
+    byte identity between the two routes is unmeasured; macOS timings of any follow-up are estimates.
+  - **Planning's decisions (recorded from the assignment).** P04-F11 is ACCEPTED WITH QUALIFICATIONS as an
+    investigation only. The Windows Kokoro release-exception proposal (P04-F11) remains pending explicit owner approval
+    and review of its evidence coverage; it was not implemented and the Windows journey was not touched. P04-F10 is
+    accepted; no further standalone Tk investigation is authorized.
+  - **A. Preflight.** Canonical HOME-MacOS checkout (`Elijahs-MacBook-Pro.local`). `feature/p04-bc-candidate`
+    fast-forwarded from `b003994` to `7ae1a28`: two documents only (`Handoff.md`, `Decisions.md`). Tree identity
+    confirmed; local and remote agreed. Interpreter `env/.venv/bin/python` (CPython 3.12.15). Owner-local status: 13
+    lines (nine deletions under `files/plans/` and `files/release-history/`, four untracked paths), identical before
+    and after. Five protected refs matched. Local `master` (`bcd9061`) is stale and was not touched. No unrelated
+    process was running. 514 GiB free.
+  - **B. D11b (ACT72-076, work-area recovery).**
+    - **Required behaviour (from `src/act/core/work_area.py`, the two features' contracts and ACT72-076).** At the start
+      of every TTS run and every *custom-folder* M4B Maker build, another process's workspace under
+      `<temp>/act-tts/<16 hex>` is removed only when its manifest is intact and its owner is provably gone (no such
+      process, a reused id, or exited), inside 5 s and Cancel; an unverifiable or running owner, a damaged manifest, a
+      foreign name, a link or anything in use stays exactly as it is. This process's own `finished` entries are cleared
+      on every platform. The module's own text says elsewhere "other workspaces are left alone".
+    - **Implemented and verified on macOS.** Own-process entries (creation, manifest, removal with `shutil.rmtree`'s
+      symlink-attack-resistant form, the last entry takes the workspace). Direct check today: `test_tts_work_area.py`
+      9 passed, 34 skipped (Windows-only, exact reason). The 11 other mapped `ACT.TTS.CLEANUP` nodes and the 13 other
+      `ACT.MAKER.STAGING` nodes passed in the retained `23fb` replay; they were not rerun here.
+    - **Not implemented on macOS (a documented gap, not a regression).** `owner_state` returns UNKNOWN, the owner's
+      creation time is `None` (a macOS manifest records `created: 0`), and `recover` returns before it scans other
+      workspaces. The macOS reader exists elsewhere (`runtime/process/ownership.py: process_start_time`, kernel
+      `p_starttime`, a `(seconds, microseconds)` pair) and is not used by `work_area`. Nothing is "implemented but
+      unverified" here: the cross-process path does not exist on macOS.
+    - **Exact owed nodes, current.** `skip_policy.darwin` rule `work-area-recovery-windows-only` lists 36 node ids, all
+      35 `tts` and 1 `m4b_maker` skipped today with its exact reason (direct run, 54 of 54 owed nodes skipped, none
+      passed or failed). 20 are mapped as evidence: `ACT.TTS.CLEANUP` 19 of its 30 and `ACT.MAKER.STAGING` 1 of its
+      16. The other 16 are parametrized siblings and extras no feature maps. A further rule,
+      `work-area-process-creation-time-windows-only` (1 node, `test_uv_provisioning`), maps to no feature and is not
+      owed.
+    - **What the 20 mapped nodes need.** 13 test owner identity, manifests, limits and Cancel: portable in principle
+      once a macOS reader and a POSIX recovery exist. 4 test link handling (junction inside an entry, junction swapped
+      during removal, junction as workspace or root, hard link): they need symlink counterparts. 3 are Windows
+      share-mode mechanics (a folder or file another program holds, folders held open against rename) with no POSIX
+      meaning. All 20 are `windows_only` tests: implementing D11b cannot turn these node ids into macOS passes. It
+      needs new or changed macOS tests, a changed mapping and a split of the rule.
+    - **The KX-10 finding (`14aa`, "Book Two's staging was left in place and not reported") is not governed by
+      `work_area.recover`, and is not an established defect.** Book Two's staging was
+      `M4B-Maker-2/.work/Book Two/` under the Maker's output tree: a *standard* build stages in the run's own reserved
+      `M4B-Maker-N/.work` (`plan.py`). Only a custom-folder build uses the owned temp work area, and only it passes
+      `recover_temporaries` (`panel.py`). A standard build's `.work` is cleared in-process and never by a later
+      process, on either platform; the next run reserves `N+1`. The scenario's note ties the observation to ACT72-076,
+      which is a mis-attribution by the scenario's wording. What `14aa` does show and the contracts promise: no M4B under
+      a final name except Book One's, Book One byte-identical, FFmpeg gone 1.077 s after the SIGKILL. Whether a later
+      start should find and report an abandoned `.work` is a new product behaviour; no recorded contract asks for it.
+    - **Product risk.** Leftovers: a killed conversion's temporary files stay under `$TMPDIR/act-tts` until macOS
+      purges them (ACT72-076's own statement; not independently verified here). The first holds a whole narration as
+      WAV, so size scales with the book. Nothing another process may own is touched (the safe direction); no data loss.
+      This Mac's `act-tts` root is empty today.
+    - **Classification.** A deferred platform prerequisite plus an owner product decision (ACT72-076, D11b: implement or
+      accept the gap). Not an application defect. Not missing verification of existing behaviour. Recommendation below.
+  - **C. D11c (continuous-route FFmpeg qualification).**
+    - **Decision record.** Revision 49 (2026-12-01): the 17 proofs are deferred to v0.9.0 under the exact rule
+      `m4b-continuous-darwin-build-deferred` ("unexecuted, never passes"; "v0.9.0 must qualify a Darwin build ... then
+      remove `DEFERRED_DARWIN_BUILD` and the darwin rule together"). The P1B acceptance (2026-11-16, D) deferred it
+      first. **Conflict for planning:** the v0.9.0 plan §1 lists "macOS continuous M4B route qualification (the 17
+      deferred Darwin proofs)" and "major verification infrastructure development" as explicitly deferred "unless the
+      owner asks", while Revision 49's consequence says v0.9.0 must do it. Unresolved; the owner decides.
+    - **Current rule and nodes.** 17 node ids, all in `tests/media/test_m4b_continuous.py` and all skipped today with
+      "macOS continuous-route FFmpeg build qualification is deferred to v0.9.0". 16 are mapped (the
+      damaged-audio test counts for both `CORRUPT` and `SCALING`: 17 entries over 16 nodes). One (numbered folders on the
+      continuous route) is mapped to no feature. The module has 88 nodes; the other 71 run natively (pure rules, real
+      pipes with Python stand-ins) and are synthetic controls, not Riedl-build route evidence.
+    - **Genuine, seeking and fallback evidence, kept apart.**
+      - *Genuine continuous route on macOS:* none, ever. `build_refusal()` returns "FFmpeg build
+        e6aa4f98402b/0d8e15ffcfb2 is not qualified for this route" (run today), so production keeps every book seeking.
+      - *Seeking route:* correct natively; the Converter's behaviour tests and journeys exercise it.
+      - *A `[continuous]` selector that exercised a fallback:*
+        `test_m4b_converter_journey_equivalents.py::test_cancel_clicked_while_a_late_chapter_encodes_settles_within_5_s_and_keeps_the_finished_book[continuous]`
+        is mapped to `ACT.CONVERTER.CANCEL` and passes on macOS by asserting the seeking fallback (the test asserts
+        `took is continuous_qualified`). It is not continuous-route evidence. If the 17 are ever set aside by policy, the
+        record must say this node is fallback evidence.
+      - *Synthetic controls:* the 71 non-owed nodes, and today's `check_packet_lines` call (below).
+      - *Native performance or scaling qualification:* none on macOS. `m4b-scaling` is a `qualification` kind, a
+        release kind that no routine run can satisfy, described as a Windows scenario and absent from `darwin_scenarios`.
+      - *Historical versus new:* every figure labelled retained below comes from earlier runs; only item 4 of
+        section F was measured now.
+    - **What the genuine route requires** (`continuous.py`). A build in `QUALIFIED_BUILDS` (today one Windows Gyan 9.0.1
+      pair) whose byte identity between the routes was pinned per build in `scaling/reference.json` (one build, Gyan);
+      FFmpeg's own `aac` decoder (an `-c:a` override refuses); `pcm_f32le` decode to a pipe; ffprobe packet scan
+      `pts,duration,flags`; a book that is AAC-LC, one stream, `fltp`, a LAME rate, mono or stereo, time base 1/rate,
+      `start_pts` 0, padding 0 or 1024, a proven packet timeline, and an estimated saving of at least 600 s; the
+      `libmp3lame` encoder.
+    - **Owned build, identity and standing.** `files/bin/ffmpeg/9.0.1/bin/{ffmpeg,ffprobe}`, Martin Riedl 9.0.1 arm64,
+      `-version` run today. FFmpeg 66,334,032 bytes, SHA-256 `393e4c395020…a81a1611`; FFprobe 66,159,232 bytes, SHA-256
+      `7abc49fb2bdf…442271bc`. Both equal the values recorded in `ffmpeg/portable.py` (`MACOS_RIEDL_9_0_1`: adopted for
+      P1A local qualification, owner D3 revised 2026-11-15; "not release-accepted"). Production fingerprints
+      `e6aa4f98402b…`/`0d8e15ffcfb2…` equal `DEFERRED_DARWIN_BUILD`. Not recorded as qualified for the route.
+    - **Demonstrated today, with this build, by small checks (all synthetic, none a route run).** Decoders `aac`,
+      `aac_at`, `aac_fixed`, `aac_latm` and encoders `aac`, `aac_at`, `libmp3lame` and `pcm_f32le` are present. A 3 s
+      AAC-LC 44.1 kHz stereo control decodes through `aac (native)` (not `aac_at`) to `pcm_f32le`; ffprobe reports
+      `fltp`, 1/44100, `start_pts` 0, `initial_padding` 1024, 132,300 samples; its 131-line packet scan is accepted by
+      the production `check_packet_lines` (returns `None`: timeline proven).
+    - **Still unverified.** (1) Byte identity of the two routes on this build, which is what the 17 proofs and the
+      reference digests establish; `reference.json` has no digests for it. (2) The T1–T8 and T1b budgets on macOS:
+      speed ratios, memory, staged bytes, heartbeat, Cancel and reaping. (3) Faults on this build (a killed decoder or
+      encoder, pause, retry, cancel). (4) Real xHE-AAC and Apple-encoded books never take the route.
+    - **Prerequisite mismatch.** The *build* is not shown to be wrong: nothing retained or measured says Riedl's decoder
+      or probe misbehaves, so acquiring another build is not necessary on present evidence (it could only become
+      necessary if item (1) fails). The *harness* is the mismatch: `scaling/` imports `winjob`, `ctypes.WinDLL`
+      (`kernel32`, `user32`), `ReadDirectoryChangesW` and Job Objects at module level, so the ~3 h qualification
+      cannot run on macOS at all. Revision 49 already said it needs "a new Darwin scaling route and native
+      measurement". Building it is verification infrastructure, which `AGENTS.md` §4 and plan §1 reserve for explicit
+      owner approval.
+    - **What the qualification requires.** 79 checks over 207 runs (`pass_requires`), about three hours of quiet
+      machine time on Windows (macOS unmeasured), a large-media cache of about 0.6 GB in the ignored
+      `files/dev-work/m4b-scaling-cache/` (absent here), per-build reference digests pinned by running the seeking
+      route (the README names reference commit `204c33b`, which exists locally) on regenerated recipe books, and
+      then `QUALIFIED_BUILDS` plus `reference.json` extended together (a test pins them equal) and the deferral removed.
+      `ACT.CONVERTER.SCALING`'s 8 routine proofs need only the build to be qualified; the 3 h run is the separate
+      release-kind obligation.
+    - **Product risk.** Speed only. The seeking route is correct and every output byte is the contract. On Windows a
+      12-hour, 24-chapter book spent about 215 of 470 s discarding decoded audio; the macOS cost is unmeasured.
+    - **Classification.** A deferred platform prerequisite (the build's route qualification and a Darwin harness) and an
+      owner product decision. Not an application defect. Not a missing run of existing correct behaviour: the behaviour
+      is correctly refused until the build is qualified.
+  - **D. Nine features, current mapping.** Inventory unchanged: 270 feature ids, 267 `release_required`.
+    `coverage.json`'s per-feature `applicability.platforms` (`windows` on 269) is not read by the evaluator; coverage
+    is judged per platform by `coverage.platform_exclusive`. Owed items are skipped (an ordinary, policy-approved skip),
+    never a failure, and are unsatisfied by design.
+
+    | Feature | Owner | Owed evidence (all skipped today) | Other routine items | Smallest next action | Owner approval |
+    |---|---|---|---|---|---|
+    | `ACT.CONVERTER.CORRUPT` | D11c | 1: `test_a_book_whose_audio_is_damaged_fails_on_the_continuous_route_without_publishing` | 4 tests, journey `converter.corrupt-source` | per D11c decision | yes |
+    | `ACT.CONVERTER.PRIMING` | D11c | 3: both routes same bytes `[preserve]`; half-up ties `[gap]`, `[overlap]` | 9 tests, journey `converter.split-by-chapter` | per D11c decision | yes |
+    | `ACT.CONVERTER.SAFE-PUBLISH` | D11c | 1: `test_an_occupied_destination_fails_the_book_and_foreign_files_are_left_alone` | 13 tests | per D11c decision | yes |
+    | `ACT.CONVERTER.CANCEL` | D11c | 1: `test_cancel_during_a_late_chapter_reaps_both_processes_and_keeps_the_finished_book` | 20 tests incl. the `[continuous]` fallback node, journey `converter.cancel-during-encode` | per D11c decision; label the fallback node | yes |
+    | `ACT.CONVERTER.PAUSE` | D11c | 1: `test_pause_between_chapters_then_resume_gives_the_same_bytes` | 6 tests | per D11c decision | yes |
+    | `ACT.CONVERTER.RETRY` | D11c | 2: `test_a_killed_process_fails_its_book_and_retry_repeats_it_exactly[decoder]`, `[encoder]` | 8 tests | per D11c decision | yes |
+    | `ACT.CONVERTER.SCALING` | D11c | 8: the damaged-audio test above; `a_rate_lame_does_not_take_keeps_the_seeking_route`; same bytes for stream shapes `[mono22k]`, `[noelst]`, `[s48k]`; metadata modes `[replace]`, `[strip]`; `the_packet_scan_proves_a_real_book_and_its_total` | 30 tests; release-kind `m4b-scaling` (never routine) | per D11c decision | yes |
+    | `ACT.TTS.CLEANUP` | D11b | 19 of the 36-id rule's mapped nodes in `test_tts_work_area.py` (18) and `test_tts_worker_concurrency.py::test_a_run_removes_what_a_killed_run_left_in_the_temp_folder_and_nothing_else` | 11 tests | D11b decision | yes |
+    | `ACT.MAKER.STAGING` | D11b | 1: `test_maker_staging_release.py::test_a_killed_makers_work_area_is_recovered_by_the_next_custom_build_and_nothing_else_is` | 13 tests, journey `maker.unreadable-track` | D11b decision | yes |
+
+    All `tests/media/test_m4b_continuous.py::` for the D11c rows except where a path is given. Full node ids:
+    `files/dev-work/p04f12/nine-features-map.txt`.
+  - **E. Reconciliation of the historical counts.** All agree with the current inventory; nothing was changed.
+
+    | Figure | Historical | Current |
+    |---|---|---|
+    | Applicable (release-required) macOS features | 267 | 267 of 270 ids |
+    | Satisfied by the retained `23fb` replay | 258 | not re-evaluated; the nine unsatisfied are exactly the table |
+    | Unsatisfied | 9 | 9 |
+    | Owed entries over nodes | 37 over 36 | 37 over 36 |
+    | D11b | 20 over 20 | 20 over 20 (rule: 36 ids, 20 mapped) |
+    | D11c | 17 over 16 | 17 over 16 (rule: 17 ids, 16 mapped) |
+
+    The 258 is a retained, read-only replay of `23fb`'s native evidence through the gate's evaluator (R5-A4). It is
+    not a completed canonical gate: `23fb` is a FAIL (acceptance stage), coverage is judged only in an acceptance-passing
+    full run, and no macOS full or changed gate has passed on this source.
+  - **F. Native readiness checks actually performed (all small; nothing installed, acquired, repaired or reconfigured).**
+    1. Preflight and ref checks, `git` reads.
+    2. The owned FFmpeg and FFprobe: hashed, fingerprinted, `-version`, the production `build_refusal()` call.
+    3. `ffmpeg -decoders`, `-encoders`; one 3 s AAC-LC control in scratch, decoded to `pcm_f32le` through a null
+       muxer; ffprobe facts and packet scan; the production `check_packet_lines` on the scan.
+    4. Direct pytest of the 54 owed nodes: 54 skipped, reasons exact, no pass or failure; direct pytest of
+       `test_tts_work_area.py`: 9 passed, 34 skipped; `--collect-only` of two modules (91 nodes). The pytest scratch was
+       outside the repository and removed.
+    5. A read-only listing of this Mac's temp `act-tts` root (empty).
+    Not run: any gate, journey, route forcing, scaling run, narration, preview, build, package or environment action.
+  - **G. Recommended smallest next assignments (proposed; none authorized). Order: decisions first.** Every item is
+    macOS-only and independent of the pending Windows Kokoro disposition, except that any edit to the shared
+    `verification.json` owes Windows a focused recheck of `test_verification_coverage.py` and
+    `test_verification_gate_contract.py` (R5-A4's precedent).
+    1. **Cheapest closure, if the owner accepts both gaps (recommended for D11b; an owner choice for D11c).**
+       *P04-F13-A, policy only.* Add `work-area-recovery-windows-only` and/or `m4b-continuous-darwin-build-deferred` to
+       `coverage.platform_exclusive.darwin.rules`, record that the `[continuous]` node is fallback evidence, keep
+       ACT72-076 open and Revision 49's text standing as superseded by the owner's new decision. Acceptance: the two
+       focused coverage modules pass natively; a read-only replay of `23fb` reproduces 258, then the expected 260
+       (D11b) or 267 (both) with the same nine named as set aside with their basis; `23fb` and `e9a7` stay FAIL; skip
+       ceilings unchanged; 270 ids retained. Cost: minutes of edit, minutes of checks, no storage. Note R5-B1 listed both
+       rules as *deliberately not* exclusions ("a deferral, not an exclusion"), so this reverses that classification and
+       needs the owner's explicit approval.
+    2. **D11b implemented (not recommended under plan §1 "No new application features" unless the owner asks).**
+       *P04-F13-B.* Wire `process_start_time` into `work_area` (owner creation time, `owner_state`, `recover`), POSIX
+       recovery of another process's workspace, new macOS tests with symlink counterparts, a mapping change for the 20
+       nodes and a split of the rule for the 3 share-mode ones. Acceptance: each portable behaviour proved natively
+       including a real SIGKILLed owner and a reused-id control; a running or unverifiable owner is never touched; the
+       Windows tests, node ids and Windows behaviour byte-identical. Cost: one assignment; modules run in seconds; no
+       storage or acquisition; the risk is a deletion path, so it needs review.
+    3. **D11c, only if qualification is wanted.** *P04-F13-C1 (preliminary, cheap go/no-go).* Run the 17 proofs once
+       with a test-only override that treats the owned pair as qualified, in scratch, no production or policy change,
+       labelled exploratory, never qualification. It answers item (1) of "still unverified". Needs planning's
+       authorization because it forces the route. Estimate: minutes to a few tens of minutes (unmeasured on this Mac);
+       scratch under 1 GB (estimate). *P04-F13-C2 (qualification).* A Darwin harness and the pinned digests, then the
+       run: new verification infrastructure (owner approval, `AGENTS.md` §4), about 3 h of quiet machine time plus
+       harness work, about 0.6 GB cache, no acquisition on present evidence. Only after C1 passes.
+    4. **Not recommended:** a different FFmpeg build (no evidence of need; acquisition needs approval and storage
+       checks); an implementation to make KX-10's `.work` recover (not in any contract).
+    - **Risk and cost order.** D11b's gap costs disk until macOS purges; D11c's costs speed only. Verification cost:
+      policy closure cheapest, D11b implementation moderate, D11c qualification heavy.
+  - **H. Owner decisions required.**
+    1. D11b: accept the macOS gap (recommended: safe direction, plan §1), implement it, or leave it open.
+    2. D11c: accept the seeking route on macOS for v0.9.0 (amends Revision 49's "v0.9.0 must qualify"), authorize the
+       preliminary probe C1, or authorize the full qualification C2 and its Darwin harness. Planning also reconciles
+       Revision 49 with plan §1.
+    3. Whether KX-10's standard-mode `.work` finding stays as it is (recommended) or becomes a future feature.
+    4. Whether the `[continuous]` fallback node needs relabelling in the record.
+  - **I. Preservation.**
+    - `git diff 7ae1a28` is `md-instructions/Handoff.md` and `md-instructions/Decisions.md` alone. Source, tests,
+      fixtures, `env/`, the gate folder, manifests, locks, policy and `coverage.json` are unchanged. `coverage.json`
+      still lists 270 feature ids and `verification.json` is byte-identical.
+    - Owner-local status equals the preflight snapshot. No process was stopped. Nothing was installed, enabled,
+      authenticated or configured. No owner or historical work area was touched.
+  - **J. Tools.** Used: the Bash and Write tools; the `superpowers:verification-before-completion` skill.
+    Available and not used: the superpowers, engineering, design, data, finance, Vercel, LSEG and document skills; MCP
+    servers claude-in-chrome, claude-artifacts, Claude Docs, Vercel, Playwright, IDE and easel; several connectors that
+    offer only a sign-in step. Unable to connect: `plugin:desktop-commander`, `plugin:gitkraken` (connection closed),
+    `plugin:data:definite` (endpoint not found), `plugin:github:github` (HTTP 400, malformed authorization header).
+  - **K. Evidence:** `files/dev-work/p04f12/` (ignored): `nine-features-map.txt`, `reconciliation.txt`,
+    `owed-nodes.args`, `owed-nodes-run.txt`, `owed-nodes-junit.xml`, `work-area-module-run.txt`,
+    `continuous-collect.txt`, `ffmpeg-readiness/` (the 3 s control, its packet scan and `readiness.txt`) and
+    `preflight.txt`.
+  - **Carried, unchanged:**
+    - Every historical verdict, including `23fb` and `e9a7` FAIL.
+    - Still owed for P04: the owner's Windows Kokoro decision; D11b/D11c and the nine features; the final-source
+      candidate pair and the `setup`/`shared`/`tts`/`mp3` component regressions; native admission of the macOS GUI
+      driver; owner visual review; the final cross-platform full gates. The Windows decoded-chunk cleanup failure and
+      the Smart App Control risk stay as recorded. P04-F is not accepted.
+  - **Next action:** STOP for independent planning review and the owner's decisions in H.
+
 - **v0.9.0 P04-F11 (bounded Windows Kokoro engine-lock investigation and disposition) — 2026-12-14, Claude Code on
   HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent planning review and an owner decision. Accepted
   progress unchanged: overall 40%, P04 83.3%; P04-F is not accepted; P05 is not started. Documents only, investigation
@@ -4752,6 +4986,12 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P04-F12 (2026-12-14), macOS `D11b`/`D11c` (owner decisions needed):** (1) D11b: accept the macOS gap
+  (recommended), implement it (conflicts with plan §1 unless asked) or leave it open; (2) D11c: accept the seeking route on
+  macOS for v0.9.0 (amends Revision 49), authorize the preliminary byte-identity probe, or authorize the full Darwin
+  qualification and its harness; planning also reconciles Revision 49 with plan §1; (3) whether KX-10's standard-mode
+  `.work` finding stays as it is; (4) whether the `[continuous]` fallback node is relabelled. Classification, nine-feature
+  table, costs and acceptance criteria: Execution Snapshot, P04-F12. Nothing is implemented.
 - **v0.9.0 P04-F11 (2026-12-14), the Windows `tts.kokoro-local` engine-lock disposition (owner decision needed):**
   (1) accept disposition 1 (keep the journey and its recorded FAIL; one normal-integrity Kokoro narration at the final
   source as the application evidence, under a recorded release exception), choose another disposition, or leave the
