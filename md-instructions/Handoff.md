@@ -6,6 +6,183 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F18 (macOS `tts` and `mp3` component regressions) — 2026-12-15, Claude Code on HOME-MacOS, branch
+  `feature/p04-bc-candidate`. STOP for independent planning review. Accepted progress unchanged: overall 40%, P04
+  83.3%; P04-F is not accepted; P05 is not started. Documents only: no production, test, fixture, configuration,
+  environment, lock, verification-policy, skip-policy, routing or inventory change; nothing was rerun, waived or
+  excluded.** Start and tested commit `2d2c921` (`2d2c921424cee6984a7693ba447db4e772966ac0`, tree
+  `6d78f8435850b61712740333b933a6e27f8624d0`): 77 ahead of `0.9.0` and 0 behind; 5 ahead of the archive source
+  `e7d05d0` (tree `3492a644…`) and 0 behind, with Handoff and Decisions the only difference. Both runs' source, test,
+  policy and lock digests equal those of F17's `4dac` and `a40b` and F13's `4884`. Everything below is agent-run and not
+  independently reviewed.
+  - **Verdicts (each component on its own, each run once).** `tts` `2026-12-15_102500_regression_7186`: **PASS**. `mp3`
+    `2026-12-15_104240_regression_4796`: **PASS**. Both read back with `--status <run folder> --require-current`:
+    PASS, current exact. These are component regressions, not a full gate.
+  - **Planning's decision (recorded from the assignment).** P04-F17 is **ACCEPTED WITH QUALIFICATIONS**: the macOS `setup`
+    (`4dac`) and `shared` (`a40b`) component obligations are satisfied at the provisional final source. Qualifications:
+    (1) `setup`'s scratch residue: its attribution to the launch-permit test is a likely one (source, timing and one
+    comparable earlier run), not a reproduced root cause; no application defect was established. (2) F17 showed
+    `files/runtime-data` unchanged by size and time, not by content. Neither was reinvestigated here.
+  - **A. Preflight.**
+    - Canonical checkout, branch, commit and tree as required; local and remote tips equal; the five protected refs equal
+      the remote (`0.9.0` `45785a3`, `master` `cf2ab5b`, `0.8.2` `e5433d0`, `v0.8.1` `6a7be75`, `v0.8.2` `7f7ffc9`). The
+      stale local `master` (`bcd9061`) was left alone. Nine existing worktree entries; none added.
+    - `Elijahs-MacBook-Pro.local`, Apple Silicon (Mac16,8, 24 GB), macOS 27.0.1. `env/.venv/bin/python`: CPython 3.12.15
+      on the managed `env/python/cpython-3.12.15-macos-aarch64-none`, Tk 9.0; uv 0.13.10. Packages: base 33, Kokoro 98,
+      OmniVoice 86 dist-infos. 510 GiB free, AC power. No ACT, gate, pytest or FFmpeg process was running.
+    - The starting state equals F17's final snapshot in every category.
+  - **Official plans (`--plan`, captured before either run; exit 3; both COMPLETE, 0 gaps; policy digest `a2212d0c…`, as
+    in F15 to F17).** Target platform macOS, executable now, no effects.
+
+    | | `tts` | `mp3` |
+    |---|---|---|
+    | Selectors (function-level) | 134 (37) | 30 (0) |
+    | Modules, guard included | 98 | 30 |
+    | Features routed | 53 | 28 |
+    | Required guard | `test_application_source_boundary.py` | the same |
+    | Scope items | 1,070 | 345 |
+    | Withheld / journeys / static | 0 / 0 / 0 | 0 / 0 / 0 |
+    | Obligations | 19: 10 native journeys, 7 owner checks, `scenario:edge-low-memory`, `test_omnivoice_phase1.py::test_real_clone_proof` | 7: 6 native journeys, owner `ACT.MP3.LAYOUT` |
+
+    Every count equals Windows' F16 plans. The two plans share one obligation (`launcher.six-tools-at-three-sizes`).
+  - **B. `tts` (`--mode regression --component tts`).** 10:25:00–10:41:46 (-06:00), 16 min 45 s (`6d90`: 16 min 43 s);
+    pytest stage 985 s. 5,708 collected and executed: **5,534 passed, 0 failed, 0 errors, 174 skipped**.
+    - Checks: policy, source identity, interpreter, process ownership, pytest, cleanup (no owned process remained),
+      requested scope (1,070 of 1,070), skips, coverage inventory (270 features) and tree all PASS. Obligations NOT RUN
+      (19); error mode, acceptance and coverage N/A (38 of 267 entries touched; only a full run judges them).
+    - Skips by rule, used of maximum (every rule bound by node id): `windows-process-and-job-mechanics` 81 of 114,
+      `work-area-recovery-windows-only` 35 of 36, `windows-engine-stand-ins-and-named-mutex` 34 of 34,
+      `below-the-aqua-minimum` 10 of 32, `windows-filesystem-mechanics` 7 of 53, `local-engine-windows-only` 4 of 4,
+      `windows-design-shell` 2 of 30, `optional-analysis-library-absent` 1 of 1 (the `num2words` node).
+    - **By id against `6d90` (`18a19bf`, the last macOS `tts` PASS, older source):** 5,706 common ids, **0 outcome changes**,
+      skip reasons equal. +2/−2: the two `scripts/` source-boundary tests and their replacements. Full `23fb`: 5,706
+      common, 0 changes. Pre-move `0d43` (`dcf5b42`): 5,682 common, 0 changes, +26/−3 (the sets F16 lists). `7fea`
+      (`899dff8`, FAIL) stays FAIL; its two `test_optional_tts_setup` failures passed in `6d90` and pass here.
+    - **Contracts, as selected (module: passed/skipped):**
+      - PDF and TXT import: `test_tts_importing` 81, `test_pdf_text_cleaning` 65, `test_tts_text_bom` 11,
+        `test_tts_contentless_source` 6.
+      - Text preparation and sentences: `test_tts_preparation` 39, `test_segmentation_source_span` 36,
+        `test_sentence_data` 34/1, `test_speech_document` 995, `test_speech_normalize` 242/1, `test_speech_glossary`
+        44, `test_speech_pipeline` 42, `test_omnivoice_speech` 278.
+      - Voice and engine registry: `test_engine_registry` 16, `test_engine_policy` 275, `test_voice_labels` 79.
+      - Retired engines and voices: `test_engine_policy`'s refusals, `test_epub_retirement` 168.
+      - Edge dispatch: `test_edge_failures` 61, `test_edge_publication` 67/5, `test_edge_narration_integrity` 22,
+        `test_edge_direct_concurrency` 14, `test_edge_direct_pcm_assembly` 8, `test_edge_tts_pin` 6.
+        `test_edge_cli_m4b_interrupt`'s 20 nodes are Windows-only: all skipped.
+      - Kokoro dispatch: `test_local_engine_worker` 49/4, `test_kokoro_health` 28, `test_kokoro_journey_applicability` 17,
+        `test_kokoro_env` 13, `test_kokoro_uv_project` 6, `test_kokoro_timing_wiring` 4, `test_kokoro_pipeline_cache` 3.
+        One `test_kokoro_health` node runs the offline dependency proof in this checkout's own Kokoro environment (imports,
+        and a pipeline built with `model=False`). It loads no model and makes no speech.
+      - OmniVoice dispatch: `test_omnivoice_synth` 100, `test_omnivoice_layout` 70/5, `test_omnivoice_phase1` 75,
+        `test_omnivoice_setup` 65, `test_omnivoice_reference` 44, `test_omnivoice_gui` 30, `test_local_synthesis` 19/3.
+      - Output processing and publication: `test_assembly_on_disk` 73, `test_macos_p5_assembly_on_disk` 14,
+        `test_tool_output_integration` 73, `test_mp3_finalization` 30, `test_tts_output_names` 68,
+        `test_tts_final_tail` 104.
+      - Cancellation, cleanup and recovery: `test_cancel_semantics` 93, `test_tts_jobs` 93, `test_low_memory` 79/28,
+        `test_tts_worker_concurrency` 73/1, `test_tts_work_area` 9/34, `test_tk_teardown_on_main_thread` 2.
+      - macOS routine behaviour: `test_macos_p1b_visual_remediation` 50, `test_synthesis_worker_group_retirement` 46, the
+        `test_macos_p5i_r3_*` containment modules 88.
+      - The developer voice-sample helper: `test_voice_samples` 10 (stand-in engines; no sample was made).
+    - No real synthesis, voice preview, model acquisition or opt-in proof ran. `real_clone_proof` stays outstanding.
+    - **Observation (not a failure).** The log holds tkinter `Variable.__del__` messages ("main thread is not in main
+      loop"), two of them after pytest's summary. All four macOS `tts` runs and `23fb` have them (2 to 4 each); the
+      other components have none. The gate's outcome does not depend on them. Not classified further.
+  - **D11b and D11c, as selected.**
+    - `work-area-recovery-windows-only`: `tts` selects 35 of its 36 nodes, 34 in `test_tts_work_area.py` and
+      `test_tts_worker_concurrency.py::test_a_run_removes_what_a_killed_run_left_in_the_temp_folder_and_nothing_else`.
+      **All 35 were skipped** ("recovering another process's files is proved on Windows only"); none passed. Of them,
+      19 are the owed evidence nodes of `ACT.TTS.CLEANUP`; the other 16 map to no feature. The 36th node (the Maker's, owed
+      by `ACT.MAKER.STAGING`) is in no component plan. The 9 passing `test_tts_work_area` tests prove this process's own
+      cleanup only. Exact ids: `p04f18/reconcile/reconcile.txt`.
+    - `m4b-continuous-darwin-build-deferred` (D11c, 17 nodes): none selected, none skipped, in either component.
+    - Nothing was forced, implemented, waived or removed. All nine macOS features stay unsatisfied in both records.
+  - **Decoded-chunk cleanup (E2): NOT RUN.**
+    `tests/features/tts/test_macos_p5h_r1_assembly.py::test_cancel_while_a_part_is_decoded` is in neither plan and in none
+    of the four components. The passing `test_assembly_on_disk` and `test_macos_p5_assembly_on_disk` modules do not stand
+    in for it. (It passed in the historical full run `23fb`, on older source.) E2 stays unclassified.
+  - **C. `mp3` (`--mode regression --component mp3`).** 10:42:40–10:48:45, 6 min 5 s; pytest stage 354 s. 930 collected
+    and executed: **909 passed, 0 failed, 0 errors, 21 skipped**.
+    - Checks: the same set PASS, with requested scope 345 of 345. Obligations NOT RUN (7); coverage N/A (18 of 267).
+    - Skips by rule: `windows-process-and-job-mechanics` 13 of 114, `below-the-aqua-minimum` 5 of 32,
+      `windows-filesystem-mechanics` 3 of 53.
+    - **By id:** against full `23fb` (macOS): 927 common ids, **0 outcome changes**, skip reasons equal. +3/−3: the two
+      source-boundary replacements and the `test_mp3_write_id3` ownership test, which replaced its re-export predecessor
+      (P04-F5, accepted). No re-export was reintroduced. **No standalone macOS `mp3` regression is retained**, so there is
+      no like-for-like baseline.
+    - **Native layout: all 12 `test_mp3_tool_layout` nodes PASSED** (Windows skips all 12). They build the real launcher
+      shell on Aqua and read live geometry: essential controls reachable, primary and job controls not overlapping, and the
+      density floor of the variable regions, each at the default, minimum and larger size; metadata editing width; the
+      enforced Aqua minimum; growth in a larger window. This is automated geometry, not the owner's visual acceptance
+      (`ACT.MP3.LAYOUT`, still owed). The five `test_mp3_tool_appearance` skips are 920x600 cases below the Aqua minimum.
+    - **Contracts, as selected:**
+      - File and folder import, ordering and grouping: `test_mp3_workflow` 103, `test_mp3_tool_ui` 52,
+        `test_mp3_cp1_remediation` 51, `test_import_readback` 27, `test_clear_all_imports` 17,
+        `test_mp3_panel_branches` 11.
+      - Track preparation, chapters, timing and duration authority: `test_mp3_duration_authority` 68, `test_mp3_plan`
+        60/2, `test_mp3_concat_paths` 25, `test_mp3_combine` 24, `test_mp3_preparation` 19.
+      - Audio and metadata: `test_mp3_write_id3` 23, `test_mp3_artwork` 26, `test_mp3_metadata_precedence` 8,
+        `test_ffmpeg_runtime_trust` 31.
+      - Cancellation and publication: `test_ffmpeg_cancel` 46/1, `test_mp3_adoption_lifecycle` 43,
+        `test_mp3_orchestration` 27, `test_mp3_staging_release` 9/1. `test_close_stops_media_children`'s 12 nodes are
+        Windows-only: all skipped.
+      - Responsiveness: `test_mp3_preparation`'s press and heartbeat thresholds (press under 0.5 s) passed as
+        assertions. They are not new measurements of the historical benchmark timings.
+      - Ownership: `test_mp3_hardening` 15 and the module-structure tests in `test_mp3_orchestration` and
+        `test_mp3_workflow`.
+  - **D. Reconciliation.**
+    - For all four runs the probe record and the JUnit file give the same counts. Every requested item was executed, and
+      every skip matched its unchanged rule.
+
+    | | Executions | Unique ids | Passed | Skipped | Modules | Repeated ids |
+    |---|---|---|---|---|---|---|
+    | `tts` + `mp3` | 6,638 | 6,434 | 6,251 | 183 | 121 | 204 |
+    | **All four macOS components** | 14,439 | **12,044** | **11,742** | **302** | **216** | 2,005 |
+    | Windows, inherited from F16 | 14,436 | 12,041 | 11,621 | 420 | 216 | 2,005 |
+
+    - No repeated id had a different outcome. Pairs: setup/shared 333, setup/tts 966, setup/mp3 73, shared/tts 850,
+      shared/mp3 401, tts/mp3 204.
+    - The Windows row is the committed summary; its JUnit is not on this machine, so no cross-platform id comparison is
+      claimed. The macOS total is three higher because `setup` ran three more ids here (F17).
+    - Against full `23fb` (16,058 ids, 319 modules): the union covers 11,939 ids with 0 outcome changes, adds 105, and
+      does not touch 4,119 ids (103 modules not at all). `23fb`'s one failure
+      (`test_cover_importing.py::test_the_processing_cancel_never_touches_the_import`) is among those untouched; it stays
+      FAIL.
+    - Obligations across the four plans: 66 listed, **57 unique** (35 native journeys, 12 owner checks, 10 qualification
+      entries); F18 adds 17 to F17's 40. None is satisfied by these runs.
+    - `helpers/inventory.py check`: 0 problems, 270 features.
+  - **Obligations now satisfied by native execution:** the macOS `tts` and `mp3` component regressions at the provisional
+    final source. With F17, all four planned macOS routine component regressions have run and passed. That is not a
+    full-gate PASS, P04 acceptance or native feature qualification.
+  - **Still owed:**
+    - The 57 unique plan obligations (journeys, owner listening and visual checks, `scenario:edge-low-memory`,
+      `real_clone_proof`, the heavyweight and withheld nodes).
+    - macOS D11b/D11c and the nine features; the Windows `tts.kokoro-local` disposition (both the owner's).
+    - E2's classification, if planning wants it. The macOS GUI driver's native admission; the final cross-platform full
+      gates (4,119 of `23fb`'s ids are in no component).
+  - **E. Preservation and cleanup.**
+    - Content snapshots before and after each run are identical except for the new gate run folders: HEAD, all 727
+      present tracked files, the 2,323 owner-local files and 13 status lines, `env/` (113,907 files), the package lists,
+      `files/releases` (15), `dist/` (20), `files/config` and 1,085 earlier evidence files, F13's and F17's included.
+    - **`files/runtime-data` was hashed by content this time:** 40,529 entries (40,335 regular files and 194 links, 5.4 GB)
+      and 4,254 folders, with no exclusion, unreadable file or file that changed while being read; identical after both
+      runs. It proves the state at those three moments, not that nothing was written and restored between them. The
+      other, older `files/dev-work` folders (133 GB in all) were listed by name only.
+    - The candidate pair and manifest are unchanged: Windows `6efbe6c8…1ad5`, macOS `4196d74f…586a`, manifest
+      `e25d9a23…eb94`. `verification.json` `d669c378…` and `coverage.json` `2a5c17c1…` equal F17's record.
+    - Both runs removed their own scratch. The two abandoned folders from 2026-12-07 (`1d5c`, `35a4`, 5.5 GiB) were left
+      alone. `caffeinate` held sleep off for each run's own process; no power setting was changed. No process of the
+      owner's was stopped, and nothing was installed, acquired, repaired or reconfigured.
+  - **Tools.**
+    - Used: Bash; the gate's `--plan`, regression, `--status` and `--audit-scratch` modes; `helpers/inventory.py check`;
+      F17's read-only helpers, copied to `p04f18/tools/` (the snapshot now hashes runtime-data; `reconcile.py` is new); the
+      `verification-before-completion` skill.
+    - Available and not used: the other superpowers, engineering, design, data, finance, Vercel, LSEG and document
+      skills; the MCP servers claude-in-chrome, claude-artifacts, Claude Docs, Vercel, Playwright, IDE and easel.
+    - Unable to connect: `plugin:desktop-commander`, `plugin:gitkraken`, `plugin:data:definite`, `plugin:github:github`.
+      Nothing was installed, enabled, configured or authenticated.
+  - **Evidence (ignored):** `files/dev-work/p04f18/` (`README.md` lists the files). The gate runs are
+    `.../verification-gate/outputs/` `7186` and `4796`.
+  - **Next action:** STOP for independent planning review of P04-F18.
 - **v0.9.0 P04-F17 (macOS `setup` and `shared` component regressions) — 2026-12-15, Claude Code on HOME-MacOS, branch
   `feature/p04-bc-candidate`. STOP for independent planning review. Accepted progress unchanged: overall 40%, P04
   83.3%; P04-F is not accepted; P05 is not started. Documents only: no production, test, fixture, configuration,
@@ -5691,6 +5868,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P04-F18 (2026-12-15):** planning ACCEPTED P04-F17 WITH QUALIFICATIONS. The macOS `tts` (`7186`) and `mp3` (`4796`) component regressions PASS at the provisional final source, so all four routine component regressions have passed on both platforms. Planning reviews F18. Still waiting on the owner: the Windows Kokoro exception and the D11b/D11c decisions below.
 - **v0.9.0 P04-F17 (2026-12-15):** planning ACCEPTED P04-F16. The macOS `setup` (`4dac`) and `shared` (`a40b`) component regressions PASS at the provisional final source. Planning decides whether macOS also needs `tts` and `mp3` runs at this source. Still waiting on the owner: the Windows Kokoro exception and the D11b/D11c decisions below.
 - **v0.9.0 P04-F16 (2026-12-15):** planning ACCEPTED P04-F15. The Windows `tts` (`a1b4`) and `mp3` (`94ad`) component regressions PASS at the provisional final source, so all four Windows component regressions are discharged. The pair stays unpromoted (promotion or any release needs the maintainer's authorization). Still waiting on the owner: the Windows Kokoro exception and the D11b/D11c decisions below.
 - **v0.9.0 P04-F15 (2026-12-15):** planning recognizes the pair at `files/releases/candidates/v0.8.2-e7d05d0e09d1/` as the provisional final-source candidate pair (not promoted; promotion or any release needs the maintainer's authorization). The Windows `setup` and `shared` component regressions PASS at that source (`f2e2`, `216a`). Still waiting on the owner: the Windows Kokoro exception and the D11b/D11c decisions below.
