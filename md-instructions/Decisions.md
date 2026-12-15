@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-15 — v0.9.0 P04-F23: P04-F22 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); F21/F21-R1's policy and test contract confirmed natively on Windows: Windows applicability identical before and after (3,738 items, all 20 mapped D11b entries applicable), `e9a7` replay 267 of 267 under both policies (FAIL unchanged), focused `dc5d` PASS (397 passed, 0 skipped, `exact`), the four Windows component PASSes now `stale ['test_digest', 'policy_digest']` only, no rerun owed for this change; F20's helper change lived only in F20's own copy of P04-E6's `window.py` (it also added `SWP_NOACTIVATE`); the first-Start anomaly's cause stays unresolved
 - 2026-12-15 — v0.9.0 P04-F22: P04-F21 ACCEPTED WITH QUALIFICATIONS, P04-F21-R1 ACCEPTED (overall 40%, P04 83.3%); macOS D11c Option B executed once: EXPLORATORY PASS (one 17.8 s AAC-LC book, genuine continuous and seeking routes on the owned Riedl 9.0.1 pair, six of six MP3s byte-identical); not a build qualification, no coverage credit: the pair stays out of `QUALIFIED_BUILDS`, production keeps seeking on macOS, all 17 D11c entries and seven features stay owed; the disposition of D11c is still open
 - 2026-12-15 — v0.9.0 P04-F21/F21-R1: P04-F20 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); owner decision macOS D11b Option A reconciled: the exact 36-node rule `work-area-recovery-windows-only` is platform-exclusive on macOS, an accepted limitation and no longer a deferral (supersedes R5-B1's listing of it as owed); Windows keeps every obligation, macOS every own-process and link protection; ACT72-076 stays open; D11c stays owed
 - 2026-12-15 — v0.9.0 P04-F20: P04-F19 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); owner decisions: Windows Kokoro Option B (one bounded ordinary final-source narration and an exception assessment), macOS D11b Option A (conservative limitation accepted; reconciliation later; no coverage change now), macOS D11c Option B (later bounded exploratory continuous-route qualification; not executed); the authorized narration ran once and passed every measurable journey media criterion with the journey's own oracle (decoded 5.29 s, RMS 0.0448, 160,000 bit/s, clean decode and close); 23 of 30 journey items now directly supported, 3 not supportable by ordinary evidence; the journey's FAILs stand; an exception is recommended for consideration, not granted
@@ -194,6 +195,43 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-15 — v0.9.0 P04-F23 Windows confirms F21/F21-R1's verification policy and test contract; P04-F22 accepted with qualifications
+
+**Decision.**
+1. **Recorded from planning.** P04-F22 ACCEPTED WITH QUALIFICATIONS: an experimental PASS for one small synthetic book (six byte-identical
+   chapters), with no formal D11c credit, no production build qualification and app-level macOS containment not established. F22's
+   discretionary memory note outside the repository is a project-containment deviation; it does not invalidate the media results.
+   Overall 40%, P04 83.3%; P04-F in progress; P05 not started.
+2. **Windows is unaffected by D11b Option A, as intended.** Under the previous (`ce337e1`) and current policy, Windows has the same skip
+   rules, exclusions and applicable entries (3,738 items; 3,628 routine items of required features). All 20 mapped D11b entries stay
+   owed and applicable there. The process-creation-time rule is unchanged and not exclusive. D11c stays applicable and owed on macOS.
+3. **History is unchanged.** `e9a7`'s replay is 267 of 267 under both policies, with identical outcomes and no added executed credit.
+   Its ids were translated only through P04-D's move record and three parameter renames recorded in `coverage.json`'s Git history.
+   `e9a7` stays FAIL.
+4. **The corrected contract holds natively on Windows.** Focused `2026-12-15_132637_focused_dc5d` PASS (397 passed, 0 skipped), read back
+   current `exact`. The corrected exact-set test rejects the previous policy, D11c listed as exclusive and the process-creation-time rule
+   listed as exclusive.
+5. **No Windows component rerun is owed for this change.** `f2e2`, `216a`, `a1b4` and `94ad` stay PASS and read stale on the test and
+   policy digests alone. Source, locks and environment are equal, and none ran the changed module. The final Windows full gate
+   supersedes them.
+6. **F20's helper provenance.**
+   - F2 ran P04-E6's `window.py` in place; F20 changed only its own copy, and no earlier evidence was modified.
+   - The change removed `SWP_SHOWWINDOW` and added `SWP_NOACTIVATE` in `realclick`.
+   - Which helper each run used is proven. Byte identity at F2's time is partially established (no hash was taken then).
+   - The anomaly's cause is unresolved. F20's qualification stands, and no Windows Kokoro exception is granted.
+
+**Why.** F21 changed a shared policy and test on macOS only. Its Windows consequence was predicted, not measured, until a native run and
+replay showed it. The component results' currency and the helper's provenance were open questions from planning that could be answered
+read-only.
+
+**Consequences.**
+- HOME-PC's outstanding confirmation of F21 is done.
+- Still owed: the macOS linked-root regression test, D11c's disposition, the Windows Kokoro exception decision, owner listening and
+  visual review, the macOS GUI driver's admitted execution, changed verification, and the final full gates on both platforms.
+
+Evidence: Handoff, P04-F23; `files/dev-work/p04f23/`. Signed: planning for decision 1; Claude Code for the rest (agent-run, not
+independently reviewed).
 
 ## 2026-12-15 — v0.9.0 P04-F22 macOS D11c exploratory comparison executed once; D11c stays owed; P04-F21 and F21-R1 accepted
 

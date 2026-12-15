@@ -6,6 +6,126 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F23 (Windows native confirmation of F21/F21-R1's verification policy and test contract; component currency; F20
+  helper provenance) — 2026-12-15, Claude Code on HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent planning review.
+  Verdict: PASS for the confirmation. Accepted progress unchanged: overall 40%, P04 83.3%; F23 and P04-F are not accepted; P05 is not
+  started.** These two documents only. No production code, test, evaluator, policy, coverage mapping, skip ceiling, packaged input or
+  environment changed. No application was launched, no component or full regression was rerun, and no historical verdict changed.
+  Everything below is agent-run and not independently reviewed.
+  - **Recorded from planning.** P04-F21 **ACCEPTED WITH QUALIFICATIONS**, P04-F21-R1 **ACCEPTED**, P04-F22 **ACCEPTED WITH
+    QUALIFICATIONS**. F22 was an experimental PASS within these limits: one small synthetic book; six byte-identical chapters; no formal
+    D11c credit; no production build qualification; app-level macOS containment not established. Planning also records F22's
+    discretionary memory note outside the repository as a project-containment deviation that does not invalidate the media results.
+    F23 neither repeated nor inspected that note.
+  - **A. Start.** HOME-PC (computer `ELIJAHMATTHEW`), the canonical checkout. Local start `ce337e1` (tree `96e630e7…7321`). Two incoming
+    commits were inspected before synchronizing: `3ec7fa5` (F21/F21-R1: `verification.json`, `coverage.json`,
+    `test_verification_coverage.py`, Handoff, Decisions) and `e1ea7be` (F22: Handoff, Decisions). No production, packaged-input,
+    evaluator, router or environment-manifest file changed. Normal fast-forward to `e1ea7be` (tree `0e82056d…a5cc`), equal to the remote.
+    The owner's local deletions and untracked files were kept. The committed blobs hash to `cf6a0aa2…61a9` and `1ecd50e2…04c6` (the
+    working-tree copies differ only by `core.autocrlf` line endings). `env\.venv` runs CPython 3.12.15 and `env\uv\uv.exe` is uv 0.13.10
+    (read-only checks). The five protected refs and the `e7d05d0` candidates are unchanged (below).
+  - **B. Windows applicability (maintained `coverage_model` and `inventory`; previous inputs read in memory with `git show ce337e1`, no
+    checkout).**
+    - **Policy diff:** `coverage.platform_exclusive.about`, `.darwin.rules` (+`work-area-recovery-windows-only`) and that rule's `why`.
+    - **Coverage diff:** the `ACT.TTS.CLEANUP` and `ACT.MAKER.STAGING` contract texts and ACT72-076's `resolution`. Nothing else
+      changed: no mapping, no other rule, no win32 rule, no `darwin_map`.
+    - **Inventory:** `inventory.py check` reports 0 problems; 270 features, 267 release-required, under both policies.
+    - **D11b:** 36 unique exact nodes, max 36, the original reason pattern unchanged. 20 mapped entries over 20 nodes
+      (`ACT.TTS.CLEANUP` 19, `ACT.MAKER.STAGING` 1); 16 nodes unmapped. Not a win32 rule.
+    - **Process-creation-time rule** (`work-area-process-creation-time-windows-only`, one node, max 1): unchanged, platform-exclusive
+      under neither policy.
+    - **D11c** (`m4b-continuous-darwin-build-deferred`): 17 nodes, max 17; 17 mapped entries over 16 nodes; seven features
+      (`ACT.CONVERTER.CORRUPT`, `PRIMING`, `SAFE-PUBLISH`, `CANCEL`, `PAUSE`, `RETRY`, `SCALING`). Not exclusive: applicable and owed on
+      macOS.
+    - **Windows before -> after: identical.** The same win32 skip rules, the same win32 exclusions (the five macOS venv-health nodes) and
+      no scenario exclusion. The applicable entries are the same set:
+      - **3,738 -> 3,738** counting every verification item of all 270 features (3,743 - 5): F21's figure.
+      - **3,628 -> 3,628** counting the routine items of the 267 required features (3,633 - 5): the definition behind F21's macOS
+        3,478 -> 3,458.
+    - All 20 mapped D11b entries stay applicable on Windows; no Windows recovery protection is waived and no journey's applicability
+      changed. For reference, macOS gains 20 inapplicable items (155 -> 175 routine; 175 -> 195 counting all items), as F21 found.
+  - **B. Historical replay of `e9a7` (native Windows evidence, read-only; `e9a7` stays FAIL).** The retained run
+    `2026-12-12_162518_full_e9a7` (16,055 collected, 15,406 passed nodes, 55 of 56 journeys; `tts.kokoro-local` FAIL) was evaluated under
+    both policies. Its pre-P04-D ids were translated in two stages:
+    - Stage 1 used P04-D's move record (`p04d/file-map.json`) alone: 265 of 267 under both policies. The three mapped items it leaves
+      missing are parametrized ids whose parameter named a moved path.
+    - Stage 2 added those three, each `coverage.json`'s own one-line rename in Git (P04-E1 `9e9294c`: `[scripts/launcher.py]` ->
+      `[src/act/app/launcher.py]` and `[scripts/vendor/nested.zip]` -> `[src/act/vendor/nested.zip]`; P04-D `3e1bc6d`:
+      `[files/tests/test_a.py; rm x]` -> `[tests/test_a.py; rm x]`); all three passed in `e9a7`.
+    - **Result: 267 of 267 under both policies, identical**: 3,628 items passed, 5 inapplicable, the same per-feature outcome. No item
+      gained executed credit, since the passed set is `e9a7`'s own under both. Not a new full-gate PASS; `e9a7`'s FAIL (four pytest
+      failures, the skip and ceiling findings and the Kokoro journey) is unchanged.
+  - **C. Official focused verification (native Windows).**
+    - **Plan:** `--mode focused --test` for F21-R1's two modules plus `tests/repository/test_application_source_boundary.py`:
+      **COMPLETE**. Three selectors, the source-boundary guard, 0 withheld, 0 obligations, 0 gaps, executable now.
+    - **Focused `2026-12-15_132637_focused_dc5d` PASS:** 397 collected and executed, **397 passed, 0 skipped, 0 failed**, 455 s. Skips
+      check: 0; tree unchanged; cleanup and error mode PASS. Read back with the run-folder path: **PASS, current `exact` []**.
+    - **Against F21-R1's macOS `5ffc` (301 passed, 96 approved skips):** the same 397-node count. The 96 macOS skips are exactly the
+      96 nodes this run holds that darwin `windows-gate-harness` names; they all pass on Windows. Per module: gate contract 322,
+      coverage 49, source boundary 26. The corrected exact-set test passed. A by-id diff against `5ffc` itself was not possible, as its
+      run folder is on the Mac.
+    - **Controls (in memory, the unchanged test function called with substituted inputs; all hold):**
+      - The revised policy is accepted.
+      - Rejected at the exact-set assertion (test line 517): the previous `ce337e1` policy; D11c listed as exclusive; the
+        process-creation-time rule listed as exclusive.
+      - Windows keeps all 20 mapped D11b entries applicable; listing D11b as a win32 exclusion is a policy problem ("no win32 skip
+        rule").
+      - The process-creation-time rule is exclusive neither before nor after and is unchanged; D11c is owed (none of its nodes
+        inapplicable on macOS).
+      - My first comparison of one control used `startswith` and misread a correct refusal; corrected and rerun (both outputs kept).
+  - **D1. Windows component currency** (`--status <run folder> --require-current`; nothing rerun, no digest rewritten):
+    - Setup `f2e2`, shared `216a`, TTS `a1b4` and MP3 `94ad`: **PASS**, each now **`stale ['test_digest', 'policy_digest']`**.
+    - Against `dc5d`'s current identity, production source, locks, "other" and the whole recorded environment (interpreter, pytest, Tk,
+      FFmpeg digest, OS build) are equal. The docs digest differs too, which by rule makes a run only `docs-only`, never stale.
+    - None of the four selected or executed `test_verification_coverage.py` or the gate-contract module (`a1b4` selects 39 other
+      `tests/verification` items). The policy change is darwin-only, so no Windows outcome could change.
+    - Recommendation: no component rerun for F21's change. They stay valid history; the Windows final full gate at the final source
+      supersedes them.
+  - **D2. F20 click-helper provenance** (read-only, time-boxed; `p04f23/D2-helper-provenance.md`).
+    - **F2** ran P04-E6's `files/dev-work/p04e6/tools/window.py` in place by path (F2's session commands); F2 kept no copy.
+    - **F20** copied it to `files/dev-work/p04f20/tools/window.py` at 12:02:53 and edited only the copy. Hashes now: E6 `127d0286…d471e`
+      (6,702 bytes, mtime 2026-12-13 21:45:38, E6's own last write), F20 `821afa27…b1fa` (7,005 bytes).
+    - **The diff is one code line:** `realclick`'s restore flags go from `0x0001|0x0002|0x0040` to `0x0001|0x0002|0x0010`. That removes
+      `SWP_SHOWWINDOW` **and adds `SWP_NOACTIVATE`**; F20's record named only the first.
+    - No earlier evidence was modified: no write to the E6 path in F2's or F20's session, and its mtime predates both. No retained
+      inventory or Git history ever recorded either hash.
+    - **Classification:**
+      - Which helper each run used, and where the change lives: **PROVEN**.
+      - That the E6 file is byte-identical to what F2 ran: **PARTIALLY ESTABLISHED** (mtime and session records, no hash taken at the
+        time).
+      - The anomaly's cause: **UNRESOLVED** (F20 changed two flags).
+    - Source: this project's own Claude Code session transcripts, read only; no other user directory was searched. F20's audio results
+      keep their accepted limits; no Windows Kokoro exception is granted.
+  - **D3. Owner listening.** `files/dev-work/p04f20/out/TTS-Audiobook-Outputs/TTS-Audiobook-1/Second Story-Kokoro Female (Default) -
+    Heart (en-US).mp3` is present: 107,564 bytes, `e7d107fe…e245`, equal to F20's record. It was not played. `listen-kokoro` stays the
+    owner's and outstanding.
+  - **Historical FAILs kept:** `e9a7` (Windows), `23fb` (macOS; replay 260 of 267), F21's focused `7c19`, and the restricted
+    `tts.kokoro-local` journey's FAILs.
+  - **Candidates.** The `e7d05d0` pair is unchanged: Windows `6efbe6c8…1ad5` and macOS `4196d74f…586a`, 187 members each; manifest
+    `2e0c72ab…6d88`, recording commit `e7d05d0` and tree `3492a644…108b`. Since `e7d05d0`, only these documents, the two policy files and
+    the one verification test have changed; no packaged input.
+  - **Preservation.** Before and after content hashes: `src/`, `tests/`, the gate (outputs excluded), env manifests, locks and proof
+    records, config, releases, `dist/`, 7,281 earlier evidence files and the 580 owner-local untracked files. Size and time: `env/`
+    (116,049) and runtime data (43,985). The result is in `p04f23/preflight/E-comparison.txt` and the commit message. The owner's 18
+    deletions and the `.gitignore` change were kept. Expected additions only: `dc5d`, the quick run's folder and `p04f23/`.
+  - **Still owed:**
+    - The proposed maintained macOS linked-root regression test.
+    - D11c's disposition (seven features, 17 entries).
+    - The Windows Kokoro exception decision and F20's qualifications.
+    - The macOS GUI driver's admitted execution.
+    - Owner listening (`listen-kokoro`) and visual review.
+    - Canonical changed verification (NOT RUN).
+    - The historical routing gaps; E2 if requested.
+    - The final full gates on both platforms at one final source.
+    - Carried, uncorrected: `GATE.md`'s "two tests" for the one-node process-creation-time rule, and ACT72-076's older `evidence`
+      wording.
+  - **Gate.** One canonical quick run follows on the final tree, documents included. Its id and result are in the commit message and
+    `p04f23/quick/`. No full, changed, component or real-engine run.
+  - **Recommendation (not a decision).** The smallest next closeout assignment is on HOME-MacOS: add and natively verify the proposed
+    linked-root regression test, with planning's authority. In parallel, the owner decides the Windows Kokoro exception, D11c's
+    disposition and listening. Then come the final full gates on both platforms at one final source.
+  - **Evidence (ignored):** `files/dev-work/p04f23/` (`README.md` lists it).
+  - **Next action:** STOP for independent planning review of P04-F23.
 - **v0.9.0 P04-F22 (macOS D11c: one bounded exploratory byte comparison of the continuous and the seeking route) — 2026-12-15,
   Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent planning review. Verdict: EXPLORATORY PASS, for
   one small book on one toolchain. Accepted progress unchanged: overall 40%, P04 83.3%; P04-F is not accepted; P05 is not started.**
