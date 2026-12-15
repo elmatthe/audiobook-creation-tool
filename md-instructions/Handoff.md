@@ -6,6 +6,84 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F25 (native macOS close-during-work qualification at the current P04 source; read-only full-gate readiness) — 2026-12-15,
+  Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent planning review. Verdict: the named qualification is
+  PASS; the macOS full plan is COMPLETE; the macOS full gate is NOT RUN. Accepted progress unchanged: overall 40%, P04 83.3%; F25 and P04-F
+  are not accepted; P05 is not started.** These two documents only. No production code, test, evaluator, policy, coverage mapping, router,
+  packaged input or environment changed. Everything below is agent-run and not independently reviewed.
+  - **Recorded from planning.** P04-F24 is **ACCEPTED WITH QUALIFICATIONS**: one portable linked-root test and one additive
+    `ACT.TTS.CLEANUP` mapping; focused `7a3c` PASS (85 passed, 34 approved skips); quick `9f9e` PASS. The test's native Windows run stays NOT
+    RUN. The 267 of 267 (`e9a7`) and 260 of 267 (`23fb`) replays belong to the F23 mapping and neither run holds the new node; no
+    retrospective credit. The eight component PASSes stay accepted with stale digests; none was rerun here. ACT72-076 stays open.
+  - **A. Start and readiness.** `3f39695a30c5cfee9404a4a86fa77b63e6d1072f`, tree `a29445a6eda696c5b44b6d5e253a56b20d9b20d9`, equal to the
+    remote. macOS 27.0.1 arm64, `env/.venv/bin/python` (CPython 3.12.15), uv 0.13.10. FFmpeg and FFprobe: Martin Riedl 9.0.1 arm64,
+    `393e4c39…1611` and `7abc49fb…71bc`, the recorded proof's and F22's; production's own `pinned_pair` and `prove_pair` accept the pair.
+    Read-only checks; nothing was installed, repaired or renewed. Desktop: logged-in Aqua session, no keyboard or mouse input for 7.8 hours,
+    no ACT, FFmpeg, pytest or gate process, the desktop lease free.
+  - **B. Plan.** COMPLETE: effects `native-desktop` and `real-app-launch`; no network, withheld item, obligation or gap. The committed
+    contract is 7 nodes, 7 runs and 11 checks (7 nodes, the session check, 3 containment checks), as in `a6b2`.
+  - **C. `2026-12-15_141633_qualification_9104` PASS**, 62 s, run once with the documented command; read back current `exact` before these
+    documents were written. All 7 nodes and all 11 checks passed. It is this scenario's first run since P04-D moved the tests.
+
+    | Arm | Result | App exit | Close to exit | FFmpeg seen | Left running |
+    |---|---|---|---|---|---|
+    | Converter, red button's command | PASS | 0 | 1.19 s | 1 | none |
+    | Converter, forced collection | PASS | 0 | 1.13 s | 1 | none |
+    | Maker, red button's command | PASS | 0 | 1.14 s | 4 | none |
+    | Maker, forced collection | PASS | 0 | 1.12 s | 4 | none |
+    | Converter, Quit from macOS | PASS | 0 | 1.29 s | 1 | none |
+    | Maker, Quit from macOS | PASS | 0 | 1.21 s | 4 | none |
+    | Control: stops and containment bypassed | PASS | 0 | 0.09 s | 4 | 1, as designed |
+
+    - **Shutdown.** In every arm the application's own close handler ran, `main()` returned 0, no dialog appeared and standard error was empty.
+      In both forced arms one full collection ran on the worker with no Tk call from it.
+    - **Processes.** The six real arms left nothing. The control's FFmpeg outlived the application as a child of `launchd`, the observer found
+      it, and the test ended it. Checked again afterwards by id and start time: none of the 19 FFmpeg processes or 7 applications runs.
+    - **Outputs.** Nothing was published under a final name in any arm, and the six real arms left no temporary file; the control left three in
+      its disposable folder. The owner's default output tree (0 files), settings and logs are unchanged; no Finder window opened. The scenario
+      does not hash its synthetic inputs, so no claim is made about them.
+    - **Against `a6b2`** (`205d204`, 2026-12-12; now stale): the same 11 checks after the path move, the same outcome in every arm, 42 evidence
+      files at the same paths, each application's exit within 0.09 s of the earlier one.
+    - **What it is not.** Not a person's click, not a full-gate PASS, and no D11c or other coverage credit.
+  - **D. Final macOS full-gate readiness (plan only; the full gate was NOT RUN).** `--mode full --platform macos --plan`: **COMPLETE**, the whole
+    `tests` partition, 4 static checks, 56 journeys, 0 withheld, 0 gaps, 4 obligations. A COMPLETE plan is not a result.
+    - **Journeys.** 49 apply on macOS; 7 are not applicable (6 Windows input-harness controls, 1 Windows path-limit journey). No applicable one
+      is pending a later phase or needs manual evidence.
+    - **Tests.** A direct collection, outside the gate, finds 16,189 in 319 modules; the one module without tests is the policy's. The committed
+      inventory has 0 problems against it.
+    - **The relocated GUI driver** `tests/support/macos_gui_driver.py` **is NOT RUN at its new path.** The full gate reaches it through its
+      pytest stage, which alone is granted the effects: each granted test issues the registered driver a one-time admission. Its consumers are the
+      13 P1B window-containment nodes and 6 of the 12 real-Kokoro nodes. Both modules' 25 nodes passed in `23fb`, at the old path and on older source. No retained
+      component run executed them. **`9104` does not discharge this**: that scenario starts the application itself and never uses the driver.
+    - **A full run would not notice the driver through coverage.** `coverage.json` names neither the driver nor its P1B module. Its outcome shows
+      only in the `pytest` check.
+    - **F24's node** is in the partition, named by no skip rule, and required: without its pass `ACT.TTS.CLEANUP` is unsatisfied.
+    - **A full run at this source cannot PASS.** In the gate's own evaluator, with every other node and applicable journey assumed to pass
+      (synthetic, in memory), coverage reaches 260 of 267. The seven missing features are exactly D11c's: `ACT.CONVERTER.CORRUPT`, `PRIMING`,
+      `SAFE-PUBLISH`, `CANCEL`, `PAUSE`, `RETRY` and `SCALING`. With the 17 D11c nodes also passing it would be 267.
+    - **Four scenarios stay separate obligations** that a full run lists and does not run. `macos-close-during-work` is now current.
+      `macos-native-dialogs` (`60f8`), `macos-kx10` (`14aa`) and `macos-visual` (`10a2`) last passed on `205d204` and read stale on source, test
+      and policy digests.
+    - **Never executed here since the move.** Of the 16,189 nodes, 3,766 (106 modules) are in none of the five macOS component PASSes, `7a3c` or
+      `9104`. Only the full gate selects them all, so it may still show new failures.
+    - **Other facts.** `23fb`'s one failed test, the Cover import-cancel race, was corrected in R5-B (`8ef0d01`). Kokoro's environment, its 11
+      pinned files and its spaCy model read ready; the pinned bootstrap archives are present; 510 GiB free.
+    - **Currency.** `9104` exact and `7a3c` docs-only at `3f39695`; the five component PASSes stale on test and policy digests only; `23fb` stale,
+      FAIL.
+  - **Preservation.** Compared by content after the qualification: `env/` (113,907 files), runtime data (40,529), `files/bin`, config, releases,
+    `dist/`, 1,355 earlier evidence files, the 201 earlier gate outputs, 2,323 owner-local files and all 727 tracked files present:
+    identical; the nine owner deletions kept; only `9104` was added. The two older abandoned scratch folders are untouched. The `e7d05d0` pair is
+    unchanged: Windows `6efbe6c8…1ad5`, macOS `4196d74f…586a`, manifest `e25d9a23…eb94`. The final comparison is in `p04f25/preflight/`.
+  - **Still owed:** D11c's disposition; F24's node on Windows; the driver's admitted execution; the three stale macOS scenarios at the final
+    source; the restricted Windows Kokoro journey and its exception decision; ACT72-082's extracted-copy check; owner listening (`listen-kokoro`)
+    and visual review; canonical changed verification (NOT RUN); the historical changed-routing gaps; E2 (unclassified); the final full gates on
+    both platforms at one final source.
+  - **Proposed next, for planning:** the owner's D11c decision, before any macOS full run. Until it is settled a full run can only end FAIL on
+    coverage, and any policy or mapping change that follows it would make an earlier full run stale.
+  - **Gate.** One canonical quick run follows on the final tree, documents included; its id and result are in the commit message and
+    `p04f25/quick/`. No full, changed, component or other native run.
+  - **Evidence (ignored):** `files/dev-work/p04f25/` (`README.md` lists it) and `outputs/2026-12-15_141633_qualification_9104/`.
+  - **Next action:** STOP for independent planning review of P04-F25.
 - **v0.9.0 P04-F24 (one maintained regression test of the linked work-area root's refusal, mapped and passed natively on macOS) —
   2026-12-15, Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent planning review. Verdict: PASS on
   macOS; the new test's Windows run is NOT RUN. Accepted progress unchanged: overall 40%, P04 83.3%; F24 and P04-F are not accepted; P05
@@ -6429,6 +6507,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P04-F25 (2026-12-15):** D11c's disposition now decides whether the final macOS full gate can pass. Its plan is COMPLETE, but coverage can reach only 260 of 267 while the seven D11c features are owed. The choices are F22's: complete native Darwin qualification, a separately approved product-scope disposition, or leaving D11c open. Planning accepted F24 with qualifications. Still undecided: the Windows Kokoro exception; still the owner's: `listen-kokoro` and visual review.
 - **v0.9.0 P04-F24 (2026-12-15):** nothing new to decide. The maintained linked-root refusal test exists and passes on macOS; its Windows run is owed. Planning accepted F23 with qualifications. Still undecided: D11c's disposition and the Windows Kokoro exception; still the owner's: `listen-kokoro` and visual review.
 - **v0.9.0 P04-F22 (2026-12-15):** the D11c exploratory comparison ran once: EXPLORATORY PASS (six of six chapters byte-identical on one small book with the owned Riedl 9.0.1 pair). It qualifies nothing; the 17 D11c entries and seven features stay owed. To decide: complete native Darwin qualification, a separately approved product-scope disposition, or leaving D11c open. Planning accepted F21 (with qualifications) and F21-R1. Still undecided: the Windows Kokoro exception.
 - **v0.9.0 P04-F21/F21-R1 (2026-12-15):** D11b Option A is reconciled in the verification policy (a replay of `23fb` reads 260 of 267; not a gate result); ACT72-076 stays open as an accepted limitation. Planning reviews F21 and F21-R1. Still undecided: the Windows Kokoro exception. D11c Option B is decided and not yet executed; its seven features stay owed.

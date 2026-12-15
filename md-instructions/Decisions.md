@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-15 — v0.9.0 P04-F25: P04-F24 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); native `macos-close-during-work` `9104` PASS at `3f39695` (7 nodes, 11 checks), its first run since the test relocation; it does not discharge the relocated GUI driver, whose admitted execution stays NOT RUN and owed to the macOS full gate; the macOS full plan is COMPLETE, yet a full run cannot PASS while D11c's seven features are owed (260 of 267 at best); D11c, D11b Option A and ACT72-076 unchanged
 - 2026-12-15 — v0.9.0 P04-F24: P04-F23 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the linked work-area root's refusal, required on both platforms, now has one maintained test with no platform marker, mapped additively to `ACT.TTS.CLEANUP` (3,743 -> 3,744 items; ids and required flags unchanged); macOS focused `7a3c` PASS (85 passed, 34 approved skips); its Windows run is owed; D11b Option A, ACT72-076 and D11c unchanged
 - 2026-12-15 — v0.9.0 P04-F23: P04-F22 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); F21/F21-R1's policy and test contract confirmed natively on Windows: Windows applicability identical before and after (3,738 items, all 20 mapped D11b entries applicable), `e9a7` replay 267 of 267 under both policies (FAIL unchanged), focused `dc5d` PASS (397 passed, 0 skipped, `exact`), the four Windows component PASSes now `stale ['test_digest', 'policy_digest']` only, no rerun owed for this change; F20's helper change lived only in F20's own copy of P04-E6's `window.py` (it also added `SWP_NOACTIVATE`); the first-Start anomaly's cause stays unresolved
 - 2026-12-15 — v0.9.0 P04-F22: P04-F21 ACCEPTED WITH QUALIFICATIONS, P04-F21-R1 ACCEPTED (overall 40%, P04 83.3%); macOS D11c Option B executed once: EXPLORATORY PASS (one 17.8 s AAC-LC book, genuine continuous and seeking routes on the owned Riedl 9.0.1 pair, six of six MP3s byte-identical); not a build qualification, no coverage credit: the pair stays out of `QUALIFIED_BUILDS`, production keeps seeking on macOS, all 17 D11c entries and seven features stay owed; the disposition of D11c is still open
@@ -196,6 +197,33 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-15 — v0.9.0 P04-F25 macOS close-during-work qualified at the P04 source; the full gate's readiness read, not run; P04-F24 accepted with qualifications
+
+**Decision.**
+1. **Recorded from planning.** P04-F24 ACCEPTED WITH QUALIFICATIONS: the linked-root test and its one mapping stand, its Windows run is owed,
+   and no historical run gets credit for it. The eight component PASSes stay accepted with stale digests. Overall 40%, P04 83.3%; P04-F in
+   progress; P05 not started.
+2. **The named qualification is satisfied at `3f39695`.** `2026-12-15_141633_qualification_9104` PASS: 7 nodes, 11 checks, one run of the
+   unchanged scenario. `a6b2` stays a PASS for its own older source.
+3. **Two obligations, kept apart.** The scenario starts the application itself and never uses `tests/support/macos_gui_driver.py`. That driver's
+   admitted execution (13 window-containment nodes and 6 real-Kokoro nodes) is NOT RUN at its new path. The full gate's pytest stage stays its
+   intended route; no other route was added.
+4. **A COMPLETE plan is not a result, and not a forecast of PASS.** The macOS full plan has no gap and withholds nothing. Its coverage check
+   still requires the seven features whose nodes D11c defers.
+
+**Why.** The gate's own evaluator, given a pass for everything a macOS full run can execute, satisfies 260 of 267. The seven missing are exactly
+D11c's. No run, however clean, can change that; only D11c's disposition can.
+
+**Consequences.**
+- Proposed order, for planning: the owner's D11c decision, then one final source, then the macOS full gate and the three stale macOS scenarios
+  (`macos-native-dialogs`, `macos-kx10`, `macos-visual`) on it. Nothing about D11c is decided here.
+- 3,766 of 16,189 collected nodes are in none of the macOS runs retained for the relocated suite that were read here, so the full gate may still
+  find failures.
+- No source, test, policy, mapping or digest record changed, and no coverage credit was granted.
+
+Evidence: Handoff, P04-F25; `files/dev-work/p04f25/`. Signed: planning for decision 1; Claude Code for the rest (agent-run, not
+independently reviewed).
 
 ## 2026-12-15 — v0.9.0 P04-F24 the linked work-area root's refusal gets one maintained test on both platforms; P04-F23 accepted with qualifications
 
