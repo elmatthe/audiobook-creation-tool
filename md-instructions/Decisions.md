@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-15 — v0.9.0 P04-F22: P04-F21 ACCEPTED WITH QUALIFICATIONS, P04-F21-R1 ACCEPTED (overall 40%, P04 83.3%); macOS D11c Option B executed once: EXPLORATORY PASS (one 17.8 s AAC-LC book, genuine continuous and seeking routes on the owned Riedl 9.0.1 pair, six of six MP3s byte-identical); not a build qualification, no coverage credit: the pair stays out of `QUALIFIED_BUILDS`, production keeps seeking on macOS, all 17 D11c entries and seven features stay owed; the disposition of D11c is still open
 - 2026-12-15 — v0.9.0 P04-F21/F21-R1: P04-F20 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); owner decision macOS D11b Option A reconciled: the exact 36-node rule `work-area-recovery-windows-only` is platform-exclusive on macOS, an accepted limitation and no longer a deferral (supersedes R5-B1's listing of it as owed); Windows keeps every obligation, macOS every own-process and link protection; ACT72-076 stays open; D11c stays owed
 - 2026-12-15 — v0.9.0 P04-F20: P04-F19 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); owner decisions: Windows Kokoro Option B (one bounded ordinary final-source narration and an exception assessment), macOS D11b Option A (conservative limitation accepted; reconciliation later; no coverage change now), macOS D11c Option B (later bounded exploratory continuous-route qualification; not executed); the authorized narration ran once and passed every measurable journey media criterion with the journey's own oracle (decoded 5.29 s, RMS 0.0448, 160,000 bit/s, clean decode and close); 23 of 30 journey items now directly supported, 3 not supportable by ordinary evidence; the journey's FAILs stand; an exception is recommended for consideration, not granted
 - 2026-12-15 — v0.9.0 P04-F19: P04-F18 ACCEPTED (overall 40%, P04 83.3%; all eight routine component regressions passed at the provisional final source, component PASSes, not full-gate PASSes); the Windows `tts.kokoro-local` journey mapped check by check against retained evidence (30 items: 10 directly supported by F2's ordinary record at `31be7a7`, 17 partially, 3 not supportable by ordinary evidence: the sealed acceptance run, containment, the acceptance verdict); the journey's FAILs stand, no exception approved; the smallest next verification proposed (one ordinary narration at the final source measured with the journey's own oracle), not executed; the owner's Kokoro and D11b/D11c decisions still open
@@ -193,6 +194,31 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-15 — v0.9.0 P04-F22 macOS D11c exploratory comparison executed once; D11c stays owed; P04-F21 and F21-R1 accepted
+
+**Decision.**
+1. **Recorded from planning.** P04-F21 ACCEPTED WITH QUALIFICATIONS; P04-F21-R1 ACCEPTED. Overall 40%, P04 83.3%; P04-F in progress; P05
+   not started. ACT72-076 stays open; the macOS linked-root requirement stands and its test stays proposed; HOME-PC's confirmation of
+   F21's policy and test change is NOT RUN; `23fb` stays FAIL (replay 260 of 267).
+2. **D11c Option B (the owner's earlier choice) is executed: EXPLORATORY PASS.** One synthetic book, one seeking and one genuine
+   continuous conversion with the owned Riedl 9.0.1 arm64 pair: six of six MP3s byte-identical.
+3. **It changes no authority.** The pair stays out of `QUALIFIED_BUILDS` and `scaling/reference.json`; production still refuses it and
+   every macOS book still seeks. The rule `m4b-continuous-darwin-build-deferred`, its 17 nodes, the 17 mapped entries and the seven
+   features stay owed. No deferred node was run and none is credited.
+
+**Why.** F12 found byte identity of the two routes on this build unmeasured. A small measurement was worth having before anyone weighs a
+full Darwin qualification. The admission went through `qualify()`'s own `build=` test seam, inside an ignored harness, only for this exact
+pair, and was undone automatically, so nothing could leak into the application, the tests or the gate.
+
+**Consequences.**
+- Nothing measured says the Riedl build is unsuitable, for this one stream shape and metadata mode. Other shapes and modes, rounding ties,
+  damage, Cancel, pause, retry, publication cases and scaling are not shown.
+- D11c's disposition is open: complete native Darwin qualification, a separately approved product-scope disposition, or leaving it open.
+  This entry chooses none of them, and adopts no permanent seeking-only policy.
+
+Evidence: Handoff, P04-F22; `files/dev-work/p04f22/`. Signed: planning for decision 1, the owner for choosing Option B; Claude Code for the
+rest (agent-run, not independently reviewed).
 
 ## 2026-12-15 — v0.9.0 P04-F21 and F21-R1 macOS D11b reconciled as an owner-approved platform limitation; P04-F20 accepted with qualifications
 

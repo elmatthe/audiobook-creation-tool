@@ -6,6 +6,67 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F22 (macOS D11c: one bounded exploratory byte comparison of the continuous and the seeking route) — 2026-12-15,
+  Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent planning review. Verdict: EXPLORATORY PASS, for
+  one small book on one toolchain. Accepted progress unchanged: overall 40%, P04 83.3%; P04-F is not accepted; P05 is not started.**
+  Documents only in Git: no production code, test, evaluator, policy, coverage, reference build, packaged input or environment changed.
+  This is exploratory engineering evidence. It is not a build qualification, not a run of any deferred node, not a scaling or speed
+  result, and it earns no coverage credit. Everything below is agent-run and not independently reviewed.
+  - **Recorded from planning.** P04-F21 is **ACCEPTED WITH QUALIFICATIONS** and P04-F21-R1 is **ACCEPTED**. D11b Option A is reconciled as
+    an accepted conservative limitation; ACT72-076 stays open; no cross-process recovery was added; the macOS linked-root safety
+    requirement still applies and its maintained regression test stays proposed, as separate closeout work. `23fb` stays FAIL; its
+    reconciled replay is 260 of 267, not a full-gate PASS. HOME-PC's confirmation of F21's policy and test change: **NOT RUN**.
+  - **Start.** `3ec7fa5` (`3ec7fa58d7b6f4240db1af5685a0a4df93c82786`, tree `14edcd40…72dec`), equal to the remote; protected refs matched.
+    macOS 27.0.1 arm64; `env/.venv/bin/python` (CPython 3.12.15); uv 0.13.10.
+  - **Toolchain.** The owned Martin Riedl 9.0.1 arm64 pair in `files/bin/ffmpeg/9.0.1/bin`: full SHA-256 `393e4c39…1a1611` (FFmpeg) and
+    `7abc49fb…2271bc` (FFprobe), equal to F12's figures and `portable.py`; fingerprints `e6aa4f98…1597a` and `0d8e15ff…34caa`. It is not
+    in `QUALIFIED_BUILDS`. Production refused it before and after: "FFmpeg build e6aa4f98402b/0d8e15ffcfb2 is not qualified for this
+    route".
+  - **Harness (ignored, isolated).** `p04f22/tools/exploratory_harness.py`, outside `tests/`, under the suite's own `conftest.py` guards.
+    It imports the maintained recipe, panel fixture and child recorder unchanged, and uses neither `books` nor
+    `require_qualified_build()`. One intervention, in the continuous arm only and undone automatically: the size threshold at -inf (the
+    maintained tests' own override) and `qualify(build=…)` with an exploratory admission. That admission lets through only this exact
+    pair, by path, full digest and fingerprint, and only while production still refuses it. Static checks, packet scan, decoder and
+    encoders were production's. Criteria were written before the run. One run, no repeat.
+  - **Book.** `make_book`, "NoCover": 218,810 bytes, `fdeae6cf…ad4971`, 17.8 s, AAC-LC, `fltp`, 44,100 Hz stereo, time base 1/44100,
+    start 0, padding 1,024, 784,980 samples declared and decoded; chapters of 3,100, 2,950, 3,333, 2,001, 3,517 and 2,899 ms.
+  - **Controls.** Unchanged production keeps it seeking (too little to gain). With only the threshold lowered the real build check
+    refuses, with no packet scan. With the admission, a whole-book output, HE-AAC facts, a sample count off by one (refused by the real
+    scan) and a wrong executable digest are still refused.
+  - **Seeking arm (nothing overridden).** Six native `-ss` FFmpeg encoders, no decoder, no route in the plan; SUCCEEDED in 0.77 s.
+  - **Continuous arm.** Decision "decoded once"; the plan held `ContinuousRoute(44100, 2, 784980)`. One real packet scan (768 packets),
+    one decoder (exit 0, all 784,980 samples), six `pipe:0` encoders, no `-ss` child; SUCCEEDED in 0.81 s. Each chapter's fed PCM equalled
+    the same slice of a separate full decode.
+  - **Result.** Six of six MP3s identical byte for byte, also by `cmp` and `diff -r` outside the harness; same names, nothing extra. All
+    12 decode completely without error (mp3, 44,100 Hz, stereo). All 14 recorded children ran the verified image, exited 0 and were
+    reaped. The book is unchanged.
+
+    | Chapter file | Bytes | SHA-256 (both routes) |
+    |---|---|---|
+    | `01 - Opening_ The Road.mp3` | 69,363 | `2d634397…925b62` |
+    | `02 - Café Night.mp3` | 66,654 | `f6b283d2…614121` |
+    | `03 - Letters - Rain.mp3` | 74,993 | `86c10634…e0895e` |
+    | `04 - Chapter 4.mp3` | 45,851 | `d20906cf…fe9b7f` |
+    | `05 - Interlude.mp3` | 78,956 | `c18b0450…44a830` |
+    | `06 - Return.mp3` | 65,281 | `f0baa1e9…4e106f` |
+
+  - **Limits.** Not shown: other stream shapes, covers, the other metadata modes, half-sample ties (these cuts all meet exactly, so no
+    overlap or gap arose), damaged audio, Cancel, pause, retry, occupied destinations, long books, speed. The worker ran inside the test
+    fixture, not the launched app, so the app's macOS child containment was not active and the scan took its uncontained path. The child
+    recorder sees `sp.popen` only, so the panel's own short ffprobe probes and duration checks are not in its list.
+  - **D11c stays owed, unchanged:** rule `m4b-continuous-darwin-build-deferred`, 17 nodes, 17 entries over 16 mapped nodes, seven features
+    (`ACT.CONVERTER.CORRUPT`, `PRIMING`, `SAFE-PUBLISH`, `CANCEL`, `PAUSE`, `RETRY`, `SCALING`). On macOS every book still seeks.
+  - **Preservation (by content, after the run).** 727 tracked files, `env/` (113,907), runtime data (40,529), the FFmpeg pair, releases,
+    `dist/`, 1,243 earlier evidence files, 198 gate outputs and 2,323 owner-local files: identical. Candidates and manifest unchanged
+    (source still `e7d05d0`). The run took 7 s and at most 1.6 MB; its pytest scratch was removed.
+  - **Recommendation (not a decision).** Smallest next step: planning and the owner choose between (1) complete native Darwin
+    qualification, (2) a separately approved product-scope disposition, and (3) leaving D11c open. This result removes one reason to
+    expect (1) to fail; it does not shorten it, since it still needs the 17 nodes and a Darwin scaling harness (F12). Until then (3) holds.
+  - **Still owed:** as listed under P04-F21, except that the D11c exploratory comparison is now done.
+  - **Gate.** One canonical quick run follows on the final tree, documents included; its id and result are in the commit message and
+    `p04f22/quick/`. No full, changed, component or deferred real-media run.
+  - **Evidence (ignored):** `files/dev-work/p04f22/` (`README.md` lists it).
+  - **Next action:** STOP for independent planning review of P04-F22.
 - **v0.9.0 P04-F21 and F21-R1 (macOS D11b reconciled as an owner-approved platform limitation; its test contract corrected) —
   2026-12-15, Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent planning review. Accepted progress
   unchanged: overall 40%, P04 83.3%; F21, F21-R1 and P04-F are not accepted; P05 is not started.** Verification policy, contract
@@ -6168,6 +6229,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P04-F22 (2026-12-15):** the D11c exploratory comparison ran once: EXPLORATORY PASS (six of six chapters byte-identical on one small book with the owned Riedl 9.0.1 pair). It qualifies nothing; the 17 D11c entries and seven features stay owed. To decide: complete native Darwin qualification, a separately approved product-scope disposition, or leaving D11c open. Planning accepted F21 (with qualifications) and F21-R1. Still undecided: the Windows Kokoro exception.
 - **v0.9.0 P04-F21/F21-R1 (2026-12-15):** D11b Option A is reconciled in the verification policy (a replay of `23fb` reads 260 of 267; not a gate result); ACT72-076 stays open as an accepted limitation. Planning reviews F21 and F21-R1. Still undecided: the Windows Kokoro exception. D11c Option B is decided and not yet executed; its seven features stay owed.
 - **v0.9.0 P04-F20 (2026-12-15):** the owner decided: Windows Kokoro **Option B** (one bounded ordinary final-source narration and an exception assessment: done in F20; 23 of the 30 journey items now directly supported, 3 not supportable by ordinary evidence; final exception acceptance is planning's review, nothing granted); macOS D11b **Option A** (the conservative limitation accepted; the precise requirement and coverage reconciliation is a later planning assignment; the nine features stay unsatisfied until then); macOS D11c **Option B** (a later bounded exploratory continuous-route qualification with existing owned FFmpeg tooling; not executed). Still the owner's: the `listen-kokoro` verdict on `files/dev-work/p04f20/out/…/Second Story-Kokoro Female (Default) - Heart (en-US).mp3`, and owner visual review.
 - **v0.9.0 P04-F19 (2026-12-15):** planning ACCEPTED P04-F18; all eight routine component regressions have passed. The Windows `tts.kokoro-local` check-level mapping is recorded (30 items: 10 directly supported by F2's retained ordinary record, 17 partially, 3 not supportable by ordinary evidence: the sealed acceptance run, containment and the acceptance verdict). No exception is approved. Still waiting on the owner: the Windows Kokoro disposition (F11) and the macOS D11b/D11c decisions (F12) below; the proposed next verification (Execution Snapshot, P04-F19 C) waits on the first.
