@@ -6,6 +6,210 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F11 (bounded Windows Kokoro engine-lock investigation and disposition) — 2026-12-14, Claude Code on
+  HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent planning review and an owner decision. Accepted
+  progress unchanged: overall 40%, P04 83.3%; P04-F is not accepted; P05 is not started. Documents only, investigation
+  only: no code, test, helper, manifest, lock, environment, permission, policy, inventory or historical verdict changed,
+  and nothing proposed below is implemented or authorized.** Started at `b003994`
+  (`b00399493f5ecc0f2fe832b6d2a2d4dc5c8e3f9a`, tree `142ba4db019c08c53ab7a193a90fefab60adf7aa`), reached by a
+  fast-forward from `7b2991b`; local and remote agreed. Everything below is agent-run and not independently reviewed.
+  - **Investigation verdict: QUALIFIED PASS.** This judges the investigation, not the journey: the journey's historical
+    verdicts stay FAIL and final Windows verification is not declared ready. Qualifications: the operating-system
+    mechanism is inferred from retained records and was not probed again (as assigned); the alternative evidence named
+    below is not yet mapped and reviewed as equivalent; `quick` was not run on this commit.
+  - **Planning's decisions (recorded from the assignment).** P04-F10 is ACCEPTED. P04-F8 and P04-F9 remain accepted with
+    qualifications. The Windows Tk start-up correction and the macOS test teardown correction are complete at their
+    assigned verification scope. No further standalone Tk investigation is authorized.
+  - **A. Preflight.** The canonical HOME-PC checkout (the `AGENTS.md` §10 path; the Kokoro ownership record names this
+    root). `feature/p04-bc-candidate` fast-forwarded from `7b2991b` to `b003994`: three commits that touch `Handoff.md`,
+    `Decisions.md` and `tests/app/test_macos_p1b_platform.py`, none of them owner-local. The full tree id was confirmed.
+    The five protected remote refs matched.
+    - Owner-local state, snapshotted and untouched by the fast-forward: 23 status lines (the modified `.gitignore`, 18
+      deletions under `files/plans/` and `files/release-history/`, four untracked paths).
+    - Environments, read without launching anything: `env/.venv` and `env/.venv-engines/kokoro` on the managed CPython
+      3.12.15, uv 0.13.10. `files/runtime-data/kokoro/environment.json` (written 2026-12-06 21:51:31) names
+      `env/.venv-engines/kokoro` under this root.
+    - Processes: the owner's v0.8.2 application is running from its own folder (two `python.exe`, started 2026-12-13
+      12:46) and was left alone. No gate or pytest process. 162 GiB free.
+  - **B. Retained evidence (nothing rerun, nothing relabelled).**
+    - **What the journey is.** `tts.kokoro-local` (`files/dev-work/verification-gate/journeys/tts.py`; tier `journey`,
+      layers `native` and `media`): "Real speech from the real local engine, from a real click on Start: one bounded
+      sample where Kokoro is installed, and not a local-engine qualification". It is applicable only when the candidate
+      itself could synthesize (Revision 50; `GATE.md`). `coverage.json` lists it under the `journeys` of
+      `ACT.TTS.ENGINE.KOKORO` (release-required, Windows). That feature's `verification.all_of` holds 24 behaviour tests
+      and one owner listening check; the journey is not one of the 25. Its verdict is an acceptance-stage verdict, and
+      `verify.py` judges coverage satisfaction only in a run whose acceptance passed.
+    - **What did not complete.** After the click on Start, the application's Kokoro worker could not take its
+      runtime-use lock and the application refused the file. `e9a7`'s application log
+      (`outputs/2026-12-12_162518_full_e9a7/acceptance/tts.kokoro-local/app-applog-session_2026-12-12_163051.log`):
+      `Second Story.txt could not be converted. EngineBusy: whether the Kokoro voice engine is in use could not be
+      checked (Permission denied); nothing was changed.` The journey's record: `the run ended` found
+      `COMPLETED_WITH_FAILURES`, `one MP3` found 0. The journey's next line then indexes the empty output list, so the
+      reports' headline reason is `IndexError: list index out of range`. That is a secondary effect; the cause is in the
+      application log. 5.344 s, teardown forced, no survivors.
+    - **Consistency.** Every record of the journey retained unpacked in this checkout. Run folders that never reached
+      it are left out (`d0db`, and the NOT RUN `ac5b`, `02d6`, `fac4` and `4a6e`); archived ZIPs were not opened.
+
+      | Record | Started | Seconds | Journey result |
+      |---|---|---|---|
+      | full `c8e8` | 2026-11-14 | 14.25 | PASS, 15 checks, 1 output |
+      | full `2cf1` | 2026-11-20 | 35.078 | PASS, 15 checks, 1 output |
+      | full `910a` (the v0.8.2 qualification copy) | 2026-11-22 | 0 | NOT APPLICABLE (no Kokoro model in that copy) |
+      | P01-B (`files/dev-work/p01b-app/`) | 2026-12-03 18:34 | 5.828 | FAIL |
+      | P01-C (`files/dev-work/p01c-app/`) | 2026-12-03 23:50 | 5.859 | FAIL |
+      | full `2849` | 2026-12-04 11:49 | 5.36 | FAIL |
+      | full `6a8e` | 2026-12-04 13:15 | 5.594 | FAIL |
+      | full `86f5` | 2026-12-04 18:10 | 5.578 | FAIL |
+      | full `e9a7` | 2026-12-12 16:30 | 5.344 | FAIL |
+
+      The six FAIL records carry the same reason and the same two failed checks. The Low-integrity containment dates
+      from 2026-11-07 and the worker's lock from v0.8.2 Phase 5C/5D (Decisions, 2026-11-28). No record in this table
+      shows the journey passing with the lock in place, and none shows it failing before. `c8e8` and `2cf1` failed as
+      runs for other reasons.
+    - **Currency.** `e9a7` ran at `8ef0d01`. `git diff 8ef0d01 b003994` is empty for `leases.py`, `kokoro_env.py`,
+      `local_worker.py`, `local_host.py`, `kokoro.py`, the journey and the gate's Windows adapters, so the record is not
+      stale for the code involved. The lock file is as P01-B described it: 0 bytes, created 2026-12-02 08:53:56, never
+      rewritten. Its access list (read with `icacls`, nothing changed) carries no explicit mandatory label and gives the
+      owner full control.
+    - **Ordinary operation.** Kokoro narration at normal integrity from this checkout passed at P01-B (4 files in each
+      of 9 rounds), P01-E (7.1 s, one MP3), with P02-A's driver (6.75 s) and at P04-F2 (root `.bat`, 1 ok, 0 failed,
+      6.4 s, worker from `env/.venv-engines/kokoro`, clean close). Each worker took this same lock file.
+      - *Establishes:* at the integrity level a user's application has, the worker takes the lock, narrates and exits
+        cleanly.
+      - *Does not establish:* the journey's verdict; a gate-sealed record; a contained native file dialog (the drivers
+        stood in for it, and F2's real dialog was uncontained); the final source; an extracted copy; listening.
+    - **Incomplete, differently worded or unsupported in the retained record.**
+      - P01-B's inert probe: `probe-low.txt` holds the refusal (`PermissionError [Errno 13]` on the lock's path).
+        `probe-medium.txt` is empty, so "the medium control acquires it" rests on the Handoff's P01-B text.
+      - P01-B's alternative, "the full run must start from a state where the lock is absent", is not supported by the
+        source: the worker would then have to create the file in the same folder, which has no Low label either
+        (inferred, not tested).
+      - Earlier records call the failure "environmental"; P04-F4 calls it a verification defect in which the application
+        refuses correctly. This assignment's classification is in C.
+      - Records say "Medium-labelled". The file has no explicit label and takes Windows' default.
+  - **C. Architectural assessment (read-only; no probe, no access-control experiment).**
+    - **Facts from the source at `b003994`.**
+      - Gate: `adapters/windows/app_session.py` labels only the scenario's scratch Low (`containment.label_low`), points
+        `runtime_dir`, `TEMP`, `APPDATA` and `LOCALAPPDATA` into it and starts the application born Low
+        (`containment.spawn_low`). `containment.py`: the scratch is labelled "so the application can still write there,
+        and only there". The candidate runs in place.
+      - Application: the worker takes `kokoro_env.hold_runtime_lock(REPO_ROOT)`, that is
+        `<candidate>/files/runtime-data/kokoro/engine.lock`. The path comes from the candidate's root, not from the
+        redirected runtime folder. `leases.FileLock.acquire` opens it `O_CREAT | O_RDWR`; an `OSError` there becomes
+        `Refused(…, reason=UNAVAILABLE)`; the worker reports a `lock` error and exits without loading anything; the host
+        raises `EngineBusy`; `kokoro.py` passes it on and suggests no repair.
+    - **Inference (P01-B's explanation; consistent with every fact above; not probed again):** Windows' mandatory
+      integrity control refuses the Low application's write-open of an object at the default Medium level.
+    - **Classification.**
+      - **Primary: B, a verification fixture defect.** The journey runs the candidate in place under a containment that
+        permits writing only in its Low-labelled scratch. Since Phase 5C/5D, real Kokoro synthesis requires
+        write-opening a lock inside the candidate's own folder. On Windows the journey's own arrangement cannot meet
+        the journey's expectation, and its applicability probe ("the candidate could synthesize") does not see that.
+      - **Contributing: D, expected security-boundary behaviour, twice.** Windows refuses the write as the containment
+        intends. The application refuses a worker whose lock cannot be checked, as the Phase 5D lock contract intends:
+        fail-closed, nothing changed, an accurate sentence.
+      - **Contributing: C.** Low integrity is not a documented way to run the application (`README.md`: no administrator
+        rights are needed; nothing describes a restricted launch).
+      - **Not A.** No retained evidence shows a defect in a supported scenario.
+      - **Not E** for the classification. What stays inferred is the operating-system mechanism alone.
+    - **Confidence.** High that the failure is deterministic, confined to the contained journey and a designed refusal
+      (six identical records, the application's own log, unchanged source). Medium to high for the operating-system
+      mechanism (one retained probe line, the file's access list, the passing normal-integrity runs).
+    - **Expectation against design.** The expectation "the contained, in-place journey ends `SUCCEEDED` with real Kokoro
+      speech on Windows" has not matched the documented design since the worker began taking the lock. It needs
+      planning's review. It is not an agent's to change.
+  - **D. Recommended disposition (a recommendation only; nothing here is authorized).**
+    - **Product impact:** none established. **Application correction:** not necessary.
+    - **Verification impact:** on HOME-PC the journey fails every full run's acceptance, so no Windows full gate can
+      PASS, and the gate then does not judge coverage satisfaction. Among the records in B, the gate's last passing
+      real-engine journey on Windows is `2cf1`'s.
+    - **Invariants to keep.**
+      1. A worker never runs without its engine's runtime-use lock; a lock that cannot be checked is a refusal
+         (Decisions 2026-11-28: Phase 5D item 1, Phase 5C item 6).
+      2. The lock stays with the environment it protects: one file for the worker, a build, a repair and an install.
+      3. The journeys' application is born Low and only run scratch is labelled Low (Decisions index, 2026-11-07).
+      4. Owner-local runtime state is not relabelled, deleted or worked around (P01-E).
+      5. No verdict is relabelled, the journey is not silently dropped, and Revision 50's applicability rule stands.
+      6. No verification infrastructure is built without the owner's approval of that scope, and no environment is
+         duplicated (`AGENTS.md` §4, §10).
+    - **Dispositions compared.**
+
+      | # | Disposition | Protections | Cost | Evidence it gives |
+      |---|---|---|---|---|
+      | 1 | Keep the journey and its FAIL. Accept one normal-integrity Kokoro narration at the final source as the application evidence, under a recorded release exception | both intact | none in code; one bounded narration | application behaviour, outside the gate. Windows acceptance stays FAIL; coverage is judged only by the replay method of the P04-B/C records (`e9a7`: 267 of 267) |
+      | 2 | The gate labels the candidate's lock file or its folder Low | changes a mandatory label on owner-local runtime state; departs from "and only there"; persists or needs restoring | small code, a permission change, review | the journey could pass (untested) |
+      | 3 | The gate starts this journey's application at normal integrity | removes the dialog-history containment from a journey that opens a real file dialog | small | the journey could pass (untested) |
+      | 4 | The gate runs the journey in a self-contained copy inside Low scratch, with its own Kokoro environment | both intact | duplicates an engine environment and model; substantial gate work | closest to the original contract |
+      | 5 | Production: move the lock, or open it differently | changes the lock contract for a test environment; moving it breaks invariant 2 | production change and review | unknown (untested) |
+      | 6 | Policy: NOT APPLICABLE on Windows where the contained application cannot reach the lock | both intact | a policy and probe change | none from the gate. Acceptance could pass and coverage be judged. An explicit weakening of the journey |
+
+    - **Recommendation: disposition 1**, with planning's separate review of the journey's Windows expectation (whether
+      it stays a recorded FAIL, or 4 or 6 is scheduled later). It is the smallest disposition, changes no protection and
+      no code, follows `AGENTS.md` §4, §6 and §8, and agrees with P04-F4's recommendation. Dispositions 2, 3 and 5 are
+      not recommended.
+    - **The alternative evidence is not yet equivalent evidence.** Preliminary mapping (agent-made, not reviewed):
+
+      | Journey check | Normal-integrity narration (P01-E's driver, P04-F2) |
+      |---|---|
+      | A real click on Start | F2: real pointer clicks. P01-E: Start's command |
+      | The file added through the panel's native dialog, contained | the dialog stood in for (P01-E), or real and uncontained (F2) |
+      | The engine line says Kokoro; the run ends `SUCCEEDED`; exactly one MP3 | covered |
+      | MP3 codec and container; 3 to 30 s; RMS above 0.01; 160,000 bit/s | covered in kind; the bounds assume the journey's fixture `story-text-b` |
+      | Source unchanged; clean close; no worker left | covered |
+      | The worker takes the runtime-use lock | covered: at normal integrity nothing else can happen |
+      | A gate-sealed run identity, an acceptance verdict, pictures | **not covered** |
+
+    - **Smallest next assignment (proposed, not authorized): no separate lock assignment.** After the owner's decision,
+      fold one bounded normal-integrity Kokoro narration on HOME-PC into the already owed final-source candidate step.
+      A native local-engine synthesis check is owed before release in any case (`GATE.md`, issue ACT72-082). Proposed
+      acceptance criteria:
+      1. The journey, its applicability rule, the containment, the lock code and the skip and coverage policies are
+         byte-identical to `b003994`.
+      2. The real launcher and TTS panel at the user's ordinary integrity, from the final source, with the journey's own
+         fixture `story-text-b`; settings, logs and outputs isolated or restored; no acquisition or repair.
+      3. The run ends `SUCCEEDED` with exactly one MP3: 24 kHz mono, 160,000 bit/s, 3 to 30 s, RMS above 0.01. The
+         source hash is unchanged, the close is clean, no worker is left and the session log holds no lock refusal.
+      4. It is recorded as application evidence under the named exception, never as the journey's PASS. The Windows
+         acceptance FAIL on `tts.kokoro-local` is reported as it is.
+      5. Coverage satisfaction for that Windows run is judged by the replay method and labelled agent-run.
+      6. Planning independently reviews the mapping above before the evidence is accepted.
+    - **Owner decisions required.**
+      1. Disposition 1 (a recorded release exception for the Windows `tts.kokoro-local` journey), another disposition,
+         or the blocker left as it is.
+      2. Under disposition 1: whether the final Windows full gate is run knowing it will FAIL on this one journey and
+         leave coverage to the replay, or waits for planning's review of the journey's Windows expectation.
+      3. Any change of a mandatory label, of the containment level or of the lock code needs the owner's explicit
+         approval. None is recommended.
+  - **Not run (as assigned).** No full, changed, component, focused or quick gate; no journey; no restricted-process or
+    access-control probe; no narration or preview; no application launch, setup, repair or acquisition; no candidate
+    build. `quick` was not run on this documents-only commit: on this checkout it fails `doc-links` on the owner-local
+    plan deletions (P04-F4), which says nothing about this commit. Checked directly: this commit adds no relative link,
+    and `coverage.json` is byte-identical to `b003994` and lists 270 feature ids.
+  - **E. Preservation.**
+    - `git diff b003994` is `md-instructions/Handoff.md` and `md-instructions/Decisions.md` alone. `src/`, `tests/`,
+      `env/`, the gate folder, manifests, locks, policy and `coverage.json` are unchanged.
+    - Owner-local status equals the preflight snapshot apart from these two documents.
+    - No process was stopped. Nothing was installed, acquired, repaired, enabled, authenticated or reconfigured. No
+      label, permission or environment was changed.
+    - The five protected remote refs are unchanged. The stale local `master` and `0.8.2` were not touched.
+  - **Tools.** Used: the `superpowers:systematic-debugging` skill, its root-cause investigation phase only. No other
+    skill, plugin or MCP server was invoked. Available, among others: the superpowers, agent-skills, engineering,
+    design, data, finance, Vercel, LSEG, Expo, HyperFrames and document skills; MCP servers context7, GitHub,
+    desktop-commander, gitkraken, Playwright, chrome-devtools, claude-in-chrome, claude-artifacts, Claude Docs,
+    Vercel, Stitch and sequential-thinking; several further connectors offer only a sign-in step. Not connected:
+    `plugin:data:definite` (endpoint not found). Nothing was installed, enabled, authenticated or configured.
+  - **Evidence:** `files/dev-work/p04f11/` (ignored): the preflight snapshot, the journey census and its script, and an
+    index of the retained records read. The records themselves stay where they are: the run folders under
+    `files/dev-work/verification-gate/outputs/`, `files/dev-work/p01b-app/` and `files/dev-work/p01c-app/`.
+  - **Carried, unchanged:**
+    - Every historical verdict, including full `2849`, `6a8e`, `86f5` and `e9a7` FAIL and the journey's FAIL in each.
+    - Still owed for P04: the owner's decision above; the final-source candidate pair and the `setup`/`shared`/`tts`/
+      `mp3` component regressions; macOS `D11b`/`D11c` and the nine features; native admission of the macOS GUI driver;
+      owner visual review; the final cross-platform full gates. The Windows decoded-chunk cleanup failure and the Smart
+      App Control risk stay as recorded.
+  - **Next action:** STOP for independent planning review and the owner's decision. A completed investigation does not
+    mean the journey has passed or that final Windows verification is ready.
+
 - **v0.9.0 P04-F10 (correct the pre-existing native macOS Tk test teardown defect) — 2026-12-14, Claude Code on
   HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for independent review. Accepted progress unchanged: overall 40%,
   P04 83.3%; P04-F is not accepted; P05 is not started. One test function changed (test only), in its own commit, then
@@ -4548,6 +4752,13 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P04-F11 (2026-12-14), the Windows `tts.kokoro-local` engine-lock disposition (owner decision needed):**
+  (1) accept disposition 1 (keep the journey and its recorded FAIL; one normal-integrity Kokoro narration at the final
+  source as the application evidence, under a recorded release exception), choose another disposition, or leave the
+  blocker; (2) under disposition 1, whether the final Windows full gate is run knowing it will FAIL on this one journey
+  and leave coverage to the replay, or waits for planning's review of the journey's Windows expectation; (3) any change
+  of a mandatory label, of the containment level or of the lock code needs explicit approval, and none is recommended.
+  Classification, comparison and proposed criteria: Execution Snapshot, P04-F11. Nothing is implemented.
 - **v0.9.0 P04-F4 (2026-12-14), before any full gate:** the `tts.kokoro-local` `engine.lock` blocker; the macOS
   `D11b`/`D11c` coverage blocker. Evidence and recommendations: Execution Snapshot, P04-F4.
 - **v0.9.0 (plan §15).** **D-90-2 DECIDED 2026-12-04, Option A, and implemented:** Remove Earlier-Version Files… and its exclusive

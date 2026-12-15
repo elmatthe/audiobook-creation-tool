@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-F11: P04-F10 ACCEPTED (overall 40%, P04 83.3%); the Windows `tts.kokoro-local` engine-lock failure is classified as a verification fixture defect (the Low-integrity journey runs the candidate in place, and the Kokoro worker must write-open a lock in the candidate's own folder) with both refusals expected security behaviour; no application defect and no correction; recommended, owner decision pending: keep the journey and its FAIL, and accept a normal-integrity Kokoro narration at the final source under a recorded release exception; investigation only, nothing implemented
 - 2026-12-14 — v0.9.0 P04-F10: P04-F9 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the native Cmd+Q test's surviving fresh root (a confirmed low-severity test-harness defect, identical at `886ddce`) is corrected in one test function by scoping its recording `root.destroy` to a `monkeypatch.context()` (`f06900a`); the root is now destroyed at teardown, with assertions, markers and node ids unchanged; exceptional-path control, 38/38 module runs, 124/124 mixed, focused `6a6e` and quick `cbab` PASS
 - 2026-12-14 — v0.9.0 P04-F9: P04-F8 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); F8's `cross_platform_root` confirmed natively on macOS Aqua Tk 9.0.4: each of the four tests gets its own fresh root through the unchanged `root` fixture, never `tk_root_session`, and its teardown is identical to `886ddce`; focused `8873` and quick `6bfc` PASS; `test_cmd_q_…`'s surviving root is pre-existing and left to planning
 - 2026-12-14 — v0.9.0 P04-F8: P04-F7 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the P1B platform module's four Windows-run tests take the suite's shared Tk root on Windows through `cross_platform_root` (test only), while macOS and Linux keep the module's fresh root; one interpreter instead of four, 10 of 10 module runs clean against 21 of 28 before; native macOS confirmation owed
@@ -182,6 +183,66 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-F11 classification and recommended disposition of the Windows Kokoro engine-lock journey failure; P04-F10 accepted
+
+**Decision.**
+1. **P04-F10 (recorded from planning).** ACCEPTED. P04-F8 and P04-F9 remain accepted with qualifications. The Windows Tk
+   start-up correction and the macOS test teardown correction are complete at their assigned verification scope; no
+   further standalone Tk investigation is authorized. Overall 40%, P04 83.3%; P04-F is in progress and not accepted; P05
+   is not started.
+2. **Scope.** A bounded, read-only investigation from retained evidence and the source at `b003994`. No gate, journey,
+   narration, restricted-process probe or access-control experiment was run. Nothing was changed except this record and
+   the Handoff. Nothing below is implemented or authorized.
+3. **Classification of the `tts.kokoro-local` failure on Windows (agent's, not independently reviewed).**
+   - **Primary: a verification fixture defect.** The journey runs the candidate in place with the application born at
+     Low integrity, which may write only in the run's Low-labelled scratch. Since v0.8.2 Phase 5C/5D the Kokoro worker
+     must write-open `files/runtime-data/kokoro/engine.lock` in the candidate's own folder. The journey's arrangement
+     cannot meet the journey's expectation, and its applicability probe does not see that.
+   - **Contributing: expected security-boundary behaviour, twice.** Windows refuses the write as the containment
+     intends; the application refuses a worker whose lock cannot be checked as the lock contract intends (fail-closed,
+     nothing changed).
+   - **Contributing: an unsupported environment.** Low integrity is not a documented way to run the application.
+   - **Not an application defect in a supported scenario.** No retained evidence shows one.
+4. **Evidence.** Six retained Windows records (P01-B, P01-C, full `2849`, `6a8e`, `86f5`, `e9a7`) hold the same FAIL,
+   reason and two failed checks. `e9a7`'s application log names the cause: `EngineBusy: whether the Kokoro voice engine
+   is in use could not be checked (Permission denied); nothing was changed`. The reports' headline `IndexError` is the
+   journey's own next line after two failed checks. Before the lock, full `c8e8` and `2cf1` hold the journey's PASS. The
+   lock, worker, host, journey and Windows adapter code are identical at `8ef0d01` (`e9a7`'s source) and `b003994`.
+   Normal-integrity Kokoro narration from the same checkout, on the same lock file, passed at P01-B, P01-E, P02-A and
+   P04-F2.
+5. **Confidence.** High for the classification. Medium to high for the operating-system mechanism (mandatory integrity
+   control refusing a write from Low to the default Medium level): it rests on P01-B's one retained probe line, the
+   file's access list and the passing normal-integrity runs, and was not probed again.
+6. **No application correction is necessary.** Product impact: none established.
+7. **Recommended disposition (owner decision pending).** Keep the journey, its applicability rule and its recorded FAIL
+   unchanged. Accept one bounded normal-integrity Kokoro narration at the final source as the application evidence,
+   under a recorded release exception, and have planning review the journey's Windows expectation separately. Not
+   recommended: labelling the candidate's lock file or folder Low, starting the journey's application at normal
+   integrity, or changing where or how the application opens the lock. A self-contained copy in Low scratch, and an
+   explicit NOT APPLICABLE policy, are recorded as alternatives for planning; neither is proposed now.
+8. **The alternative evidence is not equivalent evidence** until its coverage of the journey's checks is mapped and
+   independently reviewed. A preliminary mapping is in the Handoff. It does not supply a gate-sealed record or an
+   acceptance verdict.
+
+**Why.** Both refusals are protections working as designed, and the application narrates with Kokoro whenever it runs as
+a user's application runs. Changing a label, the containment level or the lock to make one contained journey pass would
+trade a protection for a verdict. `AGENTS.md` §4, §6 and §8 prefer an existing supported check to new verification
+infrastructure.
+
+**Consequences.**
+- On HOME-PC a Windows full gate cannot PASS while this journey is applicable, and the gate then does not judge coverage
+  satisfaction. This stays a full-gate blocker until the owner decides.
+- Every historical verdict stands as recorded, including the journey's FAIL in `2849`, `6a8e`, `86f5` and `e9a7`. A
+  completed investigation is not a pass of the journey and not readiness for final Windows verification.
+- Invariants kept: no worker without its runtime-use lock; a lock that cannot be checked is a refusal; the lock stays
+  with the environment it protects; the journeys' application is born Low with only run scratch labelled Low;
+  owner-local runtime state is not relabelled, deleted or worked around; Revision 50's applicability rule stands.
+- Still owed for P04: the owner's decision; the final-source candidate pair and component regressions; macOS
+  `D11b`/`D11c` and the nine features; native admission of the macOS GUI driver; owner visual review; the final
+  cross-platform full gates.
+
+Evidence: Handoff, P04-F11; `files/dev-work/p04f11/`. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-F10 correction of the native macOS Cmd+Q test's teardown defect; P04-F9 accepted with qualifications
 
