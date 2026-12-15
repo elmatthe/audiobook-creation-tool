@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-F10: P04-F9 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the native Cmd+Q test's surviving fresh root (a confirmed low-severity test-harness defect, identical at `886ddce`) is corrected in one test function by scoping its recording `root.destroy` to a `monkeypatch.context()` (`f06900a`); the root is now destroyed at teardown, with assertions, markers and node ids unchanged; exceptional-path control, 38/38 module runs, 124/124 mixed, focused `6a6e` and quick `cbab` PASS
 - 2026-12-14 — v0.9.0 P04-F9: P04-F8 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); F8's `cross_platform_root` confirmed natively on macOS Aqua Tk 9.0.4: each of the four tests gets its own fresh root through the unchanged `root` fixture, never `tk_root_session`, and its teardown is identical to `886ddce`; focused `8873` and quick `6bfc` PASS; `test_cmd_q_…`'s surviving root is pre-existing and left to planning
 - 2026-12-14 — v0.9.0 P04-F8: P04-F7 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the P1B platform module's four Windows-run tests take the suite's shared Tk root on Windows through `cross_platform_root` (test only), while macOS and Linux keep the module's fresh root; one interpreter instead of four, 10 of 10 module runs clean against 21 of 28 before; native macOS confirmation owed
 - 2026-12-14 — v0.9.0 P04-F7: P04-F6 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the intermittent Windows Tk start-up fault is a confirmed test-harness interaction (the P1B platform module's fresh root per test, pytest's descriptor-level capture and Tcl 8.6 keeping raw standard handle values), not a production, installation or file-access fault; nothing changed; a one-file test correction is proposed for review
@@ -181,6 +182,49 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-F10 correction of the native macOS Cmd+Q test's teardown defect; P04-F9 accepted with qualifications
+
+**Decision.**
+1. **P04-F9 (recorded from planning).** ACCEPTED WITH QUALIFICATIONS. Overall 40%, P04 83.3%; P04-F is in progress and not
+   accepted; P05 is not started.
+2. **Classification and authority (recorded from planning).** The surviving fresh root of
+   `test_cmd_q_and_settings_are_registered_on_aqua_and_quit_is_the_one_close_path` is a confirmed, low-severity test-harness
+   cleanup defect, present identically at `886ddce`. It is not an established production defect. A correction confined to
+   that one test function was authorized.
+3. **Correction (`f06900a`, tree `58362e6f`, one test function, test only).** The recording replacement of `root.destroy`
+   is set inside `with monkeypatch.context()`, around the whole behavioural exercise and its assertions. It is restored
+   when the block is left, including by an exception, before the module's `root` fixture tears down, so the fixture's
+   `window.destroy()` reaches the real method. `app_settings.set` stays on the test's own `monkeypatch`. No
+   `monkeypatch.undo()` was used, so no conftest safety patch is removed.
+4. **Evidence (agent-run, not independently reviewed; native Aqua Tk 9.0.4).**
+   - Before (F9's retained records): the root stayed alive after teardown, with the lambda as its instance `destroy`.
+     After: the root is destroyed by the `root` finalizer; 0 live non-shared roots after any test and at session end.
+   - The other 37 tests' root lifecycles equal F9's `run1b`; the four F8 tests keep their fresh-root branch.
+   - Node ids, order, markers and fixture names are identical to `7b2991b`'s collection; 3 asserts before and after in
+     the same order, identical by AST.
+   - Disposable control: a `RuntimeError` out of the block and a real `AssertionError` inside it both restore the real
+     `destroy` and the root is destroyed; the previous pattern with the same failing assertion leaves it alive. The two
+     failures are intentional negative controls and are not a test result.
+   - Module runs: corrected probe and plain, 38 passed, 0 skipped. Mixed sequence: 124 passed; the shared root kept its
+     identity and stayed alive.
+   - Focused `2026-12-14_182637_focused_6a6e` PASS (131 passed, 0 skipped); quick `2026-12-14_182655_quick_cbab` PASS;
+     inventory 270 features, 0 problems; committed-tree links 60, 0 broken.
+5. **Not changed.** No production source, other test, fixture, `tk_gate.py`, conftest, `pytest.ini`, helper, policy,
+   inventory, environment, security setting or historical verdict changed.
+
+**Why.** The defect left a live Aqua window per run of one native test. A scoped patch restores the real method at the end
+of the exercise whatever happens, without a second root-management mechanism or any change to shared support.
+
+**Consequences.**
+- No Windows rerun: the test is native-marked and macOS-only. No broader Tk lifecycle audit was made.
+- F9's first probe run (38 probe-caused teardown errors) and its corrected run, and every other historical verdict
+  including the F8 Windows quick FAILs `8c85` and `7089`, stand as recorded. This is not independent acceptance.
+- Still owed: the final-source candidate pair and component regressions, the Windows Kokoro engine-lock disposition,
+  macOS `D11b`/`D11c` and the nine features, native admission of the macOS GUI driver, owner visual review and the final
+  cross-platform full gates.
+
+Evidence: Handoff, P04-F10; `files/dev-work/p04f10/`. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-F9 macOS confirmation of the P04-F8 Tk fixture correction; P04-F8 accepted with qualifications
 
