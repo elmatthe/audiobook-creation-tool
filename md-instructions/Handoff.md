@@ -6,6 +6,123 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F14-R1 (one deliberate Windows rebuild of the F13 candidate pair) and P04-F14 (the refused first
+  attempt) — 2026-12-14, Claude Code on HOME-PC, branch `feature/p04-bc-candidate`. STOP for independent planning
+  review. Accepted progress unchanged: overall 40%, P04 83.3%; P04-F is not accepted; P05 is not started. Documents
+  only: no production, packager, test, configuration, environment, lock, verification-policy or inventory change. The
+  pair is provisional final-source candidate evidence, not a release; it was not promoted, extracted, launched or
+  installed.**
+  Canonical checkout `e6454b5` (`e6454b597a4882428f746b29ec3d079467e0d098`, tree
+  `c58bf7c905ed5fe62477b023307e876682daba9d`); archive source `e7d05d0` (`e7d05d0e09d1a4bc8bdc8a5015185024d6bfa32a`,
+  tree `3492a644f8ba124f45336dfc45d388938c89108b`); `release.py` blob `1cdb4573` at both. Everything below is agent-run
+  and not independently reviewed.
+  - **Verdicts.** P04-F14 stays **BLOCKED at Checkpoint B** (its record below is unchanged by R1). P04-F14-R1:
+    **QUALIFIED PASS**: the one authorized rebuild succeeded and both Windows-built archives are byte-identical to F13's
+    macOS-built pair. Qualifications: quick FAIL on `doc-links` from owner-local deletions only; focused counts 311
+    here against 314 on macOS (not explained); the `WinError 5` holder is still unknown.
+  - **Planning's decisions (recorded from the assignment).** P04-F14 was reviewed: BLOCKED at Checkpoint B, with the
+    failure handling and preservation accepted with qualifications. Planning verified the remote candidate tip `e6454b5`
+    (73 commits ahead of `0.9.0`, 0 behind; one ahead of `e7d05d0`, two documents different), the five protected refs,
+    270 features and an unchanged packager. The owner authorized exactly one deliberate rebuild (the P04-F4
+    disposition), the focused and quick runs, and this record. No Windows Kokoro exception, macOS waiver, coverage
+    exclusion or promotion is approved.
+  - **P04-F14, the first attempt (refused).** The local candidate was fast-forwarded `7ae1a28` → `e6454b5`. A detached
+    worktree `files/dev-work/p04f14/wt` at `e7d05d0` (HEAD and tree checked) ran its own `release.py`, because the
+    packager packages the HEAD of the checkout it sits in, from the worktree folder:
+    `<canonical>\env\.venv\Scripts\python.exe files\dev-tools\release.py build --dist <canonical>\files\releases`
+    (`PYTHONDONTWRITEBYTECODE=1`). At 23:20:01–02 (-06:00) it exited 1: `Refusing: v0.8.2-e7d05d0e09d1 could not be
+    published without replacing anything … [WinError 5] Access is denied` on the rename of `.building-l_ufbehi` to the
+    candidate. No candidate and no `.building-*` folder remained; the earlier candidates and `dist/` were unchanged by
+    hash. The Defender and Code Integrity Operational logs hold no event from 23:18 to 23:22; no cause is inferred from
+    that. It was not retried; its checks C and D and its record were not run; the worktree was removed normally.
+  - **R1 A. Preflight.** Branch, commit, tree, archive source, `release.py` blob and the five protected refs as
+    required. Toolchain measured (`env\.venv\Scripts\python.exe`): CPython 3.12.15, zlib 1.3.2, Git 2.53.0.windows.2,
+    AMD64.
+    The destination `files/releases/candidates/v0.8.2-e7d05d0e09d1/` and the F14 worktree were absent. The F14
+    inventory helper's snapshot equalled F14's final one: 23 owner-local status lines and their content digests, four
+    earlier candidates (12 files), `dist/` (24 files), environment markers and package lists. 160.7 GiB free. The
+    owner's v0.8.2 application was running and was left alone.
+  - **R1 B. The one rebuild.** A detached worktree `files/dev-work/p04f14-r1/wt` at `e7d05d0` (HEAD, tree and
+    `release.py` blob checked; clean). The same command and working-directory form as F14, invoked once, 23:33:20–22.
+    **Exit 0, no refusal.** Folder `files/releases/candidates/v0.8.2-e7d05d0e09d1/` (ignored, not promoted):
+
+    | Archive | Members | Bytes (F13 / here) | SHA-256 (F13 = here) |
+    |---|---|---|---|
+    | `AudiobookTool-Windows-v0.8.2.zip` | 187 | 4,958,422 / 4,958,422 | `6efbe6c8dade514e2b83f6964c968b81c2ecb4b85119b2fe0a56d39680461ad5` |
+    | `AudiobookTool-MacOS-v0.8.2.zip` | 187 | 4,958,941 / 4,958,941 | `4196d74f1acfeb114b4fd240625c5a5ac9d09910cc4a9127294f6c21983c586a` |
+
+    - `manifest.json` SHA-256 `2e0c72ab04672c49a1f75fa69d6098bbf48daedbd2e116bbb6deaa60d28d6e88`: commit `e7d05d0…`,
+      tree `3492a644…`, version 0.8.2, tag `v0.8.2`, schema 1, deflate level 9, Unix, 1980-02-01, modes 0755/0644;
+      toolchain CPython 3.12.15, zlib 1.3.2, `git version 2.53.0.windows.2`, win32 AMD64. It differs from F13's macOS
+      manifest only by its toolchain, as expected; it was not edited.
+  - **R1 C. Independent verification (measured here).**
+    - The retained `files/dev-work/p04e1/verify_zip.py` (Git, `zipfile` and `zlib` only; it does not import the
+      packager), each archive: **0 problems**. Members equal the closed allowlist over the commit in Git's order (187 =
+      177 under `src/act/` + six `env/` manifests and locks + `files/config/config.toml` + `README.md` + `LICENSE` + the
+      platform launcher). Every member equals its committed blob, with CRLF only in `.bat` and `.cmd` members (Windows:
+      the launcher and `bootstrap_host_fallback.cmd`; macOS: that `.cmd` only). Modes are 0755 for the launcher and
+      `bootstrap_host_macos.sh` only and 0644 elsewhere; every member is Unix with a 1980-02-01 time; there are no
+      directory entries, extra fields or comments; CRCs hold, `testzip` is clean, and no development, test, evidence,
+      owner, cache, bytecode or environment member is present.
+    - A short supplement, `files/dev-work/p04f14-r1/tools/supplement.py` (reads only; extracts nothing), checked each
+      archive. Every member is deflate with its declared size. There are no duplicate names, only the UTF-8 flag is
+      set, and the local headers carry no extra field. All 187 members recompress byte-identically with this zlib
+      1.3.2 at level 9. Under `files/`, only the configuration ships.
+    - The application's own `omnivoice.runtime.load_references`, run from the archive-source worktree, accepted the
+      commit's clone-reference list. That loader checks each voice's pinned recording and transcript and the duration
+      rule. Each of the six recordings in each archive has its pinned SHA-256 (6 of 6, both archives).
+  - **Cross-platform result.** **Both archives are reproduced byte for byte on Windows** (zlib 1.3.2) from the
+    macOS-built F13 pair (zlib 1.2.12, inherited values): equal sizes and SHA-256. This proves identity for this
+    content and these two toolchains, not for every zlib. No compression or content difference had to be examined.
+  - **R1 D. Canonical verification (from the canonical checkout at `e6454b5`).**
+    - Focused `2026-12-14_233432_focused_a3c7`: plan COMPLETE, 2 selectors (`tests/repository/test_release_packaging.py`
+      and the required guard `tests/repository/test_application_source_boundary.py`), 0 withheld, 0 gaps, 0
+      obligations. **PASS: 311 passed (285 + 26), 0 failed, 0 skipped (skip policy PASS), 184 s.** Read back with
+      `--status --require-current`: PASS, current exact. F13's macOS run passed 314. The difference was not
+      investigated here; F13's node list is not on this machine, and there are no skips.
+    - Quick `2026-12-14_233829_quick_f114`: **FAIL, on `doc-links` only**. Read back: FAIL, current exact. Every other
+      check passed: docnames, docs, json-validity, `deps` (3 uv projects), config (0.8.2), import-smoke and
+      coverage-inventory. The gate lists the first six broken links. By its own rule, 43 of the 60 relative links in the
+      working tree are broken, all to two plans the owner deleted locally: `ACT-v0.8.2-Phase9A-Review.md` (39) and
+      `ACT-v0.8.2-Application-Closeout.md` (4). The committed tree `e6454b5` has 7 documents, 60 links and **0 broken**
+      (`files/dev-work/p04e3/tools/committed_links.py`). The owner's files were not restored.
+    - `helpers/inventory.py check`: 0 problems, 270 features (270 unique ids in `coverage.json`).
+    - Not run: full, changed or component gates, journeys, qualification scenarios.
+  - **R1 E. Preservation and cleanup.** The before and after snapshots are identical except for the new candidate's
+    three files. That covers `src/act`, `release.py`, the `env/` manifests and locks, the environment markers and the
+    package lists of the three environments, the gate policy and `coverage.json`, `dist/`, the four earlier candidates,
+    the 23 owner-local status lines with their content digests, and the tracked diff. The six F14 evidence files are
+    hash-identical. The worktree was removed with a normal `git worktree remove` (exit 0, no administrative entry
+    left). It held 18 ignored `.pyc` files, written by the supplement (whose `-I` ignores `PYTHONDONTWRITEBYTECODE`),
+    and they went with it. No branch was created. The gate's read-only scratch audit found one folder from these runs,
+    quick `f114`'s owner record and probe (`%TEMP%\act-gate\fd92`, two files), removed by exact path; the focused run
+    left none; older abandoned gate scratch is earlier work and was left alone. The owner's application was not
+    touched. The protected refs and the stale local `master` and `0.8.2` are unchanged.
+  - **The Windows final-rename refusal, from the records:** F1 4 of 6 attempts, F14 1 of 1, F14-R1 0 of 1: **five
+    refusals in eight recorded attempts.** The holder is not established, and no diagnostic was run. The P04-F4
+    obligation stands: at a release build, a refusal is recorded, rerun deliberately and checked by hash.
+  - **Tools.** Used: Bash, PowerShell, Read, Write and Edit; the retained `verify_zip.py`, `committed_links.py` and
+    `p04f14/tools/inventory.py`; the gate's focused, quick, `--status` and scratch-audit modes; no skill was needed.
+    Available and not used: the superpowers, agent-skills, engineering and other skills; MCP servers Context7, GitHub,
+    claude-in-chrome, Playwright, desktop-commander, gitkraken, Vercel, Claude Docs, claude-artifacts. Unable to
+    connect: `plugin:data:definite`. Nothing was installed, enabled, configured or authenticated.
+  - **Evidence (ignored):** the pair at `files/releases/candidates/v0.8.2-e7d05d0e09d1/`. F14's records are in
+    `files/dev-work/p04f14/` (unchanged). R1's are in `files/dev-work/p04f14-r1/`: `build.txt`, `verify_zip.json`,
+    `supplement.json`, `tools/supplement.py`, `focused-plan.txt`, `gate-focused.txt`, `gate-quick.txt`,
+    `status-focused.txt`, `status-quick.txt`, `committed-links.txt`, `worktree-links.txt`, `inventory-check.txt`,
+    `inventory-before.json`, `inventory-after.json`, `f14-evidence-hashes-before.txt`,
+    `f14-evidence-hashes-after.txt` and `audit-scratch.txt`. Gate runs are in `.../verification-gate/outputs/`
+    (`a3c7`, `f114`).
+  - **Limitations.** The pair is provisional, and its qualification, promotion and any release remain the
+    maintainer's and the owner's decisions. `promote` refuses a version already in `dist/`, and
+    `dist/AudiobookTool-v0.8.2` exists (F13, source inspection). Any later change to a packaged input or to
+    `release.py` makes the pair historical.
+  - **Carried, unchanged:** every historical verdict (`23fb`, `e9a7`, F14's BLOCKED). Still owed for P04: the owner's
+    Windows Kokoro decision; the D11b/D11c decisions and the nine features; the component regressions (`setup`,
+    `shared`, `tts`, `mp3`); native admission of the macOS GUI driver; owner visual review; the final cross-platform
+    full gates. P04-F is not accepted.
+  - **Next action:** STOP for independent planning review. Planning decides whether the reproduced pair stands as the
+    provisional final-source candidate pair and what follows.
 - **v0.9.0 P04-F13 (stabilized-source candidate ZIP pair on HOME-MacOS) — 2026-12-14, Claude Code on HOME-MacOS, branch
   `feature/p04-bc-candidate`. STOP for independent planning review. Accepted progress unchanged: overall 40%, P04 83.3%;
   P04-F is not accepted; P05 is not started. Documents only: no production, packager, test, configuration, environment,
@@ -5105,6 +5222,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P04-F14-R1 (2026-12-14), the candidate pair:** the one deliberate Windows rebuild reproduced the F13 pair at `files/releases/candidates/v0.8.2-e7d05d0e09d1/` byte for byte (Windows `6efbe6c8…1ad5`, macOS `4196d74f…586a`); the first attempt (P04-F14) stays BLOCKED by `WinError 5`. Planning decides whether the pair stands as the provisional final-source candidate pair; promotion or any release needs the maintainer's authorization. The D11b/D11c and Windows Kokoro decisions below are unchanged.
 - **v0.9.0 P04-F13 (2026-12-14), the candidate pair:** the provisional macOS-built pair at `files/releases/candidates/v0.8.2-e7d05d0e09d1/` is not promoted; Windows reproduction (scope: Execution Snapshot, P04-F13 H) is owed, and promotion or any release needs the maintainer's authorization. The D11b/D11c and Windows Kokoro decisions below are unchanged.
 - **v0.9.0 P04-F12 (2026-12-14), macOS `D11b`/`D11c` (owner decisions needed):** (1) D11b: accept the macOS gap
   (recommended), implement it (conflicts with plan §1 unless asked) or leave it open; (2) D11c: accept the seeking route on

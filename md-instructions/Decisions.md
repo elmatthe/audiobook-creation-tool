@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-14 — v0.9.0 P04-F14 and F14-R1: P04-F14 reviewed by planning as BLOCKED at Checkpoint B (its one Windows build of `e7d05d0` refused the final candidate rename with `WinError 5`, cleanly, not retried), failure handling and preservation accepted with qualifications (overall 40%, P04 83.3%); the owner then authorized one deliberate rebuild, which exited 0 and reproduced F13's macOS-built pair byte for byte on Windows (Windows `6efbe6c8`, macOS `4196d74f`, 187 members each; zlib 1.3.2 against 1.2.12), verified against the committed blobs, the allowlist and the six pinned references; focused packaging PASS (311 passed, 0 skipped), quick FAIL on owner-local deleted-plan links only (committed tree 0 broken), 270 features; five refusals in eight recorded Windows attempts; not promoted
 - 2026-12-14 — v0.9.0 P04-F13: P04-F12 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%; D11b/D11c and the Windows Kokoro disposition still pending, no exclusion or waiver); a provisional final-source candidate pair was built on macOS by `release.py build` from `e7d05d0` (tree `3492a644`, version 0.8.2): Windows `6efbe6c8` and macOS `4196d74f`, 187 members each, verified against the committed blobs and the closed allowlist, byte-identical on a second build, differing from the F1 pair (`3f0caf1`) in exactly three F5 source files; focused packaging module (314 passed) and quick PASS; not promoted or installed; Windows reproduction owed
 - 2026-12-14 — v0.9.0 P04-F12: P04-F11 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%; the Windows Kokoro exception stays pending the owner); macOS D11b (work-area recovery, 20 entries over 20 nodes) and D11c (continuous-route build, 17 over 16) reconciled against the current inventory (nine features, 37 over 36, unchanged) and classified as deferred platform prerequisites plus owner product decisions, not application defects; KX-10's retained standard-mode `.work` is outside `work_area.recover`; the owned Riedl pair is unqualified and has never given genuine continuous-route evidence, and the scaling harness is Windows-bound; Revision 49 and plan §1 conflict; recommendations and costs recorded, nothing implemented, waived or excepted
 - 2026-12-14 — v0.9.0 P04-F11: P04-F10 ACCEPTED (overall 40%, P04 83.3%); the Windows `tts.kokoro-local` engine-lock failure is classified as a verification fixture defect (the Low-integrity journey runs the candidate in place, and the Kokoro worker must write-open a lock in the candidate's own folder) with both refusals expected security behaviour; no application defect and no correction; recommended, owner decision pending: keep the journey and its FAIL, and accept a normal-integrity Kokoro narration at the final source under a recorded release exception; investigation only, nothing implemented
@@ -185,6 +186,43 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-14 — v0.9.0 P04-F14 refused Windows build and P04-F14-R1 deliberate rebuild: the F13 candidate pair reproduced byte for byte on Windows
+
+**Decision.**
+1. **P04-F14 (recorded from planning).** BLOCKED at Checkpoint B: the one Windows `release.py build` of `e7d05d0` (tree
+   `3492a644…`), run from a disposable detached worktree with `--dist` set to the canonical `files/releases`, refused
+   the final no-replace rename with `WinError 5` and left no candidate or staging folder. Planning accepted the failure
+   handling and preservation with qualifications. That verdict stands; R1 does not replace it. Overall 40%, P04 83.3%;
+   P04-F is not accepted; P05 is not started.
+2. **P04-F14-R1, the one deliberate rebuild (owner-authorized, the P04-F4 disposition).** The same command, from a new
+   disposable worktree at `e7d05d0`, ran once and exited 0. `files/releases/candidates/v0.8.2-e7d05d0e09d1/` holds
+   Windows `6efbe6c8…1ad5` (187 members, 4,958,422 bytes) and macOS `4196d74f…586a` (187 members, 4,958,941 bytes):
+   **byte-identical to F13's macOS-built pair**. Its `manifest.json` (`2e0c72ab…6e88`) names `e7d05d0` and `3492a644…`,
+   with the Windows toolchain (CPython 3.12.15, zlib 1.3.2, Git 2.53.0.windows.2).
+3. **Verified (agent-run, not independently reviewed).** The retained independent verifier found 0 problems in each
+   archive: the closed allowlist, committed bytes, CRLF only for `.bat` and `.cmd`, modes, times, CRCs and integrity. A
+   supplement confirmed deflate, sizes, no duplicates and no extra fields, and that every member recompresses
+   identically. The application's own loader accepted the clone-reference list, and the six recordings match their pins
+   in both archives.
+4. **Regression.** Focused packaging module plus guard `a3c7`: PASS, 311 passed, 0 skipped (macOS F13: 314). Quick
+   `f114`: FAIL on `doc-links` only: 43 of 60 working-tree links lead to two plans the owner deleted locally, and the
+   committed tree has 0 broken. Feature inventory: 0 problems, 270 features. No full, changed or component gate was run.
+5. **The Windows final-rename refusal stays open:** five refusals in eight recorded attempts (F1 4 of 6, F14 1 of 1,
+   R1 0 of 1); the holder is unknown. The P04-F4 release-build obligation is unchanged: no automatic retry, a refusal
+   recorded and rerun deliberately, the output checked by hash.
+
+**Why.** F13 left the Windows reproduction owed. The deterministic packager makes a byte comparison a complete
+reproduction test, and the P04-F4 disposition makes a single deliberate rerun the sanctioned response to a refusal.
+
+**Consequences.**
+- The F13 pair is now reproduced from the same commit on both platforms. Whether it stands as the provisional
+  final-source candidate pair is planning's decision; promotion and any release need the maintainer's authorization.
+- A later change to any packaged input or to `release.py` makes the pair historical.
+- Every historical verdict stands. The D11b/D11c and Windows Kokoro decisions are unchanged.
+
+Evidence: Handoff, P04-F14-R1 and P04-F14; `files/dev-work/p04f14/`, `files/dev-work/p04f14-r1/`. Signed: Claude Code
+(agent-run, not independently reviewed).
 
 ## 2026-12-14 — v0.9.0 P04-F13 provisional final-source candidate pair built and verified on macOS from `e7d05d0`; P04-F12 accepted with qualifications
 
