@@ -6,6 +6,127 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F20 (final-source Windows Kokoro native application verification) — 2026-12-15, Claude Code on HOME-PC,
+  branch `feature/p04-bc-candidate`. STOP for independent planning review. Accepted progress unchanged: overall 40%, P04
+  83.3%; P04-F is not accepted; P05 is not started. One bounded ordinary narration, authorized by the owner; documents only
+  in Git: no production, test, gate, policy, skip, coverage, lock, containment, environment or verdict change.** Evidence
+  category: **ORDINARY FINAL-SOURCE NATIVE APPLICATION VERIFICATION**. It is not a sealed journey, a containment
+  qualification, a full gate, an extracted-copy proof, an owner listening verdict, a release authorization or an
+  approved exception. The restricted `tts.kokoro-local` journey was not run, and its historical FAILs stand. Everything
+  below is agent-run and not independently reviewed.
+  - **Planning's decision (recorded from the assignment).** P04-F19 is **ACCEPTED WITH QUALIFICATIONS** as a read-only
+    mapping and readiness assessment. Planning verified the tip, one F19 commit over F18, 79 ahead of `0.9.0` and 7 ahead
+    of `e7d05d0` (0 behind each), the documents-only change, the protected refs, preserved source, tests, packaging inputs
+    and policy, and 270 features. The full matrix stays locally retained, not independently inspected. The eight routine
+    component regressions stay accepted.
+  - **Owner decisions (recorded from the assignment).** (1) **Windows Kokoro, Option B:** one bounded ordinary
+    final-source narration and an assessment of whether it supports a narrow exception. Kept: the restricted journey, the
+    locks and ownership protections, the containment and applicability contracts, every historical FAIL, and the line
+    between ordinary evidence and the journey. Not authorized: changing the journey's result or criteria, a blanket
+    exception, policy or coverage change, weaker security, lock change, treating ordinary narration as the journey's
+    PASS, release promotion. Final exception acceptance needs planning's review. (2) **macOS D11b, Option A:** the
+    conservative limitation is accepted (unverifiable work areas stay untouched); requirements, coverage and documents
+    are reconciled in a later dedicated planning assignment; no implementation or coverage change now. (3) **macOS D11c,
+    Option B:** a later bounded exploratory qualification of genuine continuous-route decoding with existing owned FFmpeg
+    tooling; not an acceptance of seeking-only behaviour, a coverage waiver, a new scaling harness or an FFmpeg
+    acquisition; not executed here.
+  - **A. Preflight.** Computer `ELIJAHMATTHEW`, Windows 11 Pro build 26300, the canonical checkout. Start and tested
+    commit `1b8f73e` (`1b8f73ee372ecdbd2f5da3f9420fc7641d757ab2`, tree `04eb87c0a89f6d543cd6f992757192970c2fcbb9`), equal
+    to the remote; 79 ahead of `0.9.0` and 7 ahead of `e7d05d0`, 0 behind each, Handoff and Decisions the only
+    difference. The five protected refs equal the remote. No restart pending; commit charge 28.5 of 40.6 GB; 163.7 GB
+    free; CPU idle; Smart App Control enforcing. The owner's v0.8.2 app (its own Desktop copy, own runtime folder and
+    lock) was running and left alone; it coexisted without interference.
+    - **Readiness (read-only, `p04f20/tools/preflight.py`; nothing written):** base environment healthy, no unfinished
+      replacement; Kokoro environment `ready`; the Kokoro proof record (`a39751ed…`, ok, not after repair) written
+      2026-12-14 09:33:58, **26.45 h old of 168 h, applies now** (same pins and interpreter), so a launch neither proves
+      again nor repairs; Heart voice files verified; FFmpeg 9.0.1 pair matches its digests; the journey's own Revision 50
+      rule (taken from the current `tts.py` source and run as `kokoro_facts` runs it): **applicable**.
+    - Candidates unchanged: Windows 4,958,422 bytes, 187 members, `6efbe6c8…1ad5`; macOS 4,958,941 bytes, 187 members,
+      `4196d74f…586a`; manifest `2e0c72ab…6d88`, the digest F14-R1's retained inventories record.
+    - Before-state: content hashes of `src/` (177), `tests/` (356), the gate (78, outputs excluded), env manifests, locks
+      and records, config, releases, dist, retained P04-F2/F11/F19 evidence and the 578 owner-local untracked files; size
+      and time of `env/` (127,389 entries), `files/runtime-data` (48,377) and the owner's v0.8.2 copy (126,667).
+  - **B. The narration (one launch, one Start).** Criteria were written from the current source before launch
+    (`p04f20/evidence/B-criteria-before-run.md`).
+    - Input: the journey's fixture `story-text-b`, built by the gate's own `FixtureSet`: `Second Story.txt`, 89 bytes,
+      `b078801b…01f1`. Voice: "Kokoro Female (Default) - Heart (en-US)" (`af_heart`). Every other TTS value at the panel's
+      defaults, as in the journey (192k requested, speed 1.0, two workers). Output base set to the ignored
+      `files/dev-work/p04f20/out` with `config.set_output_base` before launch.
+    - Launch: the root `.bat` under P04-E6's recorder (the user's logon environment; a no-limits job for accounting only).
+      Launcher exit 0; window at 1.69 s; the setup log shows health ok, FFmpeg verified, "Kokoro health-check: ok"; no
+      setup, repair, proof or acquisition prompt or action.
+    - Interaction, all real pointer clicks after ≥ 15 s without user input: the TTS sidebar button (the app opened on M4B
+      Metadata); Add Files…, then the app's native "Source files" dialog took the fixture's full path and Open (not
+      captured: it may show the owner's remembered folder); the voice combobox and its Heart row. The engine line read
+      "Engine: Kokoro local AI | Voice code: af_heart" in a capture taken ≤ 0.81 s after the pick; no popdown was left
+      visible.
+    - **Exactly one Start click (12:04:53–54). It started the run:** the Kokoro worker from `env\.venv-engines\kokoro`
+      appeared in the same second, the run folder at +1.18 s, and the panel showed "Running.", "Converting Second
+      Story.txt". **F2's first-Start anomaly did not recur.** Qualification: this driver's `realclick` no longer sends
+      `SWP_SHOWWINDOW`; F2's did and re-showed the withdrawn popdown after the voice pick. F20 does not reproduce F2's
+      driver conditions, so this supports, but does not prove, that F2's anomaly was a driver artefact.
+    - Completion: one MP3 at +5.71 s; "Kokoro: model loaded in its worker process", one chunk, "Conversion finished: 1 ok,
+      0 failed.", "state_changed: Finished." at +5.984 s; "Finished." 1/1 100% on screen. No new window or dialog during
+      the run (the recorder's census, which did catch the dialog and the popdown). This is the visible state, not the
+      gate's `jobs.state` read.
+  - **C. Measurement, source and lifecycle.**
+    - **The journey's own oracle** (`helpers/media_oracle.py`, unchanged; the journey's expressions verbatim;
+      `p04f20/tools/measure.py`): 9 of 9 checks passed. One MP3 (the only one under the output base), 107,564 bytes,
+      `e7d107fecec8cb0a2fd198ec8c3ccf327a2be0ca39f43c0a69159ddfbc1ce245`; codec and container `mp3`; full decode clean;
+      **decoded 5.290 s** at 22,050 Hz (3–30 s); **RMS 0.0448** (> 0.01; peak 0.331); **stream bit rate 160,000** at
+      24 kHz mono (the format-level figure is 162,667, which explains P02-B's "163 kbit/s"); the input's SHA-256 equal
+      before and after.
+    - Close by `WM_CLOSE`: the app (38924), its stub, the Kokoro worker (14784) and its stub exited with code 0 within
+      about a second; the recorder ended with 0 of 30 active, launcher exit 0. An independent census found no recorded
+      process alive, no window of one, and nothing running from this checkout; the only "Audiobook Creation Tool" window
+      is the owner's v0.8.2 app.
+    - The app's own capture of the GUI's stdout and stderr (`launch_2026-12-15.log`) holds only this launch's header: no
+      `Tcl_AsyncDelete`, `Fatal Python error` or `wrong thread`. The session log holds no lock, refusal, warning, error or
+      traceback line. The `act-tts` temp work area was left empty.
+    - Owner listening: the MP3 above is kept at `files/dev-work/p04f20/out/TTS-Audiobook-Outputs/TTS-Audiobook-1/`
+      (ignored). Codec, length, level and decoding say nothing about pronunciation, completeness by ear, voice quality
+      or naturalness; `listen-kokoro` stays the owner's and outstanding.
+  - **D. Updated mapping** (`p04f20/D-evidence-matrix-f20.md`; F19's matrix unchanged). Of the 30 items: **23 directly
+    supported** (K00, K05–K12, C02–C15), **4 partially** (K03 isolation: three logs written into the real runtime data and
+    one old session log removed by retention, `TEMP`/`APPDATA` not redirected, the dialog's recent-file history not
+    inspected; K04 no gate input round trip; C01 visible state, not the gate's state read; P01 agent-made records, not an
+    acceptance report), **3 not supported** (K01 sealed acceptance-stage run; K02 Low-integrity containment; P02
+    acceptance verdict and coverage judgement). F19: 10, 17 and 3. The restricted context is judged only under K01, K02
+    and P02.
+    - **Non-equivalences kept:** K01, K02, P02, C01, ACT72-082 (no extracted-copy proof; this ran from the canonical
+      checkout) and `listen-kokoro`. Ordinary verification cannot satisfy the journey's execution and containment
+      contract, and nothing here says the journey would pass under containment.
+    - **Exception assessment (a recommendation; nothing granted):** final-source ordinary Kokoro functionality was
+      demonstrated; no new application defect was observed; the evidence supports **considering** F11's narrow
+      disposition-1 exception, covering only the journey's Windows acceptance FAIL caused by the containment's refusal of
+      the runtime-use lock. Residual risks that stay named: no sealed verdict, the Windows full gate's acceptance still
+      FAILs on this journey and coverage stays with the replay method, containment unexercised as a success, the gate's
+      state read missing, isolation partial, no extracted-copy proof, no listening, one short input and one voice.
+    - **Unclassified, not attributed:** two empty GUID-named `.tmp` files appeared in `%TEMP%` at 12:03:48; the same
+      pattern recurs at unrelated hours, so they are not attributed to the app; left untouched.
+  - **Remaining cross-platform work.** The nine macOS features stay unsatisfied until their requirements are reconciled
+    or supported by evidence; accepting D11b's limitation does not change a coverage result by itself. Still owed: the
+    D11b reconciliation assignment; the D11c exploratory qualification; the macOS GUI driver's admitted execution; the
+    outstanding scenario and qualification evidence; owner listening and visual review; canonical changed verification
+    (NOT RUN); the historical routing gaps; E2's classification if requested; the final full gates on both platforms.
+    The eight component PASSes stay valid: nothing in source or policy changed.
+  - **E. Preservation.** Before and after (`p04f20/evidence/E-comparison.txt`): **UNEXPECTED: none.** Content of `src/`,
+    `tests/`, the gate, env manifests, locks and ownership and proof records, config, releases (both candidates and the
+    manifest), dist, earlier retained evidence and all 578 owner-local files unchanged; `env/` unchanged by size and time
+    (unlike F2, not even the proof records changed); the owner's v0.8.2 copy unchanged; Git head, tree, status and
+    `.gitignore` unchanged. Expected session effects only: three logs added under `files/runtime-data/logs` and
+    `session_2026-12-04_221800.log` removed by the app's 30-session retention. `settings.json`: the app saved
+    `last_tool`, `tts.input_dir` and `output_base_directory`; the saved copy was put back after close, byte-identical
+    (`E45CF26C…`). No owner process was touched. The empty `in/_work` folder was removed; nothing else.
+  - **Tools.** Used: PowerShell and Git; Read (screenshots viewed); new read-only helpers in `p04f20/tools/`
+    (`preflight`, `state`, `compare`, `fixture`, `measure`, `census`, `set_output`); P04-E6's `run_launcher.py`
+    (unchanged) and `window.py` (changed as above); P04-F2's `dialog.py` (unchanged); the gate's `media_oracle` and
+    `media_fixtures` imported with `-B` (no bytecode written). Available and not used: the superpowers, agent-skills,
+    engineering, design, data, finance, Vercel, LSEG, Expo, HyperFrames and document skills; MCP servers context7,
+    GitHub, desktop-commander, gitkraken, Playwright, chrome-devtools, claude-in-chrome, claude-artifacts, Claude Docs,
+    Vercel, Stitch and sequential-thinking. Not connected: `plugin:data:definite`. Nothing installed or configured.
+  - **Evidence (ignored):** `files/dev-work/p04f20/` (`README.md` lists the files).
+  - **Next action:** STOP for independent planning review of P04-F20 and the exception assessment.
 - **v0.9.0 P04-F19 (Windows Kokoro evidence mapping and P04 closeout readiness) — 2026-12-15, Claude Code on HOME-PC,
   branch `feature/p04-bc-candidate`. STOP for independent planning review. Accepted progress unchanged: overall 40%, P04
   83.3%; P04-F is not accepted; P05 is not started. Read-only assessment, documents only: no production, test, gate,
@@ -5982,6 +6103,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P04-F20 (2026-12-15):** the owner decided: Windows Kokoro **Option B** (one bounded ordinary final-source narration and an exception assessment: done in F20; 23 of the 30 journey items now directly supported, 3 not supportable by ordinary evidence; final exception acceptance is planning's review, nothing granted); macOS D11b **Option A** (the conservative limitation accepted; the precise requirement and coverage reconciliation is a later planning assignment; the nine features stay unsatisfied until then); macOS D11c **Option B** (a later bounded exploratory continuous-route qualification with existing owned FFmpeg tooling; not executed). Still the owner's: the `listen-kokoro` verdict on `files/dev-work/p04f20/out/…/Second Story-Kokoro Female (Default) - Heart (en-US).mp3`, and owner visual review.
 - **v0.9.0 P04-F19 (2026-12-15):** planning ACCEPTED P04-F18; all eight routine component regressions have passed. The Windows `tts.kokoro-local` check-level mapping is recorded (30 items: 10 directly supported by F2's retained ordinary record, 17 partially, 3 not supportable by ordinary evidence: the sealed acceptance run, containment and the acceptance verdict). No exception is approved. Still waiting on the owner: the Windows Kokoro disposition (F11) and the macOS D11b/D11c decisions (F12) below; the proposed next verification (Execution Snapshot, P04-F19 C) waits on the first.
 - **v0.9.0 P04-F18 (2026-12-15):** planning ACCEPTED P04-F17 WITH QUALIFICATIONS. The macOS `tts` (`7186`) and `mp3` (`4796`) component regressions PASS at the provisional final source, so all four routine component regressions have passed on both platforms. Planning reviews F18. Still waiting on the owner: the Windows Kokoro exception and the D11b/D11c decisions below.
 - **v0.9.0 P04-F17 (2026-12-15):** planning ACCEPTED P04-F16. The macOS `setup` (`4dac`) and `shared` (`a40b`) component regressions PASS at the provisional final source. Planning decides whether macOS also needs `tts` and `mp3` runs at this source. Still waiting on the owner: the Windows Kokoro exception and the D11b/D11c decisions below.
