@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-15 — v0.9.0 P04-F17: P04-F16 ACCEPTED (overall 40%, P04 83.3%; all four Windows component regressions satisfied, not a full-gate PASS); macOS `setup` regression `4dac` PASS (3,225 passed, 83 skipped within policy, including the release.py modules) and `shared` regression `a40b` PASS (4,400 passed, 93 skipped), each from a COMPLETE plan at the archive source's code, 0 outcome changes by id against `23fb` and `383e`/`6a22`; 7,468 unique ids; 270 features; D11b/D11c and the nine macOS features unchanged and not exercised; one mode-000 test-fixture folder left in `setup`'s scratch, classified (seen before in `4d58`) and removed; 40 plan obligations, the GUI driver's admission, owner checks and the full gates still owed
 - 2026-12-15 — v0.9.0 P04-F16: P04-F15 ACCEPTED (overall 40%, P04 83.3%; the Windows `setup` and `shared` obligations, including the broader `release.py` one, satisfied); Windows `tts` regression `a1b4` PASS (5,419 passed, 289 skipped within policy, the `num2words` node under its approved rule) and `mp3` regression `94ad` PASS (839 passed, 91 skipped), each from a COMPLETE plan at the archive source's code, 0 outcome changes by id against `49dd`/`6260`/`e9a7` and `b626`/`e9a7`; all four Windows component regressions discharged (12,041 unique ids); 270 features; 57 unique plan obligations, the Windows Kokoro decision, D11b/D11c and the final full gates still owed
 - 2026-12-15 — v0.9.0 P04-F15: P04-F14-R1 ACCEPTED WITH QUALIFICATIONS by planning (overall 40%, P04 83.3%), and the reproduced pair (Windows `6efbe6c8`, macOS `4196d74f`, from `e7d05d0`) recognized as the provisional final-source candidate pair for P04 (not promoted); planning's source-level explanation of 311 against 314 packaging tests recorded (`OCCUPANTS` adds `dangling-link` off Windows, in three tests); Windows `setup` regression `f2e2` PASS (3,082 passed, 223 skipped within policy) and `shared` regression `216a` PASS (4,324 passed, 169 skipped), each from a COMPLETE plan at the archive source's code, 0 outcome changes by id against `e9a7`/`d776`; 270 features; `tts`, `mp3`, journeys, qualification, owner checks and full gates still owed
 - 2026-12-14 — v0.9.0 P04-F14 and F14-R1: P04-F14 reviewed by planning as BLOCKED at Checkpoint B (its one Windows build of `e7d05d0` refused the final candidate rename with `WinError 5`, cleanly, not retried), failure handling and preservation accepted with qualifications (overall 40%, P04 83.3%); the owner then authorized one deliberate rebuild, which exited 0 and reproduced F13's macOS-built pair byte for byte on Windows (Windows `6efbe6c8`, macOS `4196d74f`, 187 members each; zlib 1.3.2 against 1.2.12), verified against the committed blobs, the allowlist and the six pinned references; focused packaging PASS (311 passed, 0 skipped), quick FAIL on owner-local deleted-plan links only (committed tree 0 broken), 270 features; five refusals in eight recorded Windows attempts; not promoted
@@ -188,6 +189,37 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-15 — v0.9.0 P04-F17 macOS `setup` and `shared` component regressions PASS at the provisional final source; P04-F16 accepted
+
+**Decision.**
+1. **P04-F16 (recorded from planning).** ACCEPTED. All four Windows component regressions (`f2e2`, `216a`, `a1b4`,
+   `94ad`) are satisfied at the provisional final source; they are not a full-gate PASS. Overall 40%, P04 83.3%; P04-F
+   is not accepted; P05 is not started. No platform waiver, coverage exclusion or Windows Kokoro exception is approved.
+2. **macOS component regressions (agent-run, each once, at `4f7e3b0`, tree `87b5d613…`; code, tests, policy and locks
+   equal to `e7d05d0`).**
+   - `setup` `2026-12-15_093405_regression_4dac`: plan COMPLETE (79 selectors, 61 modules, 0 withheld, 6 obligations).
+     **PASS**: 3,308 executed, 3,225 passed, 0 failed, 83 skipped within the unchanged rules. 11 min 8 s.
+   - `shared` `2026-12-15_094657_regression_a40b`: plan COMPLETE (94 selectors, 83 modules, 4 withheld, 34 obligations).
+     **PASS**: 4,493 executed, 4,400 passed, 0 failed, 93 skipped within rules. 12 min 8 s.
+   - Both read back PASS, current exact. By id: 0 outcome changes for `setup` on 3,207 common ids against full `23fb`,
+     and for `shared` on 4,485 against `383e`, `6a22` and `23fb`. Deduplicated: 7,468 unique ids (7,297 passed, 171
+     skipped), 333 in both components with equal outcomes. Inventory 0 problems, 270 features.
+
+**Why.** Planning authorized the corresponding native macOS runs on the final source. The last macOS `shared` runs were
+on older source, and no standalone macOS `setup` run is retained.
+
+**Consequences.**
+- The macOS `setup` (with the broader `release.py` one) and `shared` component obligations are satisfied at the
+  provisional final source.
+- Still owed: the 40 unique obligations the two plans list; D11b/D11c and the nine macOS features; the Windows
+  `tts.kokoro-local` disposition; planning's call on macOS `tts` and `mp3` runs; the macOS GUI driver's admitted
+  execution; owner visual review; the final full gates on both platforms.
+- Neither component selects a D11b or D11c node, or the F8/F10 module. No evidence for them is claimed.
+- A passing macOS run of `test_macos_p5i_r3_launch.py` leaves one mode-000 permit folder that the gate cannot delete (a
+  fixture leftover, seen in `4d58` too). It is recorded, not corrected; the application is not at fault.
+
+Evidence: Handoff, P04-F17; `files/dev-work/p04f17/`. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-15 — v0.9.0 P04-F16 Windows `tts` and `mp3` component regressions PASS at the provisional final source; P04-F15 accepted
 
