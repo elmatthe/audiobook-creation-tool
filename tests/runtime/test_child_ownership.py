@@ -566,3 +566,83 @@ def test_the_popen_lock_the_group_proof_relies_on_exists():
     proc = subprocess.Popen([sys.executable, "-c", "pass"])
     proc.wait()
     assert type(proc._waitpid_lock) is type(threading.Lock())
+
+
+# --------------------------------------------------------------------------- #
+#  The orderly end's length (v0.9.0 P05-C): the guardian's SIGTERM grace is for somebody
+# --------------------------------------------------------------------------- #
+@native
+def test_an_orderly_end_with_everything_ended_does_not_wait_out_the_guardians_grace():
+    """Every bootstrap process (``--venv-check`` too) and every quit used to last the guardian's whole second longer
+    although every child had already been confirmed ended."""
+    owner = child_ownership.Owner()
+    assert owner.run_python([sys.executable, "-c", "pass"]).returncode == 0
+    assert owner.run_external(["/usr/bin/true"]).returncode == 0
+    guardian = (owner.guardian_pid(), child_ownership.process_start_time(owner.guardian_pid()))
+    started = time.monotonic()
+    assert owner.shutdown() == []
+    took = time.monotonic() - started
+    assert not _alive(*guardian), "still confirmed ended and reaped before the orderly end returns"
+    assert took < 0.75, f"{took:.3f} s: the 1 s grace was waited out for nobody"
+
+
+@native
+def test_the_guardian_keeps_its_grace_for_a_member_that_is_still_ending(tmp_path):
+    """The owner's word alone is not enough: a process in the guardian's group the owner does not know of still gets
+    its time to end by itself (here half a second of it), and the guardian goes once it has."""
+    finished = tmp_path / "finished"
+    member = ("import pathlib, signal, sys, time\n"
+              "def end(*_a):\n    time.sleep(0.5)\n    pathlib.Path(sys.argv[1]).write_text('whole')\n    sys.exit(0)\n"
+              "signal.signal(signal.SIGTERM, end)\nprint('ready', flush=True)\ntime.sleep(60)\n")
+    owner = child_ownership.Owner()
+    owner.ensure_guardian()
+    proc = subprocess.Popen([sys.executable, "-c", member, str(finished)], process_group=owner.guardian_pid(),
+                            stdout=subprocess.PIPE, text=True)
+    try:
+        assert proc.stdout.readline().strip() == "ready"
+        owner.shutdown()
+        assert proc.wait(timeout=5) == 0, "it ended by itself, not by the final SIGKILL"
+        assert finished.read_text() == "whole"
+    finally:
+        proc.kill()
+        proc.wait()
+        proc.stdout.close()
+
+
+@native
+def test_the_owner_says_settled_only_when_nothing_is_owed_cleanup(monkeypatch):
+    said = []
+    real = os.write
+    monkeypatch.setattr(child_ownership.os, "write", lambda fd, data: (said.append(bytes(data)) if data[:1] == b"Q" else None, real(fd, data))[1])
+    owner = child_ownership.Owner()
+    owner.ensure_guardian()
+    owner.shutdown()
+    assert said[-1] == child_ownership.QUIT_SETTLED_LINE
+
+    said.clear()
+    owner = child_ownership.Owner()
+    owner.ensure_guardian()
+    stuck = owner._admit(child_ownership.CLASS_A, label="a start that has not returned")
+    started = time.monotonic()
+    owner.shutdown()
+    assert said[-1] == child_ownership.QUIT_LINE, "a start still in progress: the guardian is told nothing it could rely on"
+    assert time.monotonic() - started >= 0.9, "and it keeps its whole grace"
+    owner._drop_unspawned(stuck)
+
+
+def test_the_guardians_grace_ends_early_only_when_the_owner_settled_and_nobody_else_is_in_the_group(monkeypatch):
+    """The decision itself, on every platform: both facts are needed, and an unreadable group counts as occupied."""
+    from act.runtime.process import guardian
+
+    def waited(said, alone):
+        monkeypatch.setattr(guardian, "_alone", lambda _group: alone)
+        began = time.monotonic()
+        guardian._grace(1, -1, b"", {}, set(said), began + 0.3)
+        return time.monotonic() - began
+
+    assert waited({guardian.QUIT_SETTLED}, True) < 0.2
+    for said, alone in [({guardian.QUIT_SETTLED}, False), ({guardian.QUIT}, True), (set(), True)]:
+        assert waited(said, alone) >= 0.29, (said, alone)
+    monkeypatch.undo()
+    monkeypatch.setattr(guardian, "_libc", lambda: (_ for _ in ()).throw(OSError("no such call")))
+    assert guardian._alone(1) is False

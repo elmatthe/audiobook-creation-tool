@@ -42,7 +42,8 @@ from act.core import output_paths  # noqa: E402
 from act.runtime.process import subprocess_utils as sp  # noqa: E402
 from act.core.book_workspace import BookDisposition  # noqa: E402
 from act.core.importing.importing import ImportOptions  # noqa: E402
-from act.core.jobs import JobEventKind, JobState  # noqa: E402
+from act.core.job_reporting import JobEventKind  # noqa: E402
+from act.core.jobs import JobState  # noqa: E402
 
 from act.media.artwork import mp3 as mp3_artwork
 from act.features.mp3 import plan as mp3_plan, processing as proc, panel as mp3_tool  # noqa: E402

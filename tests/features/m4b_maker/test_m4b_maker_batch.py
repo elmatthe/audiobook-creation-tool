@@ -32,7 +32,8 @@ from act.core.book_workspace import (
 from act.core.importing.importing import (
     IdFactory, ImportOptions, ImportedFile, ImportedFileSnapshot, ImportRoot, Revision,
 )
-from act.core.jobs import JobController, JobEventKind, JobState, RunResult
+from act.core.job_reporting import JobEventKind
+from act.core.jobs import JobController, JobState, RunResult
 from act.core.numbering import SuccessNumbers
 
 from act.features.m4b_maker import batch

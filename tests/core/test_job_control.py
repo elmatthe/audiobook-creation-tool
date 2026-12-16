@@ -18,7 +18,7 @@ from types import MappingProxyType
 
 import pytest
 
-from act.core import jobs as job_control
+from act.core import job_reporting
 from act.core.importing.importing import (
     ImportedFile,
     ImportedFileSnapshot,
@@ -28,21 +28,19 @@ from act.core.importing.importing import (
     SupportedType,
     SupportedTypeCatalog,
 )
+from act.core.job_reporting import JobEvent, JobEventKind, TERMINAL_EVENT_KINDS
 from act.core.jobs import (
     FailureLog,
     FailureRecord,
     IllegalJobTransition,
     INPUT_LOCKED_STATES,
     JobContractError,
-    JobEvent,
-    JobEventKind,
     JobState,
     LEGAL_TRANSITIONS,
     OptionFreezeError,
     RetryContractError,
     RetryRequest,
     RunSnapshot,
-    TERMINAL_EVENT_KINDS,
     TERMINAL_STATES,
     freeze_options,
     is_frozen_options,
@@ -742,17 +740,17 @@ def test_building_the_whole_job_vocabulary_starts_no_thread_and_writes_nothing(t
     ("", ""),
 ])
 def test_a_concise_reason_is_one_short_line_without_class_names_or_folders(detail, expected):
-    assert job_control.concise_reason(detail) == expected
+    assert job_reporting.concise_reason(detail) == expected
 
 
 def test_a_concise_reason_is_bounded():
-    reason = job_control.concise_reason("x" * 500)
-    assert len(reason) == job_control.REASON_LIMIT and reason.endswith("\u2026")
+    reason = job_reporting.concise_reason("x" * 500)
+    assert len(reason) == job_reporting.REASON_LIMIT and reason.endswith("\u2026")
 
 
 def test_the_tracker_keeps_the_current_items_own_words_and_forgets_them_with_a_new_stage():
-    tracker = job_control.ProgressTracker()
-    reporter = job_control.JobReporter("run-1", clock=lambda: 0.0, publish=tracker.apply, item_ids=("occ-1",))
+    tracker = job_reporting.ProgressTracker()
+    reporter = job_reporting.JobReporter("run-1", clock=lambda: 0.0, publish=tracker.apply, item_ids=("occ-1",))
     reporter.current_item("occ-1", "Converting a.txt")
     assert tracker.current_item_label == "Converting a.txt" and tracker.current_item_id == "occ-1"
     reporter.stage_changed("publishing")

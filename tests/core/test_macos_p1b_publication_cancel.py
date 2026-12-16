@@ -179,7 +179,8 @@ def test_maker_cancel_at_the_rename_publishes_the_whole_book_reports_it_and_comm
     from act.features.m4b_maker import plan as mkp
     from act.features.m4b_maker import processing as mproc
     from act.core.book_workspace import BookDisposition
-    from act.core.jobs import JobEventKind, JobState
+    from act.core.job_reporting import JobEventKind
+    from act.core.jobs import JobState
 
     sources = tmp_path / "Sources"
     sources.mkdir()

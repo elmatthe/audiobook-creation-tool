@@ -52,7 +52,7 @@ from source_probe import pre_move_id
 # Imported outright rather than through ``importorskip``: Plan 5 is fail-loud.
 import tkinter as tk
 
-from act.core import jobs as jc
+from act.core import job_reporting, jobs as jc
 from act.core.importing.import_coordination import OutcomeStatus
 
 from act.features.m4b_converter import panel as m4b_converter
@@ -108,7 +108,7 @@ def make_panel(tk_root):
         kwargs.setdefault("choose_folder", lambda: ())
         kwargs.setdefault("confirm_broad_root", lambda roots: False)
         kwargs.setdefault("confirm_large_result", lambda outcome: True)
-        kwargs.setdefault("bridge", jc.LoggerBridge(logger=Silent()))
+        kwargs.setdefault("bridge", job_reporting.LoggerBridge(logger=Silent()))
         panel = m4b_converter.M4BConverterUI(tk_root, **kwargs)
         made.append(panel)
         return panel

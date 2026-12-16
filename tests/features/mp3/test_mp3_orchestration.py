@@ -29,21 +29,15 @@ import tkinter as tk  # noqa: E402
 from tkinter import ttk  # noqa: E402
 
 from act.media.ffmpeg import utils as ffmpeg_utils
-from act.core import jobs as job_control
+from act.core import job_reporting, jobs as job_control
 from act.ui import job_ui  # noqa: E402
 from act.core.book_workspace import (  # noqa: E402
     BookDisposition,
     WorkspaceRunResult,
     retry_failed_books,
 )
-from act.core.jobs import (  # noqa: E402
-    ControlKind,
-    JobAction,
-    JobEventKind,
-    JobState,
-    is_available,
-    is_locked,
-)
+from act.core.job_reporting import JobEventKind
+from act.core.jobs import ControlKind, JobAction, JobState, is_available, is_locked
 
 from act.features.mp3 import plan as mp3_plan, processing as proc, panel as mp3_tool  # noqa: E402
 
@@ -680,7 +674,7 @@ def test_detailed_events_reach_the_session_log_through_the_one_bridge(
 
         info = debug
 
-    bridge = job_control.LoggerBridge(Recorder())
+    bridge = job_reporting.LoggerBridge(Recorder())
     panel = make_panel(bridge=bridge)
     made, root = three_books(panel, tmp_path, monkeypatch)
     panel.write_id3_tags()

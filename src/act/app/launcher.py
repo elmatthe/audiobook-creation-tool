@@ -54,7 +54,6 @@ from typing import Callable
 
 try:
     import tkinter as tk
-    import tkinter.font as tkfont
     from tkinter import ttk
 except (ImportError, ModuleNotFoundError) as _tk_err:  # Tk-less / headless Python
     import sys as _sys
@@ -70,7 +69,7 @@ except (ImportError, ModuleNotFoundError) as _tk_err:  # Tk-less / headless Pyth
 
 # Make the scripts/ root importable whether launched as `python src/act/app/launcher.py`
 # or imported. (sys.path[0] is already scripts/ when run directly; this is belt-and-braces.)
-from act.ui import appearance, preferences as preferences_ui, theme as ui_theme
+from act.ui import appearance, preferences as preferences_ui, theme as ui_theme, tk_objects
 from act.media.ffmpeg import utils as ffmpeg_utils
 from act.core import logging_setup, paths
 from act.core import settings as app_settings
@@ -876,48 +875,18 @@ def _finish_tk_objects(root: tk.Tk) -> int:
 
     So the teardown order is fixed here instead: a collection on this thread frees what is already garbage, and every
     variable, image and font of *root* still alive is deleted from Tcl exactly as its ``__del__`` would, then marked
-    done, so that ``__del__`` has nothing left to do on whatever thread it eventually runs. Workers never use Tk objects
-    (only plain copies cross to them), so nothing still alive needs these. The root itself is not touched: ``_ROOT``
-    holds it until Python shuts down. Returns how many objects were finished here.
+    done (:mod:`act.ui.tk_objects`), so that ``__del__`` has nothing left to do on whatever thread it eventually runs.
+    Workers never use Tk objects (only plain copies cross to them), so nothing still alive needs these. The root itself is
+    not touched: ``_ROOT`` holds it until Python shuts down. Returns how many objects were finished here.
     """
     gc.collect()
     interp = root.tk
     finished = 0
     for obj in gc.get_objects():
         try:
-            if isinstance(obj, tk.Variable):
-                if obj._tk is not interp:
-                    continue
-                try:
-                    if interp.getboolean(interp.call("info", "exists", obj._name)):
-                        interp.globalunsetvar(obj._name)
-                    for name in obj._tclCommands or ():
-                        interp.deletecommand(name)
-                except tk.TclError:
-                    pass
-                obj._tclCommands = None
-                obj._tk = None
-            elif isinstance(obj, tk.Image):
-                if obj.tk is not interp or not obj.name:
-                    continue
-                try:
-                    interp.call("image", "delete", obj.name)
-                except tk.TclError:
-                    pass
-                obj.name = None
-            elif isinstance(obj, tkfont.Font):
-                if obj._tk is not interp or not obj.delete_font:
-                    continue
-                try:
-                    interp.call("font", "delete", obj.name)
-                except tk.TclError:
-                    pass
-                obj.delete_font = False
-            else:
-                continue
+            finished += tk_objects.finish(obj, interp)
         except Exception:  # noqa: BLE001 - an object that cannot even be inspected is left as it is
             continue
-        finished += 1
     return finished
 
 

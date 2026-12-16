@@ -134,7 +134,7 @@ from tkinter import filedialog, messagebox, ttk
 from act.ui import appearance
 from act.core import config as shared_config
 from act.media.ffmpeg import utils as ffmpeg_utils
-from act.core import jobs as job_control
+from act.core import job_reporting, jobs as job_control
 from act.ui import job_ui
 from act.runtime.assets import nltk_store
 from act.core import output_paths
@@ -156,16 +156,8 @@ from act.core.importing.importing import (
     SupportedTypeCatalog,
     planning_groups,
 )
-from act.core.jobs import (
-    FailureLog,
-    FailureRecord,
-    JobAction,
-    JobState,
-    ProgressMode,
-    ProgressView,
-    RunResult,
-    capture_run,
-)
+from act.core.job_reporting import ProgressMode, ProgressView, TimingSample
+from act.core.jobs import FailureLog, FailureRecord, JobAction, JobState, RunResult, capture_run
 from act.core.output_paths import plan_flat, plan_mirrored, plan_multi_root
 from act.core.paths import RESOURCES_DIR
 from act.features.tts.edge import edge_failures
@@ -312,7 +304,7 @@ STAGE_CONVERT = "converting"
 
 #: The two work categories the rolling estimate keeps apart. A whole book through
 #: the chapter/pause engine and one file through the chunked batch worker are not
-#: comparable units, and :class:`~act.core.jobs.EtaEstimator` clears its history
+#: comparable units, and :class:`~act.core.job_reporting.EtaEstimator` clears its history
 #: when the category changes rather than averaging two different kinds of work.
 ETA_CATEGORY_DIRECT = "direct-conversion"
 ETA_CATEGORY_FOLDER = "folder-conversion"
@@ -559,27 +551,6 @@ def _default_install_dialog(panel, component: str, reason: str) -> dict:
     view.start()
     panel.wait_window(top)
     return outcome
-
-
-@dataclass(frozen=True)
-class TimingSample:
-    """How long one finished file actually took, as plain immutable data.
-
-    The estimate lives in one :class:`~act.core.jobs.EtaEstimator` that the
-    shared job adapter reads, and that object is compound mutable state belonging
-    to the thread that owns the widgets. So the worker never touches it: it
-    measures a duration with the run's injected clock and sends *this* through the
-    queue the main thread already drains.
-
-    ``run_id`` alone would not make a late sample inert, because a retry re-runs
-    the *same* frozen snapshot and carries the same id. ``attempt`` is what tells
-    one attempt's leftovers from the attempt now running.
-    """
-
-    run_id: str
-    attempt: int
-    category: str
-    duration: float
 
 
 @dataclass(frozen=True)
@@ -1079,7 +1050,7 @@ class RunPublisher:
         self._lock = threading.Lock()
         self._closed = threading.Event()
         self._revision = -1
-        self._reporter = job_control.JobReporter.for_run(
+        self._reporter = job_reporting.JobReporter.for_run(
             snapshot, clock=clock, publish=self._deliver)
 
     # -- what a caller may ask ---------------------------------------------- #
@@ -2099,7 +2070,7 @@ class TtsPanel(ttk.Frame):
         """
         previous = getattr(self, "jobs", None)
         event_q: queue.Queue = queue.Queue()
-        estimator = job_control.EtaEstimator(run_id, clock=self._clock)
+        estimator = job_reporting.EtaEstimator(run_id, clock=self._clock)
         bundle = self.appearance_bundle
         # --- BUILD -------------------------------------------------------------- #
         try:
@@ -2114,7 +2085,7 @@ class TtsPanel(ttk.Frame):
                 # The one session log this application already opens. Technical detail
                 # and failures reach it through the stream; milestones deliberately do
                 # not, because they are already on screen.
-                bridge=job_control.LoggerBridge(),
+                bridge=job_reporting.LoggerBridge(),
                 item_ids=item_ids,
                 on_pause=self.pause,
                 on_resume=self.resume,
@@ -3630,7 +3601,7 @@ class _RunContext:
         if not advice:
             # v0.8.2 application closeout (D): every failed file's Summary line says why, briefly and without paths;
             # the whole detail stays in Detailed and the session log.
-            advice = job_control.concise_reason(detail)
+            advice = job_reporting.concise_reason(detail)
             if advice and not advice.endswith((".", "!", "?", "…")):
                 advice = f"{advice}."
         if advice:

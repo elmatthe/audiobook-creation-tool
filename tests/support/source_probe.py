@@ -245,12 +245,16 @@ BOOTSTRAP_MODULES = tuple(f"act/runtime/bootstrap/{name}.py" for name in (
     "common", "ownership", "processes", "dialogs", "base_env", "optional_engines", "ffmpeg_repair", "repair", "launch",
     "first_run", "cli"))
 MOVED_NODE_PATHS.update({relative: "shared/bootstrap.py" for relative in BOOTSTRAP_MODULES})
+#: v0.9.0 P05-C: what a run says, out of ``act/core/jobs.py``: the same pre-move file, so a layer guard reads it the same.
+SPLIT_FROM_A_MOVED_MODULE = BOOTSTRAP_MODULES + ("act/core/job_reporting.py",)
+MOVED_NODE_PATHS["act/core/job_reporting.py"] = "shared/job_control.py"
 
 
 def node_id(relative: str) -> str:
-    """A test id for one source file: its pre-move id (:func:`pre_move_id`), except a bootstrap module, which is named by
-    its own path (P05-B made one file several; one pre-move id cannot name each of them, so pytest would number them)."""
-    return relative if relative in BOOTSTRAP_MODULES else pre_move_id(relative)
+    """A test id for one source file: its pre-move id (:func:`pre_move_id`), except a module split out of a moved one, which
+    is named by its own path (P05-B made one file several, P05-C one two; one pre-move id cannot name each of them, so
+    pytest would number them)."""
+    return relative if relative in SPLIT_FROM_A_MOVED_MODULE else pre_move_id(relative)
 
 
 def bootstrap_source() -> str:

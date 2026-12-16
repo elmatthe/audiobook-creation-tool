@@ -44,7 +44,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from act.ui import appearance
+from act.ui import appearance, tk_objects
 from act.runtime.maintenance import cleanup_state, maintenance
 from act.core import config, output_paths, paths, settings
 from act.runtime.env import env_paths, integrity as venv_integrity
@@ -372,6 +372,8 @@ class PreferencesDialog(tk.Toplevel):
 
     def _set_status(self, message: str, kind: str = "info") -> None:
         self._status_kind = kind
+        if not _is_alive(self):  # closed while something it had asked was still open: nothing is left to show it in
+            return
         self.var_status.set(message)
         style_name = {
             "success": "success_label",
@@ -562,6 +564,13 @@ class PreferencesDialog(tk.Toplevel):
             self.destroy()
         except tk.TclError:
             pass
+
+    def destroy(self) -> None:
+        """However the window goes, its variables are finished here, on Tk's thread, never by a worker's collection."""
+        try:
+            super().destroy()
+        finally:
+            tk_objects.finish_all(self, vars(self).values())
 
 
 # --------------------------------------------------------------------------- #
@@ -865,6 +874,8 @@ class CleanupDialog(tk.Toplevel):
 
     def _set_status(self, message: str, kind: str = "info") -> None:
         self._status_kind = kind
+        if not _is_alive(self):  # closed while something it had asked was still open: nothing is left to show it in
+            return
         self.var_status.set(message)
         style_name = {"success": "success_label", "error": "danger_label"}.get(
             kind, "secondary_label"
@@ -1019,6 +1030,13 @@ class CleanupDialog(tk.Toplevel):
             self.destroy()
         except tk.TclError:
             pass
+
+    def destroy(self) -> None:
+        """However the window goes, its variables are finished here, on Tk's thread, never by a worker's collection."""
+        try:
+            super().destroy()
+        finally:
+            tk_objects.finish_all(self, (*vars(self).values(), *getattr(self, "_vars", {}).values()))
 
     def focus_dialog(self) -> None:
         try:

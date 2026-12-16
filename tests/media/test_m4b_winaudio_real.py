@@ -33,7 +33,7 @@ tk = pytest.importorskip("tkinter")
 
 from act.media.ffmpeg import utils as ffmpeg_utils
 from act.core import output_paths  # noqa: E402
-from act.core import jobs as jc  # noqa: E402
+from act.core import job_reporting, jobs as jc  # noqa: E402
 from act.runtime.process import subprocess_utils as sp  # noqa: E402
 
 from act.media.m4b import probe as m4b_probe, winaudio as m4b_winaudio  # noqa: E402
@@ -274,7 +274,7 @@ def windows_route(tk_root, monkeypatch):
         panel = m4b_converter.M4BConverterUI(
             tk_root, effective_config=make_config(), clock=lambda: 0.0, home=None, thread_factory=RecordingThreads(),
             choose_files=lambda: (str(source),), choose_folder=lambda: (), confirm_broad_root=lambda roots: False,
-            confirm_large_result=lambda outcome: True, bridge=jc.LoggerBridge(logger=_Silent()))
+            confirm_large_result=lambda outcome: True, bridge=job_reporting.LoggerBridge(logger=_Silent()))
         made.append(panel)
         panel.importer.add_files()
         panel.var_mode.set(mode.value)

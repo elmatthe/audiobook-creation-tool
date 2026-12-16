@@ -34,7 +34,7 @@ import tkinter as tk
 
 from act.media.ffmpeg import utils as ffmpeg_utils
 from act.core import output_paths
-from act.core import jobs as jc
+from act.core import job_reporting, jobs as jc
 from act.runtime.process import subprocess_utils as sp
 
 from act.media.m4b import commands as m4b_commands, continuous as m4b_continuous, execution as m4b_execution
@@ -920,7 +920,7 @@ def make_panel(tk_root, monkeypatch):
         panel = m4b_converter.M4BConverterUI(
             tk_root, effective_config=make_config(), clock=lambda: 0.0, home=None, thread_factory=RecordingThreads(),
             choose_files=lambda: (), choose_folder=lambda: (), confirm_broad_root=lambda roots: False,
-            confirm_large_result=lambda outcome: True, bridge=jc.LoggerBridge(logger=_Silent()))
+            confirm_large_result=lambda outcome: True, bridge=job_reporting.LoggerBridge(logger=_Silent()))
         made.append(panel)
         return panel
 

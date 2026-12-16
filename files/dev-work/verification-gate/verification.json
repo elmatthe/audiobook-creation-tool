@@ -224,8 +224,8 @@
       {
         "id": "native-macos-p1a",
         "pattern": "^(native\\ macOS\\ only\\ \\(P1A\\):\\ bash\\ 3\\.2\\ stage\\ 0,\\ POSIX\\ process\\ groups,\\ Mach\\-O\\ and\\ codesign\\ checks)$",
-        "max": 55,
-        "why": "v0.8.x P1A/P1B review: the macOS-native tests of P1A (stage 0 in bash 3.2, POSIX containment, Mach-O, codesign and the adopted Riedl build): 53 marked in test_bootstrap_host_macos.py (32: Phase 4's uv stage 0 grew it from 29 to 31, and the Phase 4 macOS acceptance added the launcher's moved-copy repair route), test_child_ownership.py (16: 10, plus P5-A's 6 tests of ending a group whose leader exited) and test_macos_foundation.py (5), plus the real aac_at decodes of test_macos_xhe_proof.py that skip at run time (1, and the AAC-LC control audiobook test when the owner's local file is present: 55 at most). Their Windows counterparts are the existing Windows suites; nothing Windows ran before is skipped by this rule."
+        "max": 58,
+        "why": "v0.8.x P1A/P1B review: the macOS-native tests of P1A (stage 0 in bash 3.2, POSIX containment, Mach-O, codesign and the adopted Riedl build): 56 marked in test_bootstrap_host_macos.py (32: Phase 4's uv stage 0 grew it from 29 to 31, and the Phase 4 macOS acceptance added the launcher's moved-copy repair route), test_child_ownership.py (19: 10, plus P5-A's 6 tests of ending a group whose leader exited and v0.9.0 P05-C's 3 of the orderly end's length) and test_macos_foundation.py (5), plus the real aac_at decodes of test_macos_xhe_proof.py that skip at run time (1, and the AAC-LC control audiobook test when the owner's local file is present: 58 at most). Their Windows counterparts are the existing Windows suites; nothing Windows ran before is skipped by this rule."
       },
       {
         "id": "native-macos-p1b",
@@ -1591,6 +1591,7 @@
   "effects": {
     "about": "v0.8.2 Phase 1A-1 (helpers/effects.py): the effect vocabulary is native-desktop, real-app-launch, real-engine, external-network, install, scaling and release-build. Tests declare effects sparsely, at the real boundary (ACT_EFFECTS in the module). reviewed_bounded lists test modules whose source shows a live-boundary indicator but which were reviewed as bounded for routine verification; any other module with an indicator and no declaration is an unclassified boundary (withheld as a gap, and a contract test fails).",
     "reviewed_bounded": {
+      "tests/ui/test_closed_window_tk_objects.py": "v0.9.0 P05-C: the child program it starts is this module's own: a hidden Tk root with a main loop, one ACT dialog opened on it and closed, and one worker thread. It never starts the launcher, an engine, FFmpeg or any input, writes only its tmp_path, and ends itself within its own bound (faulthandler, exit) inside subprocess.run's timeout.",
       "tests/ui/test_book_workspace_ui.py": "imports the Plan 6 harness in-process and builds it under a withdrawn window",
       "tests/verification/test_dialog_containment.py": "drives the acceptance runner and Windows containment in-process with refusing stand-ins: in-process with stand-ins, or source text only: no real window, input, engine, install or network",
       "tests/ui/test_job_ui.py": "reads and imports the Plan 3 harness for static boundary checks; starts no window",

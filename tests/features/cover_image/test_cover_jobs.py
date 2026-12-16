@@ -49,7 +49,7 @@ tk = pytest.importorskip("tkinter")
 
 from act.core import config  # noqa: E402
 from act.media import image_capabilities as caps  # noqa: E402
-from act.core import jobs as jc  # noqa: E402
+from act.core import job_reporting, jobs as jc  # noqa: E402
 from act.core import output_paths as op  # noqa: E402
 from act.core import settings as app_settings  # noqa: E402
 from act.core.importing.importing import planning_groups  # noqa: E402
@@ -1576,7 +1576,7 @@ def recording_estimators(monkeypatch):
     """Replace the estimator with one that records the thread of every call."""
     made: list = []
 
-    class Recording(jc.EtaEstimator):
+    class Recording(job_reporting.EtaEstimator):
         def __init__(self, run_id, **kwargs):
             super().__init__(run_id, **kwargs)
             self.calls: list[tuple[str, int]] = []
@@ -1617,7 +1617,7 @@ def recording_estimators(monkeypatch):
             self._note("display")
             return super().display(remaining, run_id=run_id)
 
-    monkeypatch.setattr(cr.job_control, "EtaEstimator", Recording)
+    monkeypatch.setattr(cr.job_reporting, "EtaEstimator", Recording)
     return made
 
 
@@ -1646,7 +1646,7 @@ def test_the_worker_is_never_given_the_estimator(make_panel, tmp_path):
     start(panel)
 
     assert "estimator" not in runner.calls[0]
-    assert not any(isinstance(value, jc.EtaEstimator)
+    assert not any(isinstance(value, job_reporting.EtaEstimator)
                    for value in runner.calls[0].values())
     worker = method_named("resize_worker")
     names = {node.id for node in ast.walk(worker) if isinstance(node, ast.Name)}
@@ -1758,7 +1758,7 @@ def test_fewer_than_three_samples_still_says_calculating(
     start(panel)
 
     assert panel.job_estimator.sample_count == 2
-    assert panel.job_estimator.display(1) == jc.CALCULATING
+    assert panel.job_estimator.display(1) == job_reporting.CALCULATING
 
 
 def test_the_estimate_says_calculating_until_it_is_trustworthy(
@@ -1769,7 +1769,7 @@ def test_the_estimate_says_calculating_until_it_is_trustworthy(
 
     start(panel)
 
-    assert panel.jobs.status.eta_text == jc.CALCULATING
+    assert panel.jobs.status.eta_text == job_reporting.CALCULATING
     assert panel.job_estimator.sample_count == 0
 
 
@@ -2099,7 +2099,7 @@ def test_the_output_location_is_reported_once_for_a_standard_run(
 
     run_dir = run_dir_of(output_base)
     locations = [event.location for event in panel.jobs.stream.events
-                 if event.kind is jc.JobEventKind.OUTPUT_LOCATION]
+                 if event.kind is job_reporting.JobEventKind.OUTPUT_LOCATION]
     assert locations == [run_dir]
     assert panel.var_outdir.get() == str(run_dir)
 
@@ -2116,7 +2116,7 @@ def test_a_state_is_only_ever_copied_from_the_controller(
     assert jc.JobState.RUNNING in states
     assert states[-1] is jc.JobState.SUCCEEDED
     assert panel.jobs.stream.terminal is not None
-    assert panel.jobs.stream.terminal.kind is jc.JobEventKind.COMPLETED
+    assert panel.jobs.stream.terminal.kind is job_reporting.JobEventKind.COMPLETED
 
 
 def test_the_stream_refuses_an_event_from_another_run(make_panel, output_base, tmp_path):
@@ -2124,7 +2124,7 @@ def test_the_stream_refuses_an_event_from_another_run(make_panel, output_base, t
     import_files(panel, make_image(tmp_path / "art" / "a.jpg"))
     start(panel)
 
-    stranger = jc.JobEvent(kind=jc.JobEventKind.WARNING, run_id="cover-run-999",
+    stranger = job_reporting.JobEvent(kind=job_reporting.JobEventKind.WARNING, run_id="cover-run-999",
                            sequence=0, timestamp=1.0, message="from elsewhere")
     before = len(panel.jobs.stream.events)
     panel._event_q.put(stranger)
@@ -2242,8 +2242,8 @@ def test_an_event_published_after_close_is_inert(make_panel, output_base, tmp_pa
     before = len(jobs.stream.events)
 
     panel.close()
-    panel._event_q.put(jc.JobEvent(
-        kind=jc.JobEventKind.WARNING, run_id=jobs.run_id, sequence=999,
+    panel._event_q.put(job_reporting.JobEvent(
+        kind=job_reporting.JobEventKind.WARNING, run_id=jobs.run_id, sequence=999,
         timestamp=1.0, message="too late"))
     jobs.drain()
 

@@ -53,7 +53,7 @@ import tkinter as tk
 
 from act.media.ffmpeg import utils as ffmpeg_utils
 from act.core import output_paths
-from act.core import jobs as jc
+from act.core import job_reporting, jobs as jc
 from act.core.importing.importing import (
     IdFactory,
     ImportedFile,
@@ -321,7 +321,7 @@ def make_panel(tk_root):
         kwargs.setdefault("choose_folder", lambda: ())
         kwargs.setdefault("confirm_broad_root", lambda roots: False)
         kwargs.setdefault("confirm_large_result", lambda outcome: True)
-        kwargs.setdefault("bridge", jc.LoggerBridge(logger=_Silent()))
+        kwargs.setdefault("bridge", job_reporting.LoggerBridge(logger=_Silent()))
         panel = m4b_converter.M4BConverterUI(tk_root, **kwargs)
         made.append(panel)
         return panel
@@ -1455,7 +1455,7 @@ def test_replace_writes_only_the_typed_fields(make_panel, tmp_path, run_env):
 
 def _progress(panel):
     return [(e.stage, e.completed, e.total) for e in panel.jobs.stream.events
-            if e.kind is jc.JobEventKind.PROGRESS]
+            if e.kind is job_reporting.JobEventKind.PROGRESS]
 
 
 def test_preflight_publishes_no_denominator(make_panel, tmp_path, run_env):
@@ -1464,7 +1464,7 @@ def test_preflight_publishes_no_denominator(make_panel, tmp_path, run_env):
     start(panel)
     panel._pump.tick()
     view = panel.jobs.summary_view.progress
-    assert view.mode is jc.ProgressMode.INDETERMINATE
+    assert view.mode is job_reporting.ProgressMode.INDETERMINATE
     assert view.total is None, "no honest total exists until every source is read"
 
 
@@ -1511,7 +1511,7 @@ def test_the_two_stages_are_reported_in_order(make_panel, tmp_path, run_env):
     add(panel, book(tmp_path / "src", "A.m4b"))
     convert(panel, tmp_path, run_env)
     stages = [e.stage for e in panel.jobs.stream.events
-              if e.kind is jc.JobEventKind.STAGE_CHANGED]
+              if e.kind is job_reporting.JobEventKind.STAGE_CHANGED]
     assert stages == [m4b_converter.STAGE_PREFLIGHT, m4b_converter.STAGE_CONVERT]
 
 

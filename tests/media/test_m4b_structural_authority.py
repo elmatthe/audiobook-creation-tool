@@ -75,8 +75,9 @@ AUTHORITIES = {
     "import coordination": ("act/core/importing/import_coordination.py", (
         "ImportCoordinator", "ImportPoller")),
     "job control": ("act/core/jobs.py", (
-        "JobController", "JobReporter", "JobEventStream", "RunResult", "FailureRecord",
-        "FailureLog", "RetryRequest", "LoggerBridge", "EtaEstimator")),
+        "JobController", "RunResult", "FailureRecord", "FailureLog", "RetryRequest")),
+    "job reporting": ("act/core/job_reporting.py", (  # v0.9.0 P05-C: out of job control, one way
+        "JobReporter", "JobEventStream", "LoggerBridge", "EtaEstimator", "TimingSample")),
     "job UI": ("act/ui/job_ui.py", (
         "JobAdapter", "LockGroup", "MainThreadPump", "MainThreadGuard", "SummaryDetailsView",
         "JobControlBar", "JobStatusView")),
@@ -191,8 +192,8 @@ def test_no_second_workspace_job_or_output_framework_exists():
         "Coordinator": {"act/core/importing/import_coordination.py", "act/runtime/maintenance/cleanup_worker.py"},
         "Reservation": {"act/core/output_paths.py"},
         "Planner": {"act/core/output_paths.py"},
-        "EventStream": {"act/core/jobs.py"},
-        "Reporter": {"act/core/jobs.py"},
+        "EventStream": {"act/core/job_reporting.py"},
+        "Reporter": {"act/core/job_reporting.py"},
         "LockGroup": {"act/ui/job_ui.py"},
         "Pump": {"act/ui/job_ui.py"},
     }

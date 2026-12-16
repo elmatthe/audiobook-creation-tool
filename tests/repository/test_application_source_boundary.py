@@ -289,6 +289,9 @@ CREATED_BY_P04 = {
     "act/runtime/maintenance/__init__.py", "act/runtime/process/__init__.py", "act/runtime/setup/__init__.py",
     "act/ui/__init__.py",
 }
+#: Modules written since, whose code no single pre-move file held: v0.9.0 P05-C's finishing of Tk objects, shared by the
+#: window's teardown (``launcher.py`` before) and the dialogs. Their whole name is their root for the layer guards.
+CREATED_SINCE = {"act/ui/tk_objects.py"}
 
 
 def test_a_moved_import_keeps_its_pre_move_root_and_an_unreviewed_one_is_refused():
@@ -339,5 +342,5 @@ def test_every_moved_module_has_its_reviewed_pre_move_identity():
     """:func:`source_probe.legacy_root` is only as sound as MOVED_NODE_PATHS: every package module either maps to the
     file it was before P04 or is one P04 created. A module added without either is a review this test asks for."""
     files = {path.relative_to(source_probe.SRC).as_posix() for path in source_probe.package_python_files()}
-    assert files - set(source_probe.MOVED_NODE_PATHS) == CREATED_BY_P04
+    assert files - set(source_probe.MOVED_NODE_PATHS) == CREATED_BY_P04 | CREATED_SINCE
     assert set(source_probe.MOVED_NODE_PATHS) <= files, "a mapped module that no longer exists"

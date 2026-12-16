@@ -57,7 +57,6 @@ import gc
 import queue
 import threading
 import time
-from dataclasses import dataclass
 
 import tkinter as tk
 import tkinter.font as tkfont
@@ -68,7 +67,7 @@ from tkinter import ttk, filedialog, messagebox
 from act.ui import appearance
 from act.core import config as shared_config
 from act.media.ffmpeg import utils as ffmpeg_utils
-from act.core import jobs as job_control
+from act.core import job_reporting, jobs as job_control
 from act.ui import job_ui
 from act.media import metadata
 from act.core import output_paths
@@ -84,6 +83,7 @@ from act.core.importing.importing import (
     SupportedType,
     SupportedTypeCatalog,
 )
+from act.core.job_reporting import TimingSample
 from act.core.jobs import (
     FailureLog,
     FailureRecord,
@@ -178,31 +178,6 @@ def _reveal_failure_reporter(log_q, folder: str):
         log_q.put((REVEAL_FAILED_MESSAGE,
                    f"The folder could not be opened in the file manager ({reason}). It is: {folder}\n"))
     return report
-
-
-@dataclass(frozen=True)
-class TimingSample:
-    """How long one finished book actually took, as plain immutable data.
-
-    The estimate itself lives in one :class:`~act.core.jobs.EtaEstimator`
-    that the shared job adapter reads, and that object is compound mutable state
-    belonging to the thread that owns the widgets. So the worker does not touch
-    it: it measures a duration with the run's injected clock and sends *this* --
-    four immutable fields and nothing live -- through the queue the main thread
-    already drains.
-
-    ``run_id`` and ``attempt`` are what make a late sample inert. The run id alone
-    is not enough, because a retry re-runs the *same* frozen snapshot and carries
-    the same id; the attempt number tells one attempt's leftovers from the attempt
-    now running. Phase 13 is where that stops being anticipation: a retry really
-    does raise the attempt number, and a sample from the attempt before it is
-    dropped rather than folded into the new estimate.
-    """
-
-    run_id: str
-    attempt: int
-    category: str
-    duration: float
 
 
 #: What the panel says when a retryable failure turns out to have no executable
@@ -495,7 +470,7 @@ class M4BConverterUI(ttk.Frame):
         self._snapshot = None
         self._result = None
         self._plan = None
-        self._bridge = job_control.LoggerBridge() if bridge is None else bridge
+        self._bridge = job_reporting.LoggerBridge() if bridge is None else bridge
         self._event_q: queue.Queue = queue.Queue()
 
         # Where the next run will go, shown read-only. The numbered run folder
@@ -989,7 +964,7 @@ class M4BConverterUI(ttk.Frame):
             previous.close()
             previous.frame.destroy()
         self._event_q = queue.Queue()
-        self._estimator = job_control.EtaEstimator(run_id, clock=self._clock)
+        self._estimator = job_reporting.EtaEstimator(run_id, clock=self._clock)
         bundle = self.appearance_bundle
         self.jobs = job_ui.JobAdapter(
             self.job_area,
@@ -1164,7 +1139,7 @@ class M4BConverterUI(ttk.Frame):
         self._controller = job_control.JobController(
             run.snapshot_id, listener=self._on_state, cancel_clock=time.monotonic)
         self._install_jobs(run.snapshot_id, run.item_ids)
-        self._reporter = job_control.JobReporter.for_run(
+        self._reporter = job_reporting.JobReporter.for_run(
             run, clock=self._clock, publish=self._publish)
 
         # Captured once, on the main thread, at the moment the run is accepted.
@@ -1289,7 +1264,7 @@ class M4BConverterUI(ttk.Frame):
         # run takes. The new adapter holds no result, so Retry Failed is
         # unavailable for the whole of this attempt without anything setting it.
         self._install_jobs(run.snapshot_id, run.item_ids)
-        self._reporter = job_control.JobReporter.for_run(
+        self._reporter = job_reporting.JobReporter.for_run(
             run, clock=self._clock, publish=self._publish)
 
         params = {

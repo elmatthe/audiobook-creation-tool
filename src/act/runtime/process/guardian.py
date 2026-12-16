@@ -9,6 +9,10 @@ the owner's lifeline. When the read returns end-of-file -- the owner exited, was
 lost its Terminal window -- it ignores SIGTERM for itself, sends SIGTERM to its group, waits at most one second and
 then sends SIGKILL to the group, which ends the guardian last.
 
+That second is for the group's other members to end in. At an orderly end the owner, still alive, has usually confirmed
+every process it started ended, and says so (``Q settled``, v0.9.0 P05-C); then the guardian waits only while the kernel
+still lists anyone else in its group. After a crash, or with anything unconfirmed, it waits the whole second as before.
+
 v0.8.x P5-I-R3, three additions:
 
 * **A second trigger.** The owner is this process's parent; a kqueue ``NOTE_EXIT`` watch on it fires when the owner
@@ -68,6 +72,10 @@ CHILD_TOKEN_ENV = "ACT_CHILD_TOKEN"
 SWEEP_BOUND_S = 1.0
 #: How long the group has to end after SIGTERM before SIGKILL.
 TERM_GRACE_S = 1.0
+#: How often that wait looks whether it is still needed (:func:`_grace`).
+GRACE_LOOK_S = 0.02
+#: What the owner's last registry line said (:func:`_parse`).
+QUIT, QUIT_SETTLED = "quit", "settled"
 
 
 def _start_time(pid):
@@ -91,10 +99,13 @@ def _start_time(pid):
 
 def _parse(line, leaders):
     """One registry line: ``A <pid> <sec> <usec>`` (a leader), ``a <pid>`` (no longer one), ``Q`` (the owner's orderly end:
-    act now, P5-I-R3 remediation 4). True for ``Q``."""
+    act now, P5-I-R3 remediation 4), ``Q settled`` (the same, with every process the owner started confirmed ended).
+    Returns :data:`QUIT` or :data:`QUIT_SETTLED` for those two, else a false value."""
     parts = line.split()
     if parts == ["Q"]:
-        return True
+        return QUIT
+    if parts == ["Q", "settled"]:
+        return QUIT_SETTLED
     try:
         if len(parts) == 4 and parts[0] == "A":
             leaders[int(parts[1])] = (int(parts[2]), int(parts[3]))
@@ -224,9 +235,9 @@ def _sweep(token):
         time.sleep(0.02)
 
 
-def _drain(registry, pending, leaders):
+def _drain(registry, pending, leaders, said=None):
     """Read every registry line already written (non-blocking) before acting: an owner that unregistered a leader it
-    reaped (``a <pid>``) just before it closed its lifeline is heard first."""
+    reaped (``a <pid>``) just before it closed its lifeline is heard first. A quit line read here is added to *said*."""
     if registry < 0:
         return pending
     try:
@@ -245,8 +256,41 @@ def _drain(registry, pending, leaders):
         pending += block
         *lines, pending = pending.split(b"\n")
         for line in lines:
-            _parse(line.decode("ascii", "replace"), leaders)
+            word = _parse(line.decode("ascii", "replace"), leaders)
+            if word and said is not None:
+                said.add(word)
     return pending
+
+
+def _alone(group):
+    """Whether the kernel lists this process as the only member of *group* (``proc_listpids``, ``PROC_PGRP_ONLY``; an
+    exited member nobody has reaped yet still counts). False when that cannot be had: an unknown group is never empty."""
+    try:
+        ctypes, libc = _libc()
+        size = libc.proc_listpids(2, ctypes.c_uint32(group), None, 0)
+        if size <= 0:
+            return False
+        buffer = (ctypes.c_int * (size // ctypes.sizeof(ctypes.c_int) + 64))()
+        size = libc.proc_listpids(2, ctypes.c_uint32(group), buffer, ctypes.sizeof(buffer))
+        return [pid for pid in buffer[:max(0, size) // ctypes.sizeof(ctypes.c_int)] if pid] == [os.getpid()]
+    except (OSError, AttributeError, ValueError):
+        return False
+
+
+def _grace(group, registry, pending, leaders, said, until):
+    """The wait between SIGTERM and SIGKILL: until *until*, except that once the owner has said everything it started
+    is confirmed ended (its line may arrive just after the lifeline's end-of-file that woke this process) there is
+    nobody to wait for when this process is alone in its group (v0.9.0 P05-C: every orderly end used to last a second
+    longer than it needed)."""
+    while True:
+        remaining = until - time.monotonic()
+        if remaining <= 0:
+            return
+        if QUIT_SETTLED not in said:
+            pending = _drain(registry, pending, leaders, said)
+        if QUIT_SETTLED in said and _alone(group):
+            return
+        time.sleep(min(remaining, GRACE_LOOK_S))
 
 
 def main() -> int:
@@ -281,6 +325,7 @@ def main() -> int:
     except OSError:
         pass
     leaders = {}
+    said = set()  # the owner's quit lines (QUIT, QUIT_SETTLED)
     registry = sys.stdin.fileno() if sys.stdin is not None else -1
     pending = b""
     # poll(), not select() (P5-I-R3 remediation 2, finding 10): any descriptor number -- an owner with more than 1024
@@ -318,14 +363,12 @@ def main() -> int:
             else:
                 pending += block
                 *lines, pending = pending.split(b"\n")
-                quit_now = False
-                for line in lines:
-                    quit_now = _parse(line.decode("ascii", "replace"), leaders) or quit_now
-                if quit_now:
+                said.update(word for word in [_parse(line.decode("ascii", "replace"), leaders) for line in lines] if word)
+                if said:
                     break  # the owner's orderly end (its lifeline may still be held by a child between fork and exec)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     began = time.monotonic()
-    pending = _drain(registry, pending, leaders)
+    pending = _drain(registry, pending, leaders, said)
     _end_leaders(leaders)
     _sweep(token)
     try:
@@ -334,7 +377,7 @@ def main() -> int:
         pass
     if permits:  # after the first signals, so a slow file system never delays them
         shutil.rmtree(permits, ignore_errors=True)  # no launch can look its program up any more
-    time.sleep(max(0.0, TERM_GRACE_S - (time.monotonic() - began)))
+    _grace(group, registry, pending, leaders, said, began + TERM_GRACE_S)
     _end_leaders(leaders)
     _sweep(token)
     os.killpg(group, signal.SIGKILL)  # ends the guardian too

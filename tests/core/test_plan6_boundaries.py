@@ -2032,9 +2032,9 @@ def test_the_direct_construction_guard_passes_composition_by_delegation():
 @pytest.mark.parametrize("code,expected", [
     ("from act.core.jobs import JobController\n"
      "def f(r):\n    return JobController(r)", "JobController"),
-    ("from act.core.jobs import JobEventStream\n"
+    ("from act.core.job_reporting import JobEventStream\n"
      "def f():\n    return JobEventStream", "JobEventStream"),
-    ("from act.core.jobs import EtaEstimator\n"
+    ("from act.core.job_reporting import EtaEstimator\n"
      "def f():\n    return EtaEstimator", "EtaEstimator"),
 ])
 def test_the_controller_guard_actually_detects_run_machinery(code, expected):

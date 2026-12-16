@@ -61,7 +61,7 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from act.core import jobs as job_control  # noqa: E402
+from act.core import job_reporting, jobs as job_control  # noqa: E402
 from act.core.jobs import (  # noqa: E402
     ControlKind,
     JobState,
@@ -1626,7 +1626,7 @@ def test_the_estimate_starts_at_calculating_and_belongs_to_the_run(
         panel._pump.tick()
         assert panel.jobs.estimator is panel.job_estimator
         assert panel.job_estimator.run_id == panel._snapshot.snapshot_id
-        assert panel.jobs.status.eta_text == job_control.CALCULATING
+        assert panel.jobs.status.eta_text == job_reporting.CALCULATING
     finally:
         gated_stubs.release.set()
         worker.join(WAIT)
@@ -1722,7 +1722,7 @@ def test_the_worker_never_holds_the_estimator(
 
     assert "estimator" not in params
     for value in params.values():
-        assert not isinstance(value, job_control.EtaEstimator)
+        assert not isinstance(value, job_reporting.EtaEstimator)
 
 
 def test_the_worker_receives_no_tk_object_and_no_import_state(
@@ -1743,7 +1743,7 @@ def test_the_worker_receives_no_tk_object_and_no_import_state(
     # ordering is only guaranteed while there is nothing to bypass it with.
     assert isinstance(params["publisher"], panel_module.RunPublisher)
     for key, value in params.items():
-        assert not isinstance(value, job_control.JobReporter), key
+        assert not isinstance(value, job_reporting.JobReporter), key
 
 
 def test_events_reach_the_ui_only_through_the_queue_the_pump_drains(make_panel):
@@ -1977,7 +1977,7 @@ def test_a_real_run_routes_its_transcript_into_detailed_not_summary(
     completion_lines = [line for line in panel.log.details if " — completed" in line]
     assert completion_lines, panel.log.details
     assert not any(" — completed" in line for line in panel.log.summary)
-    # Summary is the job-state projection (job_control.project_summary), driven
+    # Summary is the job-state projection (job_reporting.project_summary), driven
     # independently of the log_q transcript -- it still reports completion, in
     # its own words, without any of the raw transcript lines Detailed carries.
     assert any("Finished" in line for line in panel.log.summary), panel.log.summary

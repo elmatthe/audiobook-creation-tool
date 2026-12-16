@@ -58,20 +58,14 @@ def enable_containment(log: Optional[Callable[[str], None]] = None):
 
     POSIX only (``None`` on Windows, which keeps its Job Objects and Toolhelp path unchanged). Called by the app window
     at start; a process that never calls it -- setup, the optional-setup workers, every test that does not ask --
-    spawns exactly as before. Imported here, never at the top: this module must import alone (ffmpeg_health imports it
-    bare before the venv exists, and the planning worker's reviewed source closure carries it without
-    ``child_ownership.py``), and only an owner ever needs it.
+    spawns exactly as before. Imported here, never at the top: the bootstrap loads this module (through
+    ``act.media.ffmpeg.health``) before the environment exists, and only an owner ever needs it.
     """
     global _owner
     if sys.platform == "win32":
         return None
-    try:
-        from act.runtime.process import ownership as child_ownership
-    except ImportError:  # pragma: no cover - imported bare off scripts/shared
-        try:
-            import act.runtime.process.ownership as child_ownership  # type: ignore[no-redef]
-        except ImportError:  # a reviewed source closure without it: nothing here can own a child
-            return None
+    from act.runtime.process import ownership as child_ownership
+
     if not child_ownership.supported():
         return None
     _owner = child_ownership.owner(log)
@@ -259,10 +253,7 @@ def _grace_inside_c2(owner, process: subprocess.Popen, grace_seconds: float) -> 
         controller = getattr(run, "__self__", None) or getattr(run, "controller", None)
         if getattr(controller, "cancel_clicked_at", None) is None:
             return grace_seconds
-        try:
-            from act.runtime.process import ownership as child_ownership
-        except ImportError:  # pragma: no cover - imported bare off scripts/shared
-            import act.runtime.process.ownership as child_ownership  # type: ignore[no-redef]
+        from act.runtime.process import ownership as child_ownership
         left = settle_bound(run, CANCEL_STEP_S) - CANCEL_MARGIN_S - child_ownership.KILL_CONFIRM_S
         return max(0.0, min(grace_seconds, left))
     except Exception:  # noqa: BLE001 - the caller's grace stands
@@ -304,10 +295,8 @@ def _launch_kwargs(cancel_check) -> dict:
 
 
 def _cancellation_error() -> BaseException:
-    try:
-        from act.core.cancellation import ConversionCancelled
-    except ImportError:  # pragma: no cover - imported bare off scripts/shared
-        from cancellation import ConversionCancelled  # type: ignore[no-redef]
+    from act.core.cancellation import ConversionCancelled
+
     return ConversionCancelled("Cancelled.")
 
 
@@ -447,10 +436,7 @@ def unresolved_children() -> list[int]:
         items = list(_unresolved.items())
     if not items:
         return []
-    try:
-        from act.runtime.process import ownership as child_ownership
-    except ImportError:  # pragma: no cover - imported bare off scripts/shared
-        import act.runtime.process.ownership as child_ownership  # type: ignore[no-redef]
+    from act.runtime.process import ownership as child_ownership
     left = []
     for pid, (start, _what) in items:
         now = child_ownership.process_start_time(pid)
@@ -632,12 +618,9 @@ def _start_acknowledged(supervision: Optional["_Supervision"], start: Callable[[
 def _cancelled(supervision: _Supervision, child: Optional[subprocess.Popen], reaped: bool,
                grace_seconds: float) -> None:
     """Acknowledge a Cancel that stopped (or prevented) a child and raise it. Never a failure code."""
-    # Imported here, never at the top: this module must import alone. ffmpeg_health imports it bare off scripts/shared
-    # before the venv exists, and that caller never cancels.
-    try:
-        from act.core.cancellation import ConversionCancelled
-    except ImportError:  # pragma: no cover - imported bare off scripts/shared
-        from cancellation import ConversionCancelled  # type: ignore[no-redef]
+    # Imported here, never at the top: the bootstrap loads this module before the environment exists and never cancels.
+    from act.core.cancellation import ConversionCancelled
+
     try:
         if supervision.acknowledge is not None:
             supervision.acknowledge()

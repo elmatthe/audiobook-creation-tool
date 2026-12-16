@@ -43,7 +43,8 @@ from act.runtime.process import subprocess_utils as sp
 from act.core.book_workspace import BookDisposition
 from act.core.cancellation import ConversionCancelled
 from act.core.importing.importing import IdFactory, ImportedFileSnapshot, Revision
-from act.core.jobs import JobEventKind, JobState
+from act.core.job_reporting import JobEventKind
+from act.core.jobs import JobState
 
 from act.features.m4b_metadata import batch
 from act.features.m4b_metadata import panel as editor

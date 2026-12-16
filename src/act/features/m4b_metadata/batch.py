@@ -82,14 +82,8 @@ from act.runtime.process import subprocess_utils as sp
 from act.core.book_workspace import WorkspaceRunResult, retry_failed_books
 from act.core.cancellation import ConversionCancelled
 from act.core.importing.importing import IdFactory
-from act.core.jobs import (
-    FailureLog,
-    FailureRecord,
-    JobController,
-    JobReporter,
-    JobState,
-    RunResult,
-)
+from act.core.job_reporting import JobReporter
+from act.core.jobs import FailureLog, FailureRecord, JobController, JobState, RunResult
 from act.core.numbering import SuccessNumbers
 from act.features.m4b_metadata import processing as proc
 from act.media.m4b import staging as m4b_staging

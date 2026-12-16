@@ -58,8 +58,9 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from act.core import jobs as job_control  # noqa: E402
-from act.core.jobs import EventVerdict, JobState  # noqa: E402
+from act.core import job_reporting  # noqa: E402
+from act.core.job_reporting import EventVerdict  # noqa: E402
+from act.core.jobs import JobState  # noqa: E402
 
 from act.features.tts import panel as panel_module  # noqa: E402
 
@@ -225,7 +226,7 @@ def test_the_run_hands_the_worker_one_publication_authority(
     # The reporter itself is unreachable from the worker: there is no second way
     # to publish, so there is nothing for a producer to bypass the authority with.
     for key, value in params.items():
-        assert not isinstance(value, job_control.JobReporter), key
+        assert not isinstance(value, job_reporting.JobReporter), key
 
 
 def test_a_publication_in_flight_excludes_every_other_producer(
@@ -424,7 +425,7 @@ def test_every_concurrent_item_report_arrives_exactly_once(
     assert not stream.rejected, f"an event of this run was refused: {stream.rejected}"
     assert sequences_of(panel) == sorted(sequences_of(panel))
     reported = [entry.item_id for entry in stream.events
-                if entry.kind is job_control.JobEventKind.FAILURE]
+                if entry.kind is job_reporting.JobEventKind.FAILURE]
     assert sorted(reported) == sorted(items), "every failure arrived exactly once"
 
 

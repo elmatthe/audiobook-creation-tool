@@ -56,7 +56,7 @@ import tkinter as tk
 
 from act.media.ffmpeg import utils as ffmpeg_utils
 from act.core import output_paths
-from act.core import jobs as jc
+from act.core import job_reporting, jobs as jc
 from act.runtime.process import subprocess_utils as sp
 
 from act.features.m4b_converter import panel as m4b_converter
@@ -760,7 +760,7 @@ def make_panel(tk_root):
         kwargs.setdefault("choose_folder", lambda: ())
         kwargs.setdefault("confirm_broad_root", lambda roots: False)
         kwargs.setdefault("confirm_large_result", lambda outcome: True)
-        kwargs.setdefault("bridge", jc.LoggerBridge(logger=_Silent()))
+        kwargs.setdefault("bridge", job_reporting.LoggerBridge(logger=_Silent()))
         panel = m4b_converter.M4BConverterUI(tk_root, **kwargs)
         made.append(panel)
         return panel
@@ -961,7 +961,7 @@ def test_progress_counts_segments_not_books(make_panel, tmp_path, run_env):
     panel = split_panel(make_panel, tmp_path, run_env, "A.m4b", "B.m4b")
     convert(panel, tmp_path)
     counted = [(e.completed, e.total) for e in panel.jobs.stream.events
-               if e.kind is jc.JobEventKind.PROGRESS and e.total is not None]
+               if e.kind is job_reporting.JobEventKind.PROGRESS and e.total is not None]
     assert counted == [(0, 6), (1, 6), (2, 6), (3, 6), (4, 6), (5, 6), (6, 6)]
 
 

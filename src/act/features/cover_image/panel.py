@@ -94,7 +94,7 @@ from tkinter import font as tkfont
 from act.ui import appearance
 from act.core import config as shared_config
 from act.media import image_capabilities
-from act.core import jobs as job_control
+from act.core import job_reporting, jobs as job_control
 from act.ui import job_ui
 from act.core import output_paths
 from act.core import paths
@@ -109,16 +109,8 @@ from act.core.importing.importing import (
     SupportedTypeCatalog,
     planning_groups,
 )
-from act.core.jobs import (
-    FailureLog,
-    FailureRecord,
-    JobAction,
-    JobState,
-    ProgressMode,
-    ProgressView,
-    RunResult,
-    capture_run,
-)
+from act.core.job_reporting import ProgressMode, ProgressView, TimingSample
+from act.core.jobs import FailureLog, FailureRecord, JobAction, JobState, RunResult, capture_run
 from act.core.output_paths import plan_flat, plan_mirrored, plan_multi_root
 
 from PIL import Image, ImageOps  # needs: pip install pillow
@@ -1731,32 +1723,8 @@ IDLE_RUN_ID = "cover-idle"
 RESULT_MESSAGE = "result"
 
 #: The queue message that carries one finished image's measured duration, on that
-#: same queue. See :class:`TimingSample` for why timing travels as a message.
+#: same queue. See :class:`~act.core.job_reporting.TimingSample` for why timing travels as a message.
 TIMING_MESSAGE = "timing"
-
-
-@dataclass(frozen=True)
-class TimingSample:
-    """How long one finished image actually took, as plain immutable data.
-
-    The estimate itself lives in one :class:`~act.core.jobs.EtaEstimator`
-    that the shared job adapter reads, and that object is compound mutable state
-    belonging to the thread that owns the widgets. So the worker does not touch
-    it. It measures a duration with the run's injected clock and sends *this* —
-    four immutable fields and nothing live — through the queue the main thread
-    already drains, and the main thread is the only place a sample is ever
-    recorded.
-
-    ``run_id`` and ``attempt`` are what make a late sample inert. The run id
-    alone is not enough: a retry re-runs the *same* frozen snapshot and therefore
-    carries the same id, so the attempt number is what tells one attempt's
-    leftovers from the attempt now running.
-    """
-
-    run_id: str
-    attempt: int
-    category: str
-    duration: float
 
 
 def written_name(source: Path) -> str:
@@ -2593,7 +2561,7 @@ class CoverResizerUI(ttk.Frame):
         """
         previous = getattr(self, "jobs", None)
         event_q: queue.Queue = queue.Queue()
-        estimator = job_control.EtaEstimator(run_id, clock=self._clock)
+        estimator = job_reporting.EtaEstimator(run_id, clock=self._clock)
         bundle = self.appearance_bundle
         # --- BUILD -------------------------------------------------------------- #
         try:
@@ -3181,7 +3149,7 @@ class CoverResizerUI(ttk.Frame):
 
         controller = job_control.JobController(
             snapshot.snapshot_id, listener=self._on_state, cancel_clock=time.monotonic)
-        reporter = job_control.JobReporter.for_run(
+        reporter = job_reporting.JobReporter.for_run(
             snapshot, clock=self._clock, publish=self._publish)
         # BUILD (raises _AttemptNotStarted with nothing changed), SWAP, RETIRE.
         self._install_jobs(snapshot.snapshot_id, snapshot.item_ids)

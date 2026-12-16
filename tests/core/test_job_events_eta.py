@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from act.core import jobs as job_control, logging_setup
+from act.core import job_reporting, jobs as job_control, logging_setup
 from act.core.importing.importing import (
     ImportedFile,
     ImportedFileSnapshot,
@@ -29,32 +29,29 @@ from act.core.importing.importing import (
     SupportedType,
     SupportedTypeCatalog,
 )
-from act.core.jobs import (
+from act.core.job_reporting import (
     CALCULATING,
     DEFAULT_MINIMUM_SAMPLES,
     DEFAULT_SAMPLE_WINDOW,
     SUMMARY_KINDS,
     EtaEstimator,
     EventVerdict,
-    JobContractError,
     JobEvent,
     JobEventKind,
     JobEventStream,
     JobReporter,
-    JobSnapshot,
-    JobState,
     LoggerBridge,
     ProgressMode,
     ProgressTracker,
     ProgressView,
     SummaryView,
-    capture_run,
     detail_lines,
     format_duration,
     project_summary,
     state_message,
     summary_lines,
 )
+from act.core.jobs import JobContractError, JobSnapshot, JobState, capture_run
 
 from test_importing import make_config
 
@@ -212,7 +209,7 @@ def test_the_event_fields_are_exactly_the_phase_one_ones():
 
 
 def test_the_terminal_event_kinds_are_unchanged():
-    assert job_control.TERMINAL_EVENT_KINDS == frozenset(
+    assert job_reporting.TERMINAL_EVENT_KINDS == frozenset(
         {JobEventKind.COMPLETED, JobEventKind.CANCELLED})
 
 
@@ -845,7 +842,7 @@ def test_draining_stops_accepting_after_the_ending_but_still_reports(clock):
 
 def test_the_drain_uses_no_queue_size_and_no_timing(clock):
     """Correctness comes from the source running out, never from how many it had."""
-    tree = ast.parse((SHARED / "jobs.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SHARED / "job_reporting.py").read_text(encoding="utf-8"))
     called = {
         node.func.attr for node in ast.walk(tree)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
@@ -1392,7 +1389,7 @@ def test_the_bridge_uses_lazy_percent_formatting(recorder):
 
 
 def test_no_second_logger_file_handler_or_retention_policy_was_created():
-    text = (SHARED / "jobs.py").read_text(encoding="utf-8")
+    text = (SHARED / "job_reporting.py").read_text(encoding="utf-8")
     for owned_by_logging_setup in (
         "FileHandler", "StreamHandler", "basicConfig", "addHandler", "setFormatter",
         "Formatter", "setLevel", "getLogger", "max_sessions", "_prune_old_logs",
@@ -1403,7 +1400,7 @@ def test_no_second_logger_file_handler_or_retention_policy_was_created():
 
 def test_the_logging_module_itself_is_not_imported_by_the_foundation():
     """The bridge reuses the session logger; it never reaches for ``logging``."""
-    tree = ast.parse((SHARED / "jobs.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SHARED / "job_reporting.py").read_text(encoding="utf-8"))
     names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -1613,7 +1610,7 @@ def test_the_progress_modes_map_onto_the_existing_indicator():
 
 
 def test_the_foundation_builds_no_progress_widget():
-    text = (SHARED / "jobs.py").read_text(encoding="utf-8")
+    text = (SHARED / "job_reporting.py").read_text(encoding="utf-8")
     for widget in ("Progressbar", "ProgressIndicator(", "ttk.", "tkinter"):
         assert widget not in text, widget
 
@@ -2032,10 +2029,10 @@ def test_recording_belongs_to_the_estimators_own_run(clock):
 def test_recording_added_no_event_kind_field_or_transition():
     """The narrow additive change is one estimator method and nothing else."""
     assert len(JobEventKind) == 11
-    assert set(job_control.TERMINAL_EVENT_KINDS) == {
+    assert set(job_reporting.TERMINAL_EVENT_KINDS) == {
         JobEventKind.COMPLETED, JobEventKind.CANCELLED}
     assert len(JobState) == 9
-    tree = ast.parse((SHARED / "jobs.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SHARED / "job_reporting.py").read_text(encoding="utf-8"))
     estimator_methods = {
         node.name
         for klass in ast.walk(tree)
@@ -2151,7 +2148,7 @@ def test_the_estimator_refuses_something_that_is_not_an_event(clock):
 
 def test_a_media_duration_is_never_a_timing_sample(clock):
     """§6.13: probes measure content length, not how long the work took."""
-    text = (SHARED / "jobs.py").read_text(encoding="utf-8").lower()
+    text = (SHARED / "job_reporting.py").read_text(encoding="utf-8").lower()
     for probe in ("ffprobe", "media_length", "audio_length", "mutagen",
                   "pydub", "soundfile", "probe("):
         assert probe not in text, probe
@@ -2160,7 +2157,7 @@ def test_a_media_duration_is_never_a_timing_sample(clock):
     # estimator times the unit itself (``complete``), or it is handed a duration
     # a caller timed on its own thread (``record``). A third would be a new way
     # for a number of unknown provenance to become history.
-    tree = ast.parse((SHARED / "jobs.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SHARED / "job_reporting.py").read_text(encoding="utf-8"))
     appending = {
         node.name for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef)
@@ -2184,7 +2181,7 @@ def test_a_media_duration_is_never_a_timing_sample(clock):
 
 def test_the_estimator_persists_nothing(clock):
     """No file, no database, no settings write — the history dies with the run."""
-    tree = ast.parse((SHARED / "jobs.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SHARED / "job_reporting.py").read_text(encoding="utf-8"))
     modules = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -2194,7 +2191,7 @@ def test_the_estimator_persists_nothing(clock):
     for persistence in ("json", "pickle", "shelve", "sqlite3", "csv", "configparser",
                         "tomllib", "os"):
         assert persistence not in modules, persistence
-    text = (SHARED / "jobs.py").read_text(encoding="utf-8")
+    text = (SHARED / "job_reporting.py").read_text(encoding="utf-8")
     assert "act.core.settings" not in text
 
 
@@ -2277,7 +2274,7 @@ def test_the_estimator_formats_through_the_one_function(clock):
 
 
 def test_the_reporting_layer_starts_no_process_and_reads_no_media():
-    tree = ast.parse((SHARED / "jobs.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SHARED / "job_reporting.py").read_text(encoding="utf-8"))
     called = {
         node.func.attr for node in ast.walk(tree)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
@@ -2292,7 +2289,7 @@ def test_the_reporting_layer_starts_no_process_and_reads_no_media():
 
 def test_the_reporting_layer_reads_no_clock_of_its_own():
     """Every timestamp and every duration comes from an injected clock."""
-    tree = ast.parse((SHARED / "jobs.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SHARED / "job_reporting.py").read_text(encoding="utf-8"))
     modules = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

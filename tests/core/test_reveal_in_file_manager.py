@@ -30,7 +30,7 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from act.core import jobs as jc  # noqa: E402
+from act.core import job_reporting, jobs as jc  # noqa: E402
 from act.core import output_paths  # noqa: E402
 from act.runtime.process import subprocess_utils as sp  # noqa: E402
 
@@ -321,7 +321,7 @@ def running(tk_root, tmp_path, book):
         panel = m4b_converter.M4BConverterUI(
             tk_root, effective_config=make_config(), home=None, choose_files=lambda: (str(book),),
             choose_folder=lambda: (), confirm_broad_root=lambda roots: False,
-            confirm_large_result=lambda outcome: True, bridge=jc.LoggerBridge(logger=_Silent()))
+            confirm_large_result=lambda outcome: True, bridge=job_reporting.LoggerBridge(logger=_Silent()))
         made.append(panel)
         loop = Loop(tk_root)
         panel.importer.add_files()

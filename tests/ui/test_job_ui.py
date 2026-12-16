@@ -61,25 +61,27 @@ from act.core.importing.importing import (  # noqa: E402
     SupportedTypeCatalog,
     validate_direct_files,
 )
-from act.core.jobs import (  # noqa: E402
+from act.core.job_reporting import (
     CALCULATING,
-    ControlKind,
     EtaEstimator,
-    JobAction,
-    JobController,
     JobEvent,
     JobEventKind,
     JobEventStream,
     JobReporter,
-    JobSnapshot,
-    JobState,
     LoggerBridge,
     ProgressMode,
     ProgressView,
+    state_message,
+)
+from act.core.jobs import (
+    ControlKind,
+    JobAction,
+    JobController,
+    JobSnapshot,
+    JobState,
     RunResult,
     capture_run,
     is_locked,
-    state_message,
     FailureLog,
     FailureRecord,
 )

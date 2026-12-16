@@ -73,16 +73,14 @@ from act.core.importing.importing import (  # noqa: E402
     ImportedFileManager,
     validate_direct_files,
 )
-from act.core.jobs import (  # noqa: E402
+from act.core.job_reporting import (
     EventVerdict,
-    IllegalJobTransition,
-    JobContractError,
     JobEventStream,
     JobReporter,
-    JobState,
     ProgressTracker,
     project_summary,
 )
+from act.core.jobs import IllegalJobTransition, JobContractError, JobState
 
 from act.features.cover_image import panel as cr  # noqa: E402
 from act.features.tts import panel as tts_module  # noqa: E402

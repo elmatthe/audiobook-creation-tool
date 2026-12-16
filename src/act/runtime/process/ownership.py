@@ -343,10 +343,8 @@ def _swept(proc: subprocess.Popen, deadline: float) -> str:
     token = getattr(proc, "act_leader_token", None)
     if not token:
         return GROUP_ENDED
-    try:
-        from act.runtime.process import guardian as sweep
-    except ImportError:  # pragma: no cover - imported bare off scripts/shared
-        import child_guardian as sweep  # type: ignore[no-redef]
+    from act.runtime.process import guardian as sweep
+
     marker = f"{LEADER_TOKEN_ENV}_{token}=1".encode("ascii")
     while True:
         found = 0
@@ -669,6 +667,9 @@ REVOKE_HOLD_S = 0.3
 CLOSE_GRANT_WAIT_S = 0.6
 #: The orderly end's word to the guardian on its registry: end the registered leaders and the sweep now, then exit.
 QUIT_LINE = b"Q\n"
+#: The same, with every process this owner ever started confirmed ended: nobody is left for the guardian to give its
+#: SIGTERM grace to, so it need not wait that second out (v0.9.0 P05-C). Never sent while anything is still owed cleanup.
+QUIT_SETTLED_LINE = b"Q settled\n"
 # How long a revocation waits for a file-system call once its G was taken back (only tidiness is left then).
 REVOKE_FS_WAIT_S = 0.05
 #: Starts made for one request: a guardian that changed, or a gate too slow with nothing asking it to stop.
@@ -690,7 +691,7 @@ KILL_REPEAT_S = 0.1
 UNCONFIRMED_POLL_S = 0.25
 #: How long a retirement may wait for a child's waitpid lock in one look (it looks again at the next).
 RETIRE_LOCK_WAIT_S = 0.02
-#: The part of the orderly end's bound kept for the guardian: lifeline end-of-file, its own 1 s grace, its reaping.
+#: The part of the orderly end's bound kept for the guardian: lifeline end-of-file, its own grace (up to 1 s), its reaping.
 GUARDIAN_END_S = 1.5
 #: How long the thread that made a guardian it then did not adopt looks for that guardian's end.
 UNADOPTED_LOOK_S = 0.5
@@ -2760,6 +2761,9 @@ class Owner:
             guardians = [e for e in self._entries if e.kind == GUARDIAN_KIND and e.proc is not None
                          and not e.resolved() and e not in owned]
             registry = self._registry
+            # Read after the children's own retirement: nothing in the ledger but the guardians themselves, so no child,
+            # start in progress or lost guardian's child is still owed cleanup.
+            settled = all(e.resolved() or e in guardians for e in self._entries)
         if write is not None:
             with contextlib.suppress(OSError):
                 os.close(write)
@@ -2768,7 +2772,7 @@ class Owner:
             # lifeline's write end (its descriptors close only at exec), so the lifeline's end-of-file may never come;
             # the guardian ends its registered leaders and its sweep on this as on the owner's exit.
             with contextlib.suppress(OSError):
-                os.write(registry, QUIT_LINE)
+                os.write(registry, QUIT_SETTLED_LINE if settled else QUIT_LINE)
         give_up = deadline - 0.25
         while any(not has_exited(g.proc, g.start_time) for g in guardians) and time.monotonic() < give_up:
             time.sleep(RETIRE_POLL_S)

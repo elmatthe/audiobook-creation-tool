@@ -32,6 +32,7 @@ SHARED_SOURCE = {
     "import_coordination.py": "src/act/core/importing/import_coordination.py",
     "importing.py": "src/act/core/importing/importing.py",
     "job_control.py": "src/act/core/jobs.py",
+    "job_reporting.py": "src/act/core/job_reporting.py",  # v0.9.0 P05-C: Phase 1's events and Phase 7, out of jobs.py
     "job_ui.py": "src/act/ui/job_ui.py",
     "logging_setup.py": "src/act/core/logging_setup.py",
     "maintenance.py": "src/act/runtime/maintenance/maintenance.py",
@@ -64,7 +65,7 @@ def suite_file(name):
 #: The Tk-free core this drop owns. ``job_ui.py`` is deliberately **not** here: Phase 8
 #: made it the one module allowed to import Tk, and every guard below that says "no Tk"
 #: is precisely the guarantee the adapter exists to keep true of everything else.
-PLAN3_MODULES = ("importing.py", "job_control.py", "import_coordination.py")
+PLAN3_MODULES = ("importing.py", "job_control.py", "job_reporting.py", "import_coordination.py")
 
 #: Phase 8's adapter module. One module, per §6.15.
 ADAPTER_MODULE = "job_ui.py"
@@ -72,7 +73,7 @@ ADAPTER_MODULE = "job_ui.py"
 #: Every module this drop owns, adapter included.
 ALL_PLAN3_MODULES = PLAN3_MODULES + (ADAPTER_MODULE,)
 
-PLAN3_MODULE_NAMES = ("importing", "job_control", "import_coordination", "job_ui")
+PLAN3_MODULE_NAMES = ("importing", "job_control", "job_reporting", "import_coordination", "job_ui")
 
 #: The objects a module has to **construct** in order to be using the foundation
 #: rather than merely knowing it exists. v0.6.1 Plan 4 Phase 11 added this so the
@@ -330,29 +331,31 @@ def test_the_job_controller_owns_one_condition_and_starts_nothing():
     timer, and no second lock that could give two acquisition orders a chance to
     disagree.
 
-    Phase 7 added exactly one more lock to the module, and it belongs to
-    ``JobReporter``'s sequence counter rather than to the controller. The counts
-    below are therefore checked *per class*, which is a stronger statement than the
-    module-wide count it replaces: the controller's budget is still one condition and
-    the one lock inside it, and the reporter's is one plain lock over an integer.
+    Phase 7 added exactly one more lock, and it belongs to ``JobReporter``'s sequence
+    counter (in ``job_reporting.py`` since v0.9.0 P05-C) rather than to the controller.
+    The counts below are therefore checked *per class*, over both modules: the
+    controller's budget is still one condition and the one lock inside it, and the
+    reporter's is one plain lock over an integer.
     """
-    tree = parse(shared_source("job_control.py"))
-    modules = imported_names(tree)
-    for forbidden in ("asyncio", "concurrent", "multiprocessing", "queue", "sched"):
-        assert forbidden not in {entry.split(".")[0] for entry in modules}, forbidden
+    sources = {}
+    for name in ("job_control.py", "job_reporting.py"):
+        tree = parse(shared_source(name))
+        modules = imported_names(tree)
+        for forbidden in ("asyncio", "concurrent", "multiprocessing", "queue", "sched"):
+            assert forbidden not in {entry.split(".")[0] for entry in modules}, forbidden
 
-    constructed = called_attributes(tree) | called_bare_names(tree)
-    for primitive in ("Thread", "Timer", "Queue", "SimpleQueue", "LifoQueue",
-                      "PriorityQueue", "Semaphore", "BoundedSemaphore", "Barrier",
-                      "ThreadPoolExecutor", "ProcessPoolExecutor", "Pool", "Process",
-                      "Event"):
-        assert primitive not in constructed, primitive
+        constructed = called_attributes(tree) | called_bare_names(tree)
+        for primitive in ("Thread", "Timer", "Queue", "SimpleQueue", "LifoQueue",
+                          "PriorityQueue", "Semaphore", "BoundedSemaphore", "Barrier",
+                          "ThreadPoolExecutor", "ProcessPoolExecutor", "Pool", "Process",
+                          "Event"):
+            assert primitive not in constructed, primitive
 
-    text = (shared_source("job_control.py")).read_text(encoding="utf-8")
-    sources = {
-        node.name: ast.get_source_segment(text, node)
-        for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
-    }
+        text = (shared_source(name)).read_text(encoding="utf-8")
+        sources.update({
+            node.name: ast.get_source_segment(text, node)
+            for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
+        })
 
     controller = sources["JobController"]
     assert controller.count("threading.Condition(") == 1, "exactly one condition"
@@ -377,7 +380,7 @@ def test_the_reporter_calls_no_user_code_while_holding_its_lock():
     inside the ``with self._lock`` block, because a lock held across somebody else's
     code is how a reporting call ends up deadlocking a conversion.
     """
-    tree = parse(shared_source("job_control.py"))
+    tree = parse(shared_source("job_reporting.py"))
     emit = next(
         node for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef) and node.name == "_emit")
@@ -556,17 +559,19 @@ def test_the_coordinator_depends_on_importing_and_not_the_other_way_round():
     importing = imported_names(parse(shared_source("importing.py")))
     job_control = imported_names(parse(shared_source("job_control.py")))
     assert any(entry.startswith("act.core.importing.importing") for entry in coordination)
-    for consumer in (importing, job_control):
+    job_reporting = imported_names(parse(shared_source("job_reporting.py")))
+    for consumer in (importing, job_control, job_reporting):
         assert not any("import_coordination" in entry for entry in consumer)
 
 
 def test_job_control_touches_no_filesystem_at_all():
     """The job vocabulary never had a reason to look at a disk, and still has none."""
-    tree = parse(shared_source("job_control.py"))
-    attributes = called_attributes(tree)
-    for forbidden in _FORBIDDEN_FILESYSTEM_CALLS + ("scandir", "lstat"):
-        assert forbidden not in attributes, forbidden
-    assert "open" not in called_bare_names(tree)
+    for name in ("job_control.py", "job_reporting.py"):
+        tree = parse(shared_source(name))
+        attributes = called_attributes(tree)
+        for forbidden in _FORBIDDEN_FILESYSTEM_CALLS + ("scandir", "lstat"):
+            assert forbidden not in attributes, (name, forbidden)
+        assert "open" not in called_bare_names(tree), name
 
 
 def test_the_scanner_reads_metadata_and_can_never_write_or_follow():
@@ -604,8 +609,8 @@ def test_a_plan3_module_reimplements_no_plan2_service(plan3_trees, name):
         "scripts.shared.release", "release", "act.runtime.process.subprocess_utils",
         "act.ui.theme", "act.media.ffmpeg.utils", "act.media.metadata", "act.runtime.bootstrap",
     ]
-    if name != "job_control.py":
-        # §8's Phase 7 task 2 directs the job module to bridge technical events into
+    if name != "job_reporting.py":
+        # §8's Phase 7 task 2 directs the reporting module to bridge technical events into
         # ``logging_setup.get_logger()``. *Using* the one session logger is the
         # opposite of reimplementing it — which is why the stdlib ``logging`` import
         # stays forbidden above for every module including this one, and why the
@@ -694,7 +699,18 @@ def test_job_control_depends_on_importing_and_not_the_other_way_round():
     job = imported_names(parse(shared_source("job_control.py")))
     imports = imported_names(parse(shared_source("importing.py")))
     assert any(entry.startswith("act.core.importing.importing") for entry in job)
-    assert not any("job_control" in entry for entry in imports)
+    assert not any("act.core.job" in entry for entry in imports)
+
+
+def test_reporting_depends_on_the_run_and_never_the_other_way_round():
+    """v0.9.0 P05-C: what a run *is* knows nothing of what is said about it, and needs no session logger."""
+    run = imported_names(parse(shared_source("job_control.py")))
+    reporting = imported_names(parse(shared_source("job_reporting.py")))
+    assert "act.core.jobs" in reporting and "act.core.logging_setup" in reporting
+    assert not any("job_reporting" in entry or "logging_setup" in entry for entry in run), run
+    # It reads a run's states and snapshots; it is never handed the object that moves them.
+    assert "act.core.jobs.JobController" not in reporting
+    assert "JobController" not in referenced_names(parse(shared_source("job_reporting.py")))
 
 
 # --------------------------------------------------------------------------- #
@@ -1187,7 +1203,7 @@ _PHASE_FIVE_NAMES = (
     "succeed", "complete_with_failures", "finish_cancelled",
 )
 
-#: Phase 7 landed reporting in ``job_control.py``. These names stay forbidden in the
+#: Phase 7 landed reporting in ``job_control.py`` (``job_reporting.py`` since v0.9.0 P05-C). These names stay forbidden in the
 #: importing modules, which report no job. ``pump`` is deliberately absent for the
 #: same reason ``request_cancel`` is: the import coordinator and the job event stream
 #: each legitimately drain their own subsystem's queue, and one name owned by two
@@ -1224,9 +1240,11 @@ _FORBIDDEN_BY_MODULE = {
     "importing.py": (
         _LATER_PHASE_NAMES + _PHASE_FOUR_NAMES + _PHASE_FIVE_NAMES
         + _PHASE_SEVEN_NAMES + ("request_cancel",)),
-    "job_control.py": _LATER_PHASE_NAMES + _PHASE_THREE_NAMES + tuple(
-        name for name in _PHASE_FOUR_NAMES
-        if name not in ("request_cancel", "pump")),
+    # v0.9.0 P05-C: the module that owns the run reports nothing, and the one that reports it runs nothing.
+    "job_control.py": _LATER_PHASE_NAMES + _PHASE_THREE_NAMES + _PHASE_SEVEN_NAMES + tuple(
+        name for name in _PHASE_FOUR_NAMES if name != "request_cancel"),
+    "job_reporting.py": _LATER_PHASE_NAMES + _PHASE_THREE_NAMES + _PHASE_FIVE_NAMES + tuple(
+        name for name in _PHASE_FOUR_NAMES if name != "pump"),
     # The coordinator drives the manager; it must never grow a second one, and it
     # runs no processing job either.
     "import_coordination.py": (
@@ -1262,18 +1280,20 @@ def test_phase_six_delivered_its_own_names_and_no_more():
 
 
 def test_phase_seven_delivered_its_own_names_and_no_more():
-    """Reporting exists, in the job module, and Phase 8's adapters still do not."""
+    """Reporting exists, in its own module since v0.9.0 P05-C, and Phase 8's adapters still do not."""
     from act.core.importing import import_coordination, importing
-    from act.core import jobs as job_control
+    from act.core import job_reporting, jobs as job_control
 
     for delivered in _PHASE_SEVEN_NAMES + (
         "SUMMARY_KINDS", "CALCULATING", "DEFAULT_MINIMUM_SAMPLES",
         "DEFAULT_SAMPLE_WINDOW", "IDLE_PROGRESS",
     ):
-        assert hasattr(job_control, delivered), delivered
+        assert hasattr(job_reporting, delivered), delivered
+        assert not hasattr(job_control, delivered), (delivered, "one owner, and no forwarding name")
 
     for later in _LATER_PHASE_NAMES:
         assert not hasattr(job_control, later), later
+        assert not hasattr(job_reporting, later), later
     # Reporting a job is not importing files: neither importing module gained any
     # of it, and the job module still owns no imported list and no import lifecycle.
     for module in (importing, import_coordination):
@@ -1281,26 +1301,27 @@ def test_phase_seven_delivered_its_own_names_and_no_more():
             assert not hasattr(module, foreign), (module.__name__, foreign)
     for foreign in ("ImportedFileManager", "ImportCoordinator", "ImportPoller"):
         assert not hasattr(job_control, foreign), foreign
+        assert not hasattr(job_reporting, foreign), foreign
 
 
 def test_the_phase_seven_surface_is_pure_and_owns_no_lifecycle():
     """It reports a run. It does not run one, render one, or store one."""
-    from act.core import jobs as job_control
+    from act.core import job_reporting
 
-    assert job_control.SUMMARY_KINDS.isdisjoint({
-        job_control.JobEventKind.PROGRESS,
-        job_control.JobEventKind.CURRENT_ITEM,
-        job_control.JobEventKind.TECHNICAL_DETAIL,
+    assert job_reporting.SUMMARY_KINDS.isdisjoint({
+        job_reporting.JobEventKind.PROGRESS,
+        job_reporting.JobEventKind.CURRENT_ITEM,
+        job_reporting.JobEventKind.TECHNICAL_DETAIL,
     }), "per-item churn and diagnostics never become Summary lines"
 
     # The event vocabulary Phase 1 froze was extended by nothing.
-    assert len(job_control.JobEventKind) == 11
-    assert job_control.JobEvent.__slots__ == (
+    assert len(job_reporting.JobEventKind) == 11
+    assert job_reporting.JobEvent.__slots__ == (
         "kind", "run_id", "sequence", "timestamp", "message", "detail", "state",
         "stage", "item_id", "completed", "total", "count", "location")
 
     # And no severity, lineage or output field arrived on the new types either.
-    for owner in (job_control.ProgressView, job_control.SummaryView):
+    for owner in (job_reporting.ProgressView, job_reporting.SummaryView):
         fields = set(getattr(owner, "__slots__", ()))
         for forbidden in ("severity", "level", "lineage", "parent_run", "output",
                           "output_path", "destination", "run_directory",
@@ -1310,15 +1331,15 @@ def test_the_phase_seven_surface_is_pure_and_owns_no_lifecycle():
 
 def test_no_second_progress_or_logging_implementation_exists():
     """§5.2: reuse ``ProgressIndicator`` and the session logger; build neither again."""
-    text = (shared_source("job_control.py")).read_text(encoding="utf-8")
+    run, text = ((shared_source(name)).read_text(encoding="utf-8") for name in ("job_control.py", "job_reporting.py"))
     for owned_by_ui_theme in ("Progressbar", "ProgressIndicator(", "ttk.", "apply_theme"):
-        assert owned_by_ui_theme not in text, owned_by_ui_theme
+        assert owned_by_ui_theme not in run + text, owned_by_ui_theme
     for owned_by_logging_setup in (
         "FileHandler", "StreamHandler", "basicConfig", "addHandler", "setFormatter",
         "Formatter", "setLevel", "getLogger", "max_sessions", "_prune_old_logs",
         "LOGS_DIR", "logs_dir",
     ):
-        assert owned_by_logging_setup not in text, owned_by_logging_setup
+        assert owned_by_logging_setup not in run + text, owned_by_logging_setup
     assert "logging_setup.get_logger()" in text, "it uses the one that already exists"
 
     # The two reused services are themselves untouched by this drop.
@@ -1356,7 +1377,7 @@ def test_phase_six_added_no_output_descriptor():
                           "run_directory", "reservation", "planned", "plan"):
             assert forbidden not in fields, (owner.__name__, forbidden)
 
-    text = (shared_source("job_control.py")).read_text(encoding="utf-8")
+    text = "".join((shared_source(name)).read_text(encoding="utf-8") for name in ("job_control.py", "job_reporting.py"))
     for owned_by_output_paths in (
         "numbered_variant", "sanitize_component", "sanitize_relative",
         "reserve_run_directory", "release_if_empty", "assert_contained",
@@ -1407,11 +1428,14 @@ def test_phase_five_delivered_its_own_names_and_no_more():
     for delivered in (
         # Phase 1 vocabulary
         "JobState", "LEGAL_TRANSITIONS", "TERMINAL_STATES", "freeze_options",
-        "RunSnapshot", "FailureRecord", "FailureLog", "RetryRequest", "JobEvent",
+        "RunSnapshot", "FailureRecord", "FailureLog", "RetryRequest",
         # Phase 5
         "JobController", "JobSnapshot", "MAX_FAILURE_DETAIL",
     ):
         assert hasattr(job_control, delivered), delivered
+
+    from act.core import job_reporting
+    assert hasattr(job_reporting, "JobEvent"), "Phase 1's event vocabulary lives with what is said about a run"
 
     for later in _LATER_PHASE_NAMES:
         assert not hasattr(job_control, later), later
@@ -1488,7 +1512,7 @@ def test_output_paths_was_not_changed_for_the_importer():
 def test_no_module_in_the_foundation_reads_a_clock_of_its_own():
     """Every timestamp and every duration arrives through an injected clock.
 
-    Phase 7 gave ``job_control.py`` the estimator, so it now subtracts timestamps —
+    Phase 7 gave the foundation (``job_reporting.py`` since v0.9.0 P05-C) the estimator, so it now subtracts timestamps —
     but it still may not *read* one. That is what keeps the whole of §6.13 testable
     with a fake clock and without a single sleep. Phase 8's adapter is held to the same
     rule for the same reason: an adapter that read a clock could produce a timestamp
@@ -1522,12 +1546,12 @@ def test_the_importing_modules_still_do_no_eta_arithmetic():
 
 def test_the_estimate_lives_in_exactly_one_place():
     """One estimator, one reliability policy, one place that formats a duration."""
-    text = (shared_source("job_control.py")).read_text(encoding="utf-8")
+    text = (shared_source("job_reporting.py")).read_text(encoding="utf-8")
     assert text.count("class EtaEstimator") == 1
     assert text.count("def format_duration") == 1
     assert text.count('CALCULATING = "Calculating…"') == 1
 
-    tree = parse(shared_source("job_control.py"))
+    tree = parse(shared_source("job_reporting.py"))
     formatting = {
         node.name for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef)
@@ -1585,7 +1609,7 @@ def test_the_adapter_composes_the_foundation_and_duplicates_none_of_it():
     tree = parse(shared_source(ADAPTER_MODULE))
     modules = imported_names(tree)
     for required in ("act.core.importing.importing", "act.core.importing.import_coordination",
-                     "act.core.jobs", "act.ui.theme"):
+                     "act.core.jobs", "act.core.job_reporting", "act.ui.theme"):
         assert any(entry == required or entry.startswith(required + ".")
                    for entry in modules), required
 
@@ -1764,7 +1788,7 @@ def test_no_module_in_this_drop_grows_a_universal_base_panel(name):
 
 def test_phase_eight_delivered_its_own_names_and_no_more():
     from act.core.importing import import_coordination, importing
-    from act.core import jobs as job_control
+    from act.core import job_reporting, jobs as job_control
     from act.ui import job_ui
 
     for delivered in _PHASE_EIGHT_NAMES:
@@ -1772,7 +1796,7 @@ def test_phase_eight_delivered_its_own_names_and_no_more():
     assert set(job_ui.__all__) >= set(_PHASE_EIGHT_NAMES)
 
     # Drawing a job is not running one: the Tk-free modules gained none of it.
-    for module in (importing, import_coordination, job_control):
+    for module in (importing, import_coordination, job_control, job_reporting):
         for foreign in ("MainThreadPump", "ImportAdapter", "JobAdapter", "LockGroup",
                         "ImportedFileList", "JobControlBar"):
             assert not hasattr(module, foreign), (module.__name__, foreign)

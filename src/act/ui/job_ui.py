@@ -15,12 +15,12 @@ When may a scan start?       :class:`~act.core.importing.import_coordination.Imp
 What state is the job in?    :class:`~act.core.jobs.JobController`, through its events
 Which controls are locked?   :data:`~act.core.jobs.LOCK_MATRIX` / ``is_locked``
 Which buttons are offered?   :func:`~act.core.jobs.is_available`
-Which events count?          :class:`~act.core.jobs.JobEventStream`
-What does Summary say?       :func:`~act.core.jobs.project_summary`
-What does Details say?       :func:`~act.core.jobs.detail_lines`
-How much progress?           :class:`~act.core.jobs.ProgressView`
-How long is left?            :class:`~act.core.jobs.EtaEstimator`
-Where does a log line go?    :class:`~act.core.jobs.LoggerBridge`
+Which events count?          :class:`~act.core.job_reporting.JobEventStream`
+What does Summary say?       :func:`~act.core.job_reporting.project_summary`
+What does Details say?       :func:`~act.core.job_reporting.detail_lines`
+How much progress?           :class:`~act.core.job_reporting.ProgressView`
+How long is left?            :class:`~act.core.job_reporting.EtaEstimator`
+Where does a log line go?    :class:`~act.core.job_reporting.LoggerBridge`
 What does it look like?      :mod:`act.ui.theme` — ``ACT.*`` on Windows, native on aqua
 ===========================  =========================================================
 
@@ -121,25 +121,20 @@ from act.core.importing.importing import (
     ScanRequest,
     SupportedTypeCatalog,
 )
-from act.core.jobs import (
+from act.core.job_reporting import (
     CALCULATING,
-    ControlKind,
     DEFAULT_PUMP_LIMIT,
     EtaEstimator,
-    JobAction,
     JobEvent,
     JobEventStream,
-    JobState,
     LoggerBridge,
     ProgressMode,
     ProgressView,
-    RunResult,
     SummaryView,
     detail_lines,
-    is_available,
-    is_locked,
     project_summary,
 )
+from act.core.jobs import ControlKind, JobAction, JobState, RunResult, is_available, is_locked
 
 __all__ = [
     "JobUiError",
@@ -1864,7 +1859,7 @@ class JobStatusView:
     The indicator is the existing one — §5.2 forbids a second progress implementation,
     so this creates no progressbar of its own and passes it no style, leaving the five
     unconverted panels' rendering untouched. What is shown is exactly what the
-    Phase 7 :class:`~act.core.jobs.ProgressView` says: an unknown total stays
+    Phase 7 :class:`~act.core.job_reporting.ProgressView` says: an unknown total stays
     indeterminate, a cancelled or failed run keeps the count it really reached, and
     nothing is ever rounded up to a hundred per cent to make an ending look tidy.
     """
@@ -2113,8 +2108,8 @@ def _shared_prefix(old: tuple[str, ...], new: tuple[str, ...]) -> int:
 class SummaryDetailsView:
     """The Summary / Details pair, each fed by its own approved projection.
 
-    Summary renders :func:`~act.core.jobs.project_summary`'s lines; Details
-    renders :func:`~act.core.jobs.detail_lines`. Neither is filtered, reordered or
+    Summary renders :func:`~act.core.job_reporting.project_summary`'s lines; Details
+    renders :func:`~act.core.job_reporting.detail_lines`. Neither is filtered, reordered or
     embellished here — in particular Summary is never given a diagnostic, because the
     projection that builds it never reads the field diagnostics live in.
 
@@ -2549,7 +2544,7 @@ class SummaryDetailsView:
 class JobAdapter:
     """One compositional adapter for the whole job side of §6.15.
 
-    Its only source of truth is the :class:`~act.core.jobs.JobEventStream`. Every
+    Its only source of truth is the :class:`~act.core.job_reporting.JobEventStream`. Every
     state-bearing event in that stream was minted by Phase 7's reporter *from a
     controller snapshot*, so rendering the stream is rendering the controller — and the
     two claims §5.4 forbids are unconstructible rather than merely avoided: a `PAUSED`
@@ -2560,7 +2555,7 @@ class JobAdapter:
     unknown occurrence, a second ending and anything after an ending are rejected by
     the stream itself, and a rejected event is inert here too: it is not rendered, not
     counted, and not logged. Accepted technical events are already forwarded by the
-    stream's :class:`~act.core.jobs.LoggerBridge`, so this never logs them again.
+    stream's :class:`~act.core.job_reporting.LoggerBridge`, so this never logs them again.
     """
 
     __slots__ = (

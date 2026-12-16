@@ -3276,9 +3276,14 @@
             "QueueWriter.flush_all",
             "RunPublisher",
             "RunPublisher.state_changed",
-            "TimingSample",
             "_RunContext.advance",
             "_RunContext.record_success"
+          ]
+        },
+        {
+          "path": "src/act/core/job_reporting.py",
+          "symbols": [
+            "TimingSample"
           ]
         }
       ],
@@ -10850,7 +10855,6 @@
         {
           "path": "src/act/features/m4b_converter/panel.py",
           "symbols": [
-            "TimingSample",
             "freeze_m4b_options",
             "M4BConverterUI.read_options",
             "M4BConverterUI.start_convert",
@@ -10889,6 +10893,12 @@
           "symbols": [
             "SourceReport",
             "probe_source"
+          ]
+        },
+        {
+          "path": "src/act/core/job_reporting.py",
+          "symbols": [
+            "TimingSample"
           ]
         }
       ],
@@ -13144,7 +13154,6 @@
         {
           "path": "src/act/features/m4b_converter/panel.py",
           "symbols": [
-            "TimingSample",
             "M4BConverterUI._record_timing",
             "M4BConverterUI._run_conversion",
             "M4BConverterUI.convert_worker"
@@ -13187,6 +13196,12 @@
           "path": "src/act/features/m4b_converter/destinations.py",
           "symbols": [
             "plan_outputs"
+          ]
+        },
+        {
+          "path": "src/act/core/job_reporting.py",
+          "symbols": [
+            "TimingSample"
           ]
         }
       ],
@@ -20105,10 +20120,15 @@
             "CoverResizerUI._on_state",
             "CoverResizerUI._drain_worker_queue",
             "CoverResizerUI._record_timing",
-            "TimingSample",
             "CoverResizerUI.log_write",
             "CoverResizerUI.clear_log",
             "CoverResizerUI._render_job_events"
+          ]
+        },
+        {
+          "path": "src/act/core/job_reporting.py",
+          "symbols": [
+            "TimingSample"
           ]
         }
       ],
@@ -21360,6 +21380,12 @@
           "symbols": [
             "ImportCoordinator.close"
           ]
+        },
+        {
+          "path": "src/act/ui/tk_objects.py",
+          "symbols": [
+            "finish"
+          ]
         }
       ],
       "contracts": [
@@ -21622,6 +21648,12 @@
             "FailureLog",
             "RetryRequest",
             "capture_run",
+            "JobController.starting"
+          ]
+        },
+        {
+          "path": "src/act/core/job_reporting.py",
+          "symbols": [
             "JobReporter",
             "JobEventStream"
           ]
@@ -21649,14 +21681,16 @@
         "A run settles exactly once; Cancel and a result being made final race under one lock and exactly one wins.",
         "Retry Failed re-runs only the retryable failures of the exact original frozen run.",
         "Workers never touch Tk: events cross a queue and are drawn on the main thread; a call from another thread is refused before any widget is touched.",
-        "v0.8.2 R1: a JobAdapter whose construction raises leaves nothing behind: its pump drain is removed and its frame destroyed before the error leaves; a caller-owned log view is untouched."
+        "v0.8.2 R1: a JobAdapter whose construction raises leaves nothing behind: its pump drain is removed and its frame destroyed before the error leaves; a caller-owned log view is untouched.",
+        "Cancel always returns: a window closed earlier (Preferences, Clear Downloaded Data) leaves no live Tk variable that a collection on a worker, inside the child start Cancel waits for, would have to hand to the waiting window (v0.9.0 P05-C)."
       ],
       "selection": [
         "tests/ui/test_job_ui.py",
         "tests/core/test_job_controller.py",
         "tests/core/test_job_control.py",
         "tests/core/test_job_run_results.py",
-        "tests/features/tts/test_cancel_semantics.py"
+        "tests/features/tts/test_cancel_semantics.py",
+        "tests/ui/test_closed_window_tk_objects.py"
       ],
       "journeys": [
         "tts.pause-at-file-boundary",
@@ -21732,6 +21766,18 @@
           {
             "kind": "behavior",
             "test": "tests/ui/test_job_ui.py::test_an_adapter_whose_construction_fails_leaves_no_drain_and_no_frame[status-view]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_closed_window_tk_objects.py::test_cancel_returns_when_a_collection_lands_in_the_start_it_waits_for[preferences]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_closed_window_tk_objects.py::test_cancel_returns_when_a_collection_lands_in_the_start_it_waits_for[clear-downloaded-data]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_closed_window_tk_objects.py::test_cancel_returns_when_a_collection_lands_in_the_start_it_waits_for[control]"
           }
         ]
       },
@@ -21832,7 +21878,7 @@
       },
       "source": [
         {
-          "path": "src/act/core/jobs.py",
+          "path": "src/act/core/job_reporting.py",
           "symbols": [
             "ProgressMode",
             "ProgressView",
@@ -21968,7 +22014,7 @@
           ]
         },
         {
-          "path": "src/act/core/jobs.py",
+          "path": "src/act/core/job_reporting.py",
           "symbols": [
             "summary_lines",
             "detail_lines",
@@ -22128,7 +22174,7 @@
           ]
         },
         {
-          "path": "src/act/core/jobs.py",
+          "path": "src/act/core/job_reporting.py",
           "symbols": [
             "LoggerBridge",
             "LoggerBridge.forward"
@@ -24112,7 +24158,15 @@
             "PreferencesDialog._set_status",
             "PreferencesDialog.focus_dialog",
             "PreferencesDialog.close",
-            "open_preferences"
+            "open_preferences",
+            "PreferencesDialog.destroy"
+          ]
+        },
+        {
+          "path": "src/act/ui/tk_objects.py",
+          "symbols": [
+            "finish",
+            "finish_all"
           ]
         }
       ],
@@ -24124,7 +24178,8 @@
       ],
       "selection": [
         "tests/ui/test_preferences_ui.py",
-        "tests/core/test_tool_output_integration.py"
+        "tests/core/test_tool_output_integration.py",
+        "tests/ui/test_closed_window_tk_objects.py"
       ],
       "journeys": [
         "inventory.live-surfaces"
@@ -24158,6 +24213,34 @@
           {
             "kind": "native",
             "scenario": "inventory.live-surfaces"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_closed_window_tk_objects.py::test_a_closed_window_leaves_nothing_for_the_collector[preferences-close]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_closed_window_tk_objects.py::test_a_closed_window_leaves_nothing_for_the_collector[preferences-window button]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_closed_window_tk_objects.py::test_a_closed_window_leaves_nothing_for_the_collector[preferences-destroyed with its parent]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_closed_window_tk_objects.py::test_finishing_does_what_del_would_and_only_once"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_closed_window_tk_objects.py::test_another_interpreters_object_is_left_alone"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_closed_window_tk_objects.py::test_a_status_for_a_window_that_has_closed_is_dropped_not_raised"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_closed_window_tk_objects.py::test_every_window_class_that_owns_a_variable_finishes_it_when_it_goes"
           }
         ]
       },
@@ -25200,7 +25283,9 @@
         {
           "path": "src/act/runtime/process/guardian.py",
           "symbols": [
-            "main"
+            "main",
+            "_grace",
+            "_alone"
           ]
         },
         {
@@ -25226,7 +25311,8 @@
         "v0.8.2 Phase 8 (owner-approved): after a Cancel before Begin Setup the launcher says the app and its voices were not installed and that the app's own Python from stage 0 stays in the folder for next time, and names no log folder (none exists yet); the .bat still closes with 0, the .command keeps the bootstrap's status 2, and every other non-zero status is still reported as a failed setup",
         "v0.8.2 Phase 9B-1F: request_setup_stop(only=, record=) may be scoped to the one pip Popen a caller observed: a pip registered in its place is never ended (the stop latch itself still stands), and record receives what was found and what ending the tree reported (_end_owned_pip returns it: taskkill ended the tree / found no such process / exited n, then killed or kill failed). Every existing caller passes nothing and its behaviour is unchanged.",
         "A stop scoped to one observed operation (v0.8.2 Phase 9B-1S, finding 9B-1F-B1; v0.8.2 Phase 9B-1T, Codex's 9B-1S finding B1; only the qualification asks for one, every other caller is unchanged): on Windows request_setup_stop(only=...) ends the operation only when it carries the Job Object the qualification launched it into suspended (_pip's launch seam) and IsProcessInJob says that job holds it -- then its root through the handle setup holds with SCOPED_STOP_EXIT_CODE (Windows reports exactly that code, and refuses with ERROR_ACCESS_DENIED to terminate a process that has already exited, which keeps its own code) and then that job (TerminateJobObject: the members the OS made, nothing else). Without that proved ownership nothing is terminated and the record says why; no process list is read, no id is opened, and there is no taskkill fallback. It records termination (requested, exit_code, ok, error), operation (owned, member, job_terminated, job_error or why) and end, never that the tree is gone; an exception is recorded, never raised.",
-        "v0.8.2 Phase 9B-1T: bootstrap._pip(..., launch=) is the one narrow seam through which the fresh-install qualification starts its intended sync owned before it runs; a launcher that raises OSError means the command never ran (-1, nothing registered), and contained (POSIX) setup refuses a launcher (-1). Every other caller passes nothing."
+        "v0.8.2 Phase 9B-1T: bootstrap._pip(..., launch=) is the one narrow seam through which the fresh-install qualification starts its intended sync owned before it runs; a launcher that raises OSError means the command never ran (-1, nothing registered), and contained (POSIX) setup refuses a launcher (-1). Every other caller passes nothing.",
+        "The orderly end waits for the guardian's SIGTERM grace only while somebody may need it: the owner has said every process it started is confirmed ended and the kernel lists the guardian alone in its group, or the whole second is kept; after a crash it is always kept (v0.9.0 P05-C)."
       ],
       "selection": [
         "tests/runtime/test_bootstrap_setup_cancel.py",
@@ -25237,7 +25323,8 @@
         "tests/runtime/test_macos_p5i_r3_remediation.py",
         "tests/runtime/test_macos_p5i_r3_remediation2.py",
         "tests/runtime/test_macos_p5i_r3_remediation3.py",
-        "tests/runtime/test_macos_p5i_r3_remediation4.py"
+        "tests/runtime/test_macos_p5i_r3_remediation4.py",
+        "tests/runtime/test_child_ownership.py"
       ],
       "journeys": [
         "setup.first-run-choices-and-cancel"
@@ -25375,6 +25462,10 @@
           {
             "kind": "behavior",
             "test": "tests/runtime/test_first_run_setup_close.py::test_an_unscoped_stop_is_unchanged_for_every_existing_caller"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/runtime/test_child_ownership.py::test_the_guardians_grace_ends_early_only_when_the_owner_settled_and_nobody_else_is_in_the_group"
           }
         ]
       },
@@ -29001,7 +29092,8 @@
             "CleanupDialog.review_selection",
             "CleanupConfirmationDialog",
             "CleanupResultDialog",
-            "present_cleanup_result"
+            "present_cleanup_result",
+            "CleanupDialog.destroy"
           ]
         }
       ],
@@ -29017,7 +29109,8 @@
         "tests/runtime/test_cleanup_state.py",
         "tests/runtime/test_cleanup_worker.py",
         "tests/ui/test_cleanup_handoff_ui.py",
-        "tests/ui/test_preferences_maintenance_ui.py"
+        "tests/ui/test_preferences_maintenance_ui.py",
+        "tests/ui/test_closed_window_tk_objects.py"
       ],
       "journeys": [
         "setup.clear-downloaded-data"
@@ -29055,6 +29148,18 @@
           {
             "kind": "native",
             "scenario": "setup.clear-downloaded-data"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_closed_window_tk_objects.py::test_a_closed_window_leaves_nothing_for_the_collector[clear-downloaded-data-close]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_closed_window_tk_objects.py::test_a_closed_window_leaves_nothing_for_the_collector[clear-downloaded-data-window button]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_closed_window_tk_objects.py::test_a_closed_window_leaves_nothing_for_the_collector[clear-downloaded-data-destroyed with its parent]"
           }
         ]
       },

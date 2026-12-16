@@ -76,15 +76,8 @@ from act.core.importing.importing import (  # noqa: E402
     SupportedTypeCatalog,
     is_broad_root,
 )
-from act.core.jobs import (  # noqa: E402
-    EtaEstimator,
-    FailureLog,
-    FailureRecord,
-    JobController,
-    JobReporter,
-    RunResult,
-    capture_run,
-)
+from act.core.job_reporting import EtaEstimator, JobReporter
+from act.core.jobs import FailureLog, FailureRecord, JobController, RunResult, capture_run
 
 #: The only file types this harness pretends to understand.
 CATALOG = SupportedTypeCatalog((

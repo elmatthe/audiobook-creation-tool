@@ -31,7 +31,7 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from act.core import config, jobs as job_control, output_paths
+from act.core import config, job_reporting, jobs as job_control, output_paths
 from act.ui import job_ui  # noqa: E402
 from act.core.book_workspace import SharedMetadata, add_book, select_book, set_shared_metadata  # noqa: E402
 from act.core.importing.importing import IdFactory, ImportOptions  # noqa: E402
@@ -535,7 +535,7 @@ def test_a_failure_after_handover_settles_the_run_as_failed(make_panel, tmp_path
     engine = EngineSpy(monkeypatch)
     panel = make_panel(reader=no_tags)
     import_folder(panel, library(tmp_path / "Library", 7))
-    real = job_control.JobReporter.stage_changed
+    real = job_reporting.JobReporter.stage_changed
     state = {"left": 1}
 
     def stage(self, *args, **kwargs):
@@ -544,7 +544,7 @@ def test_a_failure_after_handover_settles_the_run_as_failed(make_panel, tmp_path
             raise RuntimeError("fixture: the first report failed")
         return real(self, *args, **kwargs)
 
-    monkeypatch.setattr(job_control.JobReporter, "stage_changed", stage)
+    monkeypatch.setattr(job_reporting.JobReporter, "stage_changed", stage)
     assert panel.write_id3_tags() is True
     pump_until(panel, lambda: not panel.is_running)
     assert panel.job_controller.state is JobState.FAILED and panel.last_result.state is JobState.FAILED

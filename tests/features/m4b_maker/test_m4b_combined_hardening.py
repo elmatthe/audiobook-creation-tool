@@ -45,7 +45,8 @@ from act.core import output_paths
 from act.ui import theme as ui_theme  # noqa: E402
 from act.core.book_workspace import BookDisposition  # noqa: E402
 from act.ui.book_workspace_ui import BookNavigator  # noqa: E402
-from act.core.jobs import JobController, JobEventKind, JobReporter, JobState  # noqa: E402
+from act.core.job_reporting import JobEventKind, JobReporter  # noqa: E402
+from act.core.jobs import JobController, JobState  # noqa: E402
 
 from act.media.artwork import m4b as m4b_artwork
 from act.features.m4b_maker import panel as m4b_maker
@@ -597,7 +598,7 @@ def test_a_stale_runs_event_is_rejected_by_the_panels_adapter_and_never_rendered
     stale.technical("a line from a run that is not this one")
     stale.stage_changed("book-1", "Book 1 of a stale run")
     panel._pump.tick()
-    from act.core.jobs import EventVerdict
+    from act.core.job_reporting import EventVerdict
 
     verdicts = panel.jobs.last_verdicts
     assert verdicts and all(v is EventVerdict.STALE_RUN for v in verdicts), verdicts

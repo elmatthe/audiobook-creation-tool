@@ -56,7 +56,7 @@ import pytest
 import tkinter as tk
 
 from act.core import config  # noqa: E402
-from act.core import jobs as jc  # noqa: E402
+from act.core import job_reporting, jobs as jc  # noqa: E402
 from act.ui import job_ui  # noqa: E402
 from act.core import output_paths  # noqa: E402
 
@@ -178,7 +178,7 @@ def make_panel(tk_root, logger, output_base):
         kwargs.setdefault("choose_folder", lambda: ())
         kwargs.setdefault("confirm_broad_root", lambda roots: False)
         kwargs.setdefault("confirm_large_result", lambda outcome: True)
-        kwargs.setdefault("bridge", jc.LoggerBridge(logger=logger))
+        kwargs.setdefault("bridge", job_reporting.LoggerBridge(logger=logger))
         panel = m4b_converter.M4BConverterUI(tk_root, **kwargs)
         made.append(panel)
         return panel
@@ -501,7 +501,7 @@ def test_what_crosses_the_thread_boundary_is_immutable(make_panel, tmp_path, run
     add_files(panel, *books(tmp_path / "src", "A.m4b"))
     work(panel, tmp_path, run_env)
     for entry in panel.jobs.stream.events:
-        assert isinstance(entry, jc.JobEvent)
+        assert isinstance(entry, job_reporting.JobEvent)
         with pytest.raises(Exception):
             entry.message = "rewritten"
 
@@ -682,7 +682,7 @@ def test_the_status_line_says_pause_requested_not_paused(make_panel, tmp_path, r
     start(panel)
     panel.pause()
     panel._pump.tick()
-    assert jc.state_message(jc.JobState.PAUSE_REQUESTED) == "Pause requested."
+    assert job_reporting.state_message(jc.JobState.PAUSE_REQUESTED) == "Pause requested."
     assert "Pause requested." in panel.jobs.views.summary
     assert "Paused." not in panel.jobs.views.summary
 
@@ -922,7 +922,7 @@ def test_the_run_reports_through_one_shared_stream(make_panel, tmp_path, run_env
     panel = make_panel()
     add_files(panel, *books(tmp_path / "src", "A.m4b"))
     work(panel, tmp_path, run_env)
-    assert isinstance(panel.jobs.stream, jc.JobEventStream)
+    assert isinstance(panel.jobs.stream, job_reporting.JobEventStream)
     assert panel.jobs.stream.run_id == panel.run_snapshot.snapshot_id
     assert panel.jobs.stream.is_closed is True
 
@@ -933,10 +933,10 @@ def test_an_event_from_another_run_is_rejected(make_panel, tmp_path, run_env):
     start(panel)
     panel._pump.tick()
 
-    stranger = jc.JobReporter("some-other-run", clock=lambda: 1.0)
+    stranger = job_reporting.JobReporter("some-other-run", clock=lambda: 1.0)
     panel._publish(stranger.warning("not ours"))
     panel._pump.tick()
-    assert jc.EventVerdict.STALE_RUN in [v for _e, v in panel.jobs.stream.rejected]
+    assert job_reporting.EventVerdict.STALE_RUN in [v for _e, v in panel.jobs.stream.rejected]
     assert "not ours" not in panel.jobs.views.summary
 
 
@@ -949,12 +949,12 @@ def test_an_unknown_occurrence_is_rejected(make_panel, tmp_path, run_env):
     panel._publish(panel._reporter.progress(1, 1, item_id=None))
     panel._reporter._item_ids = frozenset({"occ-never"})
     verdicts = [v for _e, v in panel.jobs.stream.rejected]
-    assert jc.EventVerdict.UNKNOWN_ITEM not in verdicts   # nothing unknown yet
+    assert job_reporting.EventVerdict.UNKNOWN_ITEM not in verdicts   # nothing unknown yet
 
-    forged = jc.JobReporter(panel.run_snapshot.snapshot_id, clock=lambda: 9.0)
+    forged = job_reporting.JobReporter(panel.run_snapshot.snapshot_id, clock=lambda: 9.0)
     panel._publish(forged.current_item("occ-not-in-this-run"))
     panel._pump.tick()
-    assert jc.EventVerdict.UNKNOWN_ITEM in [v for _e, v in panel.jobs.stream.rejected]
+    assert job_reporting.EventVerdict.UNKNOWN_ITEM in [v for _e, v in panel.jobs.stream.rejected]
 
 
 def test_an_event_after_the_ending_is_rejected(make_panel, tmp_path, run_env):
@@ -963,11 +963,11 @@ def test_an_event_after_the_ending_is_rejected(make_panel, tmp_path, run_env):
     work(panel, tmp_path, run_env)
     before = len(panel.jobs.stream.events)
 
-    late = jc.JobReporter(panel.run_snapshot.snapshot_id, clock=lambda: 99.0)
+    late = job_reporting.JobReporter(panel.run_snapshot.snapshot_id, clock=lambda: 99.0)
     panel._publish(late.warning("too late"))
     panel._pump.tick()
     assert len(panel.jobs.stream.events) == before
-    assert jc.EventVerdict.AFTER_TERMINAL in [v for _e, v in panel.jobs.stream.rejected]
+    assert job_reporting.EventVerdict.AFTER_TERMINAL in [v for _e, v in panel.jobs.stream.rejected]
 
 
 def _in_order(shown, projected) -> bool:
@@ -988,7 +988,7 @@ def test_the_summary_is_the_shared_projection(make_panel, tmp_path, run_env):
     add_files(panel, *books(tmp_path / "src", "A.m4b"))
     work(panel, tmp_path, run_env)
     assert panel.jobs.views is panel.log
-    projected = jc.summary_lines(panel.jobs.stream.events)
+    projected = job_reporting.summary_lines(panel.jobs.stream.events)
     shown = panel.log.summary
     assert projected and _in_order(shown, projected)
     own = [line for line in shown if line not in projected]
@@ -1053,7 +1053,7 @@ def test_the_details_are_the_shared_projection(make_panel, tmp_path, run_env):
     panel = make_panel()
     add_files(panel, *books(tmp_path / "src", "A.m4b"))
     work(panel, tmp_path, run_env)
-    projected = jc.detail_lines(panel.jobs.stream.events)
+    projected = job_reporting.detail_lines(panel.jobs.stream.events)
     shown = panel.log.details
     assert projected and _in_order(shown, projected)
     # The rest is the worker's own transcript, which never reaches Summary.
@@ -1127,7 +1127,7 @@ def test_the_output_location_is_reported_once(make_panel, tmp_path, run_env):
     add_files(panel, *books(tmp_path / "src", "A.m4b"))
     work(panel, tmp_path, run_env)
     locations = [entry for entry in panel.jobs.stream.events
-                 if entry.kind is jc.JobEventKind.OUTPUT_LOCATION]
+                 if entry.kind is job_reporting.JobEventKind.OUTPUT_LOCATION]
     assert len(locations) == 1
     assert Path(locations[0].location) == panel.run_plan.run_directory
 
@@ -1146,7 +1146,7 @@ def test_progress_starts_without_a_denominator_at_all(make_panel, tmp_path, run_
     panel._pump.tick()
 
     view = panel.jobs.summary_view.progress
-    assert view.mode is jc.ProgressMode.INDETERMINATE
+    assert view.mode is job_reporting.ProgressMode.INDETERMINATE
     assert view.total is None
 
 
@@ -1156,7 +1156,7 @@ def test_one_finished_segment_advances_exactly_one_unit(make_panel, tmp_path, ru
     work(panel, tmp_path, run_env)
 
     counted = [(e.stage, e.completed, e.total) for e in panel.jobs.stream.events
-               if e.kind is jc.JobEventKind.PROGRESS]
+               if e.kind is job_reporting.JobEventKind.PROGRESS]
     assert counted[0] == (m4b_converter.STAGE_PREFLIGHT, 0, None)
     assert counted[1:] == [(m4b_converter.STAGE_CONVERT, done, 3)
                            for done in (0, 1, 2, 3)]
@@ -1216,7 +1216,7 @@ def test_the_denominator_is_the_plans_segment_count(make_panel, tmp_path, run_en
     assert panel.manager.count == 3
     assert plan.total_segments == 2
     totals = {e.total for e in panel.jobs.stream.events
-              if e.kind is jc.JobEventKind.PROGRESS and e.total is not None}
+              if e.kind is job_reporting.JobEventKind.PROGRESS and e.total is not None}
     assert totals == {2}
 
 
@@ -1226,14 +1226,14 @@ def test_the_run_reports_exactly_two_stages(make_panel, tmp_path, run_env):
     add_files(panel, *books(tmp_path / "src", "A.m4b"))
     work(panel, tmp_path, run_env)
     stages = [e.stage for e in panel.jobs.stream.events
-              if e.kind is jc.JobEventKind.STAGE_CHANGED]
+              if e.kind is job_reporting.JobEventKind.STAGE_CHANGED]
     assert stages == [m4b_converter.STAGE_PREFLIGHT, m4b_converter.STAGE_CONVERT]
 
 def test_the_estimator_is_the_shared_one(make_panel, tmp_path, run_env):
     panel = make_panel()
     add_files(panel, *books(tmp_path / "src", "A.m4b"))
     start(panel)
-    assert isinstance(panel.job_estimator, jc.EtaEstimator)
+    assert isinstance(panel.job_estimator, job_reporting.EtaEstimator)
     assert panel.jobs.estimator is panel.job_estimator
 
 
@@ -1242,7 +1242,7 @@ def test_the_eta_starts_calculating(make_panel, tmp_path, run_env):
     add_files(panel, *books(tmp_path / "src", "A.m4b", "B.m4b", "C.m4b", "D.m4b"))
     start(panel)
     panel._pump.tick()
-    assert panel.jobs.status.eta_text == jc.CALCULATING
+    assert panel.jobs.status.eta_text == job_reporting.CALCULATING
 
 
 def test_an_idle_converter_estimates_nothing(make_panel):
@@ -1260,7 +1260,7 @@ def test_a_cancelled_conversion_estimates_nothing_and_keeps_its_count(make_panel
     params = start(panel)
     panel._pump.tick()
     assert panel.jobs.state is jc.JobState.RUNNING
-    assert panel.jobs.status.eta_text == jc.CALCULATING
+    assert panel.jobs.status.eta_text == job_reporting.CALCULATING
     panel.cancel()
     panel.convert_worker(params)
     panel._pump.tick()
@@ -1282,7 +1282,7 @@ def test_two_samples_are_still_not_enough(make_panel, tmp_path, run_env):
             category=m4b_converter.ETA_CATEGORY, duration=2.0))
     panel.jobs.render()
     assert panel.job_estimator.sample_count == 2
-    assert panel.jobs.status.eta_text == jc.CALCULATING
+    assert panel.jobs.status.eta_text == job_reporting.CALCULATING
 
 
 
@@ -1305,7 +1305,7 @@ def test_three_samples_produce_an_estimate(make_panel, tmp_path, run_env):
             category=m4b_converter.ETA_CATEGORY, duration=2.0))
     panel.jobs.render()
     assert panel.job_estimator.sample_count == 3
-    assert panel.jobs.status.eta_text == jc.format_duration(8.0)   # 4 outputs left
+    assert panel.jobs.status.eta_text == job_reporting.format_duration(8.0)   # 4 outputs left
 
 def test_the_worker_measures_one_sample_per_finished_book(
         make_panel, tmp_path, run_env):
@@ -1370,7 +1370,7 @@ def test_the_worker_never_holds_the_estimator(make_panel, tmp_path, run_env):
     add_files(panel, *books(tmp_path / "src", "A.m4b"))
     params = start(panel)
     assert "estimator" not in params
-    assert not any(isinstance(value, jc.EtaEstimator) for value in params.values())
+    assert not any(isinstance(value, job_reporting.EtaEstimator) for value in params.values())
 
 
 # --------------------------------------------------------------------------- #

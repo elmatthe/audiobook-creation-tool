@@ -360,7 +360,7 @@ def test_no_second_queue_controller_publisher_or_planner_was_added():
     import ast
 
     classes = {n.name for n in panel_tree().body if isinstance(n, ast.ClassDef)}
-    assert classes == {"TimingSample", "PlannedOutput", "RunPublisher", "TtsPanel", "_RunContext", "QueueWriter",
+    assert classes == {"PlannedOutput", "RunPublisher", "TtsPanel", "_RunContext", "QueueWriter",
                        "_Preparation", "_PreparationMessage", "PreparedRun", "_AttemptNotStarted"}, classes
     preparation = _panel_class("_Preparation")
     assert "JobController" not in preparation and "RunPublisher" not in preparation

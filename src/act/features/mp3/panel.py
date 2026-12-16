@@ -155,7 +155,7 @@ from tkinter import ttk, filedialog, messagebox
 # run standalone (python mp3/mp3_tool.py) or imported by the launcher.
 from act.ui import appearance
 from act.core import config as shared_config
-from act.core import jobs as job_control
+from act.core import job_reporting, jobs as job_control
 from act.ui import job_ui
 from act.core import logging_setup
 from act.core import output_paths
@@ -199,7 +199,8 @@ from act.core.importing.importing import (
     RootKind,
     ScanRequest,
 )
-from act.core.jobs import JobAction, JobEventKind, JobState, ProgressMode, ProgressView
+from act.core.job_reporting import JobEventKind, ProgressMode, ProgressView
+from act.core.jobs import JobAction, JobState
 from act.ui.job_ui import MainThreadGuard, MainThreadPump, action_style, style_name
 from act.media.artwork import mp3 as mp3_artwork
 from act.features.mp3 import plan as mp3_plan
@@ -885,7 +886,7 @@ class MP3ToolUI(ttk.Frame):
                                else confirm_large_result)
         self._thread_factory = (self._default_thread if thread_factory is None
                                 else thread_factory)
-        self._bridge = job_control.LoggerBridge() if bridge is None else bridge
+        self._bridge = job_reporting.LoggerBridge() if bridge is None else bridge
 
         # --- the workspace: the Plan 6 snapshot and the Phase 3 store -------- #
         # The one mutable reference to the current immutable workspace lives
@@ -1357,7 +1358,7 @@ class MP3ToolUI(ttk.Frame):
         previous = getattr(self, "jobs", None)
         bundle = self.appearance_bundle
         event_q: queue.Queue = queue.Queue()
-        estimator = job_control.EtaEstimator(run_id, clock=self._clock)
+        estimator = job_reporting.EtaEstimator(run_id, clock=self._clock)
         adapter = None
         try:
             adapter = job_ui.JobAdapter(
@@ -2878,7 +2879,7 @@ class MP3ToolUI(ttk.Frame):
                       else self._ids.next_id("run"))
             item_ids = tuple(track.occurrence_id for book in plan.books for track in book.tracks)
             controller = job_control.JobController(run_id, listener=self._on_state, cancel_clock=time.monotonic)
-            reporter = job_control.JobReporter(
+            reporter = job_reporting.JobReporter(
                 run_id, clock=self._clock, publish=self._publish, item_ids=item_ids)
             attempt = _Attempt(label=label, plan=plan, run_id=run_id, number=attempt_number,
                                controller=controller, reporter=reporter,

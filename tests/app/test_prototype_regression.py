@@ -40,7 +40,8 @@ from act.features.m4b_metadata import batch
 from act.features.m4b_metadata import panel as editor
 from act.core import paths
 from act.core.book_workspace import BookDisposition
-from act.core.jobs import JobEventKind, JobState
+from act.core.job_reporting import JobEventKind
+from act.core.jobs import JobState
 
 from test_m4b_maker_ui import (  # noqa: E402,F401 - v0.8.2: the M4B panels' preparation helpers
     ParkedProcessing,
