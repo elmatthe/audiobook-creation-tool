@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-16 — v0.9.0 P05-C: a run (`act.core.jobs`) and what it says (`act.core.job_reporting`) are two modules, one way, moved verbatim; a window class that makes a Tk variable finishes it in `destroy` (`act.ui.tk_objects`), because a worker's collection of one could freeze the window against a waiting Cancel; the guardian's 1 s grace at an orderly end is waited only while somebody is left (`Q settled` and alone in its group), so a macOS bootstrap process and a quit end about 1 s sooner; crash containment unchanged
 - 2026-12-16 — v0.9.0 P05-B: the bootstrap (`act.runtime.bootstrap`) is eleven modules with one dependency direction (`common`, `ownership`, `processes`, `dialogs`, `base_env`, `optional_engines`, `ffmpeg_repair`, `repair`, `launch`, `first_run`, `cli`); code moved verbatim, cross-module references module-qualified so each name has one owner; `__main__.py` keeps the prologue; no behaviour, CLI, exit status, path, lock, ownership rule or dependency changed
 - 2026-12-16 — v0.9.0 P05-A: one path authority for the app's own places (`act.core.paths`; environments stay with `env_paths`, which gains the one interpreter spelling; Windows' limits with `long_paths`); no path, value, precedence or protection changed; Windows' native-library loader limit measured (250, not 259), so the long-path folder limits are 107 (app) and 106 (OmniVoice), agreeing with setup's live probe (supersedes P03-D's 116/115; 82/79 unchanged)
 - 2026-12-16 — v0.9.0 P05-A start: P04-F28 ACCEPTED; P04-F and P04 ACCEPTED WITH QUALIFICATIONS (P04 100%, overall 50%); the macOS `6da7` PASS and the Windows `e4a3` FAIL (55 of 56 journeys, 0 failed tests, the owner's exact Kokoro exception) and the quick `fa51` FAIL (owner-local deleted-plan links) kept as recorded; the `e7d05d0` archive pair stays tied to its own source; the owner's permanent autonomous assignment-completion directive added to `AGENTS.md` (section 9a); P05-A in progress
@@ -203,6 +204,41 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-16 — v0.9.0 P05-C the run and its reporting are two modules; closed windows finish their own Tk objects; an orderly end waits only for somebody
+
+**Decision (Claude Code, under the owner's P05-C assignment).**
+1. **One split, along the seam the code already had.** `act.core.jobs` (2,969 lines) keeps what a run *is*: states and
+   transitions, the frozen `RunSnapshot`, failures, `RetryRequest`, `RunResult`, the lock and action rules, and
+   `JobController`. What a run *says* is `act.core.job_reporting`: `JobEvent`, `JobReporter`, `JobEventStream`,
+   `LoggerBridge`, Summary and Details, progress and `EtaEstimator`. It imports the run's states and snapshots; nothing in
+   `jobs` knows it exists, and `jobs` no longer reaches the session logger. Moved verbatim (AST comparison: 70 of 70
+   definitions equal), no forwarding names. The three equal `TimingSample` classes (Converter, Cover Image, TTS) are one,
+   there.
+2. **Not split further.** The state and contract definitions stay with the controller: it is the one thing that enforces
+   them, and a third module would only be imported by both. The MP3, Maker and Editor batch runners look alike but settle,
+   stage and number differently; they stay with their features (P06). `act.core.cancellation` and the import
+   cancellation are unchanged and separate.
+3. **Process ownership is kept as it is.** `runtime.process.ownership` is one ledger with one retirement mechanism, and its
+   size is its contracts. Removed only: six import fallbacks for the retired `scripts/shared` layout, which could no longer
+   succeed and would have hidden a real import error.
+4. **macOS exit delay (recorded by P02-B-R2): an unnecessary wait, corrected.** Every orderly end waited the guardian's
+   whole 1.0 s SIGTERM grace although the owner had already confirmed every child ended. The owner's quit line is now
+   `Q settled` when nothing in its ledger is owed cleanup; only then, and only while the kernel lists the guardian alone in
+   its group, does the guardian end at once. Unconfirmed children, a start in progress, an unreadable group, a crash or a
+   force quit keep the whole second. Sweeps, identity checks, the final SIGKILL and the owner's confirmation are unchanged.
+5. **Tk collection (P04-F27's unproved observation): a real defect, corrected at its source.** A closed Preferences or
+   Clear Downloaded Data window left live Tk variables in reference cycles. A collection on a worker hands their `__del__`
+   to the main loop and waits without a bound; `request_cancel` waits, on that loop, for a child start in progress. Both
+   windows now finish their own variables in `destroy` (`act.ui.tk_objects`, the same step the launcher's teardown always
+   did). **Rule:** a `Toplevel` class that makes a Tk variable finishes it when it goes (a test holds every class to it).
+   No collection control was added, and Cancel's ordering is unchanged.
+
+**Evidence.** The exit: `Owner.shutdown` 1,055 ms of a 1.36 s `--venv-check`; after, 0.34 s (median of 10 each). The
+freeze: in the real application, with the collector untouched, ten variables of closed Preferences windows were finalised on
+the thread starting an FFmpeg; with the real dialog, the real controller and a real main loop, Cancel never returned once a
+collection was made to land inside the start (0.056 s after the correction). Only the landing was forced; a freeze was never
+seen by chance. A census over all six tools found no other window that leaves such objects.
 
 ## 2026-12-16 — v0.9.0 P05-B the bootstrap split into focused modules; behaviour unchanged
 

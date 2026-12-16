@@ -6,6 +6,52 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P05-C (jobs, cancellation and process ownership) — 2026-12-16, Claude Code on HOME-MacOS, branch `feature/p05-shared-services`.
+  STOP for independent planning review. Verdict: PASS at its scope. Accepted progress: overall 50%, P05 33.3% (P05-A and P05-B ACCEPTED WITH
+  QUALIFICATIONS); P05-C done, not yet accepted.** Agent-run, not independently reviewed. Start `9833489` (tree `138ba2994c30`);
+  implementation `312d98f` (tree `dccd9bb89423`), then the documents commit after it.
+  - **What changed** ([Decisions](Decisions.md), 2026-12-16 "v0.9.0 P05-C"; [Briefing](Briefing.md) §6).
+    - `act.core.jobs` (2,969 lines) keeps the run and `JobController`; its events, reporting, progress and estimate are
+      `act.core.job_reporting`, one way, verbatim (70 of 70 definitions AST-equal), no forwarding names. One `TimingSample` instead of three.
+    - Process ownership kept; six dead import fallbacks for the retired `scripts/shared` layout removed. `cancellation.py` unchanged.
+  - **macOS exit delay: an unnecessary wait, corrected.** `Owner.shutdown` spent 1,055 ms waiting for the guardian's whole SIGTERM grace with
+    every child already confirmed ended. `--venv-check`, whole process, 10 runs: 1.33 to 1.36 s before, 0.32 to 0.36 s after. The grace is
+    kept in full after a crash, with anything unconfirmed, a start in progress, or anyone else in the guardian's group.
+  - **Tk collection: a real defect, corrected.** In the real application, collector untouched, ten variables of closed Preferences windows were
+    finalised on the thread starting an FFmpeg. With the real dialog and controller, Cancel froze the window for good when a collection landed
+    in the start it waits for (the landing was forced; a chance freeze was never seen). Both dialogs of `ui/preferences.py` now finish their own
+    variables as they close (`act.ui.tk_objects`); a census of all six tools found no other source. F27's harness fixes are untouched.
+  - **Verification (HOME-MacOS, `env/.venv`, CPython 3.12.15, uv 0.13.10).**
+    - Start source, before any change (`core`, `app`, `repository`, `runtime`, `ui`): 7,311 passed, 183 skipped; 35 entries (14 failed, 21
+      errors), all the routine guard refusing a real window or application. This is also P05-A's and P05-B's owed Mac regression.
+    - Broad with the change: `core`, `app`, `repository`, `runtime`, `ui`, `media`, `verification` 9,499 passed, 332 skipped; `features` 6,234
+      passed, 156 skipped. Besides the same 35 refusals, six failures, each a stale guard or seam of the split (the module lists of two source
+      guards, the structural authority's owners, a raw walk and the live-boundary review of the new test, one patched name). Corrected;
+      final selection on `312d98f` (`repository`, `core`, `ui`, `verification`, and the job, retry and ownership modules): 5,798
+      passed, 145 skipped, 0 failed.
+    - `inventory.py check`: 0 problems, 270 features (267 required). Every name taken from the two modules anywhere resolves (742 references,
+      Windows-only tests included).
+    - Quick `2026-12-16_123127_quick_07ca` (these documents in place, before their commit): PASS.
+    - Qualification `2026-12-16_121326_qualification_a1b3` (`macos-close-during-work`, at `312d98f`): PASS, 7 runs, 11 checks.
+    - **Application, the root `.command` opened as Finder does:** healthy; the window; the launcher returned in 2.2 s warm (9.6 s the first
+      time, with a cold Kokoro proof); macOS's Quit ended the app in 0.16 to 0.18 s; no process left; `settings.json` byte-identical.
+    - **Application, real work on generated inputs through the real buttons (34 checks, all PASS):** Maker, Converter, MP3 Tool and Kokoro each
+      cancelled mid-work (the press returned in at most 1 ms, the run ended in 0.28 to 0.36 s, nothing published) and then completed with valid
+      outputs (a 3,602 s book with 3 chapters, 3 split files, a combined MP3, 3 narrations); Pause, stay paused, Resume; Cancel while paused;
+      Cover with a damaged file, then Retry Failed of that file only; the window closed during an encode (orderly end 0.16 s, nothing left).
+  - **P05-A and P05-B on the Mac: confirmed.** The launcher and start-up after the split; all eleven bootstrap modules, `paths` and the process
+    modules import under the bare managed Python (`-I -S`) with nothing outside the standard library and no Tk; the per-module guard ids, the
+    relocated source guards, the path authority, configuration and ownership tests pass; the Windows-only loader-limit test is skipped
+    under its rule (`windows-filesystem-mechanics`).
+  - **Owed or qualified.** P05's full gates on both platforms at its completion (they run `test_macos_p1b_gui_containment` and the first-run
+    force-quit, refused in routine runs). Windows: both changes to the dialogs and the split are shared code, to be confirmed at the next
+    consolidated HOME-PC session (no earlier run is needed); its `native-macos-p1a` skip allowance is 58 (55 before, 3 new macOS tests).
+    Edge was not narrated (online); OmniVoice was not run. Carried unchanged: P06-D, P07, P08, pre-release.
+  - **Preservation.** The nine owner deletions, untracked `scripts/`, `files/plans/archived-plans/`,
+    `files/release-history/ACT-v0.8.0-HOME-PC-Cleanup.md` and `files/run-temp/` untouched. Protected refs on the remote unchanged;
+    `feature/p04-bc-candidate` at `0cd41c7`; the `e7d05d0` archive pair untouched and no package built.
+  - **Evidence (ignored):** `files/dev-work/p05c/` (timings, the freeze reproduction and census, native logs, JUnit, the split tool and proof).
+  - **Next action:** STOP for independent planning review of P05-C; then P05-D.
 - **v0.9.0 P05-B (bootstrap and runtime provisioning) — 2026-12-16, Claude Code on HOME-PC, branch `feature/p05-shared-services`.
   STOP for independent planning review. Verdict: PASS at its scope. Accepted progress unchanged (P05-A accepted with qualifications; P05
   16.7%, overall 50%); P05-B done, not yet accepted.** Agent-run, not independently reviewed. Start `cea0882` (tree `1a5ac16a`);

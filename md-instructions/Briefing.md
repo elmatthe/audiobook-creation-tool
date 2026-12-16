@@ -278,7 +278,12 @@ its name).
   four outlined role styles draw a same-size outline image), and classic for Linux. The `ACT.*` and `Compact.*` styles are isolated; widgets are
   styled only through the shared style helpers; there is one appearance setting. Every tool must fit 920x600 (Windows) or 1024x800 (macOS) with
   no whole-panel scroll. The TTS panel is the visual reference for control language. A Tk object is only touched on the main thread; a closed
-  Tk root is never touched by a worker.
+  Tk root is never touched by a worker. A window class that makes a Tk variable finishes it as it closes (`act.ui.tk_objects`): left to the
+  collector, a worker would hand it to the main loop and wait (Decisions 2026-12-16 "v0.9.0 P05-C").
+- **A run.** `act.core.jobs` is what a run is (states, frozen snapshot, failures, retry, lock rules) and `JobController`, its one owner;
+  `act.core.job_reporting` is what it says (events, session-log bridge, Summary and Details, progress, estimate) and depends on it one way;
+  `act.ui.job_ui` draws both. Workers stop at `checkpoint()` with `act.core.cancellation.ConversionCancelled`; importing a folder has its own,
+  separate cancellation. Each tool's batch runner stays in its feature.
 - **Configuration.** Three layers, last wins: code defaults, valid values in `files/config/config.toml`, then the output location chosen in the app
   (`settings.json`). Each `config.toml` value is checked on its own and falls back with a report; unknown keys are mentioned once.
   Outputs go to `<base>/<Tool>-Outputs/<Tool>-N`. `developer_mode` and its `[development]` section were removed with Qwen3's
@@ -286,7 +291,9 @@ its name).
   labels and order are cosmetic.
 - **Cancellation and containment.** A publication commit is ordered against Cancel (`authorized_commit`); collection never runs on the
   cancelling thread; every FFmpeg step runs under one supervisor and can be stopped; Windows workers sit in Job Objects, POSIX workers are never
-  reaped before their process group has ended and an identity that cannot be proved is never signalled; retry staging lives exactly as long as
+  reaped before their process group has ended and an identity that cannot be proved is never signalled (`act.runtime.process.ownership`: one
+  ledger per owner, a lifeline and a guardian that end everything however the owner ends; at an orderly end the guardian's 1 s grace is waited
+  only while something is left to end); retry staging lives exactly as long as
   Retry Failed can reach it. Cancel acknowledgement target is about 1 s on macOS.
 - **Acquisition.** Observation is not permission: a model, wheel or binary is acquired only from a pinned identity (commit, size, SHA-256 in
   `src/act/runtime/setup/model_assets.py` and the manifests), under consent, and inference loads only verified local copies and never downloads.

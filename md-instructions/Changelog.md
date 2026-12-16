@@ -31,6 +31,20 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P05-C jobs, cancellation and process ownership (2026-12-16).** Decisions: 2026-12-16 "v0.9.0 P05-C".
+
+**Fixed**
+- Pressing Cancel could, very rarely, freeze the window for good if Preferences & Data or Clear Downloaded Data had been
+  opened and closed earlier in the session. Both windows now clean up after themselves as they close. (Found by
+  examination and reproduced on a Mac; Windows shares the code.)
+- macOS: starting the app from `Setup_and_Run-audiobook-creation-tool.command`, and closing the app, ended about a second
+  later than they needed to: the app waited that second for programs it had already seen end. What happens to running
+  programs at a close, a crash or a force quit is unchanged.
+
+**Developers**
+- `act.core.jobs` (what a run is, and the controller that owns it) and `act.core.job_reporting` (its events, log, progress
+  and time estimate) are two modules, one depending on the other one way. Nothing a person sees changed.
+
 **P05-B bootstrap and runtime provisioning (2026-12-16).** Decisions: 2026-12-16 "v0.9.0 P05-B".
 
 **Changed**

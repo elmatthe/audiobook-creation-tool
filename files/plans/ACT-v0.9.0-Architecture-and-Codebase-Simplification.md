@@ -312,7 +312,7 @@ target under `src/act/`. Phase = when it happens.
 | Source | Action | Target |
 |---|---|---|
 | `shared/paths.py`, `config.py`, `settings.py`, `logging_setup.py`, `version.py` | M (P04), C (P05-A: one path authority) | `core/paths.py`, `core/config.py`, `core/settings.py`, `core/logging_setup.py`, `core/version.py` |
-| `shared/cancellation.py`, `job_control.py` | M | `core/cancellation.py`, `core/jobs.py` (D only if P05-C justifies) |
+| `shared/cancellation.py`, `job_control.py` | M | `core/cancellation.py`, `core/jobs.py` (D in P05-C: `core/job_reporting.py`) |
 | `shared/importing.py`, `import_coordination.py`, `source_readback.py` | M | `core/importing/` (three modules) |
 | `shared/book_workspace.py` | M | `core/book_workspace.py` |
 | `shared/output_paths.py`, `numbering.py`, `work_area.py` | M | `core/output_paths.py`, `core/numbering.py`, `core/work_area.py` |
@@ -836,7 +836,12 @@ agree. P05-B is next; the macOS exit delay below stays with P05-C.
 (`__main__.py` keeps the prologue). §6.4's candidates hold, with three shared foundations and two helpers added and
 `engines.py` named `optional_engines.py`. Code moved verbatim; behaviour unchanged. P05-C is next.
 
-To examine here (recorded by P02-B-R2, 16.21 and 16.23): on macOS a bootstrap process spends about 1.1 s at exit in the
+**P05-C DONE 2026-12-16 (Claude Code, HOME-MacOS, branch `feature/p05-shared-services`; see Handoff and Decisions
+2026-12-16 "v0.9.0 P05-C").** `core/jobs.py` was split once, where it already had a seam: the run and its controller stay,
+reporting is `core/job_reporting.py`. Process ownership kept. The exit delay below was an unnecessary wait, corrected
+(1.36 s to 0.34 s); P04-F27's Tk collection observation was a real defect, corrected. P05-D is next.
+
+To examine here (recorded by P02-B-R2, 16.21 and 16.23; resolved by P05-C): on macOS a bootstrap process spends about 1.1 s at exit in the
 child-ownership shutdown (P05-C; since `9c727c7`, not R2's), which delays the `.command`'s return, not the window.
 Windows showed no such delay (a whole `--venv-check` process took about 0.32 s). P05-A/B also: the depth rule
 (`install_path_problem`) admits up to 123 characters with long paths on, while the live probe on HOME-PC refused 115 and
