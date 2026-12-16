@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-15 — v0.9.0 P04-F27: P04-F26 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the macOS full gate PASSES at `4703452` (`6da7`: 15,717 passed, 475 policy skips, 49 of 49 journeys, 267 of 267 features) after two FAILs (`a8bc`, `c1be`), each one test and each a test-harness defect corrected in tests only; clarification: the owner's seeking-only approval did not accept silent audio loss, an open concern for P06-D
 - 2026-12-15 — v0.9.0 P04-F26: P04-F25 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); three owner decisions: the macOS M4B Converter is seeking-only for v0.9.0, continuous-route qualification deferred beyond it (supersedes Revision 49's "to v0.9.0"; the D11c rule, now 14 exact nodes, is platform-exclusive on macOS); a narrow Windows Kokoro P04 acceptance exception for the restricted journey's documented engine-lock refusal, only if it recurs; six qualifications carried to P08, changed-mode and routing improvements to P07. Windows applicability unchanged
 - 2026-12-15 — v0.9.0 P04-F25: P04-F24 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); native `macos-close-during-work` `9104` PASS at `3f39695` (7 nodes, 11 checks), its first run since the test relocation; it does not discharge the relocated GUI driver, whose admitted execution stays NOT RUN and owed to the macOS full gate; the macOS full plan is COMPLETE, yet a full run cannot PASS while D11c's seven features are owed (260 of 267 at best); D11c, D11b Option A and ACT72-076 unchanged
 - 2026-12-15 — v0.9.0 P04-F24: P04-F23 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the linked work-area root's refusal, required on both platforms, now has one maintained test with no platform marker, mapped additively to `ACT.TTS.CLEANUP` (3,743 -> 3,744 items; ids and required flags unchanged); macOS focused `7a3c` PASS (85 passed, 34 approved skips); its Windows run is owed; D11b Option A, ACT72-076 and D11c unchanged
@@ -198,6 +199,35 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-15 — v0.9.0 P04-F27 the macOS full gate passes at the corrected P04 source; two test-harness defects fixed; damaged audio on the seeking route is an open concern, not an accepted one; P04-F26 accepted with qualifications
+
+**Decision.**
+1. **Recorded from planning.** P04-F26 ACCEPTED WITH QUALIFICATIONS. Its final focused run is `db4f` (PASS, 257 passed, 14 approved skips), at the
+   published commit; the F26 records cite the earlier, equal `d75d`. Overall 40%, P04 83.3%; P05 not started.
+2. **Clarification of P04-F26, which is left as written.** Its "Accepted with decision 2" is wrong about damaged audio. The owner approved
+   seeking-only behaviour; that did not accept silent audio loss. The seeking route does not compare decoded with declared samples, so a book
+   with damaged audio inside an intact index can convert with that part missing unless an output's length is off by more than 3%. This is an
+   existing application-correctness concern, open for P06-D's review of the Converter and its drift guard. F27 ran no corruption experiment,
+   and the full gate showed no related defect.
+3. **Owner's updated authority for F27 (from the assignment).** Failures were to be investigated, corrected and verified again without a return to
+   planning, within the approved architecture and scope.
+4. **Two corrections, in tests only (Claude Code).** `43e183e`: the loaded-heap Cancel test takes the suite's own thread-start collection before it
+   counts the request's. `4703452`: `tk_gate` leaves a Tk variable, image or font that a *collection* finds on a worker to the main thread. A worker
+   that itself drops the last reference is still reported.
+
+**Why.** Python may start a collection on any thread, and the process-ownership guardian watch polls for as long as the process lives. The
+application's main loop answers the Tk calls such a collection makes; the test process has none, so each object cost a second and every other
+`gc.collect()` did nothing meanwhile. Earlier macOS full and `tts` runs show the same waits in smaller numbers.
+
+**Consequences.**
+- `6da7` PASS is the macOS full result for P04 at `4703452`. `a8bc` and `c1be` stay FAIL. A PASS is not release readiness: owner checks (20 features)
+  and qualifications (6) stay pending, as carried to P08.
+- The frozen source moved from `6e21551` to `4703452`. No packaged input changed, so the `e7d05d0` archive pair stands and needs no rebuild.
+- Windows verifies `4703452`'s tests, the two corrections included, in its own full run. They are NOT RUN there.
+
+Evidence: Handoff, P04-F27; `files/dev-work/p04f27/`. Signed: planning for 1 and for directing 2; the owner for 3; Claude Code for the rest (agent-run,
+not independently reviewed).
 
 ## 2026-12-15 — v0.9.0 P04-F26 owner's closeout decisions: macOS Converter seeking-only, a narrow Windows Kokoro exception, qualifications carried to P07 and P08; P04-F25 accepted with qualifications
 

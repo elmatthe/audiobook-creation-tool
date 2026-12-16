@@ -6,6 +6,43 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F27 (consolidated macOS full verification) — 2026-12-15, Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for
+  independent planning review. Verdict: the macOS full gate is PASS at `4703452bc1cdbacedd89dc982a8962b21f33615e` (tree `5d37d52d`). Accepted progress
+  unchanged: overall 40%, P04 83.3%; F27 and P04-F are not accepted; P05 is not started.** No application code, policy, coverage mapping, evaluator,
+  packaged input or environment changed. Agent-run, not independently reviewed.
+  - **Recorded from planning.** F26 is ACCEPTED WITH QUALIFICATIONS; its final focused run is `db4f`. The damaged-audio clarification is in
+    [Decisions](Decisions.md), P04-F27: an open concern for P06-D, never accepted by the owner.
+  - **Three full runs.**
+
+    | Run | Source | Result | Tests | Journeys | Features | Elapsed |
+    |---|---|---|---|---|---|---|
+    | `2026-12-15_153840_full_a8bc` | `6e21551` | **FAIL**, exit 1 | 15,714 passed, 475 skipped, 1 failed | 49 of 49 | 267 of 267 | 68 min |
+    | `2026-12-15_171633_full_c1be` | `43e183e` | **FAIL**, exit 1 | 15,714 passed, 475 skipped, 1 failed | 49 of 49 | 267 of 267 | 66 min |
+    | `2026-12-15_185012_full_6da7` | `4703452` | **PASS**, exit 0 | 15,717 passed, 475 skipped | 49 of 49 | 267 of 267 | 69 min |
+
+  - **`a8bc`: a test defect.** `test_cancel_semantics`' loaded-heap test counted two collections for one request. The second was the suite's own
+    thread-start collection, which runs while an earlier test's closed Tk root exists; two macOS launcher tests keep one, and since P04-D they run
+    first. The application asked for exactly one, and Cancel's time was right. Reproduced by replaying the preceding tests.
+  - **`c1be`: a harness defect, present in both runs.** A collection that began on a polling worker during `test_tts_appearance` waited a second in
+    Tcl for each discarded variable (602 in `a8bc`, 815 in `c1be`), and `test_tk_finalisation`'s own collection did nothing meanwhile. With a polling
+    thread the same failure reproduces in 55 s on the old harness and not on the new. `6da7` shows no such wait.
+  - **What `6da7` executed.** The relocated GUI driver through all its consumers: 13 of 13 window-containment and 12 of 12 real-Kokoro nodes (6 of them
+    with a window). The native first-run force-quit test (9A-03's). The macOS close-during-work module, 8 of 8. F24's node, F26's three seeking checks and
+    contract test. The 14 D11c nodes were skipped under their rule.
+  - **Root lifetime.** `test_root_lifetime.py`'s three tests are Windows-only (a Windows crash code) and were skipped under their exact rule. Their macOS
+    counterparts passed: the forced close arms, which require the application to hold its root, and `test_tk_teardown_on_main_thread.py`.
+  - **475 skips,** each within its rule: 450 for Windows mechanics, accepted platform limits (36 are D11b's) and window
+    sizes below the Mac's minimum, 14 for D11c, and 11 for absent local fixtures, opt-ins and filesystem facts.
+  - **Focused:** `2026-12-15_171331_focused_e81d` PASS (158 passed) and `2026-12-15_184806_focused_9c0e` PASS.
+  - **Unproved observation, for P05-C.** In the application a worker's collection hands Tk calls to the main loop. If it ever began while that worker held a
+    lock the main thread was waiting for, both would wait. Nothing in these runs shows it.
+  - **Desktop.** The first run waited until the Mac had been idle for 10 minutes, as the owner chose.
+  - **Archives and preservation.** The `e7d05d0` pair and its manifest are unchanged and no packaged path differs from its source. The comparison is in
+    `p04f27/preflight/`. The failed runs' own scratch folders were removed; the two older abandoned ones are untouched.
+  - **Still owed.** For P04: the Windows full gate at this source, with F24's, F26's and F27's tests in it. P07, P08 and pre-release: as decided in F26.
+  - **Gate.** No quick run for these two documents, as assigned. `6da7` is read back after publication.
+  - **Evidence (ignored):** `files/dev-work/p04f27/` and the three run folders.
+  - **Next action:** STOP for planning's review; then the Windows full verification session.
 - **v0.9.0 P04-F26 (owner decisions recorded, D11c reconciled, P04 source frozen) — 2026-12-15, Claude Code on HOME-MacOS, branch
   `feature/p04-bc-candidate`. STOP for independent planning review. Verdict: PASS at its bounded scope. Accepted progress unchanged: overall 40%,
   P04 83.3%; F26 and P04-F are not accepted; P05 is not started.** Policy, one contract sentence, tests and documents only; no production code,
@@ -6541,6 +6578,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P04-F27 (2026-12-15):** nothing new to decide. The macOS full gate passes at `4703452`. Planning reviews F27; the Windows full verification session is next. Open for P06-D: damaged audio on the Converter's seeking route. Still the owner's, before release: `listen-kokoro` and visual review.
 - **v0.9.0 P04-F26 (2026-12-15):** the owner decided D11c (macOS seeking-only for v0.9.0), the narrow Windows Kokoro P04 exception and the carry-forward to P07 and P08 ([Decisions](Decisions.md)). Nothing is pending for P04's final native sessions. Still the owner's, before release: `listen-kokoro` and visual review.
 - **v0.9.0 P04-F25 (2026-12-15):** D11c's disposition now decides whether the final macOS full gate can pass. Its plan is COMPLETE, but coverage can reach only 260 of 267 while the seven D11c features are owed. The choices are F22's: complete native Darwin qualification, a separately approved product-scope disposition, or leaving D11c open. Planning accepted F24 with qualifications. Still undecided: the Windows Kokoro exception; still the owner's: `listen-kokoro` and visual review.
 - **v0.9.0 P04-F24 (2026-12-15):** nothing new to decide. The maintained linked-root refusal test exists and passes on macOS; its Windows run is owed. Planning accepted F23 with qualifications. Still undecided: D11c's disposition and the Windows Kokoro exception; still the owner's: `listen-kokoro` and visual review.
