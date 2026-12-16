@@ -6,6 +6,65 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P04-F28 (final Windows full verification and P04 closeout) — 2026-12-16, Claude Code on HOME-PC, branch `feature/p04-bc-candidate`.
+  STOP for independent planning review. Verdict: the Windows full gate `2026-12-16_062841_full_e4a3` is FAIL (exit 1) at `dbe53a7`
+  (tree `26cb24d4`) on one check only: the restricted `tts.kokoro-local` journey, whose failure is exactly F11's documented engine-lock refusal, the
+  one case the owner's P04-F26 exception covers. Every other check passed, with 0 failed tests and 267 of 267 features. No source, test, policy or
+  packaged input changed, so nothing needed correcting and the gate was run once. Accepted progress unchanged: overall 40%, P04 83.3%; F28 and P04-F
+  are not accepted; P05 is not started.** Agent-run, not independently reviewed.
+  - **Recorded from planning.** P04-F27 is ACCEPTED: `6da7` PASS at `4703452` is the macOS full result.
+  - **Start.** Local `e875258`. Six incoming commits (F24 to F27) were inspected: tests, gate policy, the Converter's Feature Map page and documents;
+    none touched an owner-local file. Normal fast-forward to `dbe53a79906db193ff3d3007ed028d1da3050e9f`, tree
+    `26cb24d49e24440a6d321e29d292eb5436e4f262`, equal to the remote and to the assignment.
+  - **Readiness (read-only).** HOME-PC (computer `ELIJAHMATTHEW`), `env\.venv` CPython 3.12.15, uv 0.13.10.
+    - FFmpeg: production's `pinned_pair` is the qualified Gyan 9.0.1 pair (`57c56e36…`, `afe05347…`), and `prove_pair` accepts it.
+    - Kokoro: the recorded proof is current through production's `current_kokoro_proof` (44.9 h old; it expires 2026-12-21 09:33).
+    - Machine: no restart pending; commit 30.3 of 40.6 GB; 158 GB free; the desktop idle for 8.4 hours.
+    - Owner's application: the owner's v0.8.2 copy had its launcher window open. It was left alone. No OmniVoice worker ran.
+    - Plan: `--mode full --plan` COMPLETE: the `tests` partition, 4 static checks, 56 journeys, 0 withheld, 0 gaps, 3 qualification obligations.
+  - **`e4a3`, 76 min.** pytest 16,189 collected, **15,545 passed, 644 skipped, 0 failed**; every skip within its rule, all of them macOS or POSIX
+    mechanics. Journeys **55 of 56 PASS**, every applicable one run, across all six tools, the launcher, setup and the gate's controls. Coverage
+    **267 of 267** satisfied. Policy, source identity, interpreter, process ownership, error mode (held; 3 drifts repaired), partition, deps, docs,
+    docnames, config, cleanup, inventory, coverage inventory, self-tests and tree: PASS. Visual baselines and the three obligations: NOT RUN, as
+    planned. `failures.md` names only the journey.
+  - **The Kokoro journey and the exception.** The application log: `Second Story.txt could not be converted. EngineBusy: whether the Kokoro voice
+    engine is in use could not be checked (Permission denied); nothing was changed.` The run ended `COMPLETED_WITH_FAILURES` with 0 MP3s. The
+    headline `IndexError` is the journey indexing its empty output list, a secondary effect as before. `files/runtime-data/kokoro/engine.lock` carries
+    no explicit label (so Medium) and was last written 2026-12-02. The Low-integrity journey application cannot open it for writing. This is F11's
+    refusal and nothing else, so the owner's exception applies. The journey, its applicability, the locks and the containment were left unchanged;
+    the journey's FAIL and the run's FAIL stand. Ordinary Kokoro narration stays established by F20; this run adds no Kokoro speech evidence.
+  - **What `e4a3` executed natively for the first time on Windows** (the JUnit, by node).
+
+    | Owed from | Nodes | Result |
+    |---|---|---|
+    | F24 | `test_a_linked_work_area_root_is_refused_without_touching_target`: its junction branch's first execution; the module 44 of 44 | passed |
+    | F26 | the three retained seeking checks (`overlap`, `gap`, and `test_a_rate_lame_does_not_take_keeps_the_seeking_route`, a real 96 kHz book), and the 14 continuous-route proofs (both routes' bytes, two copies, killed decoder and encoder with Retry, Cancel, Pause, occupied destination, damaged audio); `test_m4b_continuous.py` 88 of 88; journey equivalents 3 of 3 | passed |
+    | F27 | the loaded-heap Cancel test (9.05 s), `test_cancel_semantics.py` 93 of 93; `test_tk_finalisation.py` 24 of 24, including the two new harness cases; `test_tk_teardown_on_main_thread.py` 2 of 2 | passed |
+    | Root lifetime | `test_root_lifetime.py`: the held root, the negative control and the launcher's own holder, plus the boundary declaration | 4 of 4 passed |
+    | Contract | `test_verification_coverage.py` 50 of 50, `test_macos_p1b_gate.py` 39 of 39 | passed |
+
+  - **Minor findings, nothing corrected.**
+    - `test_a_real_ui_module_leaves_nothing_armed` starts a child pytest whose root is `tests/`, so it leaves an ignored `tests/.pytest_cache`. It
+      is not in the product. The folder was removed; the test is unchanged.
+    - The 75 warnings are deprecations: 74 for Pillow's `getdata` in the gate's `visual_review.py`, and 1 for pydub's `audioop` import, harmless on
+      Python 3.12. None is an unraisable or thread exception.
+    - A clarification of P04-F2's entry, which is left as written: its FFmpeg hashes `393e4c39…` and `7abc49fb…` are the Mac pair's. HOME-PC's pinned
+      pair is the one above, proved on 2026-11-18, before F2.
+  - **macOS.** `dbe53a7` is `4703452` plus documents. F28 changed no source or test, so `6da7` stays the macOS result and no native Mac check is owed.
+  - **Archives.** No packaged input (`src/act`, the launchers, README, LICENSE, config, environment project files, `.gitattributes`) changed since
+    `e7d05d0` (tree `3492a644…108b`). The pair stands: Windows `6efbe6c8…1ad5`, macOS `4196d74f…586a`, and HOME-PC's manifest copy `2e0c72ab…6d88`.
+  - **Protected refs** on the remote are unchanged: `0.9.0` `45785a38`, `master` `cf2ab5b0`, `0.8.2` `e5433d08`, `v0.8.1` `6a7be752`, `v0.8.2` `7f7ffc90`.
+  - **Preservation (F23's `state.py`, before and after).** `env/` (116,049 entries), runtime data (43,985), 7,315 earlier evidence files, 580
+    owner-local untracked files, the tracked tree and Git status: unchanged. The nine owner deletions were kept. Added: `e4a3` and
+    `files/dev-work/p04f28/`. The run's own failed-run scratch (`%TEMP%\act-gate\a81a`, 8.9 GB) was removed by exact path after its diagnostics
+    had been copied into the run folder.
+  - **Carried, unchanged:** P05-C (the unproved Tk collection lock-up), P06-D (damaged audio on the seeking route and its drift guard), P07
+    (canonical changed verification, routing), P08 (six qualifications, the Windows Kokoro release disposition), and pre-release (ACT72-082, the owner's
+    listening and visual approval). No run showed any of them blocking P04.
+  - **Recommendation.** Every Windows check that P04 owes is complete. The single FAIL is the excepted one, and no application regression was found or
+    waived. P04 is ready for independent acceptance under the owner's exception. P05-A should start only after that acceptance.
+  - **Evidence (ignored):** `files/dev-work/p04f28/` (console, readbacks, preservation records, tools) and the `e4a3` run folder.
+  - **Next action:** STOP for independent planning review of P04-F28.
 - **v0.9.0 P04-F27 (consolidated macOS full verification) — 2026-12-15, Claude Code on HOME-MacOS, branch `feature/p04-bc-candidate`. STOP for
   independent planning review. Verdict: the macOS full gate is PASS at `4703452bc1cdbacedd89dc982a8962b21f33615e` (tree `5d37d52d`). Accepted progress
   unchanged: overall 40%, P04 83.3%; F27 and P04-F are not accepted; P05 is not started.** No application code, policy, coverage mapping, evaluator,

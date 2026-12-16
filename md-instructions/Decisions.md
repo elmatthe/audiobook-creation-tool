@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-16 — v0.9.0 P04-F28: P04-F27 ACCEPTED (overall 40%, P04 83.3%); the Windows full gate `e4a3` at `dbe53a7` is FAIL only on the restricted `tts.kokoro-local` journey, which recurred with F11's documented engine-lock refusal exactly, so the owner's P04-F26 exception applies (verdicts kept); 15,545 passed, 0 failed, 55 of 56 journeys, 267 of 267 features; nothing corrected; macOS `6da7` and the `e7d05d0` pair stand
 - 2026-12-15 — v0.9.0 P04-F27: P04-F26 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the macOS full gate PASSES at `4703452` (`6da7`: 15,717 passed, 475 policy skips, 49 of 49 journeys, 267 of 267 features) after two FAILs (`a8bc`, `c1be`), each one test and each a test-harness defect corrected in tests only; clarification: the owner's seeking-only approval did not accept silent audio loss, an open concern for P06-D
 - 2026-12-15 — v0.9.0 P04-F26: P04-F25 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); three owner decisions: the macOS M4B Converter is seeking-only for v0.9.0, continuous-route qualification deferred beyond it (supersedes Revision 49's "to v0.9.0"; the D11c rule, now 14 exact nodes, is platform-exclusive on macOS); a narrow Windows Kokoro P04 acceptance exception for the restricted journey's documented engine-lock refusal, only if it recurs; six qualifications carried to P08, changed-mode and routing improvements to P07. Windows applicability unchanged
 - 2026-12-15 — v0.9.0 P04-F25: P04-F24 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); native `macos-close-during-work` `9104` PASS at `3f39695` (7 nodes, 11 checks), its first run since the test relocation; it does not discharge the relocated GUI driver, whose admitted execution stays NOT RUN and owed to the macOS full gate; the macOS full plan is COMPLETE, yet a full run cannot PASS while D11c's seven features are owed (260 of 267 at best); D11c, D11b Option A and ACT72-076 unchanged
@@ -199,6 +200,30 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-16 — v0.9.0 P04-F28 the Windows full gate at the frozen P04 source fails only on the excepted Kokoro journey; the owner's exception applies; nothing corrected; P04-F27 accepted
+
+**Decision.**
+1. **Recorded from planning.** P04-F27 ACCEPTED. Overall 40%, P04 83.3%; P05 not started.
+2. **Result (Claude Code).** `2026-12-16_062841_full_e4a3` at `dbe53a7` (tree `26cb24d4`) is FAIL, exit 1, on `acceptance` alone: 55 of 56 journeys
+   PASS, and `tts.kokoro-local` FAILs. pytest had 15,545 passed, 644 policy skips and 0 failed; coverage 267 of 267; every other check PASS.
+3. **The owner's P04-F26 exception applies.** The journey failed only with F11's documented refusal: the Low-integrity application could not check
+   the Medium-labelled `files/runtime-data/kokoro/engine.lock` ("Permission denied; nothing was changed"). No other cause appeared. The journey,
+   its applicability, the locks, the containment and both FAIL verdicts stay as they are.
+4. **Nothing corrected, one run.** No application, test, fixture or verification defect was found. The gate was not repeated, because a repeat
+   could only remove the excepted failure.
+
+**Why.** F28 was meant to show whether the frozen source works on Windows. The only remaining failure is the one the owner judged acceptable for
+P04, and its cause is the one recorded.
+
+**Consequences.**
+- `e4a3` is the Windows full result for P04 at `dbe53a7`. It is the first native Windows execution of F24's linked-root node, F26's retained seeking
+  checks and continuous-route proofs, and F27's two test corrections, and every one passed.
+- `dbe53a7` is `4703452` plus documents. The macOS result `6da7` stands, and no native Mac check is owed.
+- No packaged input changed since `e7d05d0`, so the candidate pair stands and needs no rebuild.
+- P05-C, P06-D, P07, P08 and the pre-release obligations are carried unchanged. P04 is ready for independent acceptance under the exception.
+
+Evidence: Handoff, P04-F28; `files/dev-work/p04f28/`. Signed: planning for 1; Claude Code for the rest (agent-run, not independently reviewed).
 
 ## 2026-12-15 — v0.9.0 P04-F27 the macOS full gate passes at the corrected P04 source; two test-harness defects fixed; damaged audio on the seeking route is an open concern, not an accepted one; P04-F26 accepted with qualifications
 
