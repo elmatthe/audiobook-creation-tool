@@ -41,7 +41,7 @@ from act.media.ffmpeg import utils as ffmpeg_utils
 from act.media import image_capabilities
 
 from act.media.artwork import m4b as art
-from act.media.artwork import mp3 as mp3_artwork
+from act.media.artwork import images as artwork_images
 from act.media.artwork.m4b import ArtworkError, M4BCover
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -135,7 +135,7 @@ def test_the_chooser_filter_is_the_shared_probes():
     types = art.artwork_filetypes()
     patterns = types[0][1].split()
     assert patterns == [f"*{s}" for s in image_capabilities.decodable_suffixes()]
-    assert types == mp3_artwork.artwork_filetypes(), "one chooser filter for every tool"
+    assert types == artwork_images.artwork_filetypes(), "one chooser filter for every tool"
 
 
 def test_the_service_keeps_no_capability_list_and_reinvents_no_decoder():
@@ -152,11 +152,13 @@ def test_the_service_keeps_no_capability_list_and_reinvents_no_decoder():
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
     assert "pillow_heif" not in modules, "the optional import belongs to the shared probe"
-    assert "act.media.artwork.mp3" in modules, "decoding is the proved shared path"
+    assert "act.media.artwork.images" in modules, "decoding is the proved shared path"
+    assert "act.media.artwork.mp3" not in modules, "the two containers' writers share the loader, never each other"
     for banned in ("tkinter", "subprocess", "threading", "shutil", "queue",
                    "act.media.ffmpeg.utils", "act.ui.job_ui", "act.core.jobs",
                    "act.core.output_paths", "act.core.importing.importing", "act.core.book_workspace",
-                   "act.media.metadata", "act.features.mp3.panel", "act.features.mp3.plan",
+                   "act.media.metadata", "act.media.m4b.tags", "act.media.m4b.chapter_titles",
+                   "act.features.mp3.panel", "act.features.mp3.plan",
                    "act.features.mp3.processing", "act.features.mp3.workflow",
                    "act.features.m4b_maker.panel", "act.features.m4b_metadata.panel"):
         assert banned not in modules, banned
@@ -164,7 +166,7 @@ def test_the_service_keeps_no_capability_list_and_reinvents_no_decoder():
                if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
     for reused in ("load_artwork", "preview_image", "_open", "_require_source",
                    "_format_for", "_mime_of", "artwork_filetypes"):
-        assert reused not in defined, f"{reused} is mp3_artwork's; reuse it"
+        assert reused not in defined, f"{reused} is artwork.images'; reuse it"
     calls = {node.func.attr for node in ast.walk(tree)
              if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
     for decoding in ("open", "load", "thumbnail", "convert", "read_bytes"):
@@ -176,7 +178,7 @@ def test_the_service_is_a_pure_module_with_the_expected_surface():
         "ArtworkError", "M4BCover", "artwork_filetypes", "load_cover", "cover_for",
         "apply_cover", "embed_cover", "preview_image",
     }
-    assert art.ArtworkError is mp3_artwork.ArtworkError, "one error type to catch"
+    assert art.ArtworkError is artwork_images.ArtworkError, "one error type to catch"
 
 
 # --------------------------------------------------------------------------- #
@@ -350,7 +352,7 @@ def test_apply_cover_refuses_anything_but_a_cover_or_none(tmp_path):
     with pytest.raises(ArtworkError):
         art.apply_cover(MP4Tags(), b"bytes")
     with pytest.raises(ArtworkError):
-        art.apply_cover(MP4Tags(), mp3_artwork.load_artwork(png(tmp_path / "d.png")))
+        art.apply_cover(MP4Tags(), artwork_images.load_artwork(png(tmp_path / "d.png")))
 
 
 def test_embed_cover_writes_only_the_covr_atom_of_a_real_container(tmp_path, m4a):

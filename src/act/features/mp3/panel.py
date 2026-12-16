@@ -202,7 +202,7 @@ from act.core.importing.importing import (
 from act.core.job_reporting import JobEventKind, ProgressMode, ProgressView
 from act.core.jobs import JobAction, JobState
 from act.ui.job_ui import MainThreadGuard, MainThreadPump, action_style, style_name
-from act.media.artwork import mp3 as mp3_artwork
+from act.media.artwork import images as artwork_images
 from act.features.mp3 import plan as mp3_plan
 from act.features.mp3 import processing as mp3_processing
 from act.features.mp3 import workflow as wf
@@ -788,11 +788,11 @@ class _ArtworkControl:
             self.preview.configure(image="", text="(no preview)")
             return
         try:
-            thumb = mp3_artwork.preview_image(self.path, PREVIEW_MAX)
+            thumb = artwork_images.preview_image(self.path, PREVIEW_MAX)
             self._image = ImageTk.PhotoImage(thumb)
             self.preview.configure(image=self._image, text="")
             self.has_preview = True
-        except (mp3_artwork.ArtworkError, Exception):
+        except (artwork_images.ArtworkError, Exception):
             self.preview.configure(image="", text="(no preview)")
 
     def set_enabled(self, enabled: bool) -> None:
@@ -1735,7 +1735,7 @@ class MP3ToolUI(ttk.Frame):
 
     def artwork_filetypes(self) -> list:
         """The chooser filter, from the shared capability probe, never a list."""
-        return mp3_artwork.artwork_filetypes()
+        return artwork_images.artwork_filetypes()
 
     def _ask_artwork(self) -> str:
         chosen = filedialog.askopenfilename(
@@ -2118,8 +2118,8 @@ class MP3ToolUI(ttk.Frame):
         if not chosen:
             return None
         try:
-            mp3_artwork.load_artwork(chosen)
-        except mp3_artwork.ArtworkError as exc:
+            artwork_images.load_artwork(chosen)
+        except artwork_images.ArtworkError as exc:
             messagebox.showerror(APP_TITLE, f"Book Artwork: {exc}", parent=self)
             return None
         return chosen

@@ -469,7 +469,8 @@ def test_the_plan_module_imports_no_tk_process_media_or_writer_and_writes_nothin
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
     for banned in ("tkinter", "subprocess", "threading", "queue", "shutil", "tempfile",
-                   "act.media.metadata", "act.media.ffmpeg.utils", "act.ui.job_ui",
+                   "act.media.metadata", "act.media.m4b.tags", "act.media.m4b.chapter_titles",
+                   "act.media.ffmpeg.utils", "act.ui.job_ui",
                    "act.core.importing.import_coordination", "act.core.numbering", "mutagen", "PIL",
                    "act.features.m4b_metadata.panel", "act.media.artwork.m4b",
                    "act.features.m4b_maker.plan", "act.features.mp3.plan", "re"):

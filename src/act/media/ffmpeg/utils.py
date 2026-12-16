@@ -15,11 +15,11 @@ does not flash a console window on Windows.
 
 from __future__ import annotations
 
-import re
 import sys
 from functools import lru_cache
 from pathlib import Path
 
+from act.core.cancellation import ConversionCancelled
 from act.media.ffmpeg import health as ffmpeg_health
 from act.runtime.process import subprocess_utils as sp
 
@@ -67,7 +67,7 @@ def refresh() -> None:
     _executable_pair.cache_clear()
     ffmpeg_path.cache_clear()
     ffprobe_path.cache_clear()
-    _decoder_available.cache_clear()
+    _decoders.clear()
     # pydub was pointed at whatever was resolved at the time; a new pin has to
     # be able to replace it, or the process keeps using the previous answer.
     _pydub_configured = False
@@ -180,8 +180,10 @@ def probe_audio_stream(path) -> dict | None:
 
     Returns a dict with ``codec_name``/``profile``/``channel_layout`` (str|None),
     ``sample_rate``/``channels`` (int|None) and ``duration`` (float|None), or
-    ``None`` if ffprobe is unavailable or fails. Never raises — safe to call from
-    a worker thread without crashing the GUI. The subprocess is routed through
+    ``None`` if ffprobe is unavailable or fails. Raises nothing but the Cancel of
+    the run it is asked in (``ConversionCancelled``, macOS only: the read is then
+    a child that Cancel stops), because a read somebody stopped says nothing about
+    the file. The subprocess is routed through
     :mod:`act.runtime.process.subprocess_utils` so no console window flashes on Windows.
     """
     try:
@@ -200,6 +202,8 @@ def probe_audio_stream(path) -> dict | None:
             ],
             text=True,
         )
+    except ConversionCancelled:
+        raise
     except Exception:
         return None
 
@@ -245,30 +249,31 @@ def is_xhe_aac(info: dict | None) -> bool:
     return "xhe" in profile or "usac" in profile
 
 
-@lru_cache(maxsize=None)
+#: What each ffmpeg answered when asked for its decoders: the set does not
+#: change during a run. Only an **answer** is kept. A question that got none (the
+#: run's Cancel stopped it, or it failed) is asked again: remembering "no" for it
+#: refused every xHE-AAC book until the app was restarted (v0.9.0 P05-E).
+_decoders: dict[str, frozenset[str]] = {}
+
+
 def _decoder_available(name: str) -> bool:
     """True when ffmpeg lists ``name`` among its available decoders.
 
-    Cached: the decoder set does not change during a run. ``aac_at`` (Apple
-    AudioToolbox) is present on macOS only, which is what makes the xHE-AAC fix
-    a runtime decision rather than a per-platform code fork.
+    ``aac_at`` (Apple AudioToolbox) is present on macOS only, which is what makes
+    the xHE-AAC fix a runtime decision rather than a per-platform code fork.
     """
-    try:
-        out = sp.check_output([ffmpeg_cmd(), "-hide_banner", "-decoders"], text=True)
-    except FFmpegUnavailable:
+    ffmpeg = ffmpeg_path()
+    if ffmpeg is None:
         # Nothing proved to ask. "No decoders" is the honest answer, and the
         # caller's own gate is what decides whether that matters.
         return False
-    except Exception:
-        return False
-    # Entries look like: " A....D aac_at  aac (AudioToolbox) ...". The decoder
-    # name is the first token after the 6-char capability flags column.
-    pat = re.compile(r"^\s*[A-Z.]{6}\s+(\S+)")
-    for line in str(out).splitlines():
-        m = pat.match(line)
-        if m and m.group(1) == name:
-            return True
-    return False
+    known = _decoders.get(ffmpeg)
+    if known is None:
+        known = ffmpeg_health.codec_names(ffmpeg, "decoders")
+        if known is None:
+            return False
+        _decoders[ffmpeg] = known
+    return name in known
 
 
 def input_decoder_args(info: dict | None) -> list[str]:
@@ -292,6 +297,38 @@ def needs_special_aac_decoder(info: dict | None) -> bool:
     the caller should surface a clear warning.
     """
     return is_xhe_aac(info) and not _decoder_available("aac_at")
+
+
+# --------------------------------------------------------------------------- #
+# How long a file's audio really is
+# --------------------------------------------------------------------------- #
+
+
+def decoded_length_argv(path, *input_options: str) -> list[str]:
+    """The command that measures *path*'s first audio stream as FFmpeg **decodes** it, not as its header claims.
+
+    A split MP3 can keep the original's Info/Xing frame count, and one without a Xing header only has an estimate, so
+    ffprobe and mutagen both describe audio that is not there. ``asetpts`` starts at zero and counts decoded samples
+    (after the decoder's own skip and padding), the null muxer discards the PCM, and only a small progress record
+    reaches Python: about 1.4 s per hour of audio. How strict the decode must be is the caller's: *input_options* go
+    before ``-i``, and judging the exit status and stderr stays with whoever runs it (and supervises it for Cancel).
+    """
+    return [ffmpeg_cmd(), "-hide_banner", "-nostdin", "-v", "error", *input_options, "-i", str(path),
+            "-map", "0:a:0", "-af", "asetpts=N/SR/TB", "-c:a", "pcm_s16le", "-f", "null", "-",
+            "-nostats", "-progress", "pipe:1"]
+
+
+def decoded_length_us(progress: str) -> int | None:
+    """The microseconds :func:`decoded_length_argv`'s progress record ends on, or ``None`` when the record is not that
+    of a finished decode or nothing was decoded."""
+    record = dict(line.split("=", 1) for line in progress.splitlines() if "=" in line)
+    if record.get("progress") != "end":
+        return None
+    try:
+        microseconds = int(record["out_time_us"])
+    except (KeyError, ValueError):
+        return None
+    return microseconds if microseconds > 0 else None
 
 
 # --------------------------------------------------------------------------- #

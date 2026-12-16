@@ -1600,7 +1600,7 @@ def test_no_shared_production_module_knows_about_this_phase():
     src = REPO_ROOT / "src"
     for name in ("act/core/jobs.py", "act/ui/job_ui.py", "act/core/output_paths.py",
                  "act/core/importing/importing.py", "act/runtime/process/subprocess_utils.py",
-                 "act/media/metadata.py"):
+                 "act/media/metadata.py", "act/media/m4b/tags.py", "act/media/m4b/chapter_titles.py"):
         tree = ast.parse((src / name).read_text(encoding="utf-8"))
         # Structural, not prose: a docstring in ``metadata.py`` legitimately
         # mentions the Converter by name, and a substring guard would fail on
@@ -1622,7 +1622,7 @@ def test_the_executor_and_the_allocator_know_nothing_about_retry():
 
     P04-B/C removed the ``m4b_numbering`` re-export; the allocator it re-exported is ``act/core/numbering.py``.
     """
-    for name in ("act/media/m4b/execution.py", "act/core/numbering.py"):
+    for name in ("act/media/m4b/execution.py", "act/features/m4b_converter/processing.py", "act/core/numbering.py"):
         text = (REPO_ROOT / "src" / name).read_text(
             encoding="utf-8")
         tree = ast.parse(text)

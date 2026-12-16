@@ -36,21 +36,19 @@ import pytest
 
 from act.media.m4b import commands as m4b_commands
 from act.features.m4b_converter import metadata as m4b_metadata
+from act.media.m4b import source as m4b_source
 from act.features.m4b_converter.metadata import (
-    ArtworkSelectionError,
-    AttachedPicture,
     ConversionCommands,
     MetadataMode,
-    SourceTags,
     metadata_args,
     retains_chapters,
     segment_commands,
     segment_tags,
-    select_attached_picture,
     wants_artwork,
     whole_book_commands,
     whole_book_tags,
 )
+from act.media.m4b.source import ArtworkSelectionError, AttachedPicture, SourceTags, select_attached_picture
 from act.media.ffmpeg import utils as ffmpeg_utils
 from act.media import metadata as shared_metadata
 
@@ -251,8 +249,8 @@ def test_an_ordinary_video_stream_does_not_create_false_ambiguity():
 
 
 def test_attached_pictures_lists_candidates_without_choosing():
-    assert m4b_metadata.attached_pictures([AUDIO_STREAM, MOTION_STREAM]) == ()
-    assert len(m4b_metadata.attached_pictures([cover(2), cover(3)])) == 2
+    assert m4b_source.attached_pictures([AUDIO_STREAM, MOTION_STREAM]) == ()
+    assert len(m4b_source.attached_pictures([cover(2), cover(3)])) == 2
 
 
 def test_the_selected_index_is_absolute_not_video_relative():
@@ -464,7 +462,7 @@ def test_every_mode_pins_map_metadata_to_minus_one():
 
 
 def test_the_allowlist_is_exactly_the_shared_vocabulary():
-    assert m4b_metadata.BOOK_FIELDS == shared_metadata._FFMPEG_TEXT_FIELDS
+    assert m4b_source.BOOK_FIELDS == shared_metadata._FFMPEG_TEXT_FIELDS
     assert m4b_metadata.FRAGMENT_INHERITED == ("artist", "album_artist", "album")
 
 

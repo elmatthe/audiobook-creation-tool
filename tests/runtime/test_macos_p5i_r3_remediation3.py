@@ -577,6 +577,7 @@ def test_bounded_call_returns_by_its_bound():
 def test_the_converter_stops_a_contained_encoder_and_its_decoder_in_one_window(tmp_path):
     from act.media.m4b import continuous as mc
     from act.media.m4b import execution as ex
+    from act.features.m4b_converter import processing as m4b_processing
 
     owner = co.Owner()
     controller = JobController("stream", cancel_clock=time.monotonic)
@@ -686,6 +687,7 @@ def test_an_illegal_environment_is_refused_before_anything_starts():
 @pytest.mark.parametrize("contained", [False, True], ids=["uncontained-released-order", "contained"])
 def test_the_converter_orders_cancelled_and_unreaped_by_containment(tmp_path, contained):
     from act.media.m4b import execution as ex
+    from act.features.m4b_converter import processing as m4b_processing
     from test_m4b_execution import book, whole_work
 
     book(tmp_path / "src", "Book.m4b")
@@ -693,7 +695,7 @@ def test_the_converter_orders_cancelled_and_unreaped_by_containment(tmp_path, co
     outcome = ex.ProcessResult(None, cancelled=True, unreaped=True, killed=True)
     with patch.object(ex, "run_argv", return_value=outcome), \
             patch.object(sp, "containment_owner", return_value=object() if contained else None):
-        result = ex.convert_segment(work, ffmpeg="ffmpeg", cancelled=lambda: False, measure=lambda _p: None)
+        result = m4b_processing.convert_segment(work, ffmpeg="ffmpeg", cancelled=lambda: False, measure=lambda _p: None)
     if contained:
         assert result.failed and not result.cancelled
     else:

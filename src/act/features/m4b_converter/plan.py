@@ -51,9 +51,10 @@ from act.core.output_paths import InputIndex
 
 from act.features.m4b_converter import destinations as m4b_destinations
 from act.media.m4b.chapters import ChapterSpan, ChapterUsability, plan_timeline, validate_chapters
-from act.features.m4b_converter.metadata import BOOK_FIELDS, AttachedPicture, MetadataMode, SourceTags
+from act.features.m4b_converter.metadata import MetadataMode
 from act.media.m4b.naming import segment_filename
 from act.media.m4b.probe import SourceReport
+from act.media.m4b.source import BOOK_FIELDS, AttachedPicture, SourceTags
 
 #: The extension every Converter output carries.
 _EXTENSION = ".mp3"

@@ -9,7 +9,7 @@ phases build on:
 * the one distinction the model exists for — a clean probe of a chapterless
   source is a success, and is never the same value as a probe that failed;
 * the ownership boundary: the chapter vocabulary is Converter-local and does not
-  leak into ``shared/ffmpeg_utils.py`` or change ``metadata.read_chapter_titles``.
+  leak into ``shared/ffmpeg_utils.py`` or change ``m4b_chapter_titles.read_chapter_titles``.
 
 Structural guards below also prove Phase 1 did **not** implement Phase 2's
 validation or any later phase's behaviour.
@@ -261,13 +261,15 @@ def test_shared_ffmpeg_utils_gained_no_chapter_vocabulary():
 def test_the_metadata_chapter_title_helper_is_untouched():
     """``read_chapter_titles`` remains the Metadata Editor's titles-only helper."""
     from act.media import metadata
+    from act.media.m4b import chapter_titles as m4b_chapter_titles
 
-    assert callable(metadata.read_chapter_titles)
-    assert list(inspect.signature(metadata.read_chapter_titles).parameters) == ["path"]
-    metadata_source = Path(metadata.__file__).read_text(encoding="utf-8")
-    assert "ChapterProbe" not in metadata_source
-    assert "m4b_chapters" not in metadata_source
-    assert "act.media.m4b.chapters" not in imported_modules(Path(metadata.__file__))
+    assert callable(m4b_chapter_titles.read_chapter_titles)
+    assert list(inspect.signature(m4b_chapter_titles.read_chapter_titles).parameters) == ["path"]
+    for module in (metadata, m4b_chapter_titles):  # v0.9.0 P05-E: the helper left ``metadata`` for its own module
+        module_source = Path(module.__file__).read_text(encoding="utf-8")
+        assert "ChapterProbe" not in module_source
+        assert "m4b_chapters" not in module_source
+        assert "act.media.m4b.chapters" not in imported_modules(Path(module.__file__))
 
 
 def test_no_later_phase_responsibilities_have_leaked_in():

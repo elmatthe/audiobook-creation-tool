@@ -24,10 +24,11 @@ import json
 import subprocess
 
 import pytest
+from mutagen.mp4 import MP4, MP4Cover
 from PIL import Image
 
 from act.media.ffmpeg import utils as ffmpeg_utils
-from act.media import metadata
+from act.media.m4b import chapter_titles as m4b_chapter_titles
 from act.features.tts.edge import epub2tts_edge as edge
 
 from test_m4b_metadata_workflow import _ff, require_ffmpeg
@@ -79,7 +80,7 @@ def _assert_every_chapter_intact(structure):
 
 def test_a_chapter_past_the_2026_09_20_limit_survives_in_the_text_track(edge_book):
     _, artifact = edge_book
-    _assert_every_chapter_intact(metadata.read_chapter_structure(artifact))
+    _assert_every_chapter_intact(m4b_chapter_titles.read_chapter_structure(artifact))
 
 
 def test_the_chapter_track_takes_the_audio_timescale_because_no_video_is_muxed(edge_book):
@@ -100,8 +101,32 @@ def test_add_cover_keeps_the_chapter_track_intact(edge_book, tmp_path):
     cover = tmp_path / "cover.png"
     Image.new("RGB", (64, 64), "red").save(cover)
     edge.add_cover(str(cover), str(covered))
-    _assert_every_chapter_intact(metadata.read_chapter_structure(covered))
+    _assert_every_chapter_intact(m4b_chapter_titles.read_chapter_structure(covered))
     assert "video" in [s["codec_type"] for s in _streams(covered)]
+
+
+@pytest.mark.parametrize("suffix, kind", [(".png", MP4Cover.FORMAT_PNG), (".jpg", MP4Cover.FORMAT_JPEG)],
+                         ids=["png", "jpeg"])
+def test_a_cover_is_labelled_with_the_format_it_is_in(edge_book, tmp_path, suffix, kind):
+    """v0.9.0 P05-E: every cover was labelled JPEG, so a PNG's ``covr`` entry said JPEG over PNG bytes."""
+    covered, cover = tmp_path / "book.m4b", tmp_path / f"cover{suffix}"
+    covered.write_bytes(edge_book[1].read_bytes())
+    Image.new("RGB", (64, 64), "red").save(cover)
+    edge.add_cover(str(cover), str(covered))
+    (found,) = MP4(covered).tags["covr"]
+    assert found.imageformat == kind and bytes(found) == cover.read_bytes()
+
+
+@pytest.mark.parametrize("content", [None, b"not a picture"], ids=["missing", "unusable"])
+def test_a_cover_that_cannot_be_used_leaves_the_narration_as_it_was(edge_book, tmp_path, capsys, content):
+    covered, cover = tmp_path / "book.m4b", tmp_path / "cover.jpg"
+    covered.write_bytes(edge_book[1].read_bytes())
+    if content is not None:
+        cover.write_bytes(content)
+    edge.add_cover(str(cover), str(covered))
+    assert covered.read_bytes() == edge_book[1].read_bytes()
+    said = capsys.readouterr().out
+    assert said.startswith("Cover image not added: ") and "cover.jpg" in said
 
 
 # --------------------------------------------------------------------------- #
@@ -128,7 +153,7 @@ def test_awkward_chapter_titles_and_tags_survive_the_real_mux(tmp_path, monkeypa
     (tmp_path / "book.txt").write_text("x", encoding="utf-8")
     edge.generate_metadata(parts, "Ann; O=Neil", "Tales #1 — 物語", list(AWKWARD_TITLES))
     artifact = tmp_path / edge.make_m4b(parts, "book.txt", "Speaker")
-    structure = metadata.read_chapter_structure(artifact)
+    structure = m4b_chapter_titles.read_chapter_structure(artifact)
     assert structure.titles == AWKWARD_TITLES
     assert structure.track_samples == len(AWKWARD_TITLES)
     tags = json.loads(subprocess.check_output(

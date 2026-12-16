@@ -40,7 +40,9 @@ from tkinter import ttk  # noqa: E402
 
 import tk_gate  # noqa: E402
 
-from act.media import image_capabilities, metadata
+from act.media import image_capabilities
+from act.media.m4b import tags as m4b_tags
+from act.media.m4b import chapter_titles as m4b_chapter_titles
 from act.core import output_paths
 from act.ui import theme as ui_theme  # noqa: E402
 from act.core.book_workspace import BookDisposition  # noqa: E402
@@ -215,7 +217,7 @@ def covr_of(path: Path) -> list:
 
 def break_editor_book(monkeypatch, panel, index: int):
     """Make one Editor Book's tag write fail at its frozen staged path."""
-    real = metadata.write_m4b_tags
+    real = m4b_tags.write_m4b_tags
     target = {"path": None}
 
     def broken(path, tags, total=None):
@@ -223,7 +225,7 @@ def break_editor_book(monkeypatch, panel, index: int):
             raise RuntimeError("tag write refused")
         return real(path, tags, total=total)
 
-    monkeypatch.setattr(metadata, "write_m4b_tags", broken)
+    monkeypatch.setattr(m4b_tags, "write_m4b_tags", broken)
     original = panel._start_attempt
 
     def start_and_break(run, begin, label, **kwargs):
@@ -352,10 +354,10 @@ def test_maker_run_and_retry_ignore_every_later_live_mutation(panels, tmp_path, 
     maker._pump.tick()
     assert maker.last_result.state is JobState.COMPLETED_WITH_FAILURES
     alpha = plan.books[0]
-    tags = metadata.read_m4b_tags(alpha.published)
+    tags = m4b_tags.read_m4b_tags(alpha.published)
     assert tags["title"] == "Alpha" and tags["album"] == "Frozen Album"
     assert not tags.get("artist") and not tags.get("series_part")
-    assert metadata.read_chapter_titles(alpha.published) == ["One"]
+    assert m4b_chapter_titles.read_chapter_titles(alpha.published) == ["One"]
     assert bytes(covr_of(alpha.published)[0]) == art.read_bytes()
     assert alpha.published.parent == output_base / "M4B-Maker-Outputs" / "M4B-Maker-1"
     before = stamp(alpha.published)
@@ -366,7 +368,7 @@ def test_maker_run_and_retry_ignore_every_later_live_mutation(panels, tmp_path, 
     processing_bodies(maker)[1]()
     maker._pump.tick()
     assert maker.last_plan is plan and maker.last_result.state is JobState.SUCCEEDED
-    beta = metadata.read_m4b_tags(plan.books[1].published)
+    beta = m4b_tags.read_m4b_tags(plan.books[1].published)
     assert beta["album"] == "Frozen Album" and beta["title"] == plan.books[1].title
     assert plan.books[1].title == "Frozen Album", "the frozen Decision 51A fallback, not 'Changed'"
     assert stamp(alpha.published) == before
@@ -405,12 +407,12 @@ def test_editor_run_and_retry_ignore_every_later_live_mutation(panels, container
     processing_bodies(ed)[0]()
     ed._pump.tick()
     assert ed.last_result.state is JobState.COMPLETED_WITH_FAILURES
-    alpha = metadata.read_m4b_tags(plan.books[0].published)
+    alpha = m4b_tags.read_m4b_tags(plan.books[0].published)
     assert alpha["title"] == "Alpha Edited" and alpha["genre"] == "Frozen G"
     assert alpha["artist"] == "Ann" and alpha["series_part"] == "1"
-    assert metadata.read_chapter_titles(plan.books[0].published) == ["Opening", "The End"]
+    assert m4b_chapter_titles.read_chapter_titles(plan.books[0].published) == ["Opening", "The End"]
     assert bytes(covr_of(plan.books[0].published)[0]) == art.read_bytes()
-    gamma = metadata.read_m4b_tags(plan.books[2].published)
+    gamma = m4b_tags.read_m4b_tags(plan.books[2].published)
     assert gamma["genre"] == "Frozen G" and gamma["title"] == "Gamma"
     assert covr_of(gamma_path := plan.books[2].published) == covr_of(plan.books[2].source)
     before = {entry.published: stamp(entry.published) for entry in (plan.books[0], plan.books[2])}
@@ -421,7 +423,7 @@ def test_editor_run_and_retry_ignore_every_later_live_mutation(panels, container
     processing_bodies(ed)[1]()
     ed._pump.tick()
     assert ed.last_plan is plan and ed.last_result.state is JobState.SUCCEEDED
-    beta = metadata.read_m4b_tags(plan.books[1].published)
+    beta = m4b_tags.read_m4b_tags(plan.books[1].published)
     assert beta["genre"] == "Frozen G" and beta["title"] == "Beta" and beta["series_part"] == "2"
     assert {p: stamp(p) for p in before} == before
     assert len(list((output_base / "M4B-Metadata-Outputs").iterdir())) == 1
@@ -635,7 +637,7 @@ def test_editor_outputs_survive_unicode_long_and_same_named_sources(panels, cont
     assert names[2:] == ["Book.m4b", "Book-1.m4b"]
     for entry in plan.books:
         assert entry.published.is_file() and entry.published.parent == plan.run_directory
-        assert metadata.read_m4b_tags(entry.published)["comment"] == "named"
+        assert m4b_tags.read_m4b_tags(entry.published)["comment"] == "named"
     assert [sha(p) for p in sources] == before
 
 
@@ -663,7 +665,7 @@ def test_maker_output_names_survive_forbidden_reserved_unicode_and_long_titles(
     maker._pump.tick()
     assert maker.last_result.state is JobState.SUCCEEDED
     assert sorted(p.name for p in plan.root.iterdir() if p.is_file()) == sorted(names)
-    assert metadata.read_m4b_tags(plan.books[2].published)["title"] == "Ünïcödé — 日本語"
+    assert m4b_tags.read_m4b_tags(plan.books[2].published)["title"] == "Ünïcödé — 日本語"
 
 
 def test_maker_tags_and_chapter_titles_survive_ffmetadata_special_characters(
@@ -690,10 +692,10 @@ def test_maker_tags_and_chapter_titles_survive_ffmetadata_special_characters(
     assert maker.last_result.state is JobState.SUCCEEDED, [
         line for line in maker.log.details if "failed" in line]
     published = maker.last_plan.books[0].published
-    tags = metadata.read_m4b_tags(published)
+    tags = m4b_tags.read_m4b_tags(published)
     assert tags["title"] == title
     assert tags["artist"] == "Rowling; J.K. #7" and tags["album"] == album
-    assert metadata.read_chapter_titles(published) == ["Part #1", chapter_two]
+    assert m4b_chapter_titles.read_chapter_titles(published) == ["Part #1", chapter_two]
 
 
 # --------------------------------------------------------------------------- #
@@ -727,7 +729,7 @@ def test_editor_artwork_preserve_replace_clear_and_remove_through_the_panel(
     ed._pump.tick()
     cleared = ed.last_plan
     assert all(bytes(covr_of(e.published)[0]) == poster.read_bytes() for e in cleared.books)
-    assert all(not metadata.read_m4b_tags(e.published).get("title") for e in cleared.books)
+    assert all(not m4b_tags.read_m4b_tags(e.published).get("title") for e in cleared.books)
     # Clear All with no replacement: the cover stays removed.
     ed.clear_shared_artwork()
     assert ed.on_clear_all_tags() is True
@@ -821,11 +823,11 @@ def test_maker_a_b_c_success_numbering_and_retry_through_the_panel(panels, tmp_p
     ids = [book.book_id for book in maker.workspace.books]
     assert [maker.book_status_for(i) for i in ids] == [
         m4b_maker.STATUS_COMPLETED, m4b_maker.STATUS_FAILED, m4b_maker.STATUS_COMPLETED]
-    a_tags = metadata.read_m4b_tags(plan.books[0].published)
-    c_tags = metadata.read_m4b_tags(plan.books[2].published)
+    a_tags = m4b_tags.read_m4b_tags(plan.books[0].published)
+    c_tags = m4b_tags.read_m4b_tags(plan.books[2].published)
     assert (a_tags["series"], a_tags["series_part"]) == ("Saga", "1")
     assert (c_tags["series"], c_tags["series_part"]) == ("Saga", "2"), "no gap after B"
-    assert len(metadata.read_chapter_titles(plan.books[2].published)) == 2
+    assert len(m4b_chapter_titles.read_chapter_titles(plan.books[2].published)) == 2
     assert maker.run.numbers.consumed == 2
     c_before = stamp(plan.books[2].published)
     # Repair B; mutate the live workspace every way; retry takes the next success number.
@@ -836,7 +838,7 @@ def test_maker_a_b_c_success_numbering_and_retry_through_the_panel(panels, tmp_p
     assert maker.retry_failed() is True
     maker._pump.tick()
     assert maker.last_result.state is JobState.SUCCEEDED and maker.last_plan is plan
-    b_tags = metadata.read_m4b_tags(plan.books[1].published)
+    b_tags = m4b_tags.read_m4b_tags(plan.books[1].published)
     assert (b_tags["series"], b_tags["series_part"], b_tags["title"]) == ("Saga", "3", "B")
     assert stamp(plan.books[2].published) == c_before, "C untouched by B's retry"
     assert len(list((output_base / "M4B-Maker-Outputs").iterdir())) == 1, "no new reservation"

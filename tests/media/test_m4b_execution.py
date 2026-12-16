@@ -61,10 +61,10 @@ from act.runtime.process import subprocess_utils as sp
 
 from act.features.m4b_converter import panel as m4b_converter
 from act.media.m4b import execution as m4b_execution
-from act.media.m4b.execution import (
+from act.features.m4b_converter import processing as m4b_processing
+from act.media.m4b.execution import ProcessLaunchError, ProcessResult, run_argv, tail_of
+from act.features.m4b_converter.processing import (
     DRIFT_TOLERANCE,
-    ProcessLaunchError,
-    ProcessResult,
     SegmentOutcome,
     SegmentWork,
     convert_segment,
@@ -72,10 +72,9 @@ from act.media.m4b.execution import (
     drift_of,
     needs_artwork_pass,
     remove_outputs,
-    run_argv,
-    tail_of,
 )
-from act.features.m4b_converter.metadata import AttachedPicture, MetadataMode, SourceTags
+from act.features.m4b_converter.metadata import MetadataMode
+from act.media.m4b.source import AttachedPicture, SourceTags
 from act.features.m4b_converter.plan import ConversionMode
 
 from test_import_coordination import RecordingThreads  # noqa: E402
@@ -102,6 +101,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 UNIVERSAL = REPO_ROOT / "src" / "act"
 PANEL_SOURCE = UNIVERSAL / "features" / "m4b_converter" / "panel.py"
 EXECUTION_SOURCE = UNIVERSAL / "media" / "m4b" / "execution.py"
+#: v0.9.0 P05-E: one segment's whole transaction is the Converter's own module; the child runner stayed in media.
+SEGMENT_SOURCE = UNIVERSAL / "features" / "m4b_converter" / "processing.py"
+EXECUTION_LAYER = (EXECUTION_SOURCE, SEGMENT_SOURCE)
+
+
+def execution_layer_text() -> str:
+    """Both modules of the execution layer, for a rule that holds for the layer."""
+    return "\n".join(path.read_text(encoding="utf-8") for path in EXECUTION_LAYER)
 
 
 def imported_modules(path: Path) -> set[str]:
@@ -695,7 +702,7 @@ def test_remove_outputs_tolerates_a_file_that_is_already_gone(tmp_path):
 
 def test_prune_empty_folders_removes_only_empty_folders_strictly_inside_the_run(tmp_path):
     """v0.7.2 ACT72-029: the empty folders a failed book's outputs were to live in go; nothing else does."""
-    from act.media.m4b.execution import prune_empty_folders
+    from act.features.m4b_converter.processing import prune_empty_folders
 
     run = tmp_path / "run"
     lone = run / "Series" / "Book" / "01 - One.mp3"            # Series and Book end up empty
@@ -720,7 +727,7 @@ def test_prune_empty_folders_removes_only_empty_folders_strictly_inside_the_run(
 
 @pytest.mark.skipif(os.name != "nt", reason="a directory junction is a Windows link")
 def test_prune_empty_folders_never_removes_or_follows_a_link(tmp_path):
-    from act.media.m4b.execution import prune_empty_folders
+    from act.features.m4b_converter.processing import prune_empty_folders
 
     run = tmp_path / "run"
     run.mkdir()
@@ -1447,7 +1454,7 @@ def test_the_default_is_the_non_accusing_wording():
 
 def test_the_execution_layer_reads_the_frozen_truth_and_never_guesses():
     """**Structural.** No re-probe, and no string sniffing for "xhe"."""
-    source = EXECUTION_SOURCE.read_text(encoding="utf-8")
+    source = execution_layer_text()
     tree = ast.parse(source)
     body = next(node for node in ast.walk(tree)
                 if isinstance(node, ast.FunctionDef) and node.name == "drift_message")
@@ -1747,7 +1754,7 @@ def test_a_real_run_through_the_panel_produces_real_files(media, tmp_path,
     assert panel.run_result.failed_count == 0
 
 def test_the_execution_module_holds_no_tk_and_no_planning():
-    tree = ast.parse(EXECUTION_SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(execution_layer_text())
     modules: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -1755,20 +1762,26 @@ def test_the_execution_module_holds_no_tk_and_no_planning():
         elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
             modules.add(node.module.split(".")[0])
     assert "tkinter" not in modules
-    text = EXECUTION_SOURCE.read_text(encoding="utf-8")
+    text = execution_layer_text()
     for forbidden in ("tkinter", "messagebox", "job_ui", "job_control",
                       "planning_groups", "plan_timeline", "segment_filename",
                       "probe_source", "assemble_plan"):
         assert forbidden not in text, forbidden
     # ``job_control`` is ``act.core.jobs`` since P04-B/C: the token above no longer names every import of it.
-    assert "act.core.jobs" not in imported_modules(EXECUTION_SOURCE)
+    for source in EXECUTION_LAYER:
+        assert "act.core.jobs" not in imported_modules(source), source.name
 
 
 def test_every_child_goes_through_the_shared_subprocess_seam():
-    text = EXECUTION_SOURCE.read_text(encoding="utf-8")
+    assert "sp.popen" in EXECUTION_SOURCE.read_text(encoding="utf-8"), "the runner's one child"
+    started = {ast.unparse(node.func) for node in ast.walk(ast.parse(SEGMENT_SOURCE.read_text(encoding="utf-8")))
+               if isinstance(node, ast.Call)}
+    assert {"m4b_execution.run_argv", "m4b_execution.run_argv_streaming"} <= started
+    assert not any(name.split(".")[-1] in ("popen", "Popen", "run", "check_output", "run_supervised") for name in started), \
+        "the transaction starts no child itself"
+    text = execution_layer_text()
     assert "subprocess.Popen" not in text
     assert "creationflags" not in text and "startupinfo" not in text
-    assert "sp.popen" in text
 
 
 def test_success_only_numbering_arrived_and_stayed_out_of_the_executor():
@@ -1782,7 +1795,7 @@ def test_success_only_numbering_arrived_and_stayed_out_of_the_executor():
     of the process lifecycle.
     """
     panel = PANEL_SOURCE.read_text(encoding="utf-8")
-    execution = EXECUTION_SOURCE.read_text(encoding="utf-8")
+    execution = execution_layer_text()
 
     assert "SuccessNumbers" in panel
     assert "start_number + index" not in panel, "the positional form is retired"
@@ -1791,7 +1804,8 @@ def test_success_only_numbering_arrived_and_stayed_out_of_the_executor():
                    "start_number", "propose(", "commit("):
         assert absent not in execution, absent
     # The ``m4b_numbering`` alias module is gone (P04-B/C); the allocator is ``act.core.numbering``.
-    assert "act.core.numbering" not in imported_modules(EXECUTION_SOURCE)
+    for source in EXECUTION_LAYER:
+        assert "act.core.numbering" not in imported_modules(source), source.name
 
 def test_retry_failed_is_wired_to_the_panel_and_to_a_real_result():
     """**A deliberate Phase 13 progression, not a deleted guard.**
@@ -1816,7 +1830,7 @@ def test_retry_failed_is_wired_to_the_panel_and_to_a_real_result():
 
 def test_the_executor_re_plans_nothing():
     """It consumes the frozen answers; it does not compute new ones."""
-    text = EXECUTION_SOURCE.read_text(encoding="utf-8")
+    text = execution_layer_text()
     for forbidden in ("DestinationPlanner", "plan_flat", "plan_mirrored",
                       "plan_multi_root", "validate_chapters", "select_attached_picture",
                       "reserve_run_directory"):
@@ -1851,7 +1865,7 @@ def test_a_retained_chapter_map_pins_id3v23_even_with_no_text_tags(tags):
         source=Path("A.m4b"), destination=Path("A.mp3"), expected_duration=6.0,
         quality=2, metadata_mode=MetadataMode.PRESERVE, tags=tags,
         chapter_titles=("Ch One", "Ch Two"))
-    args = m4b_execution._output_args(work)
+    args = m4b_processing._output_args(work)
     assert "-id3v2_version" in args, args
     assert args[args.index("-id3v2_version") + 1] == "3"
 
@@ -1861,7 +1875,7 @@ def test_strip_still_writes_no_id3_version_because_it_writes_nothing():
         source=Path("A.m4b"), destination=Path("A.mp3"), expected_duration=6.0,
         quality=2, metadata_mode=MetadataMode.STRIP, tags={},
         chapter_titles=("Ch One",))
-    assert "-id3v2_version" not in m4b_execution._output_args(work)
+    assert "-id3v2_version" not in m4b_processing._output_args(work)
 
 
 def test_a_tagless_chaptered_book_really_produces_id3v23(media, tmp_path):
@@ -1884,7 +1898,7 @@ def test_a_tagless_chaptered_book_really_produces_id3v23(media, tmp_path):
         source=src, destination=tmp_path / "out.mp3", expected_duration=6.0,
         quality=6, metadata_mode=MetadataMode.PRESERVE, tags={},
         chapter_titles=tuple(c.title for c in rep.probe.chapters))
-    _ff("-i", str(src), "-vn", *[str(a) for a in m4b_execution._output_args(work)],
+    _ff("-i", str(src), "-vn", *[str(a) for a in m4b_processing._output_args(work)],
         "-c:a", "libmp3lame", "-q:a", "6", str(work.destination))
 
     assert _id3_version(work.destination) == "2.3", "the run's one tag version"

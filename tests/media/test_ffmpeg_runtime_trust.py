@@ -433,7 +433,7 @@ def test_every_ffmpeg_execution_resolves_through_the_shared_helpers():
         "act/features/m4b_maker/processing.py", "act/media/m4b/probe.py",
         "act/features/mp3/processing.py", "act/features/m4b_converter/panel.py",
         # tts/chatterbox_synth.py until v0.9.0 P01-D removed it; the local engines' shared publication asks instead.
-        "act/media/metadata.py", "act/features/tts/engines/local_synthesis.py",
+        "act/media/m4b/chapter_titles.py", "act/features/tts/engines/local_synthesis.py",
         "act/features/tts/edge/epub2tts_edge.py",
     }
     found = set()
@@ -458,6 +458,23 @@ def test_the_command_helpers_are_the_only_path_resolution():
             if needle in text:
                 offenders.append(f"{path.relative_to(UNIVERSAL.parent).as_posix()}: {needle}")
     assert offenders == []
+
+
+def test_how_long_a_file_really_is_is_one_question_with_one_answer(monkeypatch):
+    """v0.9.0 P05-E: the MP3 Tool and the Maker each built this command and read its progress record themselves. The
+    strictness of the decode is the caller's, in front of the input; the record of an unfinished decode is no answer."""
+    monkeypatch.setattr(ffmpeg_utils, "ffmpeg_cmd", lambda: "PINNED")
+    plain, strict = (ffmpeg_utils.decoded_length_argv("a b.mp3", *options) for options in ((), ("-xerror",)))
+    assert plain[0] == strict[0] == "PINNED" and "-nostdin" in plain
+    assert "-xerror" not in plain and strict.index("-xerror") < strict.index("-i")
+    assert [token for token in strict if token != "-xerror"] == plain
+    assert plain[plain.index("-i") + 1] == "a b.mp3" and "asetpts=N/SR/TB" in plain
+
+    read = ffmpeg_utils.decoded_length_us
+    assert read("out_time_us=1000\nprogress=continue\nout_time_us=2500000\nprogress=end\n") == 2_500_000
+    for unfinished in ("", "out_time_us=2500000\nprogress=continue\n", "progress=end\n",
+                       "out_time_us=N/A\nprogress=end\n", "out_time_us=0\nprogress=end\n"):
+        assert read(unfinished) is None, unfinished
 
 
 # --------------------------------------------------------------------------- #

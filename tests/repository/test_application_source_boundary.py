@@ -338,6 +338,38 @@ def test_a_layer_guard_over_legacy_roots_still_rejects_a_cross_layer_import():
     assert not roots(real + "\nimport tkinter\n") <= allowed
 
 
+#: What each shared layer may import of the package. A tool is built from these layers, so a layer that imports a tool
+#: (or the window) can no longer be read, tested or changed without it.
+LAYERS = {"core": {"core"}, "media": {"core", "runtime", "media"}}
+
+
+def package_imports(source: str) -> set[str]:
+    """The first-level ``act`` packages a module's source imports, at any depth of its code."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else []
+        if isinstance(node, ast.ImportFrom) and node.module:
+            names = [f"act.{alias.name}" for alias in node.names] if node.module == "act" else [node.module]
+        found |= {name.split(".")[1] for name in names if name.startswith("act.")}
+    return found
+
+
+@pytest.mark.parametrize("layer", LAYERS)
+def test_a_shared_layer_imports_no_tool_and_no_window(layer):
+    """v0.9.0 P05-E: media read the Converter's tag policy (the probe) and applied its metadata modes (the executor)
+    until each side kept its own half; ``act.core`` has been clean since P05-D. Both directions stay closed."""
+    modules = {path.relative_to(source_probe.SRC).as_posix(): path for path in source_probe.package_python_files()}
+    below = {name: path for name, path in modules.items() if name.startswith(f"act/{layer}/")}
+    assert len(below) > 10, sorted(below)
+    for name, path in below.items():
+        upward = package_imports(path.read_text(encoding="utf-8")) - LAYERS[layer]
+        assert not upward, f"{name} imports {sorted(upward)}"
+    real = (source_probe.SRC / "act" / "media" / "m4b" / "probe.py").read_text(encoding="utf-8")
+    for upward in ("from act.features.m4b_converter import metadata\n", "import act.ui.job_ui\n", "from act import app\n",
+                   "def late():\n    from act.features.mp3.plan import RunPlan\n"):
+        assert package_imports(real + "\n" + upward) - LAYERS["media"], upward
+
+
 def test_every_moved_module_has_its_reviewed_pre_move_identity():
     """:func:`source_probe.legacy_root` is only as sound as MOVED_NODE_PATHS: every package module either maps to the
     file it was before P04 or is one P04 created. A module added without either is a review this test asks for."""

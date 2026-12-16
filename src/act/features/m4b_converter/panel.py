@@ -69,7 +69,6 @@ from act.core import config as shared_config
 from act.media.ffmpeg import utils as ffmpeg_utils
 from act.core import job_reporting, jobs as job_control
 from act.ui import job_ui
-from act.media import metadata
 from act.core import output_paths
 from act.core import paths
 from act.core import settings
@@ -93,10 +92,9 @@ from act.core.jobs import (
 )
 
 from act.media.m4b import continuous as m4b_continuous
-from act.media.m4b import execution as m4b_execution
 from act.features.m4b_converter import metadata as m4b_metadata
 from act.core import numbering as m4b_numbering
-from act.features.m4b_converter import plan as m4b_plan
+from act.features.m4b_converter import plan as m4b_plan, processing as m4b_processing
 from act.media.m4b import probe as m4b_probe
 from act.media.m4b import winaudio as m4b_winaudio
 from act.features.m4b_converter.metadata import MetadataMode
@@ -1721,8 +1719,9 @@ class M4BConverterUI(ttk.Frame):
                     reporter.current_item(
                         entry.occurrence_id, f"Examining {entry.path.name}")
                 self._log_q.put(("log", f"  Examining {entry.path.name}…\n"))
-                # v0.8.x P5-I-R3: a probe answers to the run's Cancel (stopped, raises ConversionCancelled -- handled below).
-                with sp.cancellable(controller.cancel_check if controller is not None else asked_to_stop):
+                # v0.8.x P5-I-R3: a probe answers to the run's Cancel (stopped, raises ConversionCancelled -- handled
+                # below); the checkpoint records that this worker saw it, without which the run could not end as cancelled.
+                with sp.cancellable(controller.cancel_check if controller is not None else asked_to_stop, checkpoint):
                     reports[entry.occurrence_id] = m4b_probe.probe_source(entry.path)
                 recovery = reports[entry.occurrence_id].chapter_recovery
                 if recovery:
@@ -1882,7 +1881,7 @@ class M4BConverterUI(ttk.Frame):
                 if controller is not None:
                     controller.commit_finished()
 
-            commit_gate = m4b_execution.CommitGate(
+            commit_gate = m4b_processing.CommitGate(
                 authorize=authorize_publication, finished=publication_finished)
 
             # Every frozen occurrence's path, normalised once for this attempt (v0.8.2 Checkpoint 5): each output's
@@ -2034,7 +2033,7 @@ class M4BConverterUI(ttk.Frame):
                             track=number,
                         )
 
-                    work = m4b_execution.SegmentWork(
+                    work = m4b_processing.SegmentWork(
                         source=in_file,
                         destination=segment.destination,
                         expected_duration=segment.duration,
@@ -2081,7 +2080,7 @@ class M4BConverterUI(ttk.Frame):
                                  _last=segment is item.segments[-1]):
                             decoder.feed(write, _first, _count, last=_last)
 
-                    outcome = m4b_execution.convert_segment(
+                    outcome = m4b_processing.convert_segment(
                         work,
                         ffmpeg=ffmpeg_utils.ffmpeg_cmd(),
                         cancelled=interrupted,
@@ -2125,7 +2124,7 @@ class M4BConverterUI(ttk.Frame):
                     # **A partially split book must never look complete.** The
                     # segments already written for *this* item are taken back;
                     # every other book's finished work is untouched.
-                    removed = m4b_execution.remove_outputs(
+                    removed = m4b_processing.remove_outputs(
                         finalised, inside=plan.run_directory)
                     if removed:
                         self._log_q.put((
@@ -2134,7 +2133,7 @@ class M4BConverterUI(ttk.Frame):
                             f"{in_file.name} were removed.\n"))
                     # ...and the folders made for this book, once empty (v0.7.2, ACT72-029): a split book's own
                     # folder stayed behind empty. Never the run folder, never a folder that holds anything.
-                    m4b_execution.prune_empty_folders(
+                    m4b_processing.prune_empty_folders(
                         [segment.destination for segment in item.segments],
                         inside=plan.run_directory)
 

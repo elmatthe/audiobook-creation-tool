@@ -37,7 +37,8 @@ from tkinter import ttk  # noqa: E402
 import tk_gate  # noqa: E402
 
 from act.ui import appearance, job_ui, theme as ui_theme
-from act.media import metadata
+from act.media.m4b import tags as m4b_tags
+from act.media.m4b import chapter_titles as m4b_chapter_titles
 from act.core import output_paths  # noqa: E402
 from act.core.book_workspace import BookDisposition  # noqa: E402
 from act.ui.book_workspace_ui import BookNavigator, SharedMetadataSurface  # noqa: E402
@@ -585,10 +586,10 @@ def test_save_freezes_the_plan_reserves_one_run_and_runs_every_book(make_panel, 
     assert result is not None and result.state is JobState.SUCCEEDED
     assert sorted(p.name for p in plan.run_directory.iterdir() if p.is_file()) == [
         "Alpha.m4b", "Beta.m4b", "Gamma.m4a"]
-    tags = metadata.read_m4b_tags(plan.books[0].published)
+    tags = m4b_tags.read_m4b_tags(plan.books[0].published)
     assert tags["title"] == "Alpha Edited" and tags["genre"] == "Shared G"
     assert tags["artist"] == "Ann" and tags["series"] == "Saga", "unedited tags preserved"
-    assert metadata.read_chapter_titles(plan.books[0].published) == ["Opening", "The End"]
+    assert m4b_chapter_titles.read_chapter_titles(plan.books[0].published) == ["Opening", "The End"]
     assert audio_md5(plan.books[0].published) == audio_md5(plan.books[0].source)
     assert [panel.book_status_for(b.book_id) for b in panel.workspace.books] == [
         editor.STATUS_COMPLETED] * 3
@@ -616,11 +617,11 @@ def test_clear_all_asks_then_freezes_the_clear_action_without_converting_prefill
     assert dict(plan.books[0].writes) == {"title": "Kept Title"}
     assert dict(plan.books[1].writes) == {}, "prefill is not a write"
     assert panel.last_result.state is JobState.SUCCEEDED
-    kept = metadata.read_m4b_tags(plan.books[0].published)
+    kept = m4b_tags.read_m4b_tags(plan.books[0].published)
     assert kept["title"] == "Kept Title" and not kept.get("artist") and not kept.get("series")
     assert kept["has_cover"] is False
-    assert metadata.read_chapter_titles(plan.books[0].published) == ["Opening", "Closing"]
-    cleared = metadata.read_m4b_tags(plan.books[1].published)
+    assert m4b_chapter_titles.read_chapter_titles(plan.books[0].published) == ["Opening", "Closing"]
+    cleared = m4b_tags.read_m4b_tags(plan.books[1].published)
     assert not cleared.get("title") and not cleared.get("artist")
 
 
@@ -643,11 +644,11 @@ def test_remove_series_numbering_freezes_the_action_alone(make_panel, container,
     for entry in plan.books:
         assert dict(entry.writes) == {} and entry.artwork is None and entry.chapter_edits == ()
     assert panel.last_result.state is JobState.SUCCEEDED
-    tags = metadata.read_m4b_tags(plan.books[0].published)
+    tags = m4b_tags.read_m4b_tags(plan.books[0].published)
     assert tags["title"] == "Alpha" and tags["artist"] == "Ann"
     assert tags["series"] == "Saga" and not tags.get("series_part")
     assert tags["has_cover"] is True
-    assert metadata.read_chapter_titles(plan.books[0].published) == ["Opening", "Closing"]
+    assert m4b_chapter_titles.read_chapter_titles(plan.books[0].published) == ["Opening", "Closing"]
 
 
 def test_auto_number_is_success_only_through_the_shared_allocator(make_panel, container,
@@ -659,14 +660,14 @@ def test_auto_number_is_success_only_through_the_shared_allocator(make_panel, co
     panel.var_auto_number.set(True)
     panel.var_start_part.set("5")
     target = None
-    real = metadata.write_m4b_tags
+    real = m4b_tags.write_m4b_tags
 
     def broken(path, tags, total=None):
         if target is not None and Path(path) == target:
             raise RuntimeError("tag write refused")
         return real(path, tags, total=total)
 
-    monkeypatch.setattr(metadata, "write_m4b_tags", broken)
+    monkeypatch.setattr(m4b_tags, "write_m4b_tags", broken)
     # The plan is frozen before the worker runs; break the second Book's staged path.
     original_start = panel._start_attempt
 
@@ -682,7 +683,7 @@ def test_auto_number_is_success_only_through_the_shared_allocator(make_panel, co
     assert plan.auto_number and plan.start_part == 5
     result = panel.last_result
     assert result.state is JobState.COMPLETED_WITH_FAILURES
-    parts = [metadata.read_m4b_tags(b.published).get("series_part") for b in plan.books
+    parts = [m4b_tags.read_m4b_tags(b.published).get("series_part") for b in plan.books
              if b.published.exists()]
     assert parts == ["5", "6"], "the failed Book consumed no number"
     assert panel.run.numbers.consumed == 2
@@ -736,7 +737,7 @@ def test_retry_failed_reruns_only_the_failed_book_from_the_frozen_run(make_panel
     panel = make_panel()
     import_folder(panel, library(container, tmp_path / "Library"))
     panel.surface.set_shared_text("genre", "G")
-    real = metadata.write_m4b_tags
+    real = m4b_tags.write_m4b_tags
     broken_for = {"path": None}
 
     def broken(path, tags, total=None):
@@ -744,7 +745,7 @@ def test_retry_failed_reruns_only_the_failed_book_from_the_frozen_run(make_panel
             raise RuntimeError("tag write refused")
         return real(path, tags, total=total)
 
-    monkeypatch.setattr(metadata, "write_m4b_tags", broken)
+    monkeypatch.setattr(m4b_tags, "write_m4b_tags", broken)
     original_start = panel._start_attempt
 
     def start_and_break(run, begin, label, **kwargs):
@@ -772,7 +773,7 @@ def test_retry_failed_reruns_only_the_failed_book_from_the_frozen_run(make_panel
     result = panel.last_result
     assert result.state is JobState.SUCCEEDED
     assert plan.books[1].published.is_file()
-    assert metadata.read_m4b_tags(plan.books[1].published)["genre"] == "G", "the frozen intent"
+    assert m4b_tags.read_m4b_tags(plan.books[1].published)["genre"] == "G", "the frozen intent"
     assert (sha(published_a), published_a.stat().st_mtime_ns) == before
     assert len(list((output_base / "M4B-Metadata-Outputs").iterdir())) == 1, "no new run"
 
@@ -1143,7 +1144,8 @@ def test_the_panel_composes_the_editor_layers_and_defines_no_business_rule():
                      "act.features.m4b_metadata.workflow", "act.features.m4b_metadata.plan",
                      "act.features.m4b_metadata.batch", "act.ui.artwork_picker"):
         assert required in modules, required
-    for banned in ("act.media.metadata", "mutagen", "act.media.ffmpeg.utils", "act.core.cancellation",
+    for banned in ("act.media.metadata", "act.media.m4b.tags", "act.media.m4b.chapter_titles",
+                   "mutagen", "act.media.ffmpeg.utils", "act.core.cancellation",
                    "shutil", "tempfile", "act.features.m4b_metadata.processing",
                    "act.core.staging", "act.media.m4b.staging", "act.features.m4b_maker.panel",
                    "act.features.m4b_maker.workflow", "act.features.m4b_maker.plan",

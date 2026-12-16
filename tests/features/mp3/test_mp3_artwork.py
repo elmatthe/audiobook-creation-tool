@@ -24,12 +24,15 @@ from PIL import Image
 from act.media import image_capabilities
 
 from act.media.artwork import mp3 as art
+from act.media.artwork import images as artwork_images
 from act.features.mp3 import plan as mp
-from act.media.artwork.mp3 import Artwork, ArtworkError
+from act.media.artwork.images import Artwork, ArtworkError
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 UNIVERSAL = REPO_ROOT / "src"
-MODULE = UNIVERSAL / "act" / "media" / "artwork" / "mp3.py"
+#: v0.9.0 P05-E: what loads an image, and what writes it into an MP3.
+LOADER = UNIVERSAL / "act" / "media" / "artwork" / "images.py"
+WRITER = UNIVERSAL / "act" / "media" / "artwork" / "mp3.py"
 
 
 def sha(path: Path) -> str:
@@ -69,14 +72,15 @@ def listing(root: Path) -> set[str]:
 
 
 def test_the_chooser_filter_derives_from_the_shared_capability():
-    types = art.artwork_filetypes()
+    types = artwork_images.artwork_filetypes()
     patterns = types[0][1].split()
     assert patterns == [f"*{s}" for s in image_capabilities.decodable_suffixes()]
     assert types[-1] == ("All files", "*.*")
 
 
-def test_the_service_declares_no_capability_list_of_its_own():
-    tree = ast.parse(MODULE.read_text(encoding="utf-8"))
+@pytest.mark.parametrize("source", [LOADER, WRITER], ids=lambda path: path.stem)
+def test_the_service_declares_no_capability_list_of_its_own(source):
+    tree = ast.parse(source.read_text(encoding="utf-8"))
     literals = {node.value for node in ast.walk(tree)
                 if isinstance(node, ast.Constant) and isinstance(node.value, str)}
     for suffix in (".heic", ".heif", ".jpg", ".jpeg", ".png"):
@@ -89,7 +93,8 @@ def test_the_service_declares_no_capability_list_of_its_own():
             modules.add(node.module or "")
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
     assert "pillow_heif" not in modules, "the optional import belongs to the shared probe"
-    assert "act.media.image_capabilities" in modules
+    assert ("act.media.image_capabilities" in modules) is (source is LOADER), "the writer never asks; it is handed bytes"
+    assert "act.media.artwork.m4b" not in modules, "neither knows the other container"
     for banned in ("tkinter", "subprocess", "threading", "shutil", "act.media.ffmpeg.utils",
                    "act.ui.job_ui", "act.core.output_paths", "act.features.mp3.panel"):
         assert banned not in modules, banned
@@ -103,7 +108,7 @@ def test_the_service_declares_no_capability_list_of_its_own():
 def test_a_jpeg_is_embedded_as_its_own_bytes(tmp_path):
     source = jpg(tmp_path / "cover.jpg")
     before = sha(source)
-    loaded = art.load_artwork(source)
+    loaded = artwork_images.load_artwork(source)
     assert isinstance(loaded, Artwork)
     assert loaded.mime == "image/jpeg"
     assert loaded.data == source.read_bytes(), "no re-encode, no resize"
@@ -115,13 +120,13 @@ def test_a_jpeg_is_embedded_as_its_own_bytes(tmp_path):
 
 def test_a_jpeg_with_the_other_spelling_is_still_jpeg(tmp_path):
     source = jpg(tmp_path / "cover.JPEG")
-    assert art.load_artwork(source).mime == "image/jpeg"
+    assert artwork_images.load_artwork(source).mime == "image/jpeg"
 
 
 def test_a_png_is_embedded_as_its_own_bytes(tmp_path):
     source = png(tmp_path / "cover.png")
     before = sha(source)
-    loaded = art.load_artwork(source)
+    loaded = artwork_images.load_artwork(source)
     assert loaded.mime == "image/png"
     assert loaded.data == source.read_bytes()
     assert (loaded.width, loaded.height) == (24, 16)
@@ -133,7 +138,7 @@ def test_a_heic_becomes_an_in_memory_png_of_the_same_size(tmp_path):
     source = heic(tmp_path / "cover.heic", size=(40, 28))
     before = sha(source)
     snapshot = listing(tmp_path)
-    loaded = art.load_artwork(source)
+    loaded = artwork_images.load_artwork(source)
     assert loaded.mime == "image/png"
     assert loaded.converted is True
     assert loaded.data[:8] == b"\x89PNG\r\n\x1a\n"
@@ -150,7 +155,7 @@ def test_a_heic_is_refused_when_the_machine_cannot_decode_it(tmp_path, monkeypat
     monkeypatch.setattr(image_capabilities, "decodable_suffixes",
                         lambda: image_capabilities.BASELINE_SUFFIXES)
     with pytest.raises(ArtworkError) as refused:
-        art.load_artwork(source)
+        artwork_images.load_artwork(source)
     assert "HEIC" in str(refused.value) or ".heic" in str(refused.value)
 
 
@@ -164,7 +169,7 @@ def test_the_capability_probe_is_asked_before_a_heic_is_opened(tmp_path, monkeyp
         return real(**kwargs)
 
     monkeypatch.setattr(image_capabilities, "heif_capability", spy)
-    art.load_artwork(source)
+    artwork_images.load_artwork(source)
     assert asked, "registration goes through the shared probe, never a local import"
 
 
@@ -177,7 +182,7 @@ def test_an_undecodable_image_fails_visibly(tmp_path, name, payload):
     source = tmp_path / name
     source.write_bytes(payload)
     with pytest.raises(ArtworkError):
-        art.load_artwork(source)
+        artwork_images.load_artwork(source)
 
 
 def test_a_mislabelled_image_is_refused_rather_than_mistagged(tmp_path):
@@ -186,25 +191,25 @@ def test_a_mislabelled_image_is_refused_rather_than_mistagged(tmp_path):
     renamed = tmp_path / "actually.jpg"
     disguised.rename(renamed)
     with pytest.raises(ArtworkError):
-        art.load_artwork(renamed)
+        artwork_images.load_artwork(renamed)
 
 
 def test_an_unsupported_suffix_or_missing_file_is_an_artwork_error(tmp_path):
     (tmp_path / "cover.gif").write_bytes(b"GIF89a")
     with pytest.raises(ArtworkError):
-        art.load_artwork(tmp_path / "cover.gif")
+        artwork_images.load_artwork(tmp_path / "cover.gif")
     with pytest.raises(ArtworkError):
-        art.load_artwork(tmp_path / "missing.png")
+        artwork_images.load_artwork(tmp_path / "missing.png")
     with pytest.raises(ArtworkError):
-        art.load_artwork("")
+        artwork_images.load_artwork("")
 
 
 def test_loading_leaves_no_temporary_file_behind(tmp_path):
     jpg(tmp_path / "a.jpg")
     png(tmp_path / "b.png")
     before = listing(tmp_path)
-    art.load_artwork(tmp_path / "a.jpg")
-    art.load_artwork(tmp_path / "b.png")
+    artwork_images.load_artwork(tmp_path / "a.jpg")
+    artwork_images.load_artwork(tmp_path / "b.png")
     assert listing(tmp_path) == before
 
 
@@ -221,7 +226,7 @@ def test_the_frame_is_one_front_cover_with_the_exact_bytes(tmp_path):
     from mutagen.id3 import ID3, PictureType
 
     source = png(tmp_path / "cover.png")
-    loaded = art.load_artwork(source)
+    loaded = artwork_images.load_artwork(source)
     tags = ID3()
     art.apply_artwork(tags, loaded)
     frames = apic_frames(tags)
@@ -244,7 +249,7 @@ def test_old_artwork_never_survives_the_intended_state(tmp_path):
     assert len(apic_frames(tags)) == 2
 
     # Intended: a new front cover -> exactly that one, nothing old.
-    loaded = art.load_artwork(jpg(tmp_path / "new.jpg"))
+    loaded = artwork_images.load_artwork(jpg(tmp_path / "new.jpg"))
     art.apply_artwork(tags, loaded)
     frames = apic_frames(tags)
     assert len(frames) == 1 and frames[0].data == loaded.data
@@ -266,8 +271,8 @@ def test_applying_twice_still_leaves_exactly_one_frame(tmp_path):
     from mutagen.id3 import ID3
 
     tags = ID3()
-    first = art.load_artwork(png(tmp_path / "a.png"))
-    second = art.load_artwork(jpg(tmp_path / "b.jpg"))
+    first = artwork_images.load_artwork(png(tmp_path / "a.png"))
+    second = artwork_images.load_artwork(jpg(tmp_path / "b.jpg"))
     art.apply_artwork(tags, first)
     art.apply_artwork(tags, second)
     frames = apic_frames(tags)
@@ -283,7 +288,7 @@ def test_the_frame_round_trips_through_a_real_id3_write(tmp_path):
     stub = tmp_path / "track.mp3"
     stub.write_bytes(b"\x00" * 64)
     tags = ID3()
-    art.apply_artwork(tags, art.load_artwork(source))
+    art.apply_artwork(tags, artwork_images.load_artwork(source))
     tags.save(stub)
     read_back = apic_frames(ID3(stub))
     assert len(read_back) == 1
@@ -296,7 +301,7 @@ def test_a_heic_frame_is_png_bytes_with_preserved_dimensions(tmp_path):
 
     source = heic(tmp_path / "cover.heic", size=(40, 28))
     tags = ID3()
-    art.apply_artwork(tags, art.load_artwork(source))
+    art.apply_artwork(tags, artwork_images.load_artwork(source))
     frame, = apic_frames(tags)
     assert frame.mime == "image/png"
     with Image.open(io.BytesIO(frame.data)) as embedded:
@@ -321,20 +326,20 @@ def test_preview_is_an_in_memory_thumbnail_that_changes_nothing(tmp_path):
     source = jpg(tmp_path / "big.jpg", size=(300, 200))
     before = sha(source)
     snapshot = listing(tmp_path)
-    preview = art.preview_image(source, (56, 56))
+    preview = artwork_images.preview_image(source, (56, 56))
     assert isinstance(preview, Image.Image)
     assert max(preview.size) <= 56
     assert preview.size == (56, 37)
     assert sha(source) == before
     assert listing(tmp_path) == snapshot
-    loaded = art.load_artwork(source)
+    loaded = artwork_images.load_artwork(source)
     assert (loaded.width, loaded.height) == (300, 200), "the tag gets the full image"
     assert loaded.data == source.read_bytes()
 
 
 def test_preview_of_a_heic_uses_the_same_capability_gate(tmp_path):
     source = heic(tmp_path / "cover.heic", size=(90, 60))
-    preview = art.preview_image(source, (30, 30))
+    preview = artwork_images.preview_image(source, (30, 30))
     assert preview.size == (30, 20)
 
 
@@ -342,7 +347,7 @@ def test_preview_of_an_undecodable_file_raises_the_same_error(tmp_path):
     bad = tmp_path / "bad.png"
     bad.write_bytes(b"nope")
     with pytest.raises(ArtworkError):
-        art.preview_image(bad, (56, 56))
+        artwork_images.preview_image(bad, (56, 56))
 
 
 # --------------------------------------------------------------------------- #
@@ -383,7 +388,7 @@ def test_artwork_is_loaded_from_the_frozen_book_plan_value(tmp_path):
                        effective_config=make_config(), id_factory=ids)
     frozen = plan.books[0]
     assert frozen.artwork == cover
-    loaded = art.artwork_for(frozen)
+    loaded = artwork_images.artwork_for(frozen)
     assert loaded is not None and loaded.data == cover.read_bytes()
 
     # The plan value is what counts: replacing the file afterwards is a
@@ -391,11 +396,11 @@ def test_artwork_is_loaded_from_the_frozen_book_plan_value(tmp_path):
     # of the frozen path -- the panel's live widgets are never consulted.
     none_plan = mp.BookPlan(**{**{f: getattr(frozen, f) for f in frozen.__dataclass_fields__},
                                "artwork": None})
-    assert art.artwork_for(none_plan) is None
+    assert artwork_images.artwork_for(none_plan) is None
 
 
 def test_a_frozen_path_that_no_longer_decodes_is_a_visible_error(tmp_path):
     from types import SimpleNamespace
 
     with pytest.raises(ArtworkError):
-        art.artwork_for(SimpleNamespace(artwork=tmp_path / "vanished.png"))
+        artwork_images.artwork_for(SimpleNamespace(artwork=tmp_path / "vanished.png"))

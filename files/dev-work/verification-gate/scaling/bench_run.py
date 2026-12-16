@@ -352,7 +352,8 @@ def main(argv=None) -> int:
     from act.core import config as shared_config  # noqa: E402
     from act.core import output_paths  # noqa: E402
     from act.runtime.process import subprocess_utils as sp  # noqa: E402
-    from act.media.m4b import execution as m4b_execution, probe as m4b_probe  # noqa: E402
+    from act.media.m4b import execution as m4b_execution, probe as m4b_probe
+    from act.features.m4b_converter import processing as m4b_processing  # noqa: E402
     try:
         from act.media.m4b import continuous as m4b_continuous  # noqa: E402
     except ImportError:  # the v0.7.1 reference tree (204c33b) has only the seeking route
@@ -493,7 +494,7 @@ def main(argv=None) -> int:
                 current["seg"]["measure_s"] = time.perf_counter() - t0
 
     m4b_converter.measured_duration = measured_duration
-    real_convert = m4b_execution.convert_segment
+    real_convert = m4b_processing.convert_segment
 
     def convert_segment(work, **k):
         record = {"attempt": current["attempt"], "index": len(segments), "dest": work.destination.name,
@@ -511,7 +512,7 @@ def main(argv=None) -> int:
                       measured=outcome.measured)
         return outcome
 
-    m4b_execution.convert_segment = convert_segment
+    m4b_processing.convert_segment = convert_segment
 
     # ------------------------------------------------------------------ the panel
     tk_root = tk.Tk()

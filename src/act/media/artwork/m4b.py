@@ -15,7 +15,7 @@ The rules (v0.6.4 plan sections 4.6, 5.11, 6.12 and Phase 1):
   probe says this machine can decode them.
 - **Decoding is the one proved path.** Validation, source-byte preservation for
   JPG/PNG, the in-memory HEIC/HEIF → PNG conversion (pixel dimensions kept, no
-  file written) and the preview thumbnail are :mod:`act.media.artwork.mp3`'s,
+  file written) and the preview thumbnail are :mod:`act.media.artwork.images`',
   reused rather than reimplemented — that module already routes every decode
   through the shared probe. What is M4B-specific, and lives here, is only the
   container representation: an :class:`M4BCover` carrying the bytes together
@@ -28,7 +28,7 @@ The rules (v0.6.4 plan sections 4.6, 5.11, 6.12 and Phase 1):
   crops it, or writes a converted copy beside it.
 
 What deliberately does not live here: the ID3 ``APIC`` implementation
-(``mp3_artwork.apply_artwork``, which must not be forced into MP4 containers),
+(``act.media.artwork.mp3.apply_artwork``, which must not be forced into MP4 containers),
 any panel state, any chooser dialog, and any decision about *which* cover a
 Book gets — Shared-versus-Book precedence is the workspace model's.
 """
@@ -38,8 +38,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from act.media.artwork import mp3 as mp3_artwork
-from act.media.artwork.mp3 import Artwork, ArtworkError, artwork_filetypes, preview_image
+from act.media.artwork import images
+from act.media.artwork.images import Artwork, ArtworkError, artwork_filetypes, preview_image
 
 __all__ = [
     "ArtworkError",
@@ -98,7 +98,7 @@ def load_cover(path: object) -> M4BCover:
     cannot decode, a file whose content does not match its name, or a missing
     or unsupported file.
     """
-    return _from_artwork(mp3_artwork.load_artwork(path))
+    return _from_artwork(images.load_artwork(path))
 
 
 def cover_for(book_plan) -> M4BCover | None:
@@ -107,7 +107,7 @@ def cover_for(book_plan) -> M4BCover | None:
     Reads only the plan's ``artwork`` value — never a widget, never the live
     workspace — so a retry embeds exactly what the original run planned.
     """
-    loaded = mp3_artwork.artwork_for(book_plan)
+    loaded = images.artwork_for(book_plan)
     return None if loaded is None else _from_artwork(loaded)
 
 

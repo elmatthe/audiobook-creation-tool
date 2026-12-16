@@ -842,6 +842,7 @@ def test_the_panel_still_composes_the_editor_layers_only():
         elif isinstance(node, ast.ImportFrom):
             modules.add(node.module or "")
     assert "act.media.metadata" not in modules and "mutagen" not in modules
+    assert not any(name.startswith("act.media.m4b") for name in modules), "nor where those readers live since P05-E"
     assert "act.features.m4b_metadata.processing" not in modules
     # The preserve-by-default rules stay the model's.
     assert wf.page_values.__module__ == "act.features.m4b_metadata.workflow"

@@ -863,7 +863,7 @@ def test_deletion_of_a_catalog_target_is_reachable_only_from_the_coordinator():
 
     Four unrelated uses of ``rmtree`` are named explicitly rather than waved
     through: ``bootstrap.py`` rebuilds a broken virtual environment during setup,
-    ``metadata.py`` removes its own temporary work folder,
+    ``metadata.py`` (its ``chapter_titles.py`` half since v0.9.0 P05-E) removes its own temporary work folder,
     ``ffmpeg_portable.py`` clears its own per-attempt staging directories under
     ``files/runtime-data/ffmpeg-staging`` — never the installed build — and
     (v0.7.0) ``nltk_store.py`` clears its own staging and set-aside folders
@@ -912,6 +912,9 @@ def test_deletion_of_a_catalog_target_is_reachable_only_from_the_coordinator():
     allowed_rmtree = {"bootstrap.py", "metadata.py", "ffmpeg_portable.py", "nltk_store.py", "work_area.py",
                       "long_paths.py", "child_guardian.py", "child_ownership.py", "uv_runner.py", "engine_env.py"}
     allowed_rmdir = {"cleanup_worker.py", "work_area.py", "child_ownership.py"}
+    # v0.9.0 P05-E: three modules were ``metadata.py`` before; only the one that keeps the work folder may remove a tree.
+    assert [path.name for path, previous in subjects.items() if previous == "shared/metadata.py"
+            and "rmtree" in path.read_text(encoding="utf-8")] == ["chapter_titles.py"]
     for path, previous in subjects.items():
         if not previous.startswith("shared/"):
             continue

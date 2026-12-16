@@ -2,7 +2,7 @@
 
 **Why this lives here and not in ``shared/``.** ``shared/ffmpeg_utils.py`` resolves
 binaries and probes an *audio stream*; it has no chapter vocabulary and no other
-consumer needs one. ``act.media.metadata.read_chapter_titles`` answers a different
+consumer needs one. ``chapter_titles.read_chapter_titles`` answers a different
 question — the ordered *titles* the M4B Metadata Editor renders — and is left
 exactly as it is. Putting a chapter model into either would create a shared
 abstraction with one caller, so the model is Converter-local until a second tool

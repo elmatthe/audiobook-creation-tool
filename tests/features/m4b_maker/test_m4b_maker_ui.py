@@ -896,7 +896,8 @@ def test_the_panel_composes_the_four_layers_and_defines_no_business_rule():
                      "act.features.m4b_maker.batch", "act.ui.artwork_picker"):
         assert required in modules, required
     for banned in ("wave", "json", "act.media.ffmpeg.utils",
-                   "act.media.metadata", "mutagen", "act.features.mp3.workflow",
+                   "act.media.metadata", "act.media.m4b.tags", "act.media.m4b.chapter_titles",
+                   "mutagen", "act.features.mp3.workflow",
                    "act.features.mp3.plan", "act.features.mp3.processing", "act.features.mp3.panel",
                    "act.features.m4b_metadata.panel"):
         assert banned not in modules, banned

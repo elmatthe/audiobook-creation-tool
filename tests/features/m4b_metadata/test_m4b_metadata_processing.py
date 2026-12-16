@@ -24,7 +24,8 @@ from pathlib import Path, PurePath
 import pytest
 
 from act.media.ffmpeg import utils as ffmpeg_utils
-from act.media import metadata
+from act.media.m4b import tags as m4b_tags
+from act.media.m4b import chapter_titles as m4b_chapter_titles
 from act.core import output_paths
 from act.core.book_workspace import SharedMetadata, WorkspaceSnapshot, set_shared_metadata
 from act.core.cancellation import ConversionCancelled
@@ -209,12 +210,12 @@ def test_save_writes_only_the_frozen_intent_and_preserves_the_rest(container, so
     outcome = run(made, entry, on_event=listener)
     assert isinstance(outcome, BookOutcome) and outcome.succeeded
     assert outcome.published == entry.published and entry.published.is_file()
-    tags = metadata.read_m4b_tags(entry.published)
+    tags = m4b_tags.read_m4b_tags(entry.published)
     assert tags["title"] == "New Title"
     for key in ("artist", "album", "year", "genre", "comment", "series", "series_part"):
-        assert tags[key] == metadata.read_m4b_tags(path)[key], key
+        assert tags[key] == m4b_tags.read_m4b_tags(path)[key], key
     assert tags["has_cover"] is True
-    assert metadata.read_chapter_titles(entry.published) == ["Opening", "Closing"]
+    assert m4b_chapter_titles.read_chapter_titles(entry.published) == ["Opening", "Closing"]
     after = raw_atoms(entry.published)
     assert {k: v for k, v in before_atoms.items() if k != "\xa9nam"} == {
         k: v for k, v in after.items() if k != "\xa9nam"}, "unrelated atoms untouched"
@@ -246,7 +247,7 @@ def test_save_never_migrates_an_observed_vendor_series_but_writes_an_explicit_on
     edited = wf.set_book_field(space, "series", "Canon Saga").workspace
     made2 = plan(edited, store, reserve)
     assert run(made2, made2.books[0]).succeeded
-    tags = metadata.read_m4b_tags(made2.books[0].published)
+    tags = m4b_tags.read_m4b_tags(made2.books[0].published)
     assert tags["series"] == "Canon Saga" and tags["series_source"] == "freeform:com.apple.iTunes"
     assert "----:com.pilabor.tone:SERIES" not in raw_atoms(made2.books[0].published), (
         "the shared writer's conflict handling applies to an explicit write")
@@ -274,9 +275,9 @@ def test_save_applies_positional_chapter_edits_without_touching_the_audio(contai
     before_audio = audio_md5(entry.source)
     assert entry.chapter_edits == (None, "The End")
     assert run(made, entry).succeeded
-    assert metadata.read_chapter_titles(entry.published) == ["Opening", "The End"]
+    assert m4b_chapter_titles.read_chapter_titles(entry.published) == ["Opening", "The End"]
     assert audio_md5(entry.published) == before_audio
-    assert metadata.read_m4b_tags(entry.published)["series"] == "Saga", "freeform atoms survive"
+    assert m4b_tags.read_m4b_tags(entry.published)["series"] == "Saga", "freeform atoms survive"
     assert covr_of(entry.published), "the cover survives the chapter remux"
 
 
@@ -292,14 +293,14 @@ def test_clear_all_removes_metadata_and_artwork_but_keeps_chapters(container, so
     entry = made.books[0]
     before_audio = audio_md5(entry.source)
     assert run(made, entry).succeeded
-    tags = metadata.read_m4b_tags(entry.published)
+    tags = m4b_tags.read_m4b_tags(entry.published)
     for key in ("title", "artist", "year", "series", "series_part"):
         assert not tags.get(key), key
     assert tags["has_cover"] is False
-    assert metadata.read_chapter_titles(entry.published) == ["Opening", "Closing"]
+    assert m4b_chapter_titles.read_chapter_titles(entry.published) == ["Opening", "Closing"]
     assert audio_md5(entry.published) == before_audio
     assert sha(entry.source) != sha(entry.published)
-    assert metadata.read_m4b_tags(entry.source)["title"] == "T", "source untouched"
+    assert m4b_tags.read_m4b_tags(entry.source)["title"] == "T", "source untouched"
 
 
 def test_clear_all_reapplies_only_explicit_values_and_artwork(container, sources, reserve,
@@ -314,11 +315,11 @@ def test_clear_all_reapplies_only_explicit_values_and_artwork(container, sources
     made = plan(space, store, reserve, EditorAction.CLEAR_ALL_TAGS)
     entry = made.books[0]
     assert run(made, entry).succeeded
-    tags = metadata.read_m4b_tags(entry.published)
+    tags = m4b_tags.read_m4b_tags(entry.published)
     assert tags["title"] == "Kept" and tags["comment"] == "Shared C"
     assert not tags.get("artist") and not tags.get("genre"), "prefilled-but-unchanged stays cleared"
     assert bytes(covr_of(entry.published)[0]) == art.read_bytes()
-    assert metadata.read_chapter_titles(entry.published) == ["First", "Closing"]
+    assert m4b_chapter_titles.read_chapter_titles(entry.published) == ["First", "Closing"]
 
 
 # --------------------------------------------------------------------------- #
@@ -349,13 +350,13 @@ def test_save_retitles_long_chapters_beside_a_cover_through_the_real_writer(
     outcome = run(made, entry, on_event=listener)
     assert outcome.succeeded, outcome.failure_detail
     assert "chapters" in [e.stage for e in events]
-    assert metadata.read_chapter_titles(entry.published) == ["Opening", "Chapter 1", "Closing"]
-    seen = metadata.read_chapter_structure(entry.published)
+    assert m4b_chapter_titles.read_chapter_titles(entry.published) == ["Opening", "Chapter 1", "Closing"]
+    seen = m4b_chapter_titles.read_chapter_structure(entry.published)
     assert seen.count == 3 and seen.track_samples == 3
     assert_same_boundaries(seen.boundaries, structure_of(LONG_CHAPTERS))
     assert audio_md5(entry.published) == before_audio, "no re-encode"
     assert covr_of(entry.published), "the cover survives the remux"
-    assert metadata.read_m4b_tags(entry.published)["series"] == "Saga"
+    assert m4b_tags.read_m4b_tags(entry.published)["series"] == "Saga"
     assert not entry.staging_dir.exists()
     assert sha(entry.source) == before_source, "the source is untouched"
 
@@ -370,12 +371,12 @@ def test_clear_all_keeps_long_chapter_structure_and_reapplies_only_the_explicit_
     before_audio = audio_md5(entry.source)
     outcome = run(made, entry)
     assert outcome.succeeded, outcome.failure_detail
-    assert metadata.read_chapter_titles(entry.published) == ["Intro", "Chapter 1", "Closing"]
-    seen = metadata.read_chapter_structure(entry.published)
+    assert m4b_chapter_titles.read_chapter_titles(entry.published) == ["Intro", "Chapter 1", "Closing"]
+    seen = m4b_chapter_titles.read_chapter_structure(entry.published)
     assert seen.count == 3 and seen.track_samples == 3
     assert_same_boundaries(seen.boundaries, structure_of(LONG_CHAPTERS))
     assert audio_md5(entry.published) == before_audio
-    tags = metadata.read_m4b_tags(entry.published)
+    tags = m4b_tags.read_m4b_tags(entry.published)
     assert not tags.get("title") and not tags.get("artist") and tags["has_cover"] is False
 
 
@@ -389,12 +390,12 @@ def test_save_with_unchanged_chapter_lines_never_runs_the_remux(long_container, 
     made = plan(space, store, reserve)
     entry = made.books[0]
     assert entry.chapter_edits == (None, None, None) and not proc.chapter_titles_retitled(entry)
-    monkeypatch.setattr(metadata, "apply_chapter_titles",
+    monkeypatch.setattr(m4b_chapter_titles, "apply_chapter_titles",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not run")))
     outcome = run(made, entry)
     assert outcome.succeeded, outcome.failure_detail
-    seen = metadata.read_chapter_structure(entry.published)
-    assert seen == metadata.read_chapter_structure(entry.source)
+    seen = m4b_chapter_titles.read_chapter_structure(entry.published)
+    assert seen == m4b_chapter_titles.read_chapter_structure(entry.source)
 
 
 def test_a_truncated_chapter_track_whose_merged_titles_match_is_refused(
@@ -415,8 +416,8 @@ def test_a_truncated_chapter_track_whose_merged_titles_match_is_refused(
         real(path, new_titles)
         legacy_remux(Path(path))
 
-    real = metadata.apply_chapter_titles
-    monkeypatch.setattr(metadata, "apply_chapter_titles", broken_writer)
+    real = m4b_chapter_titles.apply_chapter_titles
+    monkeypatch.setattr(m4b_chapter_titles, "apply_chapter_titles", broken_writer)
     outcome = run(made, entry)
     assert not outcome.succeeded and outcome.failure_stage == "validate"
     assert "chapter track is incomplete" in outcome.failure_message, outcome.failure_message
@@ -433,13 +434,13 @@ def test_a_displaced_chapter_track_is_refused_before_the_titles_are_compared(
     space = wf.set_book_field(space, "chapter_titles", "Opening\n\nClosing").workspace
     made = plan(space, store, reserve)
     entry = made.books[0]
-    real = metadata.apply_chapter_titles
+    real = m4b_chapter_titles.apply_chapter_titles
 
     def broken_writer(path, new_titles):
         real(path, new_titles)
         legacy_remux(Path(path))
 
-    monkeypatch.setattr(metadata, "apply_chapter_titles", broken_writer)
+    monkeypatch.setattr(m4b_chapter_titles, "apply_chapter_titles", broken_writer)
     outcome = run(made, entry)
     assert not outcome.succeeded and outcome.failure_stage == "validate"
     assert not entry.published.exists() and listing(made.run_directory) == set()
@@ -452,7 +453,7 @@ def test_a_displaced_chapter_track_is_refused_before_the_titles_are_compared(
 
 def _structure(boundaries, titles=None, samples=None):
     titles = tuple(titles or ("" for _ in boundaries))
-    return metadata.ChapterStructure(boundaries=tuple(boundaries), titles=titles,
+    return m4b_chapter_titles.ChapterStructure(boundaries=tuple(boundaries), titles=titles,
                                      track_samples=samples)
 
 
@@ -539,7 +540,7 @@ def test_remove_series_numbering_strips_numbering_and_keeps_the_name(container, 
     entry = made.books[0]
     before_audio = audio_md5(entry.source)
     assert run(made, entry).succeeded
-    tags = metadata.read_m4b_tags(entry.published)
+    tags = m4b_tags.read_m4b_tags(entry.published)
     assert tags["series"] == "Saga" and tags["series_source"] == "freeform:com.apple.iTunes"
     assert not tags.get("series_part")
     atoms = raw_atoms(entry.published)
@@ -547,7 +548,7 @@ def test_remove_series_numbering_strips_numbering_and_keeps_the_name(container, 
     assert "----:com.apple.iTunes:SERIES-PART" not in atoms
     assert tags["title"] == "T" and tags["comment"] == "keep me"
     assert tags["has_cover"] is True
-    assert metadata.read_chapter_titles(entry.published) == ["Opening", "Closing"]
+    assert m4b_chapter_titles.read_chapter_titles(entry.published) == ["Opening", "Closing"]
     assert audio_md5(entry.published) == before_audio
 
 
@@ -563,10 +564,10 @@ def test_remove_series_numbering_keeps_a_vendor_or_movement_series_name(containe
                 EditorAction.REMOVE_SERIES_NUMBERING)
     for entry in made.books:
         assert run(made, entry).succeeded
-    v_tags = metadata.read_m4b_tags(made.books[0].published)
+    v_tags = m4b_tags.read_m4b_tags(made.books[0].published)
     assert v_tags["series"] == "Tone Saga" and not v_tags.get("series_part")
     assert "----:com.pilabor.tone:PART" not in raw_atoms(made.books[0].published)
-    m_tags = metadata.read_m4b_tags(made.books[1].published)
+    m_tags = m4b_tags.read_m4b_tags(made.books[1].published)
     assert m_tags["series"] == "Moves" and m_tags["series_source"] == "movement"
     assert not m_tags.get("series_part")
 
@@ -576,10 +577,10 @@ def test_the_shared_authority_gained_a_keep_series_name_option_with_the_old_defa
     path = m4b(container, sources / "a.m4b", series="Saga", series_part="4")
     kept = sources / "kept.m4b"
     shutil.copy2(path, kept)
-    metadata.clear_series_numbering(path)
-    assert not metadata.read_m4b_tags(path).get("series"), "the default still strips the name"
-    metadata.clear_series_numbering(kept, keep_series_name=True)
-    tags = metadata.read_m4b_tags(kept)
+    m4b_tags.clear_series_numbering(path)
+    assert not m4b_tags.read_m4b_tags(path).get("series"), "the default still strips the name"
+    m4b_tags.clear_series_numbering(kept, keep_series_name=True)
+    tags = m4b_tags.read_m4b_tags(kept)
     assert tags["series"] == "Saga" and not tags.get("series_part")
 
 
@@ -619,7 +620,7 @@ def test_a_tag_write_failure_after_the_copy_publishes_nothing(container, sources
     def explode(*a, **k):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(metadata, "write_m4b_tags", explode)
+    monkeypatch.setattr(m4b_tags, "write_m4b_tags", explode)
     outcome = run(made, entry)
     assert not outcome.succeeded and outcome.failure_stage == "tags"
     assert "boom" in outcome.failure_detail
@@ -633,7 +634,7 @@ def test_a_chapter_write_failure_after_the_tags_publishes_nothing(container, sou
     space = wf.set_book_field(space, "chapter_titles", "New\n").workspace
     made = plan(space, store, reserve)
     entry = made.books[0]
-    monkeypatch.setattr(metadata, "apply_chapter_titles",
+    monkeypatch.setattr(m4b_chapter_titles, "apply_chapter_titles",
                         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("chap")))
     outcome = run(made, entry)
     assert not outcome.succeeded and outcome.failure_stage == "chapters"
@@ -688,7 +689,7 @@ def test_validation_catches_a_clear_that_left_metadata_behind(container, sources
     space, store = build(container, sources, ("a.m4b", dict(title="T")))
     made = plan(space, store, reserve, EditorAction.CLEAR_ALL_TAGS)
     entry = made.books[0]
-    monkeypatch.setattr(metadata, "clear_metadata_keep_chapters", lambda path: None)
+    monkeypatch.setattr(m4b_tags, "clear_metadata_keep_chapters", lambda path: None)
     outcome = run(made, entry)
     assert not outcome.succeeded and outcome.failure_stage == "validate"
     assert not entry.published.exists()
@@ -766,7 +767,8 @@ def test_the_engine_uses_the_shared_authorities_and_re_encodes_nothing():
                    "act.features.m4b_metadata.workflow", "act.features.m4b_maker.processing",
                    "act.features.mp3.processing", "wave", "json"):
         assert banned not in modules, banned
-    for required in ("act.media.metadata", "act.media.ffmpeg.utils", "act.core.cancellation",
+    for required in ("act.media.m4b.tags", "act.media.m4b.chapter_titles",
+                     "act.media.ffmpeg.utils", "act.core.cancellation",
                      "act.media.artwork.m4b", "act.core.staging",
                      "act.features.m4b_metadata.plan"):
         assert required in modules, required
@@ -774,8 +776,8 @@ def test_the_engine_uses_the_shared_authorities_and_re_encodes_nothing():
     # The authorities are handed to one guarded step runner, so they appear as
     # attribute references rather than direct call heads.
     references = {ast.unparse(node) for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
-    for authority in ("metadata.write_m4b_tags", "metadata.clear_metadata_keep_chapters",
-                      "metadata.clear_series_numbering", "metadata.apply_chapter_titles",
+    for authority in ("m4b_tags.write_m4b_tags", "m4b_tags.clear_metadata_keep_chapters",
+                      "m4b_tags.clear_series_numbering", "m4b_chapter_titles.apply_chapter_titles",
                       "m4b_artwork.embed_cover", "m4b_artwork.load_cover",
                       "shutil.copy2"):
         assert authority in references, authority

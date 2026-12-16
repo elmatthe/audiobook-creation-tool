@@ -74,7 +74,7 @@ from act.core import paths
 from act.runtime.process import subprocess_utils as sp
 from act.core.cancellation import ConversionCancelled
 from act.core.jobs import FailureLog, FailureRecord, JobState, RunResult
-from act.media.artwork import mp3 as mp3_artwork
+from act.media.artwork import images as artwork_images, mp3 as mp3_artwork
 from act.features.mp3 import plan as mp3_plan
 
 __all__ = [
@@ -359,34 +359,19 @@ def _decode_duration_seconds(path: Path) -> Optional[float]:
     """Measure decodable audio, not the MPEG header's claimed duration.
 
     The historical name ``ffprobe_duration_seconds`` is retained for its callers.
-    Split MP3s can retain the original Info/Xing frame count; both ffprobe's
-    format/stream duration and Mutagen then describe audio no longer present.
-    Fully decode through the pinned FFmpeg instead. ``asetpts`` starts at zero
-    and builds timestamps from decoded samples (after decoder skip/padding),
-    so the final PCM end time measures the audio the Time operation will use.
-    The null muxer discards PCM; only small progress records reach Python.
-    Skip speculative stream-info decoding: an invalid source cover (which
+    Fully decode through the pinned FFmpeg instead (``decoded_length_argv``, which
+    says why), so the final PCM end time measures the audio the Time operation
+    will use. Skip speculative stream-info decoding: an invalid source cover (which
     staging strips) must not prevent measuring otherwise valid MP3 audio.
 
     Require a complete, error-free decode. A partial result, including an
     error reported with exit status zero, must not authorize publication.
     """
-    code, out, err = run_ff([
-        ffmpeg_utils.ffmpeg_cmd(), "-hide_banner", "-nostdin", "-v", "error",
-        "-xerror", "-nofind_stream_info", "-i", str(path), "-map", "0:a:0",
-        "-af", "asetpts=N/SR/TB", "-c:a", "pcm_s16le",
-        "-f", "null", "-", "-nostats", "-progress", "pipe:1",
-    ])
+    code, out, err = run_ff(ffmpeg_utils.decoded_length_argv(path, "-xerror", "-nofind_stream_info"))
     if code != 0 or err.strip():
         return None
-    progress = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
-    if progress.get("progress") != "end":
-        return None
-    try:
-        microseconds = int(progress["out_time_us"])
-        return microseconds / 1_000_000 if microseconds > 0 else None
-    except (KeyError, ValueError, OverflowError):
-        return None
+    microseconds = ffmpeg_utils.decoded_length_us(out)
+    return None if microseconds is None else microseconds / 1_000_000
 
 
 def seconds_to_hms(sec: float) -> str:
@@ -864,8 +849,8 @@ def write_id3_book(book: mp3_plan.BookPlan, *, checkpoint: Checkpoint | None = N
     if not ensure_ffmpeg_available():
         return fatal("ffmpeg", "ffmpeg/ffprobe is not available; run the setup launcher")
     try:
-        artwork = mp3_artwork.artwork_for(book)
-    except mp3_artwork.ArtworkError as exc:
+        artwork = artwork_images.artwork_for(book)
+    except artwork_images.ArtworkError as exc:
         return fatal("artwork", f"Book Artwork: {exc}")
     try:
         mp3_plan.prepare_staging(book)
@@ -1004,7 +989,7 @@ def _clean_copy_args(source: Path, staged: Path) -> List[str]:
 
 
 def _write_whitelist(book: mp3_plan.BookPlan, track: mp3_plan.TrackPlan,
-                     artwork: mp3_artwork.Artwork | None) -> None:
+                     artwork: artwork_images.Artwork | None) -> None:
     """The tag, from a clean state: exactly the frozen values and nothing old."""
     from mutagen.id3 import ID3, TALB, TIT2, TPE1, TPE2, TRCK
     from mutagen.id3 import delete as delete_tags
@@ -1025,13 +1010,13 @@ def _write_whitelist(book: mp3_plan.BookPlan, track: mp3_plan.TrackPlan,
             tags.add(TRCK(encoding=3, text=[str(int(track.track_number))]))
         mp3_artwork.apply_artwork(tags, artwork)
         tags.save(str(track.staged), v2_version=3)
-    except (OSError, ValueError, mp3_artwork.ArtworkError) as exc:
+    except (OSError, ValueError, artwork_images.ArtworkError) as exc:
         raise ProcessingError(f"the ID3 tag could not be written: {exc}", stage="tag",
                               detail=str(track.staged)) from exc
 
 
 def _expected_frames(book: mp3_plan.BookPlan, track: mp3_plan.TrackPlan,
-                     artwork: mp3_artwork.Artwork | None) -> set[str]:
+                     artwork: artwork_images.Artwork | None) -> set[str]:
     expected = {"TIT2"}
     if book.artist:
         expected.add("TPE1")
@@ -1112,7 +1097,7 @@ def _require_length(path: Path, what: str, actual: float, expected: float, *,
 
 
 def validate_staged_track(book: mp3_plan.BookPlan, track: mp3_plan.TrackPlan,
-                          artwork: mp3_artwork.Artwork | None, *,
+                          artwork: artwork_images.Artwork | None, *,
                           expected_duration: float) -> None:
     """Is the staged copy the output the plan intends? Reads the copy only."""
     from mutagen.id3 import ID3, ID3NoHeaderError
@@ -1273,8 +1258,8 @@ def combine_book(book: mp3_plan.BookPlan, *, checkpoint: Checkpoint | None = Non
     if not ensure_ffmpeg_available():
         return fatal("ffmpeg", "ffmpeg/ffprobe is not available; run the setup launcher")
     try:
-        artwork = mp3_artwork.artwork_for(book)
-    except mp3_artwork.ArtworkError as exc:
+        artwork = artwork_images.artwork_for(book)
+    except artwork_images.ArtworkError as exc:
         return fatal("artwork", f"Book Artwork: {exc}")
     try:
         mp3_plan.prepare_staging(book)
@@ -1418,7 +1403,7 @@ def _plausible_output(path: Path) -> bool:
 
 
 def _write_combined_tag(book: mp3_plan.BookPlan,
-                        artwork: mp3_artwork.Artwork | None) -> None:
+                        artwork: artwork_images.Artwork | None) -> None:
     """Title = effective Album only; no Track Number; the frozen artwork."""
     from mutagen.id3 import ID3, TALB, TIT2, TPE1, TPE2
     from mutagen.id3 import delete as delete_tags
@@ -1435,7 +1420,7 @@ def _write_combined_tag(book: mp3_plan.BookPlan,
             tags.add(TPE2(encoding=3, text=[book.album_artist]))
         mp3_artwork.apply_artwork(tags, artwork)
         tags.save(str(book.combined_staged), v2_version=3)
-    except (OSError, ValueError, mp3_artwork.ArtworkError) as exc:
+    except (OSError, ValueError, artwork_images.ArtworkError) as exc:
         raise ProcessingError(f"the combined tag could not be written: {exc}", stage="tag",
                               detail=str(book.combined_staged)) from exc
 
@@ -1464,7 +1449,7 @@ def _write_timestamps(book: mp3_plan.BookPlan, durations: dict) -> None:
 
 
 def _expected_combined_frames(book: mp3_plan.BookPlan,
-                              artwork: mp3_artwork.Artwork | None) -> set[str]:
+                              artwork: artwork_images.Artwork | None) -> set[str]:
     expected = set()
     if book.album:
         expected |= {"TIT2", "TALB"}
@@ -1477,7 +1462,7 @@ def _expected_combined_frames(book: mp3_plan.BookPlan,
     return expected
 
 
-def validate_combined_book(book: mp3_plan.BookPlan, artwork: mp3_artwork.Artwork | None,
+def validate_combined_book(book: mp3_plan.BookPlan, artwork: artwork_images.Artwork | None,
                            durations: dict) -> None:
     """Is the staged combined result what the plan intends? Reads staging only."""
     from mutagen.id3 import ID3, ID3NoHeaderError

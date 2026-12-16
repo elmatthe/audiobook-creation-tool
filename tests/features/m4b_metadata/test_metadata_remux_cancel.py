@@ -1,6 +1,6 @@
 """Cancel stops a running chapter-title remux in the M4B Metadata Editor (v0.7.2 Phase 6D, ACT72-033).
 
-Before, ``shared/metadata._run_chapter_remux_step`` ran both FFmpeg steps of the remux (the ffmetadata dump and the
+Before, ``shared/m4b_chapter_titles._run_chapter_remux_step`` ran both FFmpeg steps of the remux (the ffmetadata dump and the
 chapter-track rebuild) through a blocking ``subprocess.run``. Cancel was seen only at the Editor's next checkpoint,
 after the remux, its validation and four ffprobe read-backs had finished. Now each step goes through Phase 6C's
 ``subprocess_utils.run_supervised``; the Editor's worker body (``m4b_metadata_batch.Attempt.run``) puts the attempt in
@@ -38,7 +38,8 @@ from pathlib import Path
 import pytest
 
 from act.core import book_workspace
-from act.media import metadata
+from act.media.m4b import tags as m4b_tags
+from act.media.m4b import chapter_titles as m4b_chapter_titles
 from act.runtime.process import subprocess_utils as sp
 from act.core.book_workspace import BookDisposition
 from act.core.cancellation import ConversionCancelled
@@ -172,7 +173,7 @@ def freeform(path: Path) -> dict:
 def _place(source: Path, target: Path, title: str) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, target)
-    metadata.write_m4b_tags(target, {"title": title, "series": "Saga"})
+    m4b_tags.write_m4b_tags(target, {"title": title, "series": "Saga"})
     return _with_freeform(target)
 
 
@@ -310,7 +311,7 @@ def test_outside_a_cancel_block_the_remux_runs_to_its_end_through_the_supervisor
             super().__init__(*args, **kwargs)
 
     monkeypatch.setattr(subprocess, "Popen", Recording)
-    metadata.apply_chapter_titles(copy, ["Opening", "", "Closing"])
+    m4b_chapter_titles.apply_chapter_titles(copy, ["Opening", "", "Closing"])
     assert remux.steps_for(copy) == ["dump", "rebuild"], "both steps went through the supervisor"
     assert len(started) == 2
     for kwargs in started:
@@ -318,12 +319,12 @@ def test_outside_a_cancel_block_the_remux_runs_to_its_end_through_the_supervisor
             assert kwargs["creationflags"] & subprocess.CREATE_NO_WINDOW
             assert kwargs["startupinfo"].wShowWindow == subprocess.SW_HIDE
         assert kwargs["stdin"] is subprocess.DEVNULL
-    assert metadata.read_chapter_titles(copy) == ["Opening", "Chapter 1", "Closing"]
-    seen = metadata.read_chapter_structure(copy)
+    assert m4b_chapter_titles.read_chapter_titles(copy) == ["Opening", "Chapter 1", "Closing"]
+    seen = m4b_chapter_titles.read_chapter_structure(copy)
     assert seen.count == 3 and seen.track_samples == 3
     assert_boundaries(seen.boundaries, ((0, 30), (30, 630), (630, 660)))
     assert audio_md5(copy) == before_audio, "-c copy: the audio stream is byte-equal"
-    assert metadata.read_m4b_tags(copy)["has_cover"], "the cover survives the remux"
+    assert m4b_tags.read_m4b_tags(copy)["has_cover"], "the cover survives the remux"
     assert freeform(copy) == before_freeform, "every freeform atom the remux dropped was restored"
     assert not _tmp_out(copy).exists() and _leftovers(private_temp) == []
 
@@ -340,7 +341,7 @@ def test_cancel_during_the_rebuild_stops_ffmpeg_and_leaves_the_copy_and_no_tempo
 
     def body():
         with _cancel_block(flag, acknowledged):
-            metadata.apply_chapter_titles(copy, ["Opening", "", "Closing"])
+            m4b_chapter_titles.apply_chapter_titles(copy, ["Opening", "", "Closing"])
 
     thread, box = _in_thread(body)
     target = _tmp_out(copy)
@@ -370,7 +371,7 @@ def test_a_cancel_latched_after_the_dump_starts_no_rebuild(container, tmp_path, 
     flag = threading.Event()
     remux = Remux(monkeypatch, after=lambda step, _source: flag.set() if step == "dump" else None)
     with _cancel_block(flag), pytest.raises(ConversionCancelled):
-        metadata.apply_chapter_titles(copy, ["Opening", "Closing"])
+        m4b_chapter_titles.apply_chapter_titles(copy, ["Opening", "Closing"])
     assert remux.steps_for(copy) == ["dump", "rebuild"], "the rebuild was asked for"
     assert [_step_of(argv) for argv, _child, _kw in spawned.children] == ["dump"], "but never started"
     assert sha(copy) == before
@@ -571,13 +572,13 @@ def test_pause_during_a_real_rebuild_lets_it_finish_and_waits_at_the_checkpoint_
     run.resume()
     thread.join(60)
     assert not thread.is_alive() and box["value"].state is JobState.SUCCEEDED, box
-    assert metadata.read_chapter_titles(a.published) == ["Opening A", "Closing A", "Outro"]
-    seen = metadata.read_chapter_structure(a.published)
+    assert m4b_chapter_titles.read_chapter_titles(a.published) == ["Opening A", "Closing A", "Outro"]
+    seen = m4b_chapter_titles.read_chapter_structure(a.published)
     assert seen.count == 3 and seen.track_samples == 3
     assert_boundaries(seen.boundaries, ((0, 1), (1, 4), (4, 5)))
     assert audio_md5(a.published) == audio_md5(a.source)
     assert freeform(a.published) == freeform(a.source)
-    assert metadata.read_chapter_titles(b.published) == ["Opening B", "Closing"]
+    assert m4b_chapter_titles.read_chapter_titles(b.published) == ["Opening B", "Closing"]
     assert events.of(JobEventKind.FAILURE) == []
     assert hashes(library) == before_sources
     assert _leftovers(private_temp) == []
@@ -640,12 +641,12 @@ def test_a_genuine_remux_failure_stays_retryable_and_retry_failed_rebuilds_it(
     result = retry.run()
     assert result.state is JobState.SUCCEEDED
     assert sha(a.published) == a_hash, "the earlier success is untouched"
-    assert metadata.read_chapter_titles(b.published) == ["Opening B", "Chapter 1", "Closing B"]
-    seen = metadata.read_chapter_structure(b.published)
+    assert m4b_chapter_titles.read_chapter_titles(b.published) == ["Opening B", "Chapter 1", "Closing B"]
+    seen = m4b_chapter_titles.read_chapter_structure(b.published)
     assert seen.count == 3 and seen.track_samples == 3, "every chapter in the rebuilt text track"
     assert_boundaries(seen.boundaries, ((0, 30), (30, 630), (630, 660)))
     assert audio_md5(b.published) == audio_md5(b.source)
-    assert metadata.read_m4b_tags(b.published)["has_cover"]
+    assert m4b_tags.read_m4b_tags(b.published)["has_cover"]
     assert freeform(b.published) == freeform(b.source)
     assert hashes(library) == before_sources
     assert _leftovers(private_temp) == []
@@ -716,7 +717,7 @@ def _function(tree: ast.Module, name: str) -> ast.FunctionDef:
 
 
 def test_each_remux_step_goes_through_the_supervisor_and_nothing_else():
-    tree = source_probe.module("act/media/metadata.py")
+    tree = source_probe.module("act/media/m4b/chapter_titles.py")
     step = _function(tree, "_run_chapter_remux_step")
     via_sp = {node.func.attr for node in ast.walk(step) if isinstance(node, ast.Call)
               and isinstance(node.func, ast.Attribute) and ast.unparse(node.func.value) == "sp"}

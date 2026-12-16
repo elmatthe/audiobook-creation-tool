@@ -40,7 +40,7 @@ from pathlib import Path
 import pytest
 
 from act.media.ffmpeg import utils as ffmpeg_utils
-from act.media import metadata
+from act.media.m4b import chapter_titles as m4b_chapter_titles
 from act.runtime.process import subprocess_utils as sp
 from act.core.cancellation import ConversionCancelled
 from act.features.tts.edge import epub2tts_edge as edge
@@ -267,7 +267,7 @@ def test_make_m4b_runs_both_steps_supervised_and_keeps_every_chapter(tmp_path, m
         "while a step runs, a Ctrl+C is recorded for its supervisor rather than raised"
     assert signal.getsignal(signal.SIGINT) is signal.default_int_handler, "and Python's own handler is back afterwards"
 
-    structure = metadata.read_chapter_structure(artifact)
+    structure = m4b_chapter_titles.read_chapter_structure(artifact)
     assert structure.titles == tuple(title for title, _ in CHAPTERS) and structure.track_samples == len(CHAPTERS)
     at = 0.0
     for (start, end), (_, seconds) in zip(structure.boundaries, CHAPTERS):
@@ -292,7 +292,7 @@ def test_a_step_running_at_the_playing_rate_is_not_cut_short(tmp_path, monkeypat
     encode = steps.calls[1]
     assert encode["kwargs"]["deadline_seconds"] == pytest.approx(2.0 + 6.0, abs=0.05)
     assert encode["seconds"] > 4.0, f"the encode really ran at the playing rate ({encode['seconds']:.2f} s), past 2 s"
-    assert metadata.read_chapter_structure(artifact).track_samples == len(CHAPTERS)
+    assert m4b_chapter_titles.read_chapter_structure(artifact).track_samples == len(CHAPTERS)
 
 
 def test_a_step_that_never_ends_is_stopped_at_its_deadline_and_the_next_never_starts(tmp_path, monkeypatch, book,
@@ -473,7 +473,7 @@ def test_the_command_line_saves_a_whole_m4b_and_exits_0(tmp_path, book, sentinel
     assert set(after) == set(out_before) | {PUBLISHED} and all(after[k] == v for k, v in out_before.items())
     assert {p: sha(Path(p)) for p in sources_before} == sources_before
     assert [p for p in (child.temp / "act-tts").rglob("*")] == []
-    structure = metadata.read_chapter_structure(published)
+    structure = m4b_chapter_titles.read_chapter_structure(published)
     assert structure.titles == tuple(title for title, _ in CHAPTERS) and structure.track_samples == len(CHAPTERS)
     probe = json.loads(subprocess.check_output([ffmpeg_utils.ffprobe_cmd(), "-v", "error", "-print_format", "json",
                                                 "-show_streams", "-show_format", str(published)]))

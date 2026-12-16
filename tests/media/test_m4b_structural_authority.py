@@ -90,16 +90,26 @@ AUTHORITIES = {
     "preparation hand-off": ("act/core/preparation.py", ("Preparation", "PreparationMessage", "Refusal")),
     "image capability": ("act/media/image_capabilities.py", (
         "can_decode", "decodable_suffixes", "heif_capability", "FormatCapability")),
-    "metadata reading and writing": ("act/media/metadata.py", (
-        "read_m4b_tags", "read_chapter_titles", "read_chapter_structure", "ChapterStructure",
-        "ChapterRemuxError", "write_m4b_tags", "clear_metadata_keep_chapters",
-        "clear_series_numbering", "apply_chapter_titles", "ffmetadata_header_lines",
-        "ffmetadata_escape")),
+    # v0.9.0 P05-E: one module of 589 lines became three -- plain values, a Book's tags, a Book's chapter titles.
+    "metadata values for FFmpeg": ("act/media/metadata.py", (
+        "clean_text", "ffmpeg_metadata_args", "ffmetadata_header_lines", "ffmetadata_escape")),
+    "M4B tag reading and writing": ("act/media/m4b/tags.py", (
+        "read_m4b_tags", "write_m4b_tags", "clear_metadata_keep_chapters", "clear_series_numbering")),
+    "M4B chapter titles": ("act/media/m4b/chapter_titles.py", (
+        "read_chapter_titles", "read_chapter_structure", "ChapterStructure", "ChapterRemuxError",
+        "apply_chapter_titles")),
+    "M4B source facts": ("act/media/m4b/source.py", (
+        "AttachedPicture", "ArtworkSelectionError", "attached_pictures", "select_attached_picture")),
+    "the stoppable FFmpeg child": ("act/media/m4b/execution.py", (
+        "run_argv", "run_argv_streaming", "ProcessResult", "ProcessLaunchError")),
+    "one Converter segment": ("act/features/m4b_converter/processing.py", (
+        "convert_segment", "SegmentWork", "SegmentOutcome", "CommitGate", "drift_of", "drift_message")),
     "success numbering": ("act/core/numbering.py", ("SuccessNumbers",)),
     "M4B artwork service": ("act/media/artwork/m4b.py", (
         "load_cover", "cover_for", "apply_cover", "embed_cover", "M4BCover")),
-    "artwork preview and chooser filter": ("act/media/artwork/mp3.py", (
-        "preview_image", "artwork_filetypes", "Artwork", "ArtworkError")),
+    "artwork loading, preview and chooser filter": ("act/media/artwork/images.py", (  # v0.9.0 P05-E: out of ``mp3``
+        "load_artwork", "artwork_for", "preview_image", "artwork_filetypes", "Artwork", "ArtworkError")),
+    "MP3 artwork writer": ("act/media/artwork/mp3.py", ("apply_artwork",)),
 }
 
 MAKER_FAMILY = ("act/features/m4b_maker/workflow.py", "act/features/m4b_maker/plan.py",
@@ -107,6 +117,9 @@ MAKER_FAMILY = ("act/features/m4b_maker/workflow.py", "act/features/m4b_maker/pl
 EDITOR_FAMILY = ("act/features/m4b_metadata/workflow.py", "act/features/m4b_metadata/plan.py",
                  "act/features/m4b_metadata/processing.py", "act/features/m4b_metadata/batch.py")
 PANELS = ("act/features/m4b_maker/panel.py", "act/features/m4b_metadata/panel.py")
+#: What the Maker, the Editor and the Edge narrator share about an M4B's own contents (``act/media/metadata.py`` before
+#: v0.9.0 P05-E).
+M4B_SERVICES = ("act/media/m4b/tags.py", "act/media/m4b/chapter_titles.py")
 
 
 # --------------------------------------------------------------------------- #
@@ -129,7 +142,8 @@ def test_the_metadata_writers_are_reached_only_by_the_two_engines_and_two_runner
     writers = {"write_m4b_tags", "clear_metadata_keep_chapters", "clear_series_numbering",
                "apply_chapter_titles"}
     users = {module for module, tree in TREES.items()
-             if module != "act/media/metadata.py" and referenced_attributes(tree) & writers}
+             if module not in ("act/media/m4b/tags.py", "act/media/m4b/chapter_titles.py")
+             and referenced_attributes(tree) & writers}
     assert users == {"act/features/m4b_maker/processing.py", "act/features/m4b_maker/batch.py",
                      "act/features/m4b_metadata/processing.py", "act/features/m4b_metadata/batch.py"}
 
@@ -186,7 +200,8 @@ def test_image_capability_is_asked_only_where_the_probe_belongs():
               and call_names(tree) & {"can_decode", "decodable_suffixes", "heif_capability"}}
     for panel in PANELS:
         assert panel not in askers, "a panel asks the artwork service, never the probe"
-    assert "act/media/artwork/m4b.py" in askers or "act/media/artwork/mp3.py" in askers
+    assert "act/media/artwork/images.py" in askers
+    assert not askers & {"act/media/artwork/m4b.py", "act/media/artwork/mp3.py"}, "a writer asks the loader"
 
 
 # --------------------------------------------------------------------------- #
@@ -247,9 +262,11 @@ def test_maker_and_editor_keep_separate_business_modules_with_no_shared_m4b_cont
     # its Tk control, the staging pattern and (v0.8.2 Checkpoint 2) the Tk-free
     # preparation hand-off -- none of them runs a Book. v0.9.0 P05-D moved the last two
     # into ``act/core`` (no media in either); they are held to the same rule from there.
-    m4b_shared = {m for m in shared_m4b if m in ("act/media/artwork/m4b.py", "act/ui/artwork_picker.py")}
-    m4b_shared |= {"act/core/staging.py", "act/core/preparation.py"}
-    assert m4b_shared <= set(TREES) and "act/media/artwork/m4b.py" in m4b_shared, m4b_shared
+    # v0.9.0 P05-E: and what reads and writes a Book's tags and chapter titles, and loads its cover.
+    m4b_shared = {m for m in shared_m4b if m in ("act/media/artwork/m4b.py", *M4B_SERVICES)}
+    m4b_shared |= {"act/core/staging.py", "act/core/preparation.py", "act/ui/artwork_picker.py",
+                   "act/media/artwork/images.py"}
+    assert m4b_shared <= set(TREES) and {"act/media/artwork/m4b.py", *M4B_SERVICES} <= m4b_shared, m4b_shared
     for module in m4b_shared:
         names = top_level_definitions(TREES[module])
         assert not any("Run" in n or "Attempt" in n or "Controller" in n for n in names), module
@@ -268,7 +285,7 @@ def test_the_production_panels_are_thin_tk_adapters():
     for panel in PANELS:
         tree = TREES[panel]
         imports = imported_modules(tree)
-        for banned in ("subprocess", "act.media.ffmpeg.utils", "act.media.metadata", "mutagen", "PIL",
+        for banned in ("subprocess", "act.media.ffmpeg.utils", "act.media.metadata", "act.media.m4b", "mutagen", "PIL",
                        "pillow_heif", "act.media.image_capabilities", "act.core.numbering",
                        "act.core.cancellation", "shutil", "tempfile.NamedTemporaryFile"):
             assert not any(name == banned or name.startswith(banned + ".") for name in imports), (
@@ -320,8 +337,10 @@ def test_the_launcher_registry_and_tool_families_are_exactly_as_expected():
     generic = [module for module in TREES if module.startswith(("act/media/m4b/", "act/features/m4b_converter/", "act/media/artwork/m4b.py")) and not module.endswith("__init__.py")
                and module not in MAKER_FAMILY + EDITOR_FAMILY + PANELS
                and module != "act/features/m4b_converter/panel.py"
-               and module not in ("act/media/artwork/m4b.py", "act/ui/artwork_picker.py")]
+               and module not in ("act/media/artwork/m4b.py", "act/ui/artwork_picker.py", *M4B_SERVICES)]
     converter_own = {"act/media/m4b/execution.py",
+                     # v0.9.0 P05-E: the facts the probe reports, and the segment transaction (out of m4b_execution).
+                     "act/media/m4b/source.py", "act/features/m4b_converter/processing.py",
                      "act/media/m4b/probe.py", "act/media/m4b/commands.py",
                      "act/features/m4b_converter/metadata.py", "act/media/m4b/chapters.py",
                      "act/features/m4b_converter/destinations.py", "act/features/m4b_converter/plan.py",

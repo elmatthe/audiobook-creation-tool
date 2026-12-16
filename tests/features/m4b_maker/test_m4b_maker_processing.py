@@ -6,7 +6,7 @@ workspace. The proven Maker algorithms (FFmpeg concat, WAV normalisation,
 inserted silence, chapter timing, the FAST → Safe fallback) moved here from
 the panel; artwork is the Phase 1 ``m4b_artwork`` service applied to the
 **staged** file without re-encoding; series metadata is the shared
-``metadata.write_m4b_tags``.
+``m4b_tags.write_m4b_tags``.
 
 Every Book builds in its private staging directory, is validated there, and
 is published only when everything succeeded. A failed or cancelled Book leaves
@@ -32,7 +32,9 @@ from PIL import Image
 
 from act.core import book_workspace, output_paths
 from act.media.ffmpeg import utils as ffmpeg_utils
-from act.media import image_capabilities, metadata
+from act.media import image_capabilities
+from act.media.m4b import tags as m4b_tags
+from act.media.m4b import chapter_titles as m4b_chapter_titles
 from act.runtime.process import subprocess_utils as sp
 from act.core.book_workspace import BookJob, SharedMetadata, WorkspaceSnapshot
 from act.core.cancellation import ConversionCancelled
@@ -274,7 +276,7 @@ def test_264_chapters_all_survive_readback_in_the_real_chapter_text_track(source
     engine.
 
     ffprobe's chapter list *merges* ``chpl`` and the QuickTime chapter text
-    track by id (see ``act.media.metadata.ChapterStructure``), so reading only
+    track by id (see ``act.media.m4b.chapter_titles.ChapterStructure``), so reading only
     the merged list could hide a track truncated at 255 the way it hid the
     2026-09-20 movie_timescale defect. ``read_chapter_structure`` is used
     instead so the text track's own sample count is checked directly.
@@ -294,7 +296,7 @@ def test_264_chapters_all_survive_readback_in_the_real_chapter_text_track(source
     for (_, _, end_a), (_, start_b, _) in zip(found, found[1:]):
         assert start_b >= end_a - 0.05
 
-    structure = metadata.read_chapter_structure(entry.published)
+    structure = m4b_chapter_titles.read_chapter_structure(entry.published)
     assert structure.count == 264
     assert structure.titles == tuple(f"Chapter {i}" for i in range(1, 265))
     assert structure.track_samples == 264, (
@@ -365,14 +367,14 @@ def test_chapter_timing_and_frozen_titles_are_written(sources, reserve):
     assert abs(found[1][1] - 1.0) < 0.002
     assert found[1][2] <= duration(entry.published) + 0.01
     assert found[0][2] > found[0][1] and found[1][2] > found[1][1]
-    assert metadata.read_chapter_titles(entry.published) == ["Opening", "Closing"]
+    assert m4b_chapter_titles.read_chapter_titles(entry.published) == ["Opening", "Closing"]
 
 
 def test_core_metadata_is_written_from_the_frozen_plan(sources, reserve):
     made, entry, _ = one_book(sources, reserve, title="The Title", artist="An Author",
                               album_artist="Narrator", album="The Album")
     assert build(made, entry).succeeded
-    tags = metadata.read_m4b_tags(entry.published)
+    tags = m4b_tags.read_m4b_tags(entry.published)
     assert (tags["title"], tags["artist"], tags["album_artist"], tags["album"]) == (
         "The Title", "An Author", "Narrator", "The Album")
     assert tags["has_cover"] is False
@@ -382,14 +384,14 @@ def test_a_blank_title_falls_back_to_the_plans_resolved_name(sources, reserve):
     made, entry, _ = one_book(sources, reserve, album="Only Album")
     assert entry.title == "Only Album"
     assert build(made, entry).succeeded
-    assert metadata.read_m4b_tags(entry.published)["title"] == "Only Album"
+    assert m4b_tags.read_m4b_tags(entry.published)["title"] == "Only Album"
 
 
 def test_manual_series_name_and_part_are_written(sources, reserve):
     made, entry, _ = one_book(sources, reserve, title="T", series="Saga", series_part="3")
     assert entry.series_part == "3"
     assert build(made, entry).succeeded
-    tags = metadata.read_m4b_tags(entry.published)
+    tags = m4b_tags.read_m4b_tags(entry.published)
     assert tags["series"] == "Saga"
     assert tags["series_part"] == "3"
 
@@ -399,7 +401,7 @@ def test_with_auto_number_the_series_name_is_written_but_no_part_is_invented(sou
                               options=mp.MakerRunOptions(auto_number=True, start_part_text="5"))
     assert entry.series_part is None
     assert build(made, entry).succeeded
-    tags = metadata.read_m4b_tags(entry.published)
+    tags = m4b_tags.read_m4b_tags(entry.published)
     assert tags["series"] == "Saga"
     assert not tags.get("series_part"), tags
 
@@ -407,7 +409,7 @@ def test_with_auto_number_the_series_name_is_written_but_no_part_is_invented(sou
 def test_no_series_leaves_no_series_atoms(sources, reserve):
     made, entry, _ = one_book(sources, reserve, title="T")
     assert build(made, entry).succeeded
-    tags = metadata.read_m4b_tags(entry.published)
+    tags = m4b_tags.read_m4b_tags(entry.published)
     assert not tags.get("series") and not tags.get("series_part")
 
 
@@ -423,7 +425,7 @@ def test_a_jpeg_or_png_cover_is_carried_as_its_own_bytes(sources, reserve, maker
     assert len(found) == 1 and bytes(found[0]) == art.read_bytes()
     expected = MP4Cover.FORMAT_JPEG if maker is jpg else MP4Cover.FORMAT_PNG
     assert found[0].imageformat == expected
-    assert metadata.read_m4b_tags(entry.published)["has_cover"] is True
+    assert m4b_tags.read_m4b_tags(entry.published)["has_cover"] is True
     assert sha(art) == before
 
 
@@ -516,7 +518,7 @@ def test_a_metadata_failure_after_the_encode_publishes_nothing(sources, reserve,
     def explode(*args, **kwargs):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(metadata, "write_m4b_tags", explode)
+    monkeypatch.setattr(m4b_tags, "write_m4b_tags", explode)
     outcome = build(made, entry)
     assert not outcome.succeeded and outcome.failure_stage == "series"
     assert "boom" in outcome.failure_detail
@@ -685,6 +687,7 @@ def test_the_engine_reads_no_tk_workspace_or_panel_and_discovers_ffmpeg_only_onc
                    "act.features.m4b_maker.workflow", "act.core.numbering", "PIL", "pillow_heif"):
         assert banned not in modules, banned
     for required in ("act.media.ffmpeg.utils", "act.runtime.process.subprocess_utils", "act.media.metadata",
+                     "act.media.m4b.tags", "act.media.m4b.chapter_titles",
                      "act.core.output_paths", "act.core.cancellation", "act.media.artwork.m4b",
                      "act.features.m4b_maker.plan"):
         assert required in modules, required

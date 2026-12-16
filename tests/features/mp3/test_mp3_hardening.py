@@ -45,7 +45,7 @@ from act.core.importing.importing import ImportOptions  # noqa: E402
 from act.core.job_reporting import JobEventKind  # noqa: E402
 from act.core.jobs import JobState  # noqa: E402
 
-from act.media.artwork import mp3 as mp3_artwork
+from act.media.artwork import images as artwork_images
 from act.features.mp3 import plan as mp3_plan, processing as proc, panel as mp3_tool  # noqa: E402
 from act.features.mp3 import workflow as wf  # noqa: E402
 
@@ -466,8 +466,8 @@ def test_heic_artwork_follows_the_real_capability_probe(make_panel, tmp_path, mo
         assert not any(".heic" in pattern for pattern in offered)
         bad = tmp_path / "cover.heic"
         bad.write_bytes(b"\x00\x00\x00\x18ftypheic")
-        with pytest.raises(mp3_artwork.ArtworkError):
-            mp3_artwork.load_artwork(bad)
+        with pytest.raises(artwork_images.ArtworkError):
+            artwork_images.load_artwork(bad)
         return
     assert any(".heic" in pattern for pattern in offered)
     cover = heic(tmp_path / "cover.heic")
@@ -713,8 +713,9 @@ def test_the_mp3_modules_keep_one_authority_for_each_concern():
     engine = _tree("act/features/mp3/processing.py")
     workflow = _tree("act/features/mp3/workflow.py")
     artwork = _tree("act/media/artwork/mp3.py")
+    images = _tree("act/media/artwork/images.py")  # v0.9.0 P05-E: the loading half of the artwork module
     for tree, name in ((tool, "tool"), (plan, "plan"), (engine, "engine"),
-                       (workflow, "workflow"), (artwork, "artwork")):
+                       (workflow, "workflow"), (artwork, "artwork"), (images, "images")):
         defined = {node.name for node in ast.walk(tree)
                    if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
         for foreign in ("sanitize_component", "sanitize_relative", "reserve_run_directory",
@@ -742,17 +743,18 @@ def test_the_mp3_modules_keep_one_authority_for_each_concern():
         assert rebuilt not in _calls(retry), rebuilt
     # Collision and sanitising live in output_paths; the plan asks, never re-does.
     assert {"plan", "plan_directory", "sanitize_component"} & _calls(plan)
-    literals = {node.value for node in ast.walk(artwork)
+    literals = {node.value for tree in (artwork, images) for node in ast.walk(tree)
                 if isinstance(node, ast.Constant) and isinstance(node.value, str)}
     assert not any(v in (".heic", ".heif") for v in literals), "no hard-coded capability list"
     # The five MP3 modules by their pre-move names, each at its src/act home (P04-B/C moved the four mp3/ files into
     # act/features/mp3 and mp3_artwork.py into act/media/artwork).
     homes = {"mp3_tool.py": "act/features/mp3/panel.py", "mp3_plan.py": "act/features/mp3/plan.py",
              "mp3_processing.py": "act/features/mp3/processing.py",
-             "mp3_workflow.py": "act/features/mp3/workflow.py", "mp3_artwork.py": "act/media/artwork/mp3.py"}
+             "mp3_workflow.py": "act/features/mp3/workflow.py", "mp3_artwork.py": "act/media/artwork/mp3.py",
+             "images.py": "act/media/artwork/images.py"}
     sources = {name: (UNIVERSAL / homes[name]).read_text(encoding="utf-8")
                for name in ("mp3_tool.py", "mp3_plan.py", "mp3_processing.py",
-                            "mp3_workflow.py", "mp3_artwork.py")}
+                            "mp3_workflow.py", "mp3_artwork.py", "images.py")}
     for name in sources:
         imported = set()
         for node in ast.walk(_tree(homes[name])):

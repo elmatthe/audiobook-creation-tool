@@ -306,7 +306,7 @@ def test_a_converter_run_keeps_going_while_another_tool_is_shown_and_publishes_e
     from pathlib import Path
 
     import act.app.launcher as launcher
-    from act.media.m4b import execution as m4b_execution
+    from act.features.m4b_converter import processing as m4b_processing
     from act.features.m4b_converter import panel as m4b_converter
     from act.features.m4b_converter.plan import ConversionMode
     from act.media.ffmpeg import utils as ffmpeg_utils
@@ -319,7 +319,7 @@ def test_a_converter_run_keeps_going_while_another_tool_is_shown_and_publishes_e
     base = tmp_path / "Outputs"
     monkeypatch.setattr(output_paths, "resolve_output_base", lambda effective=None: base)
     monkeypatch.setattr(m4b_converter.sp, "reveal_in_file_manager", lambda target: None)
-    real_convert = m4b_execution.convert_segment
+    real_convert = m4b_processing.convert_segment
     calls: list[int] = []
     holding = {2: threading.Event(), 3: threading.Event()}
     go = {2: threading.Event(), 3: threading.Event()}
@@ -332,7 +332,7 @@ def test_a_converter_run_keeps_going_while_another_tool_is_shown_and_publishes_e
             go[chapter].wait(60)
         return real_convert(*args, **kwargs)
 
-    monkeypatch.setattr(m4b_execution, "convert_segment", held_before_the_later_chapters)
+    monkeypatch.setattr(m4b_processing, "convert_segment", held_before_the_later_chapters)
 
     app = launcher.LauncherApp(drawn_root)
     drawn_root.update()

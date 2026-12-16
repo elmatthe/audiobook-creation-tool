@@ -42,11 +42,13 @@ from act.core import output_paths  # noqa: E402
 from act.runtime.process import subprocess_utils as sp  # noqa: E402
 from act.core.cancellation import ConversionCancelled  # noqa: E402
 
-from act.media.m4b import execution as m4b_execution  # noqa: E402
+from act.media.m4b import execution as m4b_execution
+from act.features.m4b_converter import processing as m4b_processing  # noqa: E402
 from act.features.m4b_converter import panel as m4b_converter  # noqa: E402
 from act.features.m4b_converter.metadata import MetadataMode  # noqa: E402
 from act.features.m4b_converter.plan import ConversionMode  # noqa: E402
-from act.media.m4b.execution import CommitGate, ProcessResult, SegmentWork, convert_segment  # noqa: E402
+from act.media.m4b.execution import ProcessResult
+from act.features.m4b_converter.processing import CommitGate, SegmentWork, convert_segment  # noqa: E402
 
 from test_m4b_continuous import _ThreadShim, make_book  # noqa: E402
 from test_m4b_conversion_plan import StubThread, _reservation  # noqa: E402
@@ -55,7 +57,7 @@ from test_m4b_converter_jobs import logger, make_panel, output_base, run_env, tk
 from test_m4b_metadata import require_ffmpeg  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-EXECUTION_SOURCE = REPO_ROOT / "src" / "act" / "media" / "m4b" / "execution.py"
+SEGMENT_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "processing.py"
 
 #: Every wait is bounded, so a defect fails rather than hangs.
 WAIT = 20.0
@@ -177,7 +179,7 @@ def test_replacing_a_file_in_place_is_still_what_atomic_replace_does_and_only_it
     original.write_bytes(b"the old version")
     output_paths.atomic_replace(temporary, original)
     assert original.read_bytes() == b"the new version"
-    tree = ast.parse(EXECUTION_SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(SEGMENT_SOURCE.read_text(encoding="utf-8"))
     segment = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "convert_segment")
     called = {node.attr for node in ast.walk(segment) if isinstance(node, ast.Attribute)}
     assert "publish_new" in called and "atomic_replace" not in called and "replace" not in called
@@ -291,6 +293,19 @@ def test_a_cancel_during_the_final_validation_publishes_nothing(tmp_path, monkey
     outcome = run_segment(work, latch=latch, measure=measure, events=events,
                           commit=controller_gate(controller, events) if gated else None)
     assert outcome.cancelled and not outcome.finalised
+    assert events == ["pass"], "no authorization was asked for and nothing reached the filesystem"
+    assert list(work.destination.parent.iterdir()) == []
+
+
+def test_a_validation_read_the_cancel_stopped_is_a_cancelled_segment(tmp_path, monkeypatch):
+    """On macOS the Cancel stops the length reading itself, which then raises instead of answering (v0.9.0 P05-E)."""
+    def stopped(staged_file: Path) -> float:
+        raise ConversionCancelled
+
+    work, controller, events = whole_work(tmp_path), running_controller(), []
+    recording_publication(monkeypatch, events)
+    outcome = run_segment(work, measure=stopped, commit=controller_gate(controller, events), events=events)
+    assert outcome.cancelled and not outcome.failed and not outcome.finalised
     assert events == ["pass"], "no authorization was asked for and nothing reached the filesystem"
     assert list(work.destination.parent.iterdir()) == []
 
@@ -589,7 +604,7 @@ def test_a_cancel_latched_before_the_controller_hears_of_it_already_refuses_the_
     add_files(panel, *books(tmp_path / "src", "A.m4b", "B.m4b"))
     params = start(panel)
     held, decided, made = Hold(nth=1), [], threading.Event()
-    real_gate = m4b_execution.CommitGate
+    real_gate = m4b_processing.CommitGate
 
     def gate(*, authorize, finished):
         def held_then_authorize() -> bool:
@@ -600,7 +615,7 @@ def test_a_cancel_latched_before_the_controller_hears_of_it_already_refuses_the_
             return granted
         return real_gate(authorize=held_then_authorize, finished=finished)
 
-    monkeypatch.setattr(m4b_execution, "CommitGate", gate)
+    monkeypatch.setattr(m4b_processing, "CommitGate", gate)
     real_request = jc.JobController.request_cancel
 
     def request_cancel(controller):
@@ -775,7 +790,7 @@ def test_the_same_journey_with_the_new_ordering_taken_out_publishes_after_cancel
     once the last process has ended, and there is no authorization. Same book, same Cancel at the same point: the file is
     published and the run says SUCCEEDED, which is the review's finding P9-02. So the journey above passes because of the
     ordering, and would fail without it."""
-    real_convert = m4b_execution.convert_segment
+    real_convert = m4b_processing.convert_segment
 
     def as_before_phase_9(work, **kwargs):
         kwargs.pop("commit", None)
@@ -788,7 +803,7 @@ def test_the_same_journey_with_the_new_ordering_taken_out_publishes_after_cancel
         kwargs.update(measure=measured, cancelled=lambda: False if measuring else latch())
         return real_convert(work, **kwargs)
 
-    monkeypatch.setattr(m4b_execution, "convert_segment", as_before_phase_9)
+    monkeypatch.setattr(m4b_processing, "convert_segment", as_before_phase_9)
     hold, measured = held_validation(monkeypatch)
     panel, _children = real_run(tmp_path, ConversionMode.WHOLE, lambda: press_cancel_while_held(panel_of(), hold))
     assert panel.job_controller.cancel_check() is True, "the Cancel was pressed and latched all the same"

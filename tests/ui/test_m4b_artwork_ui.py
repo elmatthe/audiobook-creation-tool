@@ -259,7 +259,8 @@ def test_the_adapter_carries_no_policy_no_decoder_and_no_maker_vocabulary():
     for banned in ("pillow_heif", "act.media.image_capabilities", "act.core.book_workspace",
                    "act.features.m4b_maker.panel", "act.features.m4b_maker.workflow",
                    "act.features.m4b_maker.plan", "act.features.m4b_metadata.panel",
-                   "act.media.artwork.mp3", "act.features.mp3.panel", "threading", "subprocess"):
+                   "act.media.artwork.mp3", "act.media.artwork.images", "act.features.mp3.panel",
+                   "threading", "subprocess"):
         assert banned not in modules, banned
     assert "act.media.artwork.m4b" in modules
     literals = {node.value for node in ast.walk(tree)

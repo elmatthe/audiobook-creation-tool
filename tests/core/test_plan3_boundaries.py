@@ -608,6 +608,7 @@ def test_a_plan3_module_reimplements_no_plan2_service(plan3_trees, name):
         "act.runtime.maintenance.cleanup_state", "act.runtime.maintenance.cleanup_worker",
         "scripts.shared.release", "release", "act.runtime.process.subprocess_utils",
         "act.ui.theme", "act.media.ffmpeg.utils", "act.media.metadata", "act.runtime.bootstrap",
+        "act.media.m4b.tags", "act.media.m4b.chapter_titles",
     ]
     if name != "job_reporting.py":
         # §8's Phase 7 task 2 directs the reporting module to bridge technical events into
@@ -860,7 +861,7 @@ def test_exactly_these_twenty_production_modules_are_authorized_to_adopt():
     v0.6.4 Phase 7 adds the **seventeenth**: ``m4b/metadata/m4b_metadata_workflow.py``
     is the M4B Metadata Editor's pure model — the Editor ``SupportedTypeCatalog``,
     the one-occurrence-one-Book projection over the Plan 6 workspace, frozen
-    source observations through ``act.media.metadata`` and the source-versus-edit
+    source observations through ``act.media.m4b`` and the source-versus-edit
     intent rules. Like the two other workflow models it names ``ImportedFile``,
     ``ImportedFileSnapshot``, ``SupportedType`` and ``IdFactory`` because those
     are the importer's own values. It builds no manager, coordinator, controller

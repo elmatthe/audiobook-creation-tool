@@ -591,10 +591,10 @@ def test_a_heic_selection_previews_and_stores_the_source_path(make_panel, tmp_pa
 
 
 def test_the_panel_delegates_artwork_to_the_service(make_panel):
-    from act.media.artwork import mp3 as mp3_artwork
+    from act.media.artwork import images as artwork_images
 
     panel = make_panel()
-    assert panel.artwork_filetypes() == mp3_artwork.artwork_filetypes()
+    assert panel.artwork_filetypes() == artwork_images.artwork_filetypes()
     tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
     declared = {node.name for node in ast.walk(tree)
                 if isinstance(node, (ast.FunctionDef, ast.ClassDef))}

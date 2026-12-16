@@ -47,9 +47,8 @@ re-proves the *pinned pair only* on each launch. That is two bounded ``-version`
 calls of a known-good pair, and it is what stops the app presenting itself as
 ready when it is no longer able to decode anything.
 
-Stdlib only, and free of intra-package imports beyond the subprocess wrappers
-and the standard-library path authority ``act.core.paths``, because
-The bootstrap (``act.runtime.bootstrap``) imports this file in the fragile pre-venv environment.
+Stdlib only, and everything it imports from the package is too, because the
+bootstrap (``act.runtime.bootstrap``) imports this file in the fragile pre-venv environment.
 """
 
 from __future__ import annotations
@@ -65,10 +64,9 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-try:  # normal application import, as ``act.media.ffmpeg.health``
-    from act.runtime.process import subprocess_utils as _sp
-except ImportError:  # pragma: no cover - bootstrap imports this file directly
-    import subprocess_utils as _sp  # type: ignore[no-redef]
+from act.core.cancellation import ConversionCancelled
+from act.media.ffmpeg import macho
+from act.runtime.process import subprocess_utils as _sp
 
 # --- Path resolution -------------------------------------------------------
 # From the one path authority, ``act.core.paths`` (standard library only, so it works before the venv exists; v0.9.0
@@ -421,10 +419,6 @@ MAC_REQUIRED_DECODER = "aac_at"
 def _mac_refusal_before_running(pair: Pair) -> Optional[Proof]:
     """Read both binaries' Mach-O headers before anything runs: a non-arm64 binary is refused unexecuted, so no
     Rosetta prompt ever appears (``lipo`` is a developer-tool shim on macOS and is not used)."""
-    try:
-        from act.media.ffmpeg import macho
-    except ImportError:  # pragma: no cover - bootstrap imports this file directly
-        import macho  # type: ignore[no-redef]
     for name, binary in (("ffmpeg", pair.ffmpeg), ("ffprobe", pair.ffprobe)):
         archs = macho.architectures(binary.as_path)
         if archs is None or "arm64" not in archs:
@@ -433,21 +427,26 @@ def _mac_refusal_before_running(pair: Pair) -> Optional[Proof]:
     return None
 
 
-def has_codec(executable, listing: str, name: str) -> bool:
-    """True when ``<executable> -hide_banner -<listing>`` (decoders/encoders) names ``name``. Bounded; never
-    raises."""
+def codec_names(executable, listing: str) -> Optional[frozenset[str]]:
+    """Every name ``<executable> -hide_banner -<listing>`` (decoders/encoders) prints, or ``None`` when it gave no
+    answer, which is not the same as "none". Bounded; raises nothing but the Cancel of the run it is asked in."""
     try:
         completed = _sp.run([str(executable), "-hide_banner", f"-{listing}"], capture_output=True, text=True,
                             timeout=PROBE_TIMEOUT)
+    except ConversionCancelled:
+        raise
     except Exception:  # noqa: BLE001 - a probe may not take the app down
-        return False
+        return None
     if completed.returncode != 0:
-        return False
-    for line in (completed.stdout or "").splitlines():
-        parts = line.split()
-        if len(parts) >= 2 and len(parts[0]) == 6 and parts[1] == name:
-            return True
-    return False
+        return None
+    # An entry is six capability flags, then the name: " A....D aac_at  aac (AudioToolbox) ...".
+    rows = (line.split() for line in (completed.stdout or "").splitlines())
+    return frozenset(parts[1] for parts in rows if len(parts) >= 2 and len(parts[0]) == 6)
+
+
+def has_codec(executable, listing: str, name: str) -> bool:
+    """True when :func:`codec_names` answered and names ``name``."""
+    return name in (codec_names(executable, listing) or ())
 
 
 def has_decoder(executable, name: str) -> bool:

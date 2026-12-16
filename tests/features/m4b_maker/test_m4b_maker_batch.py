@@ -23,7 +23,7 @@ import pytest
 
 from act.core import book_workspace, output_paths
 from act.media.ffmpeg import utils as ffmpeg_utils
-from act.media import metadata
+from act.media.m4b import tags as m4b_tags
 from act.runtime.process import subprocess_utils as sp
 from act.core.book_workspace import (
     BookDisposition, BookJob, SharedMetadata, WorkspaceRunResult, WorkspaceSnapshot,
@@ -176,7 +176,7 @@ def dispositions(result: WorkspaceRunResult) -> list[BookDisposition]:
 
 
 def series_part(path: Path) -> str:
-    return str(metadata.read_m4b_tags(path).get("series_part", "") or "")
+    return str(m4b_tags.read_m4b_tags(path).get("series_part", "") or "")
 
 
 # --------------------------------------------------------------------------- #
@@ -326,7 +326,7 @@ def test_auto_number_gives_consecutive_parts_to_successes_only(sources, reserve,
     assert series_part(made.books[0].published) == "1"
     assert series_part(made.books[2].published) == "2", "B consumed nothing"
     assert run.numbers.consumed == 2 and run.numbers.next_number == 3
-    tags = metadata.read_m4b_tags(made.books[2].published)
+    tags = m4b_tags.read_m4b_tags(made.books[2].published)
     assert tags["series"] == "Saga"
 
 
@@ -448,7 +448,7 @@ def test_retry_uses_the_original_frozen_plan_whatever_changed_since(sources, res
     assert retry.books[0] is b, "the same frozen BookPlan object"
     result = retry.run()
     assert result.state is JobState.SUCCEEDED
-    tags = metadata.read_m4b_tags(b.published)
+    tags = m4b_tags.read_m4b_tags(b.published)
     assert tags["title"] == "B" and tags["series"] == "Saga" and tags["series_part"] == "3"
 
 
@@ -498,6 +498,31 @@ def test_pause_is_acknowledged_at_a_checkpoint_and_resume_continues(sources, res
     assert not worker.is_alive()
     assert run.result.state is JobState.SUCCEEDED
     assert dispositions(run.result) == [BookDisposition.SUCCEEDED] * 3
+
+
+def test_a_cancel_that_stops_the_chapter_read_back_is_a_cancel_never_a_failed_book(sources, reserve, monkeypatch):
+    """v0.9.0 P05-E: the chapter titles are read through ffprobe too, and on macOS the run's Cancel stops that child. The
+    length probe beside it already let a Cancel through; this read turned it into "could not be read back"."""
+    made, _space = three_books(sources, reserve)
+    last = made.books[2]
+    run, events = make_run(made)
+    attempt = run.start()
+    real, seen = sp.check_output, []
+
+    def check_output(cmd, **kwargs):
+        if str(cmd[-1]) == str(last.staged):
+            seen.append(cmd)
+            run.cancel()
+            return sp.run_supervised(cmd).stdout  # as macOS runs it: the Cancel stops it and is raised
+        return real(cmd, **kwargs)
+
+    monkeypatch.setattr(sp, "check_output", check_output)
+    result = attempt.run()
+    assert len(seen) == 1, "the chapter titles of the last Book were being read"
+    assert result.state is JobState.CANCELLED and attempt.controller.state is JobState.CANCELLED
+    assert [d for _id, d in result.dispositions] == [BookDisposition.SUCCEEDED] * 2 + [BookDisposition.NOT_ATTEMPTED]
+    assert not events.of(JobEventKind.FAILURE) and not result.can_retry_failed
+    assert not last.published.exists() and not last.staging_dir.exists()
 
 
 def test_cancel_stops_at_the_next_checkpoint_and_leaves_the_rest_not_attempted(

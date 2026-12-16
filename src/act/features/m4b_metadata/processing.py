@@ -15,16 +15,16 @@ nothing and leaves no operation-owned state (plan section 6.13).
 
 The three actions, each through the shared authorities and nothing else:
 
-- **Save Tags** — ``metadata.write_m4b_tags`` with exactly the plan's frozen
+- **Save Tags** — ``m4b_tags.write_m4b_tags`` with exactly the plan's frozen
   ``writes`` (Shared over Book; nothing when there are none), then the
   explicit cover (``m4b_artwork.embed_cover``) and the positional chapter
-  edits (``metadata.apply_chapter_titles``). No write → the copy's tags are
+  edits (``m4b_chapter_titles.apply_chapter_titles``). No write → the copy's tags are
   the source's; the source cover and titles stay unless replaced.
-- **Clear All Tags (keep chapters)** — ``metadata.clear_metadata_keep_chapters``
+- **Clear All Tags (keep chapters)** — ``m4b_tags.clear_metadata_keep_chapters``
   first, then the same frozen writes / cover / chapter edits reapplied, so a
   prefilled-but-unchanged value cannot survive the clear by accident and the
   cover stays removed unless one was explicitly chosen.
-- **Remove Series Numbering** — ``metadata.clear_series_numbering`` with
+- **Remove Series Numbering** — ``m4b_tags.clear_series_numbering`` with
   ``keep_series_name=True``: every numbering surface goes (``trkn``, the
   movement index/count, every vendor ``…:PART`` / ``…:SERIES-PART`` atom) and
   the Series Name stays on whichever surface carried it. Nothing else is
@@ -66,7 +66,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from act.media.ffmpeg import utils as ffmpeg_utils
-from act.media import metadata
+from act.media.m4b import chapter_titles as m4b_chapter_titles, tags as m4b_tags
 from act.core.cancellation import ConversionCancelled, raise_if_cancelled
 from act.media.artwork import m4b as m4b_artwork
 from act.core import staging
@@ -209,8 +209,8 @@ def _same_instant(a: float, b: float) -> bool:
 
 
 def validate_chapter_structure(book: BookPlan, staged: Path, *,
-                               source: metadata.ChapterStructure | None,
-                               found: metadata.ChapterStructure) -> None:
+                               source: m4b_chapter_titles.ChapterStructure | None,
+                               found: m4b_chapter_titles.ChapterStructure) -> None:
     """Prove the staged copy kept the source's chapter structure, or raise.
 
     Count and boundaries must match the source (the remux is told the source's
@@ -289,16 +289,19 @@ def validate_staged(book: BookPlan, staged: Path, *, series_part: int | None = N
     if duration is not None and duration <= 0:
         raise ProcessingError(f"{staged.name} has no audio", stage="validate")
     try:
-        tags = metadata.read_m4b_tags(staged)
-        titles = tuple(metadata.read_chapter_titles(staged))
-        structure = metadata.read_chapter_structure(staged)
+        tags = m4b_tags.read_m4b_tags(staged)
+        structure = m4b_chapter_titles.read_chapter_structure(staged)
+    except ConversionCancelled:
+        raise  # a Cancel is not an unreadable file
     except Exception as exc:
         raise ProcessingError(f"{staged.name} could not be read back", stage="validate",
                               detail=repr(exc)) from exc
     source_structure = None
     if require_source_match:
         try:
-            source_structure = metadata.read_chapter_structure(book.source)
+            source_structure = m4b_chapter_titles.read_chapter_structure(book.source)
+        except ConversionCancelled:
+            raise
         except Exception as exc:
             raise ProcessingError(f"{book.source.name} could not be read for comparison",
                                   stage="validate", detail=repr(exc)) from exc
@@ -342,7 +345,7 @@ def validate_staged(book: BookPlan, staged: Path, *, series_part: int | None = N
         raise ProcessingError(f"{staged.name} artwork does not match the plan", stage="validate",
                               detail=f"has_cover={tags.get('has_cover')!r}, "
                                      f"expected {cover_expected}")
-    expected = expected_chapter_titles(book)
+    titles, expected = structure.titles, expected_chapter_titles(book)
     if titles != expected:
         raise ProcessingError(f"{staged.name} chapter titles do not match the plan",
                               stage="validate", detail=f"found {titles!r}, planned {expected!r}")
@@ -433,18 +436,18 @@ def stage_book(book: BookPlan, *, work_root: Path, checkpoint: Checkpoint | None
             _emit(on_event, ProcessingEvent(book.book_id, "series",
                                             "Removing series numbering (keeping the name)"))
             _step("series", "the series numbering could not be removed",
-                  metadata.clear_series_numbering, staged, keep_series_name=True)
+                  m4b_tags.clear_series_numbering, staged, keep_series_name=True)
         else:
             if book.action is EditorAction.CLEAR_ALL_TAGS:
                 _emit(on_event, ProcessingEvent(book.book_id, "clear",
                                                 "Clearing all tags (keeping chapters)"))
                 _step("clear", "the tags could not be cleared",
-                      metadata.clear_metadata_keep_chapters, staged)
+                      m4b_tags.clear_metadata_keep_chapters, staged)
             if writes:
                 _emit(on_event, ProcessingEvent(book.book_id, "tags",
                                                 "Writing " + ", ".join(sorted(writes))))
                 _step("tags", "the tags could not be written",
-                      metadata.write_m4b_tags, staged, writes)
+                      m4b_tags.write_m4b_tags, staged, writes)
             if book.artwork is not None:
                 _emit(on_event, ProcessingEvent(book.book_id, "cover", "Embedding the cover"))
                 _step("cover", "the cover could not be embedded",
@@ -453,7 +456,7 @@ def stage_book(book: BookPlan, *, work_root: Path, checkpoint: Checkpoint | None
                 _emit(on_event, ProcessingEvent(book.book_id, "chapters",
                                                 "Applying chapter titles"))
                 _step("chapters", "the chapter titles could not be applied",
-                      metadata.apply_chapter_titles, staged,
+                      m4b_chapter_titles.apply_chapter_titles, staged,
                       [edit or "" for edit in book.chapter_edits])
 
         _emit(on_event, ProcessingEvent(book.book_id, "validate", "Validating the copy"))

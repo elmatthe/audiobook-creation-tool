@@ -541,6 +541,7 @@ def test_the_model_module_imports_no_tk_process_media_or_output_service():
                    "act.media.ffmpeg.utils", "act.runtime.process.subprocess_utils", "act.ui.theme",
                    "act.ui.job_ui", "act.core.jobs", "act.core.importing.import_coordination",
                    "act.media.image_capabilities", "act.media.metadata", "PIL", "pillow_heif",
+                   "act.media.m4b.tags", "act.media.m4b.chapter_titles", "act.media.artwork.images",
                    "mutagen", "act.features.m4b_maker.panel", "act.features.mp3.workflow",
                    "act.features.mp3.panel", "act.features.mp3.plan", "act.features.mp3.processing",
                    "act.media.artwork.m4b"):

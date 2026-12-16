@@ -55,7 +55,8 @@ from act.features.m4b_converter import panel as m4b_converter
 from act.media.m4b import execution as m4b_execution
 from act.core import numbering as m4b_numbering
 from act.media.m4b.execution import ProcessResult
-from act.features.m4b_converter.metadata import MetadataMode, SourceTags
+from act.features.m4b_converter.metadata import MetadataMode
+from act.media.m4b.source import SourceTags
 from act.core.numbering import NumberingError, SuccessNumbers, Tentative
 from act.features.m4b_converter.plan import ConversionMode
 
@@ -843,7 +844,8 @@ def test_the_allocator_still_knows_nothing_about_retry():
 
 def test_phase_twelve_touched_no_execution_contract():
     """Numbering is a narrow layer around one metadata value."""
-    execution = (UNIVERSAL / "media/m4b/execution.py").read_text(encoding="utf-8")
+    execution = "\n".join((UNIVERSAL / name).read_text(encoding="utf-8")
+                          for name in ("media/m4b/execution.py", "features/m4b_converter/processing.py"))
     assert "SuccessNumbers" not in execution
     assert "m4b_numbering" not in execution
     assert "auto_number" not in execution and "start_number" not in execution

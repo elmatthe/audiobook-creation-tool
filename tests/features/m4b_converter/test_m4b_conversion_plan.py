@@ -65,7 +65,8 @@ from act.core.importing.importing import (
 from act.features.m4b_converter import panel as m4b_converter, plan as m4b_plan
 from act.media.m4b import execution as m4b_execution, probe as m4b_probe
 from act.media.m4b.chapters import ChapterProbe, ProbeStatus, SourceChapter
-from act.features.m4b_converter.metadata import AttachedPicture, MetadataMode, SourceTags
+from act.features.m4b_converter.metadata import MetadataMode
+from act.media.m4b.source import AttachedPicture, SourceTags
 from act.features.m4b_converter.plan import (
     ARTWORK_AMBIGUOUS,
     ConversionMode,

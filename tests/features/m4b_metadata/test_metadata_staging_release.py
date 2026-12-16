@@ -61,7 +61,7 @@ def refuse_publication(monkeypatch, refuse) -> None:
 
 def refuse_numbering_of(monkeypatch, staged: Path) -> None:
     """Refuse only the batch's own Series Part write on *staged*; the engine's tag writes go through."""
-    real = batch.metadata.write_m4b_tags
+    real = batch.m4b_tags.write_m4b_tags
     runner = Path(batch.__file__).resolve()
 
     def write(path, tags, *args, **kwargs):
@@ -70,7 +70,7 @@ def refuse_numbering_of(monkeypatch, staged: Path) -> None:
             raise OSError("the tag could not be written")
         return real(path, tags, *args, **kwargs)
 
-    monkeypatch.setattr(batch.metadata, "write_m4b_tags", write)
+    monkeypatch.setattr(batch.m4b_tags, "write_m4b_tags", write)
 
 
 # --------------------------------------------------------------------------- the run itself, headless

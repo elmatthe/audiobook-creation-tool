@@ -424,9 +424,11 @@ def test_shared_ffmpeg_utils_still_has_no_chapter_or_validation_vocabulary():
 
 def test_the_metadata_chapter_title_helper_is_still_untouched():
     from act.media import metadata
+    from act.media.m4b import chapter_titles as m4b_chapter_titles
 
-    metadata_source = Path(metadata.__file__).read_text(encoding="utf-8")
-    assert "m4b_chapters" not in metadata_source
-    assert "act.media.m4b.chapters" not in imported_modules(Path(metadata.__file__))
-    assert "validate_chapters" not in metadata_source
-    assert callable(metadata.read_chapter_titles)
+    for module in (metadata, m4b_chapter_titles):  # v0.9.0 P05-E: the helper left ``metadata`` for its own module
+        module_source = Path(module.__file__).read_text(encoding="utf-8")
+        assert "m4b_chapters" not in module_source
+        assert "act.media.m4b.chapters" not in imported_modules(Path(module.__file__))
+        assert "validate_chapters" not in module_source
+    assert callable(m4b_chapter_titles.read_chapter_titles)

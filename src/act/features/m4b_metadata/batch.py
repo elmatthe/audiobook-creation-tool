@@ -76,7 +76,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ContextManager
 
-from act.media import metadata
+from act.media.m4b import tags as m4b_tags
 from act.core import output_paths
 from act.runtime.process import subprocess_utils as sp
 from act.core.book_workspace import WorkspaceRunResult, retry_failed_books
@@ -328,6 +328,10 @@ class Attempt:
                 proc.validate_staged(book, book.staged, series_part=_part_on(book.staged),
                                      require_source_match=False)
                 reporter.technical(f"[kept] {book.filename}: reusing the staged candidate")
+            except ConversionCancelled:
+                # Cancel during the check is Cancel at the checkpoint below: the candidate goes.
+                proc.discard_staging(book, work_root=work_root)
+                raise
             except proc.ProcessingError:
                 retained = False
                 proc.discard_staging(book, work_root=work_root)
@@ -348,9 +352,13 @@ class Attempt:
                 series = book.writes.get("series", "")
                 if series.strip():
                     tags["series"] = series
-                metadata.write_m4b_tags(book.staged, tags, total=len(owner.plan.books))
+                m4b_tags.write_m4b_tags(book.staged, tags, total=len(owner.plan.books))
                 proc.validate_staged(book, book.staged, series_part=tentative.number,
                                      require_source_match=not retained)
+            except ConversionCancelled:
+                # Not a numbering failure and not retryable: as at the checkpoint below. Nothing was committed.
+                proc.discard_staging(book, work_root=work_root)
+                raise
             except Exception as exc:  # noqa: BLE001 - the candidate is retained for a retry
                 return failed("number", "the series part could not be written",
                               f"{type(exc).__name__}: {exc}")
@@ -381,7 +389,7 @@ class Attempt:
 def _part_on(staged: Path) -> int | None:
     """The tentative Series Part a retained candidate still carries, if numeric."""
     try:
-        value = str(metadata.read_m4b_tags(staged).get("series_part", "") or "").strip()
+        value = str(m4b_tags.read_m4b_tags(staged).get("series_part", "") or "").strip()
     except Exception:  # noqa: BLE001 - validation decides; this only describes
         return None
     return int(value) if value.isdigit() else None

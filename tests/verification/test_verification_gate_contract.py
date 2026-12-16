@@ -3496,7 +3496,8 @@ def test_the_converters_own_code_never_shortens_a_file_through_a_handle():
     sources = [*sorted((scripts / "act/media/m4b").glob("*.py")),
                *sorted((scripts / "act/features/m4b_converter").glob("*.py")),
                scripts / "act/core/output_paths.py", scripts / "act/runtime/process/subprocess_utils.py"]
-    assert {"execution.py", "continuous.py", "panel.py", "output_paths.py"} <= {path.name for path in sources}
+    assert {"execution.py", "continuous.py", "panel.py", "processing.py", "output_paths.py"} <= {
+        path.name for path in sources}
     found = []
     for source in sources:
         tree = ast.parse(source.read_text(encoding="utf-8"))

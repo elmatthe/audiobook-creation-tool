@@ -47,7 +47,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 
-from act.media import metadata
+from act.media.m4b import chapter_titles as m4b_chapter_titles, tags as m4b_tags
 from act.core.book_workspace import (
     BLANK,
     BookJob,
@@ -148,7 +148,7 @@ FIELD_LABELS: Mapping[str, str] = MappingProxyType({
 
 _ALL_BOOK_FIELDS = SHARED_FIELDS + BOOK_ONLY_FIELDS
 
-#: The provenance categories ``act.media.metadata`` reports as display-only.
+#: The provenance categories ``act.media.m4b.tags`` reports as display-only.
 _IMPLIED_NAME = "album-implied"
 _IMPLIED_PART = "track-implied"
 
@@ -235,8 +235,8 @@ ChapterReader = Callable[[Path], Sequence[str]]
 
 
 def observe_source(path: object, *, occurrence_id: str = "",
-                   reader: TagReader = metadata.read_m4b_tags,
-                   chapters: ChapterReader = metadata.read_chapter_titles) -> SourceObservation:
+                   reader: TagReader = m4b_tags.read_m4b_tags,
+                   chapters: ChapterReader = m4b_chapter_titles.read_chapter_titles) -> SourceObservation:
     """Read one source through the shared readers, **read-only**, never raising.
 
     Any failure — not an MP4, unreadable, missing — yields an observation with
@@ -302,11 +302,12 @@ def source_readers() -> Mapping[str, Callable[[Path], object]]:
     The same two readers those functions use by default. v0.8.2 Checkpoint 6: the panel runs them on a worker before
     it calls either function, and hands each one back as a lookup of what was read (``act.core.importing.source_readback``).
     """
-    return MappingProxyType({"reader": metadata.read_m4b_tags, "chapters": metadata.read_chapter_titles})
+    return MappingProxyType({"reader": m4b_tags.read_m4b_tags,
+                             "chapters": m4b_chapter_titles.read_chapter_titles})
 
 
-def observe_files(entries: Iterable[ImportedFile], *, reader: TagReader = metadata.read_m4b_tags,
-                  chapters: ChapterReader = metadata.read_chapter_titles
+def observe_files(entries: Iterable[ImportedFile], *, reader: TagReader = m4b_tags.read_m4b_tags,
+                  chapters: ChapterReader = m4b_chapter_titles.read_chapter_titles
                   ) -> tuple[SourceObservation, ...]:
     return tuple(observe_source(entry.path, occurrence_id=entry.occurrence_id,
                                 reader=reader, chapters=chapters) for entry in entries)
@@ -347,8 +348,8 @@ def _book_for(entry: ImportedFile, revision, *, id_factory: IdFactory) -> BookJo
 
 def import_folder(workspace: WorkspaceSnapshot, snapshot: ImportedFileSnapshot, *,
                   id_factory: IdFactory, store: ObservationStore,
-                  reader: TagReader = metadata.read_m4b_tags,
-                  chapters: ChapterReader = metadata.read_chapter_titles) -> ReceiveResult:
+                  reader: TagReader = m4b_tags.read_m4b_tags,
+                  chapters: ChapterReader = m4b_chapter_titles.read_chapter_titles) -> ReceiveResult:
     """Replace the workspace with one Book per committed occurrence, in order.
 
     Deliberately **not** the Maker's directory grouping: two M4Bs in one folder
@@ -374,8 +375,8 @@ def import_folder(workspace: WorkspaceSnapshot, snapshot: ImportedFileSnapshot, 
 
 def add_files(workspace: WorkspaceSnapshot, additions: Sequence[ImportedFile], *,
               store: ObservationStore, id_factory: IdFactory | None = None,
-              reader: TagReader = metadata.read_m4b_tags,
-              chapters: ChapterReader = metadata.read_chapter_titles) -> ReceiveResult:
+              reader: TagReader = m4b_tags.read_m4b_tags,
+              chapters: ChapterReader = m4b_chapter_titles.read_chapter_titles) -> ReceiveResult:
     """Append one Book per new source; a source already held (by identity) is skipped.
 
     The last Book added becomes current, so the page shows what was just

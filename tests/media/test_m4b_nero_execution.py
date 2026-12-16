@@ -8,7 +8,8 @@ import numpy as np
 import pytest
 from mutagen.id3 import ID3
 
-from act.media.m4b import continuous as m4b_continuous, execution as m4b_execution, probe as m4b_probe
+from act.media.m4b import continuous as m4b_continuous, probe as m4b_probe
+from act.features.m4b_converter import processing as m4b_processing
 from act.media.m4b.chapters import ChapterSpan
 from act.features.m4b_converter.metadata import MetadataMode
 from act.features.m4b_converter.plan import ConversionMode
@@ -38,7 +39,7 @@ def planned(tmp_path, *, mode=ConversionMode.WHOLE, metadata_mode=MetadataMode.P
 
 
 def work_for(item, segment, metadata_mode=MetadataMode.PRESERVE):
-    return m4b_execution.SegmentWork(
+    return m4b_processing.SegmentWork(
         source=item.source, destination=segment.destination, quality=2,
         expected_duration=segment.duration, metadata_mode=metadata_mode,
         tags={'artist': 'Generated author', 'title': segment.title or 'Generated book'},
@@ -48,7 +49,7 @@ def work_for(item, segment, metadata_mode=MetadataMode.PRESERVE):
 
 
 def convert(work, **kwargs):
-    result = m4b_execution.convert_segment(
+    result = m4b_processing.convert_segment(
         work, ffmpeg=ffmpeg_utils.ffmpeg_cmd(), cancelled=lambda: False,
         measure=lambda path: float(inspected(path)['format']['duration']),
         sources=(work.source,), **kwargs)
@@ -127,7 +128,7 @@ def test_cancel_after_recovered_navigation_write_publishes_nothing(tmp_path, mon
         stopped = True
 
     monkeypatch.setattr(m4b_nero, 'write_recovered_chapters', write)
-    result = m4b_execution.convert_segment(
+    result = m4b_processing.convert_segment(
         work, ffmpeg=ffmpeg_utils.ffmpeg_cmd(), cancelled=lambda: stopped,
         measure=lambda path: pytest.fail('cancel must precede measurement'), sources=(work.source,))
     assert result.cancelled and not result.finalised
@@ -145,14 +146,14 @@ def test_failed_navigation_write_leaves_destination_and_retry_plan_intact(tmp_pa
         raise OSError('generated write failure')
 
     monkeypatch.setattr(m4b_nero, 'write_recovered_chapters', broken)
-    result = m4b_execution.convert_segment(work, ffmpeg=ffmpeg_utils.ffmpeg_cmd(),
+    result = m4b_processing.convert_segment(work, ffmpeg=ffmpeg_utils.ffmpeg_cmd(),
         cancelled=lambda: False, measure=lambda path: 6, sources=(work.source,))
     assert not result.finalised and 'generated write failure' in result.detail
     assert not work.destination.exists()
     monkeypatch.setattr(m4b_nero, 'write_recovered_chapters', original)
     convert(work)
     before = work.destination.read_bytes()
-    result = m4b_execution.convert_segment(work, ffmpeg=ffmpeg_utils.ffmpeg_cmd(),
+    result = m4b_processing.convert_segment(work, ffmpeg=ffmpeg_utils.ffmpeg_cmd(),
         cancelled=lambda: False, measure=lambda path: 6, sources=(work.source,))
     assert not result.finalised and work.destination.read_bytes() == before
 

@@ -3,7 +3,7 @@
 Before this checkpoint the M4B Converter asked "is this output one of the inputs?" with the one-shot
 ``output_paths.assert_not_input``, which normalises **every** source again for **every** destination, three times
 over: once per output in ``m4b_destinations.plan_outputs``, once more in ``m4b_plan.assemble_plan``'s final check, and
-once per output again when ``m4b_execution.convert_segment`` writes it. A run of D outputs from N books cost
+once per output again when ``m4b_processing.convert_segment`` writes it. A run of D outputs from N books cost
 3·D·(N+1) path resolutions (measured at fee286f: 250 whole books planned in 20.9 s, 1,000 in 348 s).
 
 Now one :class:`~act.core.output_paths.InputIndex` (Checkpoint 1's, unchanged) serves the whole plan, built once over
@@ -29,12 +29,15 @@ from act.core.importing.importing import IdFactory, ImportedFile, ImportRoot, Ro
 from act.core.output_paths import DestinationPlanner, UnsafePathError
 
 from act.media.m4b import execution as m4b_execution
+from act.features.m4b_converter import processing as m4b_processing
 from act.features.m4b_converter import destinations as m4b_destinations, plan as m4b_plan
 from act.features.m4b_converter.plan import ConversionMode, PlanOptions, assemble_plan
 from act.media.m4b.chapters import ChapterProbe, ProbeStatus, SourceChapter
-from act.features.m4b_converter.metadata import MetadataMode, SourceTags
+from act.features.m4b_converter.metadata import MetadataMode
+from act.media.m4b.source import SourceTags
 from act.media.m4b.probe import SourceReport
-from act.media.m4b.execution import ProcessResult, SegmentWork
+from act.media.m4b.execution import ProcessResult
+from act.features.m4b_converter.processing import SegmentWork
 
 # The Converter panel's production path, driven exactly as the conversion-plan module drives it.
 from test_m4b_conversion_plan import (  # noqa: F401 - pytest fixtures are found by name
@@ -396,7 +399,7 @@ def _convert(work, **kwargs):
         return ProcessResult(0)
 
     with monkeypatch_attr(m4b_execution, "run_argv", fake_run):
-        result = m4b_execution.convert_segment(work, ffmpeg="ffmpeg", cancelled=lambda: False,
+        result = m4b_processing.convert_segment(work, ffmpeg="ffmpeg", cancelled=lambda: False,
                                                measure=lambda p: None, **kwargs)
     return result, started
 

@@ -77,6 +77,9 @@ import tk_gate  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "panel.py"
 
+#: The genuine probe: ``run_env`` replaces the one the panel reaches.
+REAL_PROBE = m4b_converter.m4b_probe.probe_source
+
 #: Every wait here is bounded, so a deadlock fails rather than hangs.
 WAIT = 5.0
 
@@ -829,6 +832,37 @@ def test_a_cancel_request_stops_later_books_starting(make_panel, tmp_path, run_e
 
 
 
+@pytest.mark.parametrize("queue", [("A.m4b",), ("A.m4b", "B.m4b")])
+def test_a_cancel_that_stops_the_examination_is_a_cancel_never_an_unreadable_book(
+        make_panel, tmp_path, run_env, monkeypatch, queue):
+    """v0.9.0 P05-E: the last book's ffprobe read, stopped by the run's Cancel as macOS stops it. The probe answered
+    "this file could not be read", the run was planned from that, and it ended completed with failures."""
+    real_probe = REAL_PROBE
+    panel = make_panel()
+    paths_ = books(tmp_path / "src", *queue)
+    add_files(panel, *paths_)
+    params = start(panel)
+    planned = m4b_converter.m4b_probe.probe_source
+
+    def check_output(cmd, **kwargs):
+        panel.job_controller.request_cancel()
+        return m4b_converter.sp.run_supervised(cmd).stdout  # as macOS runs it: the Cancel stops it and is raised
+
+    monkeypatch.setattr(m4b_converter.sp, "check_output", check_output)
+    monkeypatch.setattr(m4b_converter.ffmpeg_utils, "ffprobe_path", lambda: "/sandbox/ffprobe")
+    monkeypatch.setattr(m4b_converter.m4b_probe, "probe_source",
+                        lambda path, **kwargs: real_probe(path) if Path(path).name == queue[-1] else planned(path))
+    reserve = mock.Mock(side_effect=_reservation(tmp_path))
+    with mock.patch.object(output_paths, "reserve_run_directory", reserve):
+        panel.convert_worker(params)
+    panel._pump.tick()
+    assert panel.job_controller.state is jc.JobState.CANCELLED
+    assert panel.run_result.state is jc.JobState.CANCELLED
+    assert panel.run_result.failed_count == 0 and panel.run_result.not_attempted_count == len(queue)
+    assert not reserve.called, "a cancelled examination reserves no run folder"
+    assert not panel._busy.is_set() and str(panel.btn_convert["state"]) != "disabled"
+
+
 def test_cancel_now_stops_the_book_being_converted(make_panel, tmp_path, run_env):
     """**A deliberate progression: the Phase 9/10 limitation is gone.**
 
@@ -1513,8 +1547,9 @@ def test_phase_eleven_arrived_and_phase_twelve_did_not():
 
     Through Phase 10 this required the panel to name the preflight and the plan
     while refusing everything the execution engine owns. Phase 11 brings that
-    engine in -- as its own module, so the panel names ``m4b_execution`` and
-    still names no process primitive itself. What must remain absent is the
+    engine in -- as its own module, so the panel names ``m4b_processing`` (the
+    segment transaction, ``m4b_execution`` until v0.9.0 P05-E) and still names no
+    process primitive itself. What must remain absent is the
     numbering allocator and Retry Failed.
     """
     tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
@@ -1527,12 +1562,13 @@ def test_phase_eleven_arrived_and_phase_twelve_did_not():
         elif isinstance(node, ast.ImportFrom) and node.module:
             modules |= {f"{node.module}.{alias.name}" for alias in node.names}
     for required in ("act.features.m4b_converter.plan", "act.media.m4b.probe",
-                     "act.features.m4b_converter.metadata", "act.media.m4b.execution"):
+                     "act.features.m4b_converter.processing"):
         assert required in modules, required
 
     body = named(tree)
     for banned in ("Popen", "popen", "terminate", "kill", "temporary_sibling",
-                   "atomic_replace", "segment_argv", "attach_artwork_argv"):
+                   "atomic_replace", "segment_argv", "attach_artwork_argv", "run_argv",
+                   "run_argv_streaming"):
         assert banned not in body, banned
 
 def test_the_panel_is_still_classic():

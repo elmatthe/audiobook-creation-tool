@@ -54,7 +54,7 @@ cause rather than by an offset:
   7.3 s VBR test file). Safe starts come from the WAVs' frame counts, the
   inserted silence included, and both are summed exactly and rounded once. Core metadata rides the same ffmetadata
 header; the manual Series Name / Series Part are written to the staged file
-with the shared ``metadata.write_m4b_tags``. **No success-driven series number
+with the shared ``m4b_tags.write_m4b_tags``. **No success-driven series number
 is proposed, consumed or written here** — a plan whose Series Part is ``None``
 (Auto-number on) gets its Series Name only, and Phase 5 finalises the part on
 the staged file before publication.
@@ -84,6 +84,7 @@ from subprocess import CalledProcessError
 
 from act.media.ffmpeg import utils as ffmpeg_utils
 from act.media import metadata
+from act.media.m4b import chapter_titles as m4b_chapter_titles, tags as m4b_tags
 from act.core import output_paths
 from act.runtime.process import subprocess_utils as sp
 from act.core.cancellation import ConversionCancelled, raise_if_cancelled
@@ -224,23 +225,14 @@ def decoded_duration_us(p: Path) -> int:
     """The length of *p*'s first audio stream as FFmpeg decodes it, in microseconds: exactly what the FAST concat
     contributes to the book (the decoder's gapless trimming applied, timestamps rebuilt from the sample count).
 
-    The same measured shape as the MP3 Tool's ``_decode_duration_seconds`` (this engine may not import it): the null
-    muxer discards the PCM and only the progress record reaches Python, about 1.4 s per hour of audio. Decode errors
-    are tolerated here as they are by the concat itself; a FAST concat that then fails falls back to Safe, which
-    measures its WAVs instead. Raises ``CalledProcessError`` when nothing could be decoded, and ``ConversionCancelled``
-    when Cancel stopped it (supervised, ACT72-023).
+    Decode errors are tolerated here as they are by the concat itself; a FAST concat that then fails falls back to Safe,
+    which measures its WAVs instead. Raises ``CalledProcessError`` when nothing could be decoded, and
+    ``ConversionCancelled`` when Cancel stopped it (supervised, ACT72-023).
     """
-    cmd = [ffmpeg_utils.ffmpeg_cmd(), "-hide_banner", "-nostdin", "-v", "error", "-i", str(p),
-           "-map", "0:a:0", "-af", "asetpts=N/SR/TB", "-c:a", "pcm_s16le", "-f", "null", "-",
-           "-nostats", "-progress", "pipe:1"]
+    cmd = ffmpeg_utils.decoded_length_argv(p)
     done = sp.run_supervised(cmd)
-    out = (done.stdout or b"").decode("utf-8", "replace")
-    progress = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
-    try:
-        microseconds = int(progress["out_time_us"])
-    except (KeyError, ValueError):
-        microseconds = -1
-    if done.returncode != 0 or progress.get("progress") != "end" or microseconds <= 0:
+    microseconds = ffmpeg_utils.decoded_length_us((done.stdout or b"").decode("utf-8", "replace"))
+    if done.returncode != 0 or microseconds is None:
         raise CalledProcessError(done.returncode or 1, cmd, output=done.stdout, stderr=done.stderr)
     return microseconds
 
@@ -579,8 +571,10 @@ def validate_staged_m4b(book: BookPlan, staged: Path) -> None:
     if duration_ms <= 0:
         raise ProcessingError(f"{staged.name} has no audio", stage="validate")
     try:
-        titles = tuple(metadata.read_chapter_titles(staged))
-        tags = metadata.read_m4b_tags(staged)
+        titles = tuple(m4b_chapter_titles.read_chapter_titles(staged))
+        tags = m4b_tags.read_m4b_tags(staged)
+    except ConversionCancelled:
+        raise
     except Exception as exc:
         raise ProcessingError(f"{staged.name} could not be read back",
                               stage="validate", detail=repr(exc)) from exc
@@ -733,7 +727,7 @@ def stage_book(book: BookPlan, *, work_root: Path, fast_first: bool,
         if series_tags:
             _emit(on_event, ProcessingEvent(book.book_id, "series", "Writing series tags…"))
             try:
-                metadata.write_m4b_tags(staged, series_tags)
+                m4b_tags.write_m4b_tags(staged, series_tags)
             except Exception as exc:
                 return _failed(book, "series", "the series tags could not be written",
                                f"{type(exc).__name__}: {exc}", on_event)

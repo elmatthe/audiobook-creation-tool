@@ -41,7 +41,6 @@ from tqdm import tqdm
 
 
 import edge_tts
-from mutagen import mp4
 import nltk
 from nltk.tokenize import _get_punkt_tokenizer
 from pydub import AudioSegment
@@ -893,16 +892,14 @@ def make_mp3_on_disk(files, sourcefile, speaker, bitrate="192k"):
 
 
 def add_cover(cover_img, filename):
+    # The application's one M4B cover writer (v0.9.0 P05-E): this called every picture a JPEG, a PNG included. The
+    # narration is kept without a cover when the picture cannot be used, and the reason is said.
+    from act.media.artwork import m4b as m4b_artwork
+
     try:
-        if os.path.isfile(cover_img):
-            m4b = mp4.MP4(filename)
-            cover_image = open(cover_img, "rb").read()
-            m4b["covr"] = [mp4.MP4Cover(cover_image)]
-            m4b.save()
-        else:
-            print(f"Cover image {cover_img} not found")
-    except:
-        print(f"Cover image {cover_img} not found")
+        m4b_artwork.embed_cover(filename, m4b_artwork.load_cover(cover_img))
+    except m4b_artwork.ArtworkError as exc:
+        print(f"Cover image not added: {exc}")
 
 #: v0.7.1: several files can be requesting at once, and a transient service failure tends to hit them together; a
 #: fixed wait would make them all retry at the same instant. Waits double per attempt and are spread by +/-50 %:

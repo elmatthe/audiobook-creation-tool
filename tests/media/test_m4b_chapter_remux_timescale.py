@@ -43,13 +43,13 @@ from subprocess import CompletedProcess
 import pytest
 
 from act.media.ffmpeg import utils as ffmpeg_utils
-from act.media import metadata
+from act.media.m4b import chapter_titles as m4b_chapter_titles
 from act.runtime.process import subprocess_utils
 
 from test_m4b_metadata_workflow import _ff, require_ffmpeg
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-METADATA_MODULE = REPO_ROOT / "src" / "act" / "media" / "metadata.py"
+TITLES_MODULE = REPO_ROOT / "src" / "act" / "media" / "m4b" / "chapter_titles.py"
 
 #: The reproduced shape: a short opening, a chapter well past the ~487 s limit,
 #: a short closing. Seconds.
@@ -147,7 +147,7 @@ def assert_boundaries(found, expected, tolerance=0.01):
 
 
 def test_the_fixture_is_the_real_shape_and_the_reader_sees_all_of_it(long_book):
-    seen = metadata.read_chapter_structure(long_book)
+    seen = m4b_chapter_titles.read_chapter_structure(long_book)
     assert seen.count == 3
     assert seen.titles == ("Intro", "Chapter 1", "Outro")
     assert_boundaries(seen.boundaries, structure_of(LONG_CHAPTERS))
@@ -163,12 +163,12 @@ def test_the_reader_reports_no_track_for_a_file_without_a_chapter_track(tmp_path
     require_ffmpeg()
     plain = tmp_path / "plain.m4a"
     _ff("-t", "1", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-c:a", "aac", str(plain))
-    seen = metadata.read_chapter_structure(plain)
+    seen = m4b_chapter_titles.read_chapter_structure(plain)
     assert seen.count == 0 and seen.titles == () and seen.track_samples is None
 
 
 def test_the_reader_is_a_frozen_value():
-    seen = metadata.ChapterStructure(boundaries=((0.0, 1.0),), titles=("A",), track_samples=1)
+    seen = m4b_chapter_titles.ChapterStructure(boundaries=((0.0, 1.0),), titles=("A",), track_samples=1)
     with pytest.raises(Exception):
         seen.titles = ("B",)  # type: ignore[misc]
     assert seen.count == 1
@@ -183,9 +183,9 @@ def test_retitling_long_chapters_beside_a_cover_keeps_every_chapter(long_book, t
     copy = tmp_path / "book.m4b"
     shutil.copy2(long_book, copy)
     before_audio = audio_md5(copy)
-    metadata.apply_chapter_titles(copy, ["Opening", "", "Closing"])
-    assert metadata.read_chapter_titles(copy) == ["Opening", "Chapter 1", "Closing"]
-    seen = metadata.read_chapter_structure(copy)
+    m4b_chapter_titles.apply_chapter_titles(copy, ["Opening", "", "Closing"])
+    assert m4b_chapter_titles.read_chapter_titles(copy) == ["Opening", "Chapter 1", "Closing"]
+    seen = m4b_chapter_titles.read_chapter_structure(copy)
     assert seen.count == 3 and seen.track_samples == 3
     assert_boundaries(seen.boundaries, structure_of(LONG_CHAPTERS))
     assert audio_md5(copy) == before_audio, "-c copy: the audio stream is byte-equal"
@@ -200,8 +200,8 @@ def test_retitling_a_leading_short_chapter_keeps_the_text_track_complete(leading
     long chapter had been dropped — the sample count is what proves it now."""
     copy = tmp_path / "leading.m4b"
     shutil.copy2(leading_short_book, copy)
-    metadata.apply_chapter_titles(copy, ["Opening", ""])
-    seen = metadata.read_chapter_structure(copy)
+    m4b_chapter_titles.apply_chapter_titles(copy, ["Opening", ""])
+    seen = m4b_chapter_titles.read_chapter_structure(copy)
     assert seen.titles == ("Opening", "Chapter 1")
     assert seen.track_samples == 2
     assert_boundaries(seen.boundaries, structure_of(LEADING_SHORT_CHAPTERS))
@@ -215,14 +215,14 @@ def test_the_pathological_timescale_reproduces_the_displacement(long_book, leadi
     displaced = tmp_path / "displaced.m4b"
     shutil.copy2(long_book, displaced)
     legacy_remux(displaced)
-    seen = metadata.read_chapter_structure(displaced)
+    seen = m4b_chapter_titles.read_chapter_structure(displaced)
     assert seen.track_samples == 2, "the 600 s chapter is gone from the text track"
     assert seen.titles == ("Intro", "Outro", "Outro"), "the survivors landed on ids 0 and 1"
 
     hidden = tmp_path / "hidden.m4b"
     shutil.copy2(leading_short_book, hidden)
     legacy_remux(hidden)
-    seen = metadata.read_chapter_structure(hidden)
+    seen = m4b_chapter_titles.read_chapter_structure(hidden)
     assert seen.titles == ("Intro", "Chapter 1"), "titles alone look untouched…"
     assert seen.track_samples == 1, "…while the text track holds one sample"
 
@@ -233,7 +233,7 @@ def test_the_pathological_timescale_reproduces_the_displacement(long_book, leadi
 
 
 def _remux_argv_literal() -> list[str]:
-    tree = ast.parse(METADATA_MODULE.read_text(encoding="utf-8"))
+    tree = ast.parse(TITLES_MODULE.read_text(encoding="utf-8"))
     fn = next(node for node in ast.walk(tree)
               if isinstance(node, ast.FunctionDef) and node.name == "apply_chapter_titles")
     for node in ast.walk(fn):
@@ -247,13 +247,13 @@ def _remux_argv_literal() -> list[str]:
 
 def test_the_remux_pins_the_movie_timescale_and_stays_stream_copy():
     tokens = _remux_argv_literal()
-    assert metadata.CHAPTER_REMUX_MOVIE_TIMESCALE == "1000"
+    assert m4b_chapter_titles.CHAPTER_REMUX_MOVIE_TIMESCALE == "1000"
     at = tokens.index("-movie_timescale")
     assert tokens[at + 1] == "CHAPTER_REMUX_MOVIE_TIMESCALE"
     assert tokens[tokens.index("-c") + 1] == "copy"
     assert tokens[tokens.index("-map_chapters") + 1] == "1"
     assert "-loglevel" in tokens and tokens[tokens.index("-loglevel") + 1] == "error"
-    source = inspect.getsource(metadata.apply_chapter_titles)
+    source = inspect.getsource(m4b_chapter_titles.apply_chapter_titles)
     assert "_run_chapter_remux_step(" in source
     assert "sp.run(" not in source, "every ffmpeg step goes through the guarded runner"
 
@@ -277,13 +277,13 @@ def test_an_ffmpeg_error_with_exit_status_zero_refuses_the_remux(long_book, tmp_
             b"[ipod @ 0x1] Application provided duration: 2646000000 in stream 2 is invalid\n"))
 
     monkeypatch.setattr(subprocess_utils, "run_supervised", run_supervised)
-    with pytest.raises(metadata.ChapterRemuxError) as caught:
-        metadata.apply_chapter_titles(copy, ["Opening", "", ""])
+    with pytest.raises(m4b_chapter_titles.ChapterRemuxError) as caught:
+        m4b_chapter_titles.apply_chapter_titles(copy, ["Opening", "", ""])
     assert "Application provided duration" in str(caught.value)
     assert sha(copy) == before, "the copy is untouched"
     assert not list(tmp_path.glob("*.retitle.tmp*")), "no half-written sibling survives"
     assert any("-map_chapters" in c for c in calls)
-    assert issubclass(metadata.ChapterRemuxError, RuntimeError)
+    assert issubclass(m4b_chapter_titles.ChapterRemuxError, RuntimeError)
 
 
 def test_a_non_zero_exit_still_raises_the_called_process_error(long_book, tmp_path,
@@ -301,7 +301,7 @@ def test_a_non_zero_exit_still_raises_the_called_process_error(long_book, tmp_pa
 
     monkeypatch.setattr(subprocess_utils, "run_supervised", run_supervised)
     with pytest.raises(subprocess.CalledProcessError) as caught:
-        metadata.apply_chapter_titles(copy, ["Opening", "", ""])
+        m4b_chapter_titles.apply_chapter_titles(copy, ["Opening", "", ""])
     assert caught.value.returncode == 1 and caught.value.stderr == b"boom"
     assert "-map_chapters" in caught.value.cmd
     assert sha(copy) == sha(long_book)

@@ -37,9 +37,11 @@ from act.core import output_paths
 from act.core import job_reporting, jobs as jc
 from act.runtime.process import subprocess_utils as sp
 
-from act.media.m4b import commands as m4b_commands, continuous as m4b_continuous, execution as m4b_execution
+from act.media.m4b import commands as m4b_commands, continuous as m4b_continuous
+from act.features.m4b_converter import processing as m4b_processing
 from act.features.m4b_converter import panel as m4b_converter
-from act.features.m4b_converter.metadata import AttachedPicture, MetadataMode, SourceTags
+from act.features.m4b_converter.metadata import MetadataMode
+from act.media.m4b.source import AttachedPicture, SourceTags
 from act.features.m4b_converter.plan import ConversionMode, PlanOptions, assemble_plan
 from act.media.m4b.continuous import (
     AAC_FRAME_SAMPLES,
@@ -53,7 +55,8 @@ from act.media.m4b.continuous import (
     qualify,
     static_refusal,
 )
-from act.media.m4b.execution import ProcessResult, SegmentWork, convert_segment, run_argv_streaming
+from act.media.m4b.execution import ProcessResult, run_argv_streaming
+from act.features.m4b_converter.processing import SegmentWork, convert_segment
 from act.media.m4b.naming import segment_filename
 from act.media.m4b.probe import AudioStreamFacts, SourceReport
 
@@ -622,7 +625,7 @@ def fragment_work(tmp_path, **kwargs) -> SegmentWork:
 
 def test_a_continuous_fragment_encodes_the_pipe_and_keeps_the_separate_cover_pass(tmp_path):
     work = fragment_work(tmp_path)
-    passes = m4b_execution._passes(work, ffmpeg="ff", staged_final=tmp_path / "final.mp3",
+    passes = m4b_processing._passes(work, ffmpeg="ff", staged_final=tmp_path / "final.mp3",
                                    staged_audio=tmp_path / "audio.mp3")
     assert len(passes) == 2
     audio, attach = passes
@@ -632,7 +635,7 @@ def test_a_continuous_fragment_encodes_the_pipe_and_keeps_the_separate_cover_pas
     assert attach == tuple(m4b_commands.attach_artwork_argv(
         ffmpeg="ff", audio=tmp_path / "audio.mp3", artwork_source=work.source, artwork_stream=1,
         destination=str(tmp_path / "final.mp3"), output_args=["-id3v2_version", "3"]))
-    seek = m4b_execution._passes(fragment_work(tmp_path, continuous_decode=False), ffmpeg="ff",
+    seek = m4b_processing._passes(fragment_work(tmp_path, continuous_decode=False), ffmpeg="ff",
                                  staged_final=tmp_path / "final.mp3", staged_audio=tmp_path / "audio.mp3")
     assert seek[1] == attach, "the cover pass is the seeking route's, unchanged"
     assert seek[0].index("-i") < seek[0].index("-ss"), "the seeking route keeps its output-side seek"
@@ -641,7 +644,7 @@ def test_a_continuous_fragment_encodes_the_pipe_and_keeps_the_separate_cover_pas
 def test_a_continuous_fragment_without_a_kept_cover_runs_one_pass(tmp_path):
     for work in (fragment_work(tmp_path, picture=None),
                  fragment_work(tmp_path, metadata_mode=MetadataMode.STRIP, tags={})):
-        passes = m4b_execution._passes(work, ffmpeg="ff", staged_final=tmp_path / "final.mp3", staged_audio=None)
+        passes = m4b_processing._passes(work, ffmpeg="ff", staged_final=tmp_path / "final.mp3", staged_audio=None)
         assert len(passes) == 1 and passes[0][-1].endswith("final.mp3") and "pipe:0" in passes[0]
 
 

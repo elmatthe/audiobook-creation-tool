@@ -37,19 +37,14 @@ from __future__ import annotations
 import json
 import struct
 from dataclasses import dataclass, field, replace
-from pathlib import Path
 from typing import Any, Callable
 
+from act.core.cancellation import ConversionCancelled
 from act.media.ffmpeg import utils as ffmpeg_utils
 from act.runtime.process import subprocess_utils as sp
 
 from act.media.m4b.chapters import ChapterProbe, ProbeStatus, SourceChapter, plan_timeline, validate_chapters
-from act.features.m4b_converter.metadata import (
-    ArtworkSelectionError,
-    AttachedPicture,
-    SourceTags,
-    select_attached_picture,
-)
+from act.media.m4b.source import ArtworkSelectionError, AttachedPicture, SourceTags, select_attached_picture
 
 #: The one ffprobe question. ``-show_chapters`` is what the legacy audio-stream
 #: probe never asked for, and the reason this module exists.
@@ -77,7 +72,7 @@ class ArtworkProblem:
 
     A live exception is not something a frozen plan may hold, and it is not
     something that should cross a thread boundary. The two strings
-    :class:`~act.features.m4b_converter.metadata.ArtworkSelectionError` already writes -- one
+    :class:`~act.media.m4b.source.ArtworkSelectionError` already writes -- one
     for a person, one for the Details pane -- are copied out here instead.
     """
 
@@ -167,7 +162,7 @@ def _tags_from(format_block: dict) -> SourceTags:
     """The approved subset of the source's own metadata, and nothing else.
 
     Keys are matched case-insensitively because containers disagree about case,
-    and an atom outside :data:`~act.features.m4b_converter.metadata.BOOK_FIELDS` is simply not
+    and an atom outside :data:`~act.media.m4b.source.BOOK_FIELDS` is simply not
     representable here -- which is what stops an unknown freeform atom reaching
     an output by accident.
     """
@@ -307,20 +302,24 @@ def probe_source(path, *, runner: Callable[[list[str]], str | bytes] | None = No
 
     ``json.loads`` accepts bytes and decodes JSON's own way (UTF-8/16/32), so
     the payload is read as the JSON it is rather than as text in whatever code
-    page the user happens to run. ``act.media.metadata.read_chapter_titles``
+    page the user happens to run. ``chapter_titles.read_chapter_titles``
     already did exactly this. Output that is genuinely not valid JSON -- or not
     valid UTF-8 -- still fails closed below, unrepaired: no ``errors=`` mode is
     used anywhere here, because silently substituting characters in a chapter
     title is a corruption, not a recovery.
 
-    Never raises. Every failure route -- the process, the payload, the duration,
-    the audio stream -- produces its own :class:`~act.media.m4b.chapters.
-    ProbeStatus`, because a caller that cannot tell them apart cannot report
-    truthfully on what went wrong.
+    Every failure route -- the process, the payload, the duration, the audio
+    stream -- produces its own :class:`~act.media.m4b.chapters.ProbeStatus`,
+    because a caller that cannot tell them apart cannot report truthfully on what
+    went wrong. Only the run's own Cancel is raised (``ConversionCancelled``): on
+    macOS it stops the read, and a read somebody stopped is not an unreadable
+    book, which is what it was reported as until v0.9.0 P05-E.
     """
     argv = [ffmpeg_utils.ffprobe_cmd(), *_ARGS, str(path)]
     try:
         raw = runner(argv) if runner is not None else sp.check_output(argv)
+    except ConversionCancelled:
+        raise
     except Exception as exc:
         return _failed(f"{type(exc).__name__}: {exc}")
 
@@ -394,17 +393,3 @@ def probe_source(path, *, runner: Callable[[list[str]], str | bytes] | None = No
         stream=_stream_facts(streams, audio),
     )
     return _recover_chapters(path, report, streams)
-
-
-def probe_sources(paths, *, runner=None, checkpoint=None):
-    """Probe each source in order, yielding ``(path, SourceReport)``.
-
-    *checkpoint* is called **between** sources and may raise to abandon the run.
-    It is deliberately not called during a probe: an ffprobe process is
-    indivisible at this phase, exactly as an ffmpeg encode is, and pretending
-    otherwise is the one thing the run controls must never do.
-    """
-    for entry in paths:
-        if checkpoint is not None:
-            checkpoint()
-        yield Path(entry), probe_source(entry, runner=runner)

@@ -20,11 +20,13 @@ from pathlib import Path
 
 import pytest
 
-from act.media import metadata
+from act.media.m4b import tags as m4b_tags
+from act.media.m4b import chapter_titles as m4b_chapter_titles
 from act.core.book_workspace import BookDisposition, WorkspaceRunResult, remove_book
 from act.core.importing.importing import IdFactory
 from act.core.job_reporting import JobEventKind
 from act.core.jobs import JobController, JobState
+from act.runtime.process import subprocess_utils as sp
 
 from act.features.m4b_metadata import batch
 from act.features.m4b_metadata import plan as mp
@@ -83,14 +85,14 @@ def make_run(made: mp.RunPlan, **kwargs) -> tuple[EditorRun, Events]:
 
 def break_tags_of(monkeypatch, entry: mp.BookPlan) -> None:
     """Make exactly one Book's tag write fail, through the shared writer seam."""
-    real = metadata.write_m4b_tags
+    real = m4b_tags.write_m4b_tags
 
     def broken(path, tags, total=None):
         if Path(path) == entry.staged:
             raise RuntimeError("tag write refused")
         return real(path, tags, total=total)
 
-    monkeypatch.setattr(metadata, "write_m4b_tags", broken)
+    monkeypatch.setattr(m4b_tags, "write_m4b_tags", broken)
 
 
 def dispositions(result: WorkspaceRunResult) -> list[BookDisposition]:
@@ -98,7 +100,7 @@ def dispositions(result: WorkspaceRunResult) -> list[BookDisposition]:
 
 
 def series_part(path: Path) -> str:
-    return str(metadata.read_m4b_tags(path).get("series_part", "") or "")
+    return str(m4b_tags.read_m4b_tags(path).get("series_part", "") or "")
 
 
 def source_hashes(made: mp.RunPlan) -> dict[str, str]:
@@ -130,7 +132,7 @@ def test_all_books_succeed_in_frozen_order_under_one_controller(container, sourc
     assert result.state is JobState.SUCCEEDED
     assert dispositions(result) == [BookDisposition.SUCCEEDED] * 3
     assert [entry.published.is_file() for entry in made.books] == [True, True, True]
-    assert all(metadata.read_m4b_tags(e.published)["genre"] == "Shared G" for e in made.books)
+    assert all(m4b_tags.read_m4b_tags(e.published)["genre"] == "Shared G" for e in made.books)
     assert run.result is result and run.active is None
     assert attempt.controller.state is JobState.SUCCEEDED
     assert {e.run_id for e in events.seen} == {attempt.run_id}
@@ -243,7 +245,7 @@ def test_auto_number_gives_consecutive_parts_to_successes_only(container, source
     assert series_part(made.books[0].published) == "5"
     assert series_part(made.books[2].published) == "6", "the failure consumed no number"
     assert run.numbers.consumed == 2 and run.numbers.next_number == 7
-    tags = metadata.read_m4b_tags(made.books[2].published)
+    tags = m4b_tags.read_m4b_tags(made.books[2].published)
     assert tags["series"] == "Saga", "the source Series Name stays beside the new part"
     assert [r.part for r in run.attempts[0].records] == [5, None, 6]
 
@@ -255,10 +257,10 @@ def test_clear_all_with_auto_number_numbers_the_cleared_copy(container, sources,
     result = run.start().run()
     assert result.state is JobState.SUCCEEDED
     for expected, entry in zip(("1", "2", "3"), made.books):
-        tags = metadata.read_m4b_tags(entry.published)
+        tags = m4b_tags.read_m4b_tags(entry.published)
         assert series_part(entry.published) == expected
         assert not tags.get("title") and not tags.get("series")
-        assert metadata.read_chapter_titles(entry.published) == ["Opening", "Closing"]
+        assert m4b_chapter_titles.read_chapter_titles(entry.published) == ["Opening", "Closing"]
 
 
 def test_remove_series_numbering_never_creates_the_allocator(container, sources, reserve):
@@ -271,7 +273,7 @@ def test_remove_series_numbering_never_creates_the_allocator(container, sources,
     result = run.start().run()
     assert result.state is JobState.SUCCEEDED
     for entry in made.books:
-        tags = metadata.read_m4b_tags(entry.published)
+        tags = m4b_tags.read_m4b_tags(entry.published)
         assert not tags.get("series_part") and tags["series"] == "Saga"
 
 
@@ -416,7 +418,7 @@ def test_retry_uses_the_original_frozen_plan_whatever_changed_since(container, s
     assert retry.books[0] is b, "the same frozen BookPlan object"
     result = retry.run()
     assert result.state is JobState.SUCCEEDED
-    tags = metadata.read_m4b_tags(b.published)
+    tags = m4b_tags.read_m4b_tags(b.published)
     assert tags["title"] == "B" and tags["genre"] == "Shared G" and tags["series"] == "Saga"
     assert tags["series_part"] == "3"
 
@@ -484,6 +486,37 @@ def test_cancel_stops_at_the_next_checkpoint_and_leaves_the_rest_not_attempted(
     assert result.not_attempted_count == 2
 
 
+@pytest.mark.parametrize("numbered, read", [(False, 1), (False, 2), (False, 3), (True, 4), (True, 5), (True, 6)])
+def test_a_cancel_that_stops_the_read_back_is_a_cancel_never_a_failed_book(
+        container, sources, reserve, monkeypatch, numbered, read):
+    """v0.9.0 P05-E: each ffprobe read of the last Book's check in turn (after the action, and again after its number). On
+    macOS those reads are children the run's Cancel stops; the Book read "has no readable audio stream" and was offered to
+    Retry Failed, and a run whose last Book it was ended completed with failures."""
+    made, _, _ = three_books(container, sources, reserve, auto_number=numbered)
+    before, last = source_hashes(made), made.books[2]
+    run, events = make_run(made)
+    attempt = run.start()
+    real, seen = sp.check_output, []
+
+    def check_output(cmd, **kwargs):
+        if str(cmd[-1]) in (str(last.staged), str(last.source)):
+            seen.append(cmd)
+            if len(seen) == read:
+                run.cancel()
+                return sp.run_supervised(cmd).stdout  # as macOS runs it: the Cancel stops it and is raised
+        return real(cmd, **kwargs)
+
+    monkeypatch.setattr(sp, "check_output", check_output)
+    result = attempt.run()
+    assert len(seen) == read, "the read that was to be stopped was reached, and nothing read after it"
+    assert result.state is JobState.CANCELLED and attempt.controller.state is JobState.CANCELLED
+    assert dispositions(result) == [BookDisposition.SUCCEEDED] * 2 + [BookDisposition.NOT_ATTEMPTED]
+    assert not events.of(JobEventKind.FAILURE) and not result.can_retry_failed
+    assert not last.published.exists() and not last.staging_dir.exists()
+    assert run.numbers is None or run.numbers.consumed == 2, "a cancelled Book commits no Series Part"
+    assert source_hashes(made) == before
+
+
 def test_cancel_mid_book_publishes_no_partial_work(container, sources, reserve):
     made, _, _ = three_books(container, sources, reserve)
     before = source_hashes(made)
@@ -532,7 +565,7 @@ def test_the_runner_composes_the_shared_framework_and_defines_none_of_it():
                    "act.features.m4b_metadata.workflow", "m4b.m4b_numbering"):
         assert banned not in modules, banned
     for required in ("act.core.jobs", "act.core.book_workspace", "act.core.numbering",
-                     "act.media.metadata", "act.features.m4b_metadata.plan",
+                     "act.media.m4b.tags", "act.features.m4b_metadata.plan",
                      "act.features.m4b_metadata.processing"):
         assert required in modules, required
     # Since v0.7.2 Phase 6D (ACT72-033) the runner opens the attempt's Cancel scope for the remux's FFmpeg steps,

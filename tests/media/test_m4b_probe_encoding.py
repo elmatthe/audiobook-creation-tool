@@ -25,7 +25,7 @@ text comes back **exactly**, and never merely that no exception was raised.
 
 **The fix.** ``check_output`` is asked for bytes, and the bytes go to
 ``json.loads``, which decodes JSON's own way (UTF-8/16/32, per RFC 4627) with no
-reference to the host locale. ``act.media.metadata.read_chapter_titles`` has always
+reference to the host locale. ``act.media.m4b.chapter_titles.read_chapter_titles`` has always
 done exactly this; the Converter's probe was the one that did not.
 
 Nothing here needs the private book. The unit payloads carry the real failing

@@ -47,7 +47,7 @@ import ast
 from pathlib import Path
 
 import pytest
-from source_probe import pre_move_id
+from source_probe import node_id, pre_move_id
 
 # Imported outright rather than through ``importorskip``: Plan 5 is fail-loud.
 import tkinter as tk
@@ -56,6 +56,7 @@ from act.core import job_reporting, jobs as jc
 from act.core.importing.import_coordination import OutcomeStatus
 
 from act.features.m4b_converter import panel as m4b_converter
+from act.media.m4b.execution import ProcessResult
 
 from test_import_coordination import RecordingThreads  # noqa: E402
 from test_importing import make_config  # noqa: E402
@@ -681,8 +682,7 @@ def test_duplicate_occurrences_stay_distinct_in_the_settled_result(
 
     def outcome(joined):
         if any(Path(part).name.startswith(second_output) for part in joined):
-            return m4b_converter.m4b_execution.ProcessResult(
-                1, detail="ffmpeg said no")
+            return ProcessResult(1, detail="ffmpeg said no")
         return None
 
     run_env["outcome"] = outcome
@@ -776,7 +776,8 @@ def test_the_converter_local_modules_that_adopted_are_exactly_these():
 @pytest.mark.parametrize("relative", [
     "act/media/m4b/execution.py", "act/core/numbering.py", "act/media/m4b/probe.py",
     "act/media/m4b/commands.py", "act/features/m4b_converter/metadata.py", "act/media/m4b/chapters.py",
-], ids=pre_move_id)
+    "act/media/m4b/source.py", "act/features/m4b_converter/processing.py",  # v0.9.0 P05-E, out of two of the above
+], ids=node_id)
 def test_the_pure_converter_modules_import_nothing_shared_and_no_tk(relative):
     """The pure layer stays pure: no Tk, no job control, no importer.
 

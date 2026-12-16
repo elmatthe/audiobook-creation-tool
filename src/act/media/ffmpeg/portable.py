@@ -38,10 +38,7 @@ import zipfile
 from pathlib import Path
 from typing import Callable, Optional
 
-try:  # normal application import, as ``act.media.ffmpeg.portable``
-    from act.media.ffmpeg import health as ffmpeg_health
-except ImportError:  # pragma: no cover - bootstrap imports this file directly
-    import ffmpeg_health  # type: ignore[no-redef]
+from act.media.ffmpeg import health as ffmpeg_health, macho
 
 # --- Path resolution -------------------------------------------------------
 # From the one path authority, ``act.core.paths`` (standard library only, so it works before the venv exists; v0.9.0
@@ -131,14 +128,6 @@ def final_bin_dir() -> Path:
 # --------------------------------------------------------------------------- #
 #  Download
 # --------------------------------------------------------------------------- #
-def _sha256_of(path: Path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(_CHUNK), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def verified_archive_available() -> bool:
     """True when a previously downloaded archive still hashes to the pin.
 
@@ -146,12 +135,7 @@ def verified_archive_available() -> bool:
     whole point of the digest is that only the bytes decide.
     """
     archive = archive_path()
-    if not archive.is_file():
-        return False
-    try:
-        return _sha256_of(archive) == PORTABLE_FFMPEG_SHA256
-    except OSError:
-        return False
+    return archive.is_file() and ffmpeg_health.sha256_of(archive) == PORTABLE_FFMPEG_SHA256
 
 
 def download_archive(log=None, *, opener: Optional[Callable] = None) -> Optional[Path]:
@@ -595,7 +579,7 @@ def _mac_download(build: MacBuild, file: MacFile, log, opener) -> Optional[Path]
     target = _mac_zip_path(build, file)
     if target.is_file():
         try:
-            if target.stat().st_size == file.zip_size and _sha256_of(target) == file.zip_sha256:
+            if target.stat().st_size == file.zip_size and ffmpeg_health.sha256_of(target) == file.zip_sha256:
                 log.line(f"  Reusing the verified {file.zip_name} already in staging.")
                 return target
         except OSError:
@@ -668,7 +652,7 @@ def _mac_extract(archive: Path, file: MacFile, destination: Path, log) -> bool:
     except (zipfile.BadZipFile, OSError, RuntimeError) as exc:
         log.line(f"  ERROR extracting {archive.name}: {exc}")
         return False
-    if out.stat().st_size != file.binary_size or _sha256_of(out) != file.binary_sha256:
+    if out.stat().st_size != file.binary_size or ffmpeg_health.sha256_of(out) != file.binary_sha256:
         log.line(f"  ERROR: the extracted {file.member} is not the recorded program.")
         return False
     return True
@@ -696,15 +680,9 @@ def _codesign_identity(binary: Path, owner) -> tuple[bool, str, str, str]:
 
 def verify_macos_build(build: MacBuild, bin_dir: Path, log=None, *, owner=None, runner=None) -> Optional[str]:
     """Proofs 4-7 on an extracted build in ``bin_dir``. None when every proof passes, else why not."""
-    try:
-        from act.media.ffmpeg import macho
-    except ImportError:  # pragma: no cover - bootstrap imports this file directly
-        import macho  # type: ignore[no-redef]
     if owner is None:
-        try:
-            from act.runtime.process import ownership as child_ownership
-        except ImportError:  # pragma: no cover
-            import act.runtime.process.ownership as child_ownership  # type: ignore[no-redef]
+        from act.runtime.process import ownership as child_ownership
+
         owner = child_ownership.owner()
     log = log or _NullLog()
     for file in build.files:

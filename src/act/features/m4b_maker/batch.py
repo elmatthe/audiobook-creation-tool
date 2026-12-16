@@ -74,7 +74,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ContextManager
 
-from act.media import metadata
+from act.media.m4b import tags as m4b_tags
 from act.core import output_paths
 from act.runtime.process import subprocess_utils as sp
 from act.core.book_workspace import WorkspaceRunResult, retry_failed_books
@@ -355,7 +355,7 @@ class Attempt:
                 tags = {"series_part": str(tentative.number)}
                 if book.series.strip():
                     tags["series"] = book.series
-                metadata.write_m4b_tags(book.staged, tags)
+                m4b_tags.write_m4b_tags(book.staged, tags)
                 proc.validate_staged_m4b(book, book.staged)
             except ConversionCancelled:
                 # Not a numbering failure and not retryable: as at the checkpoint below. Nothing was committed.

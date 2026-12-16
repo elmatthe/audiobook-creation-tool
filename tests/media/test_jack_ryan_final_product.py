@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from act.media import metadata
+from act.media.m4b import tags as m4b_tags
+from act.media.m4b import chapter_titles as m4b_chapter_titles
 
 _FIXTURE_ENV = "JACK_RYAN_M4B_FOLDER"  # point at the Jack Ryan test folder
 _folder = os.environ.get(_FIXTURE_ENV)
@@ -43,14 +44,14 @@ def test_folder_has_m4bs():
 
 @pytest.mark.parametrize("path", _m4bs(), ids=lambda p: p.name)
 def test_finished_product_invariants(path):
-    tags = metadata.read_m4b_tags(path)
+    tags = m4b_tags.read_m4b_tags(path)
     # 1. Core tags present (built by MP3 Tool / M4B Maker).
     assert tags.get("title"), f"{path.name}: missing Title"
     assert tags.get("artist"), f"{path.name}: missing Author/Artist"
     # 2. Cover art embedded (Cover Resizer step).
     assert tags.get("has_cover"), f"{path.name}: no embedded cover"
     # 3. Chapters present and titled (M4B Maker).
-    titles = metadata.read_chapter_titles(path)
+    titles = m4b_chapter_titles.read_chapter_titles(path)
     assert titles, f"{path.name}: no chapters"
     # 4. If a series part is present it must be a clean integer, and any
     #    written series must be ABS-readable (real name, not album-implied).
@@ -64,7 +65,7 @@ def test_finished_product_invariants(path):
 def test_series_is_consistent_across_the_set():
     # All Jack Ryan books should agree on one series name (or none should set it).
     names = {
-        (metadata.read_m4b_tags(p).get("series") or "").strip()
+        (m4b_tags.read_m4b_tags(p).get("series") or "").strip()
         for p in _m4bs()
     }
     names.discard("")

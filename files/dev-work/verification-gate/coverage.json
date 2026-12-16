@@ -3863,6 +3863,13 @@
             "_stop",
             "_tail"
           ]
+        },
+        {
+          "path": "src/act/media/artwork/m4b.py",
+          "symbols": [
+            "load_cover",
+            "embed_cover"
+          ]
         }
       ],
       "contracts": [
@@ -3871,7 +3878,8 @@
         "epub2tts-edge <file> publishes through the same contract as the app and can also make an M4B with chapters and a cover; a failed FFmpeg step raises (exit status 1).",
         "Ctrl+C during either FFmpeg step of --format m4b (the concat into FLAC-in-MP4, the AAC encode with the chapters) stops that step's own FFmpeg within a fraction of a second, through its own process handle (terminate, then kill after a 2 s grace; any other FFmpeg, even one this process started, is untouched), starts no further step and publishes nothing; a Ctrl+C between or after the steps publishes nothing either; further presses while the step is being stopped cannot cut the stopping short; the command line prints one line and exits 130",
         "Each of those two steps has a deadline: the book's playing time, read from its parts' headers, plus ten minutes. A step still running then is stopped and reaped the same way, nothing is published and the command line exits 124; a longer book's steps get a longer deadline, so a working step is never cut short",
-        "However a run ends early (Ctrl+C, the deadline, a failed step), what the output folder already held, a file under the run's own name with --overwrite included, and the sources are unchanged, and the run's work folder (the .m4a and any half-written .m4b) is removed"
+        "However a run ends early (Ctrl+C, the deadline, a failed step), what the output folder already held, a file under the run's own name with --overwrite included, and the sources are unchanged, and the run's work folder (the .m4a and any half-written .m4b) is removed",
+        "The cover of an epub2tts-edge M4B goes through the application's one M4B cover writer, so it is labelled with the format it is in; a picture that cannot be used leaves the narration without a cover and the reason is printed (v0.9.0 P05-E)."
       ],
       "selection": [
         "tests/features/tts/test_batch_convert_folders.py",
@@ -4017,6 +4025,22 @@
           {
             "kind": "behavior",
             "test": "tests/features/tts/test_edge_cli_m4b_interrupt.py::test_each_m4b_step_runs_supervised_with_its_deadline_inside_the_ctrl_c_scope"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/tts/test_edge_make_m4b_chapters.py::test_a_cover_is_labelled_with_the_format_it_is_in[png]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/tts/test_edge_make_m4b_chapters.py::test_a_cover_is_labelled_with_the_format_it_is_in[jpeg]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/tts/test_edge_make_m4b_chapters.py::test_a_cover_that_cannot_be_used_leaves_the_narration_as_it_was[missing]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/tts/test_edge_make_m4b_chapters.py::test_a_cover_that_cannot_be_used_leaves_the_narration_as_it_was[unusable]"
           }
         ]
       },
@@ -8732,6 +8756,12 @@
         {
           "path": "src/act/media/artwork/mp3.py",
           "symbols": [
+            "apply_artwork"
+          ]
+        },
+        {
+          "path": "src/act/media/artwork/images.py",
+          "symbols": [
             "ArtworkError",
             "Artwork",
             "artwork_filetypes",
@@ -8742,7 +8772,6 @@
             "_format_for",
             "_mime_of",
             "artwork_for",
-            "apply_artwork",
             "preview_image"
           ]
         },
@@ -11010,7 +11039,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/execution.py",
+          "path": "src/act/features/m4b_converter/processing.py",
           "symbols": [
             "_passes"
           ]
@@ -11117,7 +11146,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/execution.py",
+          "path": "src/act/features/m4b_converter/processing.py",
           "symbols": [
             "_passes",
             "prune_empty_folders"
@@ -11395,7 +11424,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/execution.py",
+          "path": "src/act/features/m4b_converter/processing.py",
           "symbols": [
             "SegmentWork",
             "_output_args",
@@ -11800,11 +11829,16 @@
           "path": "src/act/features/m4b_converter/metadata.py",
           "symbols": [
             "MetadataMode",
-            "SourceTags",
             "_clean_overrides",
             "whole_book_tags",
             "segment_tags",
             "metadata_args"
+          ]
+        },
+        {
+          "path": "src/act/media/m4b/source.py",
+          "symbols": [
+            "SourceTags"
           ]
         },
         {
@@ -11816,7 +11850,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/execution.py",
+          "path": "src/act/features/m4b_converter/processing.py",
           "symbols": [
             "_output_args"
           ]
@@ -11914,7 +11948,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/execution.py",
+          "path": "src/act/features/m4b_converter/processing.py",
           "symbols": [
             "_output_args"
           ]
@@ -11990,14 +12024,19 @@
         {
           "path": "src/act/features/m4b_converter/metadata.py",
           "symbols": [
-            "AttachedPicture",
-            "ArtworkSelectionError",
-            "attached_pictures",
-            "select_attached_picture",
             "wants_artwork",
             "ConversionCommands",
             "whole_book_commands",
             "segment_commands"
+          ]
+        },
+        {
+          "path": "src/act/media/m4b/source.py",
+          "symbols": [
+            "AttachedPicture",
+            "ArtworkSelectionError",
+            "attached_pictures",
+            "select_attached_picture"
           ]
         },
         {
@@ -12008,7 +12047,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/execution.py",
+          "path": "src/act/features/m4b_converter/processing.py",
           "symbols": [
             "needs_artwork_pass",
             "_passes"
@@ -12415,7 +12454,12 @@
         {
           "path": "src/act/media/m4b/execution.py",
           "symbols": [
-            "run_argv_streaming",
+            "run_argv_streaming"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/processing.py",
+          "symbols": [
             "drift_message"
           ]
         },
@@ -12424,6 +12468,19 @@
           "symbols": [
             "M4BConverterUI._run_conversion"
           ]
+        },
+        {
+          "path": "src/act/media/ffmpeg/utils.py",
+          "symbols": [
+            "input_decoder_args",
+            "_decoder_available"
+          ]
+        },
+        {
+          "path": "src/act/media/ffmpeg/health.py",
+          "symbols": [
+            "codec_names"
+          ]
         }
       ],
       "contracts": [
@@ -12431,7 +12488,8 @@
         "An xHE-AAC book FFmpeg cannot decode completely is decoded by Windows Media Foundation when this machine can, once per book, with split chapters cut from the PCM at frozen boundaries and piped to the same encoder.",
         "If no capable decoder exists the book is refused at preflight with no folder or output, and it is not retryable.",
         "A decoder failure fails the output even when FFmpeg exits 0; a length mismatch names xHE-AAC as the cause only when the plan established it.",
-        "The PCM format the encoder is told is the format of the bytes the Windows decoder delivers: the reader decodes its first buffer before it answers, and a format the decoder changes after that is refused, never followed."
+        "The PCM format the encoder is told is the format of the bytes the Windows decoder delivers: the reader decodes its first buffer before it answers, and a format the decoder changes after that is refused, never followed.",
+        "Only an answer FFmpeg gave about its decoders is remembered; a question that failed, or that a Cancel stopped, is asked again, so a cancelled run never leaves the next one refusing an xHE-AAC book this machine can decode (v0.9.0 P05-E)."
       ],
       "selection": [
         "tests/media/test_m4b_winaudio.py",
@@ -12439,7 +12497,8 @@
         "tests/media/test_m4b_execution.py",
         "tests/media/test_m4b_probe_encoding.py",
         "tests/media/test_m4b_continuous.py",
-        "tests/media/test_m4b_winaudio_real.py"
+        "tests/media/test_m4b_winaudio_real.py",
+        "tests/media/test_media_read_cancel.py"
       ],
       "journeys": [],
       "verification": {
@@ -12520,6 +12579,22 @@
           {
             "kind": "behavior",
             "test": "tests/media/test_m4b_winaudio_real.py::test_a_split_book_through_the_real_windows_route_gives_every_chapter_its_own_audio"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/media/test_media_read_cancel.py::test_a_read_the_cancel_stopped_raises_the_cancel[the codec listing]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/media/test_media_read_cancel.py::test_a_read_the_cancel_stopped_raises_the_cancel[the decoder question]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/media/test_media_read_cancel.py::test_a_decoder_question_the_cancel_stopped_is_asked_again_by_the_next_run"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/media/test_media_read_cancel.py::test_an_answer_is_remembered_and_a_failure_is_not"
           }
         ]
       },
@@ -12541,10 +12616,15 @@
           "symbols": [
             "ProcessLaunchError",
             "ProcessResult",
+            "tail_of",
+            "run_argv"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/processing.py",
+          "symbols": [
             "SegmentWork",
             "SegmentOutcome",
-            "tail_of",
-            "run_argv",
             "drift_of",
             "drift_message",
             "convert_segment",
@@ -12665,7 +12745,12 @@
             "_stop",
             "_reap",
             "run_argv",
-            "run_argv_streaming",
+            "run_argv_streaming"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/processing.py",
+          "symbols": [
             "remove_outputs",
             "convert_segment",
             "CommitGate"
@@ -12682,6 +12767,12 @@
           "symbols": [
             "ContinuousDecoder"
           ]
+        },
+        {
+          "path": "src/act/media/m4b/probe.py",
+          "symbols": [
+            "probe_source"
+          ]
         }
       ],
       "contracts": [
@@ -12694,7 +12785,8 @@
         "Cancel and an output's last step have one order (v0.7.2 Phase 9, ACT72-071): Cancel is asked again before and after the finished file is measured, and the commit is authorized in one step under the lock the Cancel latch is taken under. A Cancel that came first publishes nothing and the run settles CANCELLED, on the last book as on any other; an authorization that came first has won, and that one output is published whole and stays.",
         "On macOS a contained encoder and its decoder are stopped together in one stop window; uncontained (Windows) the released cancelled-before-unreaped order of a segment's result is kept (v0.8.x P5-I-R3 remediation 3).",
         "On macOS a contained streaming step's waits after Cancel share one deadline inside C2's 4 s, also when its forced stops are refused (reported, never clean) (v0.8.x P5-I-R3 remediation 6).",
-        "On macOS a contained stop of a cancelled run's child never starts a SIGTERM grace that would end past C2's 4 s from the click; the non-streaming step's reap shares that deadline (v0.8.x P5-I-R3 remediation 7)."
+        "On macOS a contained stop of a cancelled run's child never starts a SIGTERM grace that would end past C2's 4 s from the click; the non-streaming step's reap shares that deadline (v0.8.x P5-I-R3 remediation 7).",
+        "On macOS, where Cancel also stops the short ffprobe and ffmpeg reads, a read it stopped is a Cancel: the book being examined, and an output being measured, are never reported as unreadable or failed, and the run settles CANCELLED (v0.9.0 P05-E)."
       ],
       "selection": [
         "tests/features/m4b_converter/test_m4b_converter_jobs.py",
@@ -12708,7 +12800,8 @@
         "tests/runtime/test_macos_p5i_r3_remediation3.py",
         "tests/runtime/test_macos_p5i_r3_remediation6.py",
         "tests/runtime/test_macos_p5i_r3_remediation7.py",
-        "tests/features/m4b_converter/test_m4b_converter_journey_equivalents.py"
+        "tests/features/m4b_converter/test_m4b_converter_journey_equivalents.py",
+        "tests/media/test_media_read_cancel.py"
       ],
       "journeys": [
         "converter.cancel-during-encode"
@@ -12806,6 +12899,22 @@
           {
             "kind": "behavior",
             "test": "tests/features/m4b_converter/test_m4b_publication_order.py::test_a_cancel_during_a_later_chapters_validation_takes_the_whole_real_book_back"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_m4b_converter_jobs.py::test_a_cancel_that_stops_the_examination_is_a_cancel_never_an_unreadable_book[queue0]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_m4b_converter_jobs.py::test_a_cancel_that_stops_the_examination_is_a_cancel_never_an_unreadable_book[queue1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_m4b_publication_order.py::test_a_validation_read_the_cancel_stopped_is_a_cancelled_segment"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/media/test_media_read_cancel.py::test_a_read_the_cancel_stopped_raises_the_cancel[the source probe]"
           }
         ]
       },
@@ -13150,9 +13259,14 @@
         {
           "path": "src/act/media/m4b/execution.py",
           "symbols": [
-            "convert_segment",
-            "_passes",
             "run_argv_streaming"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/processing.py",
+          "symbols": [
+            "convert_segment",
+            "_passes"
           ]
         },
         {
@@ -15314,7 +15428,8 @@
         "A Book a Cancel stopped part-way reads 'Cancelled' and is counted as stopped by Cancel; Books the run never reached read 'Not attempted'. Both stay NOT_ATTEMPTED in the result (v0.7.2, ACT72-004).",
         "On macOS (v0.8.x P5-I-R3) the run's terminal path asks subprocess_utils.containment_problem (bounded from the Cancel click) first: a contained process of the run not confirmed ended makes the run FAILED, never CANCELLED or finished.",
         "On macOS a contained FFmpeg is executed with exactly the caller's environment, and a stalled file-system call never holds the Cancel latch past 0.5 s (v0.8.x P5-I-R3 remediation 3).",
-        "On macOS a contained launch raises what Popen raises for a missing working folder, reads PATH as Popen does, and gives a #! program the path it was started by (v0.8.x P5-I-R3 remediation 4)."
+        "On macOS a contained launch raises what Popen raises for a missing working folder, reads PATH as Popen does, and gives a #! program the path it was started by (v0.8.x P5-I-R3 remediation 4).",
+        "On macOS a Cancel that stops the chapter read-back of a built Book is a Cancel, never a failed Book (v0.9.0 P05-E)."
       ],
       "selection": [
         "tests/features/m4b_maker/test_m4b_maker_batch.py",
@@ -15422,6 +15537,10 @@
           {
             "kind": "behavior",
             "test": "tests/features/m4b_maker/test_maker_staging_release.py::test_a_book_a_cancel_stopped_part_way_reads_cancelled_and_one_never_reached_not_attempted"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_maker/test_m4b_maker_batch.py::test_a_cancel_that_stops_the_chapter_read_back_is_a_cancel_never_a_failed_book"
           }
         ]
       },
@@ -16462,7 +16581,7 @@
           ]
         },
         {
-          "path": "src/act/media/metadata.py",
+          "path": "src/act/media/m4b/chapter_titles.py",
           "symbols": [
             "_run_chapter_remux_step",
             "apply_chapter_titles"
@@ -17667,14 +17786,16 @@
         {
           "path": "src/act/features/m4b_metadata/processing.py",
           "symbols": [
-            "stage_book"
+            "stage_book",
+            "validate_staged"
           ]
         },
         {
-          "path": "src/act/media/metadata.py",
+          "path": "src/act/media/m4b/chapter_titles.py",
           "symbols": [
             "_run_chapter_remux_step",
-            "apply_chapter_titles"
+            "apply_chapter_titles",
+            "read_chapter_structure"
           ]
         },
         {
@@ -17699,7 +17820,8 @@
         "Originals are never touched",
         "A stopped remux is never a failed or retryable Book: no failure is reported and Retry Failed is not offered; its half-written .retitle.tmp output and its ffmetadata folder are removed",
         "A Book a Cancel stopped part-way reads 'Cancelled' and is counted as stopped by Cancel; Books the run never reached read 'Not attempted'. Both stay NOT_ATTEMPTED in the result (v0.7.2, ACT72-004).",
-        "On macOS (v0.8.x P5-I-R3) the run's terminal path asks subprocess_utils.containment_problem (bounded from the Cancel click) first: a contained process of the run not confirmed ended makes the run FAILED, never CANCELLED or finished."
+        "On macOS (v0.8.x P5-I-R3) the run's terminal path asks subprocess_utils.containment_problem (bounded from the Cancel click) first: a contained process of the run not confirmed ended makes the run FAILED, never CANCELLED or finished.",
+        "On macOS a Cancel that stops a read-back (after staging, of a candidate kept from an earlier attempt, or after its number is written) is a Cancel: the Book is Not attempted, never failed, and Retry Failed is not offered for it (v0.9.0 P05-E)."
       ],
       "selection": [
         "tests/features/m4b_metadata/test_m4b_metadata_batch.py",
@@ -17709,7 +17831,8 @@
         "tests/features/m4b_metadata/test_metadata_remux_cancel.py",
         "tests/runtime/test_macos_p5i_r3_settlement.py",
         "tests/core/test_ffmpeg_cancel.py",
-        "tests/runtime/test_macos_p5i_r3_remediation.py"
+        "tests/runtime/test_macos_p5i_r3_remediation.py",
+        "tests/media/test_media_read_cancel.py"
       ],
       "journeys": [],
       "verification": {
@@ -17773,6 +17896,34 @@
           {
             "kind": "behavior",
             "test": "tests/features/m4b_metadata/test_metadata_staging_release.py::test_a_book_a_cancel_stopped_part_way_reads_cancelled_and_one_never_reached_not_attempted"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_metadata/test_m4b_metadata_batch.py::test_a_cancel_that_stops_the_read_back_is_a_cancel_never_a_failed_book[False-1]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_metadata/test_m4b_metadata_batch.py::test_a_cancel_that_stops_the_read_back_is_a_cancel_never_a_failed_book[False-2]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_metadata/test_m4b_metadata_batch.py::test_a_cancel_that_stops_the_read_back_is_a_cancel_never_a_failed_book[False-3]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_metadata/test_m4b_metadata_batch.py::test_a_cancel_that_stops_the_read_back_is_a_cancel_never_a_failed_book[True-4]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_metadata/test_m4b_metadata_batch.py::test_a_cancel_that_stops_the_read_back_is_a_cancel_never_a_failed_book[True-5]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_metadata/test_m4b_metadata_batch.py::test_a_cancel_that_stops_the_read_back_is_a_cancel_never_a_failed_book[True-6]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/media/test_media_read_cancel.py::test_a_read_the_cancel_stopped_raises_the_cancel[the chapter structure]"
           }
         ]
       },
@@ -21256,6 +21407,14 @@
           {
             "kind": "behavior",
             "test": "tests/repository/test_layout_canary.py::test_until_the_move_the_shipped_application_and_its_launchers_never_reach_src"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/repository/test_application_source_boundary.py::test_a_shared_layer_imports_no_tool_and_no_window[core]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/repository/test_application_source_boundary.py::test_a_shared_layer_imports_no_tool_and_no_window[media]"
           }
         ]
       },
@@ -24454,16 +24613,27 @@
           "symbols": [
             "ffmpeg_metadata_args",
             "ffmetadata_header_lines",
+            "ffmetadata_escape",
+            "clean_text"
+          ]
+        },
+        {
+          "path": "src/act/media/m4b/tags.py",
+          "symbols": [
             "read_m4b_tags",
-            "describe_series_atoms",
             "write_m4b_tags",
             "clear_metadata_keep_chapters",
-            "clear_series_numbering",
-            "ffmetadata_escape",
+            "clear_series_numbering"
+          ]
+        },
+        {
+          "path": "src/act/media/m4b/chapter_titles.py",
+          "symbols": [
             "read_chapter_titles",
             "read_chapter_structure",
             "apply_chapter_titles",
-            "ChapterRemuxError"
+            "ChapterRemuxError",
+            "ChapterStructure"
           ]
         }
       ],
@@ -24477,7 +24647,8 @@
         "tests/media/test_metadata_smoke.py",
         "tests/features/m4b_metadata/test_m4b_metadata_processing.py",
         "tests/media/test_m4b_chapter_remux_timescale.py",
-        "tests/media/test_m4b_structural_authority.py"
+        "tests/media/test_m4b_structural_authority.py",
+        "tests/media/test_media_read_cancel.py"
       ],
       "journeys": [
         "metadata.save-tags-then-clear"
@@ -24515,6 +24686,14 @@
           {
             "kind": "media",
             "scenario": "metadata.save-tags-then-clear"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/media/test_m4b_structural_authority.py::test_every_shared_concern_is_defined_in_exactly_one_module"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/media/test_media_read_cancel.py::test_a_read_the_cancel_stopped_raises_the_cancel[the chapter titles]"
           }
         ]
       },
@@ -24549,7 +24728,10 @@
             "input_decoder_args",
             "needs_special_aac_decoder",
             "mp3_export_options",
-            "configure_pydub"
+            "configure_pydub",
+            "_decoder_available",
+            "decoded_length_argv",
+            "decoded_length_us"
           ]
         }
       ],
@@ -24557,12 +24739,14 @@
         "Every FFmpeg and ffprobe run uses the one pair proven by act.media.ffmpeg.health; an unproven pair can be observed but is never executed, and nothing falls back to PATH.",
         "pydub is pointed at the proven pair, or at a directory that cannot be executed when none is proven.",
         "MP3 exports always name libmp3lame and the requested bitrate (192k when none is given).",
-        "An xHE-AAC source gets the AudioToolbox decoder where it exists; where it does not, the caller is told to warn instead of producing sped-up audio."
+        "An xHE-AAC source gets the AudioToolbox decoder where it exists; where it does not, the caller is told to warn instead of producing sped-up audio.",
+        "How long a file is when FFmpeg decodes it is one command and one reading of its progress record, used by the MP3 Tool and the M4B Maker; a decode that did not finish gives no length (v0.9.0 P05-E)."
       ],
       "selection": [
         "tests/media/test_ffmpeg_runtime_trust.py",
         "tests/features/tts/test_mp3_finalization.py",
-        "tests/media/test_m4b_probe_encoding.py"
+        "tests/media/test_m4b_probe_encoding.py",
+        "tests/media/test_media_read_cancel.py"
       ],
       "journeys": [],
       "verification": {
@@ -24590,6 +24774,18 @@
           {
             "kind": "behavior",
             "test": "tests/media/test_m4b_probe_encoding.py::test_the_xhe_classification_is_untouched_by_the_decoding_change"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/media/test_media_read_cancel.py::test_a_read_the_cancel_stopped_raises_the_cancel[the stream reader]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/media/test_media_read_cancel.py::test_without_a_cancel_a_failed_read_is_still_an_answer"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/media/test_ffmpeg_runtime_trust.py::test_how_long_a_file_really_is_is_one_question_with_one_answer"
           }
         ]
       },
@@ -24624,7 +24820,7 @@
           ]
         },
         {
-          "path": "src/act/media/metadata.py",
+          "path": "src/act/media/m4b/chapter_titles.py",
           "symbols": [
             "_run_chapter_remux_step"
           ]
@@ -31798,7 +31994,7 @@
         "ACT.CONVERTER.SPLIT",
         "ACT.MP3.COMBINE"
       ],
-      "evidence": "v0.7.2 Phase 4 inventory review (read from source, not measured)",
+      "evidence": "v0.7.2 Phase 4 inventory review (read from source, not measured) v0.9.0 P05-E removed m4b_probe.probe_sources (no caller) with the split of its module; the other helpers named here stay deferred and tracked.",
       "deferred": "The owner deferred this to a later maintenance release on 2026-11-09 (md-instructions/Decisions.md, the owner accepts Phase 6): it stays open and tracked and is no longer Phase 6 work. The removal proposal is the batch E entry, Decision 2."
     },
     {

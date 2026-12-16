@@ -3,7 +3,7 @@
 ``m4b/metadata/m4b_metadata_workflow.py`` is the Editor's Tk-free layer between the
 shared Plan 6 workspace and the panel that adopts it later (Phase 10). One
 imported M4B-family occurrence is one stable Book; each Book carries a frozen
-observation of what its source contains (read through ``act.media.metadata``, with
+observation of what its source contains (read through ``act.media.m4b.tags``, with
 series provenance preserved), and its configuration holds **only explicit
 edits** — a prefilled value is displayed from the observation, never stored as
 an edit, so blank means preserve and unchanged means nothing to write.
@@ -24,7 +24,7 @@ import pytest
 
 from act.core import book_workspace
 from act.media.ffmpeg import utils as ffmpeg_utils
-from act.media import metadata
+from act.media.m4b import tags as m4b_tags
 from act.core.book_workspace import (
     BookJob, BookMutation, SharedMetadata, WorkspaceSnapshot, disabled_fields,
     has_meaningful_work, next_book, previous_book, remove_book, select_book,
@@ -116,7 +116,7 @@ def m4b(container: Path, path: Path, **tags) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(container, path)
     if tags:
-        metadata.write_m4b_tags(path, tags)
+        m4b_tags.write_m4b_tags(path, tags)
     return path
 
 
@@ -382,7 +382,7 @@ def test_observations_are_keyed_by_occurrence_and_never_by_row(container, source
 
 def test_observing_is_the_shared_readers_and_reads_no_atoms_itself():
     tree = ast.parse(MODULE.read_text(encoding="utf-8"))
-    # The readers are injectable defaults (``reader=metadata.read_m4b_tags``),
+    # The readers are injectable defaults (``reader=m4b_tags.read_m4b_tags``),
     # so they are referenced as attributes rather than called by name here.
     referenced = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
     assert {"read_m4b_tags", "read_chapter_titles"} <= referenced
@@ -560,7 +560,8 @@ def test_the_model_imports_no_tk_process_output_or_writer_and_writes_nothing():
                    "act.features.m4b_maker.workflow", "act.features.mp3.workflow",
                    "act.media.artwork.m4b", "PIL"):
         assert banned not in modules, banned
-    for required in ("act.core.book_workspace", "act.core.importing.importing", "act.media.metadata"):
+    for required in ("act.core.book_workspace", "act.core.importing.importing",
+                     "act.media.m4b.tags", "act.media.m4b.chapter_titles"):
         assert required in modules, required
     called = {node.func.attr for node in ast.walk(tree)
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}

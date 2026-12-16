@@ -2285,7 +2285,8 @@ def test_the_harness_adds_no_m4b_or_chapter_writing_behaviour():
                             "probe", "convert", "export", "run", "Popen"):
         assert owned_elsewhere not in called, owned_elsewhere
     modules = imported_names(tree)
-    for banned in ("subprocess", "act.media.metadata", "act.features.m4b_maker.panel",
+    for banned in ("subprocess", "act.media.metadata", "act.media.m4b.tags", "act.media.m4b.chapter_titles",
+                   "act.features.m4b_maker.panel",
                    "act.features.m4b_converter.panel", "pydub", "mutagen"):
         assert banned not in modules, banned
     declared = defined_names(tree)

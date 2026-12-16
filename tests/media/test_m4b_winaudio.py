@@ -40,9 +40,11 @@ from pathlib import Path
 import pytest
 
 from act.media.m4b import commands as m4b_commands, execution as m4b_execution, winaudio as m4b_winaudio
+from act.features.m4b_converter import processing as m4b_processing
 from act.features.m4b_converter import plan as m4b_plan
-from act.media.m4b.execution import SegmentWork
-from act.features.m4b_converter.metadata import AttachedPicture, MetadataMode
+from act.features.m4b_converter.processing import SegmentWork
+from act.features.m4b_converter.metadata import MetadataMode
+from act.media.m4b.source import AttachedPicture
 from act.features.m4b_converter.plan import PlanOptions, assemble_plan
 from act.media.m4b.winaudio import DecodeError, PcmFormat, PcmTimeline
 
@@ -55,7 +57,9 @@ from test_m4b_conversion_plan import (  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 WINAUDIO_SOURCE = REPO_ROOT / "src" / "act" / "media" / "m4b" / "winaudio.py"
-EXECUTION_SOURCE = REPO_ROOT / "src" / "act" / "media" / "m4b" / "execution.py"
+#: v0.9.0 P05-E: what runs after the plan is frozen: the child runner, and the Converter's segment transaction.
+EXECUTION_SOURCES = (REPO_ROOT / "src" / "act" / "media" / "m4b" / "execution.py",
+                     REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "processing.py")
 FORMAT = PcmFormat(sample_rate=44100, channels=2, bits=16)
 
 
@@ -479,8 +483,7 @@ def test_macos_keeps_its_own_decoder_and_never_needs_this(tmp_path):
 
 def test_the_route_is_frozen_into_the_plan_not_re_derived():
     """**Structural.** Nothing after Start may ask the machine again."""
-    source = EXECUTION_SOURCE.read_text(encoding="utf-8")
-    tree = ast.parse(source)
+    tree = ast.parse("\n".join(path.read_text(encoding="utf-8") for path in EXECUTION_SOURCES))
     named = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
     named |= {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
     # ``winaudio``: the module's own name since P04-B/C (``from act.media.m4b import winaudio``).
@@ -504,7 +507,7 @@ def pcm_work(**kwargs):
 
 
 def only_pass(work):
-    return list(m4b_execution._passes(
+    return list(m4b_processing._passes(
         work, ffmpeg="FF", staged_final=Path("S.mp3"), staged_audio=None)[0])
 
 
@@ -724,7 +727,7 @@ def test_a_producer_failure_fails_the_segment(tmp_path):
     def explode(write):
         raise m4b_winaudio.DecodeError("decode stopped early")
 
-    outcome = m4b_execution.convert_segment(
+    outcome = m4b_processing.convert_segment(
         work, ffmpeg="FF", cancelled=lambda: False,
         measure=lambda p: 600.0, feed=explode,
         popen=lambda argv, **kw: FakeProc(code=0), wait=lambda s: None)
@@ -735,7 +738,7 @@ def test_a_producer_failure_fails_the_segment(tmp_path):
 
 def test_the_windows_route_without_audio_refuses_rather_than_running(tmp_path):
     work = pcm_work(destination=tmp_path / "run" / "Out.mp3")
-    outcome = m4b_execution.convert_segment(
+    outcome = m4b_processing.convert_segment(
         work, ffmpeg="FF", cancelled=lambda: False, measure=lambda p: 600.0,
         popen=lambda argv, **kw: FakeProc(), wait=lambda s: None)
     assert outcome.finalised is False
