@@ -636,24 +636,27 @@ def test_a_plan3_module_reimplements_no_plan2_service(plan3_trees, name):
         assert owned_elsewhere not in defined, (name, owned_elsewhere)
 
 
-def test_the_scanner_borrows_exactly_one_name_from_maintenance():
+def test_the_scanner_borrows_exactly_one_name_for_the_link_rule():
     """The sanctioned edge, and nothing wider.
 
-    The active drop directs Phase 2 to reuse ``maintenance.is_link`` rather than grow
-    a second link classifier — a junction reports ``is_symlink() == False``, so a
-    naive check would fail open on the exact case that matters most. What must not
-    follow is the rest of the cleanup module leaking into the importer, so this pins
-    the edge to one function and proves nothing was refactored to make it fit.
+    The active drop directed Phase 2 to reuse the cleanup module's ``is_link`` rather
+    than grow a second link classifier — a junction reports ``is_symlink() == False``,
+    so a naive check would fail open on the exact case that matters most. v0.9.0 P05-D
+    moved that one rule to ``act.core.links`` (core must not reach into the runtime
+    layer for it); the edge is still one borrowed function, and nothing of the cleanup
+    module may leak into the importer.
     """
     tree = parse(shared_source("importing.py"))
     borrowed = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("maintenance"):
+        if isinstance(node, ast.ImportFrom) and (node.module or "") == "act.core.links":
             borrowed |= {alias.name for alias in node.names}
+        if isinstance(node, ast.ImportFrom):
+            assert not (node.module or "").endswith("maintenance"), "the importer imports nothing of the cleanup module"
         if isinstance(node, ast.Import):
             for alias in node.names:
-                assert not alias.name.endswith("maintenance"), \
-                    "import the one function, not the whole cleanup module"
+                assert not alias.name.endswith(("maintenance", "links")), \
+                    "import the one function, not a whole module"
     assert borrowed == {"is_link"}, borrowed
 
     text = (shared_source("importing.py")).read_text(encoding="utf-8")
@@ -665,11 +668,17 @@ def test_the_scanner_borrows_exactly_one_name_from_maintenance():
 
 
 def test_maintenance_itself_was_not_refactored_for_the_importer():
-    """Reuse, not rearrangement. ``is_link`` keeps its shape and its one caller set."""
+    """Reuse, not rearrangement. ``is_link`` keeps its shape and its one caller set.
+
+    v0.9.0 P05-D: its private ``_is_link`` is now the one core rule (``act.core.links``), imported, not a copy.
+    """
     tree = parse(shared_source("maintenance.py"))
     defined = defined_names(tree)
-    for name in ("is_link", "_is_link", "authorized_target", "inventory", "estimate_size"):
+    for name in ("is_link", "authorized_target", "inventory", "estimate_size"):
         assert name in defined, name
+    assert "_is_link" not in defined, "no second copy of the link rule"
+    rule = [node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module == "act.core.links"]
+    assert [(alias.name, alias.asname) for node in rule for alias in node.names] == [("is_link", "_is_link")]
     modules = imported_names(tree)
     for plan3 in PLAN3_MODULE_NAMES:
         assert not any(entry.endswith(plan3) for entry in modules), plan3

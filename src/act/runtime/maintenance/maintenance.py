@@ -51,6 +51,7 @@ from types import MappingProxyType
 from typing import Callable, Iterable, Mapping, Sequence
 
 from act.core import paths
+from act.core.links import is_link as _is_link  # the one link rule (v0.9.0 P05-D)
 from act.runtime.env import env_paths, venv_layout
 
 # --------------------------------------------------------------------------- #
@@ -326,23 +327,6 @@ def _within(root: Path, candidate: Path) -> bool:
     )
 
 
-def _is_link(path: Path) -> bool:
-    """True for a symlink, a Windows junction, or any other reparse point."""
-    try:
-        if path.is_symlink():
-            return True
-    except OSError:
-        return False
-    reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", None)
-    if reparse is None:
-        return False
-    try:
-        attributes = os.lstat(path).st_file_attributes  # Windows only
-    except (OSError, AttributeError):
-        return False
-    return bool(attributes & reparse)
-
-
 def absolute(path) -> Path:
     """Public :func:`_abs` — absolute, cwd-independent, links left unresolved."""
     return _abs(path)
@@ -362,7 +346,9 @@ def is_link(path) -> bool:
     """Public :func:`_is_link` — symlink, junction, or any other reparse point.
 
     Exported so the coordinator applies the same rule this module applies,
-    rather than a second implementation that could drift from it.
+    rather than a second implementation that could drift from it. The rule
+    itself is ``act.core.links.is_link`` (v0.9.0 P05-D), the one the output
+    services and the importer use too.
     """
     return _is_link(Path(path))
 

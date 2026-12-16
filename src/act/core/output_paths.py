@@ -18,10 +18,11 @@ Platform-neutral and Tk-free by construction: paths and an effective
 configuration snapshot come in, immutable plans and typed errors come out.
 Nothing here reads or writes media, spawns a process, or touches the network.
 
-**All six tools consume this module** since v0.6.0 Drop 2 Phase 4. The
-pre-Plan-2 route (``act.core.paths.next_output_dir`` /
-``act.core.paths.avoid_input_overwrite``) is dormant and called by nothing in the
-shipped tree; a test in ``files/tests/test_output_paths.py`` enforces that.
+**All six tools consume this module** since v0.6.0 Drop 2 Phase 4; it is the one
+authority for where a run's output goes. The pre-Plan-2 route
+(``act.core.paths.next_output_dir`` / ``avoid_input_overwrite``) was dormant from
+then on and was removed in v0.9.0 P05-D; ``tests/core/test_output_paths.py`` holds
+that it stays gone. What a link is comes from ``act.core.links``.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ from types import MappingProxyType
 from typing import Iterable, Mapping, Sequence
 
 from act.core import config, paths
+from act.core.links import is_link as _is_link  # the one link rule (v0.9.0 P05-D)
 
 # --------------------------------------------------------------------------- #
 # Errors — typed, so a caller can tell a bad base from a bad name
@@ -398,23 +400,6 @@ def sanitize_relative(relative: PurePath | str, *, fallback: str = FALLBACK_COMP
 # --------------------------------------------------------------------------- #
 # Link and containment safety
 # --------------------------------------------------------------------------- #
-
-
-def _is_link(path: Path) -> bool:
-    """True for a symlink, a Windows junction, or any other reparse point."""
-    try:
-        if path.is_symlink():
-            return True
-    except OSError:
-        return False
-    reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", None)
-    if reparse is None:
-        return False
-    try:
-        attributes = os.lstat(path).st_file_attributes  # Windows only
-    except (OSError, AttributeError):
-        return False
-    return bool(attributes & reparse)
 
 
 def assert_no_link_in(root: Path, candidate: Path) -> None:

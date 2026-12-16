@@ -106,7 +106,9 @@ MOVED_NODE_PATHS = {
     "act/core/numbering.py": "shared/numbering.py",
     "act/core/output_paths.py": "shared/output_paths.py",
     "act/core/paths.py": "shared/paths.py",
+    "act/core/preparation.py": "m4b/m4b_preparation.py",  # v0.9.0 P05-D: from act/media/m4b, no media in it
     "act/core/settings.py": "shared/settings.py",
+    "act/core/staging.py": "m4b/m4b_staging.py",  # v0.9.0 P05-D: from act/media/m4b, no media in it
     "act/core/version.py": "shared/version.py",
     "act/core/work_area.py": "shared/work_area.py",
     "act/features/cover_image/__init__.py": "artwork/__init__.py",
@@ -184,9 +186,7 @@ MOVED_NODE_PATHS = {
     "act/media/m4b/execution.py": "m4b/m4b_execution.py",
     "act/media/m4b/naming.py": "m4b/m4b_naming.py",
     "act/media/m4b/nero.py": "m4b/m4b_nero.py",
-    "act/media/m4b/preparation.py": "m4b/m4b_preparation.py",
     "act/media/m4b/probe.py": "m4b/m4b_probe.py",
-    "act/media/m4b/staging.py": "m4b/m4b_staging.py",
     "act/media/m4b/winaudio.py": "m4b/m4b_winaudio.py",
     "act/media/metadata.py": "shared/metadata.py",
     "act/runtime/assets/espeak_data.py": "shared/espeak_data.py",
@@ -246,8 +246,10 @@ BOOTSTRAP_MODULES = tuple(f"act/runtime/bootstrap/{name}.py" for name in (
     "first_run", "cli"))
 MOVED_NODE_PATHS.update({relative: "shared/bootstrap.py" for relative in BOOTSTRAP_MODULES})
 #: v0.9.0 P05-C: what a run says, out of ``act/core/jobs.py``: the same pre-move file, so a layer guard reads it the same.
-SPLIT_FROM_A_MOVED_MODULE = BOOTSTRAP_MODULES + ("act/core/job_reporting.py",)
+SPLIT_FROM_A_MOVED_MODULE = BOOTSTRAP_MODULES + ("act/core/job_reporting.py", "act/core/links.py")
 MOVED_NODE_PATHS["act/core/job_reporting.py"] = "shared/job_control.py"
+#: v0.9.0 P05-D: what a link is, out of ``act/core/output_paths.py`` (and the copy in ``maintenance``), one rule.
+MOVED_NODE_PATHS["act/core/links.py"] = "shared/output_paths.py"
 
 
 def node_id(relative: str) -> str:

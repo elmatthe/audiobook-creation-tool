@@ -9746,9 +9746,13 @@
             "discard_run_staging",
             "_require_owned",
             "_work_root_of",
-            "release_staging",
-            "_is_link",
-            "_remove_entries"
+            "release_staging"
+          ]
+        },
+        {
+          "path": "src/act/core/staging.py",
+          "symbols": [
+            "discard_directory"
           ]
         },
         {
@@ -14661,7 +14665,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/preparation.py",
+          "path": "src/act/core/preparation.py",
           "symbols": [
             "Refusal",
             "Preparation",
@@ -15014,7 +15018,7 @@
       ],
       "selection": [
         "tests/features/m4b_maker/test_m4b_maker_processing.py",
-        "tests/media/test_m4b_staging.py",
+        "tests/core/test_staging.py",
         "tests/features/m4b_maker/test_m4b_maker_batch.py",
         "tests/features/m4b_maker/test_maker_staging_release.py"
       ],
@@ -16810,7 +16814,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/preparation.py",
+          "path": "src/act/core/preparation.py",
           "symbols": [
             "Refusal",
             "Preparation",
@@ -17488,7 +17492,7 @@
       ],
       "selection": [
         "tests/features/m4b_metadata/test_m4b_metadata_processing.py",
-        "tests/media/test_m4b_staging.py",
+        "tests/core/test_staging.py",
         "tests/features/m4b_metadata/test_metadata_staging_release.py"
       ],
       "journeys": [],
@@ -21269,7 +21273,7 @@
       },
       "source": [
         {
-          "path": "src/act/media/m4b/staging.py",
+          "path": "src/act/core/staging.py",
           "symbols": [
             "StagingError",
             "StagedOutput",
@@ -21278,6 +21282,7 @@
             "_is_link",
             "_unlink_link",
             "_remove_entries",
+            "discard_directory",
             "discard_staging",
             "publish_staged",
             "prune_work_root"
@@ -21291,7 +21296,7 @@
         "The work root is removed only when empty, and never through a link."
       ],
       "selection": [
-        "tests/media/test_m4b_staging.py"
+        "tests/core/test_staging.py"
       ],
       "journeys": [
         "maker.build-with-chapters-and-artwork",
@@ -21301,23 +21306,23 @@
         "all_of": [
           {
             "kind": "behavior",
-            "test": "tests/media/test_m4b_staging.py::test_publication_refuses_an_unstaged_book_and_an_existing_destination"
+            "test": "tests/core/test_staging.py::test_publication_refuses_an_unstaged_book_and_an_existing_destination"
           },
           {
             "kind": "behavior",
-            "test": "tests/media/test_m4b_staging.py::test_a_directory_link_planted_inside_staging_is_removed_as_a_link_and_never_followed"
+            "test": "tests/core/test_staging.py::test_a_directory_link_planted_inside_staging_is_removed_as_a_link_and_never_followed"
           },
           {
             "kind": "behavior",
-            "test": "tests/media/test_m4b_staging.py::test_a_failure_on_the_cross_device_route_leaves_no_partial_destination"
+            "test": "tests/core/test_staging.py::test_a_failure_on_the_cross_device_route_leaves_no_partial_destination"
           },
           {
             "kind": "behavior",
-            "test": "tests/media/test_m4b_staging.py::test_the_work_root_is_pruned_only_when_empty_and_never_through_a_link"
+            "test": "tests/core/test_staging.py::test_the_work_root_is_pruned_only_when_empty_and_never_through_a_link"
           },
           {
             "kind": "behavior",
-            "test": "tests/media/test_m4b_staging.py::test_both_engines_delegate_their_staging_lifecycle_to_the_shared_pattern"
+            "test": "tests/core/test_staging.py::test_both_engines_delegate_their_staging_lifecycle_to_the_shared_pattern"
           },
           {
             "kind": "native",
@@ -22250,6 +22255,12 @@
             "validate_direct_files",
             "plan_transaction",
             "ImportedFileManager.commit"
+          ]
+        },
+        {
+          "path": "src/act/core/links.py",
+          "symbols": [
+            "is_link"
           ]
         },
         {
@@ -23430,7 +23441,7 @@
       ],
       "selection": [
         "tests/features/cover_image/test_cover_source_side.py",
-        "tests/media/test_m4b_staging.py",
+        "tests/core/test_staging.py",
         "tests/features/m4b_converter/test_m4b_publication_order.py"
       ],
       "journeys": [],
@@ -29176,6 +29187,12 @@
         ]
       },
       "source": [
+        {
+          "path": "src/act/core/links.py",
+          "symbols": [
+            "is_link"
+          ]
+        },
         {
           "path": "src/act/runtime/maintenance/maintenance.py",
           "symbols": [

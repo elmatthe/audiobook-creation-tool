@@ -42,9 +42,11 @@ Boundaries this module keeps
 * It **consumes** ``act.core.config``; it never re-implements configuration loading.
   A ``ScanRequest`` carries one captured ``EffectiveConfig`` so the large-result
   threshold cannot be re-read, and therefore cannot change, mid-scan.
-* It **consumes** ``act.runtime.maintenance.maintenance.is_link`` as the single authority on what a
-  link is, rather than growing a second implementation that could drift from the
-  one the cleanup coordinator already trusts. Nothing else from that module is used.
+* It **consumes** ``act.core.links.is_link`` as the single authority on what a link is,
+  rather than growing a second implementation that could drift from the one the output
+  services and the cleanup coordinator already trust (until v0.9.0 P05-D it borrowed the
+  same rule from ``act.runtime.maintenance``, so loading these contracts loaded the
+  environment layer). Nothing else from that module is used.
 * It creates **no** output path and reserves **no** run. ``ImportedFile`` merely
   *retains* the source root and root-relative path that Plan 2's ``plan_flat`` /
   ``plan_mirrored`` / ``plan_multi_root`` will later need.
@@ -60,7 +62,7 @@ Scanning fails **closed**
 An entry whose metadata cannot be read is not assumed harmless. Every entry is
 re-``lstat``-ed rather than trusted from the ``scandir`` buffer, and any failure
 becomes a reported problem and a skip. This matters because
-``maintenance.is_link`` answers ``False`` when it cannot read an entry at all — the
+``links.is_link`` answers ``False`` when it cannot read an entry at all — the
 right answer for a cleanup target that is about to be re-authorised anyway, but not
 a safe basis for descending into something. The readability gate below runs *first*,
 so the link question is only ever asked about an entry we could actually read.
@@ -83,7 +85,7 @@ from pathlib import Path, PurePath, PureWindowsPath
 from types import MappingProxyType
 
 from act.core import config as _config
-from act.runtime.maintenance.maintenance import is_link as _is_link
+from act.core.links import is_link as _is_link
 
 __all__ = [
     "ImportContractError",
@@ -1261,7 +1263,7 @@ def _classify_root(root: ImportRoot, problems: list) -> object:
     """Validate one folder root. Returns its ``lstat`` when it is safe to enumerate.
 
     Order matters. Existence and readability are settled **before** the link question,
-    because ``maintenance.is_link`` answers ``False`` for something it could not read,
+    because ``links.is_link`` answers ``False`` for something it could not read,
     and that answer must never be mistaken for "safe to walk into".
     """
     path = root.path
@@ -1284,7 +1286,7 @@ def _classify_root(root: ImportRoot, problems: list) -> object:
         problems.append(_problem(
             ProblemCategory.INVALID_ROOT,
             f"The folder {_label(path)} is a shortcut or link and was not followed.",
-            "refused by maintenance.is_link: symlink, junction or other reparse point",
+            "refused by links.is_link: symlink, junction or other reparse point",
             path=path, root=root))
         return None
 
@@ -1425,7 +1427,7 @@ def scan_roots(
                     problems.append(_problem(
                         ProblemCategory.LINK,
                         f"{entry.name} is a shortcut or link and was not followed.",
-                        "refused by maintenance.is_link: symlink, junction or other "
+                        "refused by links.is_link: symlink, junction or other "
                         "reparse point", path=entry_path, root=root))
                     continue
 
@@ -1555,7 +1557,7 @@ def validate_direct_files(
 
     Every path is re-``lstat``-ed and then classified in the same fail-closed order
     the traversal core uses: existence and readability first, then the link question
-    (``maintenance.is_link`` answers ``False`` for something it could not read), then
+    (``links.is_link`` answers ``False`` for something it could not read), then
     the file's shape, then its type. A directory, a shortcut, a junction, a device
     node, a vanished file, an unreadable file and an unsupported extension each
     become a reported problem rather than a silent omission.
@@ -1635,7 +1637,7 @@ def validate_direct_files(
             problems.append(_problem(
                 ProblemCategory.LINK,
                 f"{entry_path.name} is a shortcut or link and was not followed.",
-                "refused by maintenance.is_link: symlink, junction or other "
+                "refused by links.is_link: symlink, junction or other "
                 "reparse point", path=entry_path, root=root))
             continue
 

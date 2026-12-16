@@ -207,7 +207,7 @@ def test_cancellation_uses_the_shared_primitive_raised_by_the_controller_not_the
     # The panel's Cancel forwards to the run, which asks its controller; the
     # only ``request_cancel`` the panel makes itself is the import scan's.
     # v0.8.2: while a press is still being prepared there is no run yet, and Cancel withdraws the preparation (its
-    # own Event, behind ``m4b_preparation``) and says so; it still raises nothing and holds no cancellation itself.
+    # own Event, behind ``act.core.preparation``) and says so; it still raises nothing and holds no cancellation itself.
     cancel = next(node for node in ast.walk(tree)
                   if isinstance(node, ast.FunctionDef) and node.name == "cancel")
     assert {ast.unparse(node.func) for node in ast.walk(cancel)

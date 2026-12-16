@@ -219,7 +219,7 @@ The launcher (`src/act/app/launcher.py`) is the one window of the Audiobook Crea
 - The "-N" search resumes where the same name's previous search in the same planning operation stopped (v0.8.2 Checkpoint 3), so k outputs with one name cost about 2k candidate checks instead of k(k+1)/2; every tool's names are unchanged. A name freed on disk during planning is not offered again; every number not yet tried is still checked on disk. Pre-existing and unchanged: a dangling Windows junction on a numbered name is not seen as taken, so it is planned and then refused at publication (`DestinationOccupied`; nothing is replaced or written outside).
 - "Never one of the inputs" is checked through one `InputIndex` per planning operation (each input normalised once, the destination by one lookup, same key and refusal as the one-shot guard) in every tool that checks many outputs: the MP3 Tool (v0.8.2 Checkpoint 1), M4B Maker and Metadata Editor (Checkpoint 2), and since Checkpoint 5 the M4B Converter (one per plan, one per attempt's execution) and Cover Image's resize worker (one per attempt). The one-shot `assert_not_input` is unchanged; it remains `convert_segment`'s fallback when no index is passed, and no production path now calls it once per output.
 - Each tool's read-only output-folder line updates when the base is saved or reset.
-- Differences: Cover Image can write beside the sources (next section); M4B Maker can use a custom destination. The old `next_output_dir`/`avoid_input_overwrite` helpers are dormant.
+- Differences: Cover Image can write beside the sources (next section); M4B Maker can use a custom destination. The old `next_output_dir`/`avoid_input_overwrite` helpers were dormant from v0.6.0 and were removed in v0.9.0 P05-D.
 
 ### Safe replacement through a temporary sibling
 `ACT.SHARED.OUTPUT-PATHS.REPLACE`
@@ -345,7 +345,7 @@ The launcher (`src/act/app/launcher.py`) is the one window of the Audiobook Crea
 
 `ACT.SHARED.M4B-STAGING`
 
-- Lives in `src/act/media/m4b/staging.py`; the Converter does not use it. The Maker and Metadata Editor engines stage each output in a private folder directly under their work area and publish it onto its planned final name.
+- Lives in `src/act/core/staging.py` (in `act.core` since v0.9.0 P05-D: nothing in it is media); the Converter does not use it. Its bounded removal, `discard_directory`, is also the MP3 Tool's (which carried a second copy of it until then); the MP3 Tool keeps its own ownership rule and whole-Book publication. The Maker and Metadata Editor engines stage each output in a private folder directly under their work area and publish it onto its planned final name.
 - Publication refuses an unstaged file, an existing destination or a link, and is atomic (through a temporary sibling when the work area is on another drive). The move itself refuses a taken name, on either route, so a file another program puts at the planned name after the check is kept byte for byte and nothing is published (v0.7.2 Phase 9 remote re-review, ACT72-075). Discarding removes only the staging folder's own contents and never follows a symlink or junction. The work area is removed only when empty.
 
 ## Setup, launch and repair

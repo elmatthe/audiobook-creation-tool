@@ -57,7 +57,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from act.core import output_paths
+from act.core import output_paths, staging
 from act.core.book_workspace import (
     BookJob,
     BookRunSnapshot,
@@ -650,55 +650,16 @@ def discard_staging(book: BookPlan) -> int:
     Bounded to that one directory: every entry is re-checked to lie under it,
     links are removed as links and never followed, and nothing outside the
     run's work area can be reached. Returns how many entries were removed.
+
+    The removal is the shared one (``act.core.staging.discard_directory``, v0.9.0
+    P05-D; this module carried a second copy of it until then). Ownership is still
+    this tool's own rule (:func:`_require_owned`), proved first.
     """
     _require_owned(book)
-    root = book.staging_dir
-    if not root.exists() and not root.is_symlink():
-        return 0
-    if _is_link(root):
-        raise PlanError(f"staging {root} is a link and was not touched")
-    removed = _remove_entries(root, root)
-    os.rmdir(root)
-    return removed + 1
-
-
-def _is_link(path: Path) -> bool:
-    """A symlink **or** a Windows junction / reparse point, asked of ``output_paths`` as the M4B tools' staging does.
-
-    ``Path.is_symlink`` says no to a junction, and the ``os.walk`` this replaced (v0.7.2) walked into one and then
-    refused the whole Book's discard as unsafe, so a junction planted in staging kept every piece of that Book."""
-    if path.is_symlink():
-        return True
     try:
-        output_paths.assert_no_link_in(path.parent, path)
-    except output_paths.OutputPathError:
-        return True
-    return False
-
-
-def _remove_entries(root: Path, directory: Path) -> int:
-    """Remove *directory*'s entries, bounded to *root*. A link is removed as a link, never entered or followed: its
-    own place is already inside *root*, so it is not handed to ``assert_contained``, which resolves links."""
-    removed = 0
-    with os.scandir(directory) as scan:
-        entries = list(scan)
-    for entry in entries:
-        target = Path(entry.path)
-        if _is_link(target):
-            try:
-                os.unlink(target)
-            except OSError:
-                os.rmdir(target)  # a directory link on a platform that insists: the link itself, never its target
-            removed += 1
-            continue
-        output_paths.assert_contained(root, target)
-        if entry.is_dir(follow_symlinks=False):
-            removed += _remove_entries(root, target)
-            os.rmdir(target)
-        else:
-            os.unlink(target)
-        removed += 1
-    return removed
+        return staging.discard_directory(book.staging_dir, work_root=_work_root_of(book))
+    except staging.StagingError as exc:
+        raise PlanError(str(exc)) from exc
 
 
 def release_staging(plan: RunPlan, *, keep: Collection[str] = ()) -> tuple[str, ...]:

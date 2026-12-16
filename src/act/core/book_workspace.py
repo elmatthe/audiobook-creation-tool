@@ -173,7 +173,7 @@ class BookContractError(ValueError):
     A ``ValueError`` subclass so ordinary ``except ValueError`` handling still
     works, and a named type so a caller can tell a contract violation apart from
     an arbitrary bad argument — the same shape as ``importing.ImportContractError``
-    and ``job_control.JobContractError``.
+    and ``jobs.JobContractError``.
     """
 
 
@@ -197,7 +197,7 @@ class SharedMetadataError(BookContractError):
 # Small pure validators
 #
 # Each module in this foundation states its own, raising its own error type —
-# the pattern ``importing`` and ``job_control`` already follow. All are lexical;
+# the pattern ``importing`` and ``jobs`` already follow. All are lexical;
 # none looks at the filesystem.
 # --------------------------------------------------------------------------- #
 

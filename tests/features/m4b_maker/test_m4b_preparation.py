@@ -6,7 +6,7 @@ every source again: 2·B·N path resolutions for the Maker (126,253 at 250 one-t
 tracks in seven Books) and 2N² for the Editor (113,404 at 250 files, 15.2 s), all with "Ready" painted. Checkpoint 2
 plans from an input index built once (``act.core.output_paths.InputIndex``) and moves reserving -- and, for a custom
 Maker build, validating the folder and making its owned work area -- and planning onto one preparation worker per
-press (``act.media.m4b.preparation``), as Checkpoint 1 did for the MP3 Tool.
+press (``act.core.preparation``, ``act.media.m4b.preparation`` until v0.9.0 P05-D), as Checkpoint 1 did for the MP3 Tool.
 
 What this module proves:
 
@@ -48,7 +48,7 @@ from act.core.book_workspace import SharedMetadata, select_book, set_shared_meta
 from act.core.cancellation import ConversionCancelled  # noqa: E402
 from act.core.jobs import JobAction, JobState  # noqa: E402
 
-from act.media.m4b import preparation as prep  # noqa: E402
+from act.core import preparation as prep  # noqa: E402
 from act.features.m4b_maker import panel as m4b_maker, plan as mkp, workflow as mkw  # noqa: E402
 from act.features.m4b_metadata import panel as editor  # noqa: E402
 from act.features.m4b_metadata import plan as edp, workflow as edw  # noqa: E402
@@ -431,7 +431,7 @@ def test_the_worker_waits_for_the_paint_only_briefly_and_never_once_withdrawn(mo
 
 def test_the_hand_off_and_the_worker_side_name_no_tk_and_no_panel_state():
     """Static half of the Tk boundary (the dynamic half is the profiler test below)."""
-    shared = ast.parse((SRC / "act" / "media" / "m4b" / "preparation.py").read_text(encoding="utf-8"))
+    shared = ast.parse((SRC / "act" / "core" / "preparation.py").read_text(encoding="utf-8"))
     imported = {alias.name for node in ast.walk(shared) if isinstance(node, ast.Import) for alias in node.names}
     imported |= {node.module or "" for node in ast.walk(shared) if isinstance(node, ast.ImportFrom)}
     assert not any("tkinter" in name or "job_ui" in name for name in imported), imported

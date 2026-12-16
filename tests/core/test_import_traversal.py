@@ -13,6 +13,7 @@ this machine. **Junctions** need no privilege and are created for real.
 
 from __future__ import annotations
 
+import ast
 import os
 import stat
 import sys
@@ -23,7 +24,7 @@ from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 import pytest
 
 from act.core.importing import importing
-from act.runtime.maintenance import maintenance
+from act.core import links
 from act.core.importing.importing import (
     IdFactory,
     ImportContractError,
@@ -176,7 +177,7 @@ def patch_lstat(monkeypatch, target: Path, error: OSError | os.stat_result) -> N
 
 
 # =========================================================================== #
-# The risk gate: maintenance.is_link must classify every importing case
+# The risk gate: links.is_link must classify every importing case
 # =========================================================================== #
 
 
@@ -184,15 +185,15 @@ def test_is_link_says_no_to_an_ordinary_file_and_an_ordinary_directory(tmp_path)
     directory = tmp_path / "Books"
     directory.mkdir()
     ordinary = touch(directory / "01.mp3")
-    assert maintenance.is_link(directory) is False
-    assert maintenance.is_link(ordinary) is False
+    assert links.is_link(directory) is False
+    assert links.is_link(ordinary) is False
 
 
 def test_is_link_says_yes_to_a_real_windows_junction(tmp_path):
     """The case a naive ``is_symlink()`` check would miss.
 
     A junction reports ``is_symlink() == False``; only the reparse-point attribute
-    catches it, which is exactly why this drop reuses ``maintenance.is_link`` rather
+    catches it, which is exactly why the importer reuses ``links.is_link`` rather
     than writing its own check.
     """
     target = tmp_path / "real"
@@ -201,7 +202,7 @@ def test_is_link_says_yes_to_a_real_windows_junction(tmp_path):
     make_junction(target, link)
 
     assert link.is_symlink() is False, "a junction is not a symlink"
-    assert maintenance.is_link(link) is True
+    assert links.is_link(link) is True
     attributes = os.lstat(link).st_file_attributes
     assert attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
 
@@ -210,7 +211,7 @@ def test_is_link_says_yes_to_a_file_symlink(tmp_path):
     target = touch(tmp_path / "real.mp3")
     link = tmp_path / "link.mp3"
     make_symlink(target, link, directory=False)
-    assert maintenance.is_link(link) is True
+    assert links.is_link(link) is True
 
 
 def test_is_link_says_yes_to_a_directory_symlink(tmp_path):
@@ -218,7 +219,7 @@ def test_is_link_says_yes_to_a_directory_symlink(tmp_path):
     target.mkdir()
     link = tmp_path / "link"
     make_symlink(target, link, directory=True)
-    assert maintenance.is_link(link) is True
+    assert links.is_link(link) is True
 
 
 def test_is_link_says_yes_to_a_selected_root_that_is_a_link(tmp_path):
@@ -228,7 +229,7 @@ def test_is_link_says_yes_to_a_selected_root_that_is_a_link(tmp_path):
     touch(target / "01.mp3")
     link = tmp_path / "chosen"
     make_junction(target, link)
-    assert maintenance.is_link(link) is True
+    assert links.is_link(link) is True
 
 
 def test_is_link_answers_false_for_something_it_cannot_read_which_is_why_we_gate_first():
@@ -240,12 +241,16 @@ def test_is_link_answers_false_for_something_it_cannot_read_which_is_why_we_gate
     therefore settles existence and readability **before** it asks the link question,
     and the tests below prove an unreadable entry is refused rather than descended.
     """
-    assert maintenance.is_link(Path(os.path.abspath(os.sep + "act-no-such-path"))) is False
+    assert links.is_link(Path(os.path.abspath(os.sep + "act-no-such-path"))) is False
 
 
-def test_the_scanner_asks_maintenance_and_does_not_reimplement_it():
+def test_the_scanner_asks_the_one_link_rule_and_does_not_reimplement_it():
+    """v0.9.0 P05-D: the rule is ``act.core.links`` (until then it was borrowed from ``act.runtime.maintenance``, so
+    loading the import contracts loaded the environment layer). Still one rule, still borrowed, never rewritten here."""
     source = Path(importing.__file__).read_text(encoding="utf-8")
-    assert "from act.runtime.maintenance.maintenance import is_link as _is_link" in source
+    assert "from act.core.links import is_link as _is_link" in source
+    imported = {node.module for node in ast.walk(ast.parse(source)) if isinstance(node, ast.ImportFrom)}
+    assert not any((module or "").startswith("act.runtime") for module in imported), "core imports no runtime module"
     assert "FILE_ATTRIBUTE_REPARSE_POINT" not in source, "no second link implementation"
     assert "is_symlink" not in source
 

@@ -86,7 +86,7 @@ from act.core.job_reporting import JobReporter
 from act.core.jobs import FailureLog, FailureRecord, JobController, JobState, RunResult
 from act.core.numbering import SuccessNumbers
 from act.features.m4b_metadata import processing as proc
-from act.media.m4b import staging as m4b_staging
+from act.core import staging
 from act.features.m4b_metadata.plan import BookPlan, EditorAction, RunPlan
 
 __all__ = [
@@ -534,7 +534,7 @@ class EditorRun:
 
     def _prune_work_root(self) -> None:
         """Remove the work root once nothing is left in it. ``rmdir`` only."""
-        m4b_staging.prune_work_root(self.plan.work_root)
+        staging.prune_work_root(self.plan.work_root)
 
     # -- staging lifetime (v0.7.2, ACT72-034) -------------------------------- #
 

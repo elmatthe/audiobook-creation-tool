@@ -27,8 +27,8 @@ lets a plan stay retry-stable.
 
 **Promoted, not rewritten.** v0.6.3 Plan 6 Phase 6 moved this module here from
 ``mp3_tools/m4b_numbering.py`` so one allocator serves every consumer;
-that module (``act.core.numbering`` since v0.6.7 checkpoint B2) is now a thin re-export of these same objects. The
-declarations below are unchanged, and a test proves that mechanically against the
+that module stayed a thin re-export of these same objects until v0.9.0 P04 retired it (every caller imports
+``act.core.numbering``). The declarations below are unchanged, and a test proves that mechanically against the
 pre-move source. The allocator still has **no knowledge of what a book is**.
 
 Pure: integers in, integers out. No Tk, no filesystem, no ffmpeg, no metadata

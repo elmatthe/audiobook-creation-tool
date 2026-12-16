@@ -85,8 +85,9 @@ AUTHORITIES = {
         "reserve_run_directory", "RunReservation", "DestinationPlanner", "sanitize_component",
         "assert_not_input", "assert_contained", "assert_no_link_in",
         "validate_custom_destination", "temporary_sibling", "atomic_replace")),
-    "M4B staging and publication": ("act/media/m4b/staging.py", (
-        "publish_staged", "require_owned", "prune_work_root", "StagingError")),
+    "staging and publication": ("act/core/staging.py", (  # v0.9.0 P05-D: out of act/media/m4b, one way
+        "publish_staged", "require_owned", "prune_work_root", "discard_directory", "StagingError")),
+    "preparation hand-off": ("act/core/preparation.py", ("Preparation", "PreparationMessage", "Refusal")),
     "image capability": ("act/media/image_capabilities.py", (
         "can_decode", "decodable_suffixes", "heif_capability", "FormatCapability")),
     "metadata reading and writing": ("act/media/metadata.py", (
@@ -135,19 +136,30 @@ def test_the_metadata_writers_are_reached_only_by_the_two_engines_and_two_runner
 
 def test_the_staging_pattern_is_reached_only_through_the_two_engines():
     """Both engines delegate to it; the runners reach staging through their engine
-    (the Editor's runner prunes the empty work root through the pattern itself)."""
+    (the Editor's runner prunes the empty work root through the pattern itself).
+
+    v0.9.0 P05-D: the module is ``act.core.staging``, and the MP3 Tool reaches its one
+    bounded removal (``discard_directory``), never the per-output pattern."""
+    pattern = {"prepare_staging", "publish_staged", "discard_staging", "require_owned", "prune_work_root"}
     importers = {module for module, tree in TREES.items()
-                 if module != "act/media/m4b/staging.py"
-                 and "act.media.m4b.staging" in imported_modules(tree)}
+                 if module != "act/core/staging.py"
+                 and "act.core.staging" in imported_modules(tree)}
     assert importers == {"act/features/m4b_maker/processing.py",
                          "act/features/m4b_metadata/processing.py",
-                         "act/features/m4b_metadata/batch.py"}
+                         "act/features/m4b_metadata/batch.py",
+                         "act/features/mp3/plan.py"}
+    assert not any("act.media.m4b.staging" in imported_modules(tree) for tree in TREES.values())
+    reached = {node.attr for node in ast.walk(TREES["act/features/mp3/plan.py"])
+               if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "staging"}
+    assert reached and not reached & pattern, reached
     for runner in ("act/features/m4b_maker/batch.py", "act/features/m4b_metadata/batch.py"):
         calls = {ast.unparse(node.func) for node in ast.walk(TREES[runner])
                  if isinstance(node, ast.Call)}
         assert {"proc.stage_book", "proc.publish_book", "proc.discard_staging"} <= calls, runner
-        assert not any(name.startswith("m4b_staging.") and name != "m4b_staging.prune_work_root"
-                       for name in calls), runner
+        staged = {name for name in calls if name.startswith("staging.")}
+        assert staged <= {"staging.prune_work_root"}, (runner, staged)
+        if runner.endswith("m4b_metadata/batch.py"):
+            assert staged == {"staging.prune_work_root"}, "the negative check above must see the real alias"
 
 
 def test_the_success_allocator_is_constructed_only_by_the_two_runners():
@@ -233,11 +245,11 @@ def test_maker_and_editor_keep_separate_business_modules_with_no_shared_m4b_cont
                   and module != "act/features/m4b_converter/panel.py"}
     # The only modules both tools share below ``shared/``: the artwork service,
     # its Tk control, the staging pattern and (v0.8.2 Checkpoint 2) the Tk-free
-    # preparation hand-off -- none of them runs a Book.
-    m4b_shared = {m for m in shared_m4b if m in (
-        "act/media/artwork/m4b.py", "act/ui/artwork_picker.py", "act/media/m4b/staging.py",
-        "act/media/m4b/preparation.py")}
-    assert "act/media/m4b/preparation.py" in m4b_shared
+    # preparation hand-off -- none of them runs a Book. v0.9.0 P05-D moved the last two
+    # into ``act/core`` (no media in either); they are held to the same rule from there.
+    m4b_shared = {m for m in shared_m4b if m in ("act/media/artwork/m4b.py", "act/ui/artwork_picker.py")}
+    m4b_shared |= {"act/core/staging.py", "act/core/preparation.py"}
+    assert m4b_shared <= set(TREES) and "act/media/artwork/m4b.py" in m4b_shared, m4b_shared
     for module in m4b_shared:
         names = top_level_definitions(TREES[module])
         assert not any("Run" in n or "Attempt" in n or "Controller" in n for n in names), module
@@ -304,12 +316,11 @@ def test_the_launcher_registry_and_tool_families_are_exactly_as_expected():
     assert len(tools.value.elts) == 6
     for module in MAKER_FAMILY + EDITOR_FAMILY + PANELS:
         assert module in TREES, module
-    assert "act/media/m4b/staging.py" in TREES and "act/media/artwork/m4b.py" in TREES
+    assert "act/core/staging.py" in TREES and "act/media/artwork/m4b.py" in TREES
     generic = [module for module in TREES if module.startswith(("act/media/m4b/", "act/features/m4b_converter/", "act/media/artwork/m4b.py")) and not module.endswith("__init__.py")
                and module not in MAKER_FAMILY + EDITOR_FAMILY + PANELS
                and module != "act/features/m4b_converter/panel.py"
-               and module not in ("act/media/artwork/m4b.py", "act/ui/artwork_picker.py",
-                                  "act/media/m4b/staging.py", "act/media/m4b/preparation.py")]
+               and module not in ("act/media/artwork/m4b.py", "act/ui/artwork_picker.py")]
     converter_own = {"act/media/m4b/execution.py",
                      "act/media/m4b/probe.py", "act/media/m4b/commands.py",
                      "act/features/m4b_converter/metadata.py", "act/media/m4b/chapters.py",

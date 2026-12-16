@@ -47,7 +47,7 @@ import traceback
 from pathlib import Path
 from typing import Callable, Iterator, Optional
 
-from act.core import output_paths
+from act.core import links, output_paths
 from act.core.cancellation import CancelCheck, ConversionCancelled, raise_if_cancelled
 
 #: ``.act-tmp-<pid: 8 hex><token: 5 hex>.part``, 27 characters and no stem. ``output_names`` keeps 20 units of room beyond
@@ -276,7 +276,7 @@ class Stage:
         if self.path is None or self.published:
             raise RuntimeError("this stage has nothing to publish")
         raise_if_cancelled(cancel_check, "Conversion cancelled by user.")
-        if self.overwrite and (output_paths._is_link(self.destination) or self.destination.is_dir()):
+        if self.overwrite and (links.is_link(self.destination) or self.destination.is_dir()):
             raise PublicationError(f"{self.destination} is a link or a folder, which is never replaced")
         publisher = _publish_replacing if self.overwrite else _publish_no_clobber
 
@@ -424,7 +424,7 @@ def sweep_orphans(root, *, is_alive: Optional[Callable[[int], bool]] = None) -> 
     me = os.getpid() & 0xFFFFFFFF
     for folder, subfolders, names in os.walk(root, followlinks=False):
         # os.walk does walk into a Windows junction, whatever followlinks says.
-        subfolders[:] = [sub for sub in subfolders if not output_paths._is_link(Path(folder) / sub)]
+        subfolders[:] = [sub for sub in subfolders if not links.is_link(Path(folder) / sub)]
         for name in names:
             match = _STAGE_NAME.fullmatch(name)
             if match is None:
@@ -436,7 +436,7 @@ def sweep_orphans(root, *, is_alive: Optional[Callable[[int], bool]] = None) -> 
             if in_use or (owner != me and is_alive(owner)):
                 continue
             try:
-                if not path.is_file() or output_paths._is_link(path):
+                if not path.is_file() or links.is_link(path):
                     continue
                 if owner != me and time.time() - path.stat().st_mtime < ORPHAN_MIN_AGE_SECONDS:
                     continue

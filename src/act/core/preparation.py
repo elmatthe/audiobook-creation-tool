@@ -1,5 +1,8 @@
 """Preparing one M4B Maker or Metadata Editor operation off the Tk thread — v0.8.2 Checkpoint 2.
 
+In ``act.core`` since v0.9.0 P05-D (it was ``act.media.m4b.preparation``): it holds no media knowledge -- a
+reservation's single owner, a cancel event and a message protocol -- so it sits with the other run services.
+
 Build M4B(s) and the Editor's three actions used to reserve their output and plan every Book inside the button's
 Tk callback. The planners checked each Book's two paths against every source by resolving every source again, so
 the window froze for as long as that took (18 s for 250 one-track Maker Books, 15 s for 250 Editor files) with
@@ -7,7 +10,7 @@ the window froze for as long as that took (18 s for 250 one-track Maker Books, 1
 module moves what is left of the work -- reserving, validating a custom destination, planning -- onto one
 short-lived preparation worker per press.
 
-The two panels have the same contract here, so they share this code, as they share ``m4b_staging``. Nothing in
+The two panels have the same contract here, so they share this code, as they share ``act.core.staging``. Nothing in
 it touches Tk, a widget or a panel: the press freezes its inputs on Tk, :func:`prepare` runs on the worker and
 speaks only through the *post* callable the panel gives it (a queue its pump drains), and the pump decides on Tk.
 

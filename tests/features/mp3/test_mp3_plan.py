@@ -816,6 +816,51 @@ def test_discard_staging_refuses_to_follow_a_link_out_of_the_work_area(source_ro
     assert (outside / "keep.txt").read_text(encoding="utf-8") == "keep"
 
 
+def test_discard_staging_removes_a_junction_planted_in_staging_as_a_link(source_root, reserve, tmp_path):
+    """v0.9.0 P05-D: the same contract through the shared bounded removal, with the link an ordinary Windows account
+    can make (a junction; a symlink elsewhere), so it runs natively instead of skipping as the symlink case does."""
+    from test_output_paths import make_dir_link
+
+    a = book(source_root, "F", ["1.mp3"], album="Dune")
+    made = plan(workspace(a), observe(a), reserve)
+    entry = made.books[0]
+    _stage_all(entry)
+    outside = tmp_path / "precious"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep", encoding="utf-8")
+    reason = make_dir_link(entry.staging_dir / "escape", outside)
+    if reason:
+        pytest.skip(f"this environment cannot create a directory link: {reason}")
+    assert mp.discard_staging(entry) >= 3, "the staged files, the link, then the staging directory itself"
+    assert not entry.staging_dir.exists()
+    assert (outside / "keep.txt").read_text(encoding="utf-8") == "keep"
+    for path in entry.source_paths:
+        assert path.is_file(), "sources are never touched"
+
+
+def test_a_staging_directory_that_is_a_link_is_refused_untouched(source_root, reserve, tmp_path):
+    """The tool's own ownership check refuses a linked staging directory before the removal is reached, wherever the
+    link points (as before P05-D); the shared removal's own link refusal stays behind it as a second line."""
+    from test_output_paths import make_dir_link
+
+    a = book(source_root, "F", ["1.mp3"], album="Dune")
+    made = plan(workspace(a), observe(a), reserve)
+    entry = made.books[0]
+    entry.staging_dir.parent.mkdir(parents=True, exist_ok=True)
+    outside = tmp_path / "precious"
+    inside = entry.staging_dir.parent.parent / "precious"
+    for target in (outside, inside):
+        target.mkdir()
+        (target / "keep.txt").write_text("keep", encoding="utf-8")
+        reason = make_dir_link(entry.staging_dir, target)
+        if reason:
+            pytest.skip(f"this environment cannot create a directory link: {reason}")
+        with pytest.raises(output_paths.UnsafePathError):
+            mp.discard_staging(entry)
+        assert (target / "keep.txt").read_text(encoding="utf-8") == "keep"
+        os.unlink(entry.staging_dir) if entry.staging_dir.is_symlink() else os.rmdir(entry.staging_dir)  # the link
+
+
 def test_discard_run_staging_removes_only_an_empty_work_root(source_root, reserve):
     a = book(source_root, "F", ["1.mp3"], album="Dune")
     made = plan(workspace(a), observe(a), reserve)

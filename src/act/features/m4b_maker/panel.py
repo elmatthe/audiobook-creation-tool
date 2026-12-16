@@ -164,7 +164,7 @@ from act.core.job_reporting import JobEventKind, ProgressMode, ProgressView
 from act.core.jobs import JobAction, JobState, TERMINAL_STATES
 from act.ui.job_ui import MainThreadGuard, MainThreadPump, action_style, style_name
 from act.ui import artwork_picker as m4b_artwork_ui
-from act.media.m4b import preparation as prep
+from act.core import preparation as prep
 from act.features.m4b_maker import batch
 from act.features.m4b_maker import plan as mp
 from act.features.m4b_maker import workflow as wf

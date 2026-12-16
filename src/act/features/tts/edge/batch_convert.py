@@ -61,7 +61,7 @@ import sys as _sys
 
 
 from act.media.ffmpeg import utils as ffmpeg_utils
-from act.core import output_paths
+from act.core import links, output_paths
 from act.core.cancellation import ConversionCancelled
 from act.features.tts.audio import audio_tail, ffmpeg_watch
 from act.features.tts.edge import edge_failures
@@ -109,7 +109,7 @@ def sweep_stale_chunk_folders(root: Path) -> list[Path]:
     in one can be resumed, and an unfinished assembly's working WAV can be as large as the whole narration."""
     removed: list[Path] = []
     for folder, subfolders, _names in os.walk(root, followlinks=False):
-        subfolders[:] = [sub for sub in subfolders if not output_paths._is_link(Path(folder) / sub)]
+        subfolders[:] = [sub for sub in subfolders if not links.is_link(Path(folder) / sub)]
         if Path(folder).name == ".tmp_chunks":
             for sub in list(subfolders):
                 candidate = Path(folder) / sub

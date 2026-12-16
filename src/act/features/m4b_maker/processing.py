@@ -88,7 +88,7 @@ from act.core import output_paths
 from act.runtime.process import subprocess_utils as sp
 from act.core.cancellation import ConversionCancelled, raise_if_cancelled
 from act.media.artwork import m4b as m4b_artwork
-from act.media.m4b import staging as m4b_staging
+from act.core import staging
 from act.features.m4b_maker.plan import BookPlan
 
 __all__ = [
@@ -521,36 +521,37 @@ def _staging(call, book: BookPlan, work_root: Path):
     """Run one shared staging operation, re-raising its refusal as this engine's."""
     try:
         return call(book, work_root=work_root)
-    except m4b_staging.StagingError as exc:
+    except staging.StagingError as exc:
         raise ProcessingError(str(exc), stage=exc.stage, detail=exc.detail) from exc
 
 
 def _require_owned(book: BookPlan, work_root: Path) -> Path:
     """The staging directory must be ``<work_root>/<name>``, exactly."""
     try:
-        return m4b_staging.require_owned(book, work_root)
-    except m4b_staging.StagingError as exc:
+        return staging.require_owned(book, work_root)
+    except staging.StagingError as exc:
         raise ProcessingError(str(exc), stage=exc.stage) from exc
 
 
 def prepare_staging(book: BookPlan, *, work_root: Path) -> Path:
     """Create the Book's private staging directory. Idempotent. Nothing visible."""
-    return _staging(m4b_staging.prepare_staging, _require_plan(book), work_root)
+    return _staging(staging.prepare_staging, _require_plan(book), work_root)
 
 
 def discard_staging(book: BookPlan, *, work_root: Path) -> int:
     """Delete the Book's staging area and everything inside it, and nothing else."""
-    return _staging(m4b_staging.discard_staging, _require_plan(book), work_root)
+    return _staging(staging.discard_staging, _require_plan(book), work_root)
 
 
 def publish_book(book: BookPlan, *, work_root: Path) -> Path:
     """Make a fully staged Book visible, atomically, at its planned path.
 
-    The shared M4B staging pattern (``m4b_staging.publish_staged``): refuses an
-    already-present destination, moves with ``os.replace``, and takes the
-    temporary-sibling route when the work root is on another filesystem.
+    The shared staging pattern (``act.core.staging.publish_staged``): refuses an
+    already-present destination, moves by an operation that itself refuses a taken
+    name, and takes the temporary-sibling route when the work root is on another
+    filesystem.
     """
-    return _staging(m4b_staging.publish_staged, _require_plan(book), work_root)
+    return _staging(staging.publish_staged, _require_plan(book), work_root)
 
 
 # --------------------------------------------------------------------------- #
@@ -825,4 +826,4 @@ def _discard_quietly(book: BookPlan, work: Path) -> None:
         discard_staging(book, work_root=work)
     except Exception:
         pass
-    m4b_staging.prune_work_root(work)
+    staging.prune_work_root(work)

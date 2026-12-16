@@ -767,7 +767,7 @@ def test_the_engine_uses_the_shared_authorities_and_re_encodes_nothing():
                    "act.features.mp3.processing", "wave", "json"):
         assert banned not in modules, banned
     for required in ("act.media.metadata", "act.media.ffmpeg.utils", "act.core.cancellation",
-                     "act.media.artwork.m4b", "act.media.m4b.staging",
+                     "act.media.artwork.m4b", "act.core.staging",
                      "act.features.m4b_metadata.plan"):
         assert required in modules, required
     calls = {ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}

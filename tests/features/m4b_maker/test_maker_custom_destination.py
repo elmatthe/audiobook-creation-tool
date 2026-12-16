@@ -355,17 +355,18 @@ def test_cancellation_cleanup_is_guarded_in_source():
     """
     import ast
 
-    from act.media.m4b import staging as m4b_staging
+    from act.core import staging as shared_staging
 
     panel = Path(mk.__file__).read_text(encoding="utf-8")
     assert "rmtree" not in panel and "ConversionCancelled" not in panel
-    # v0.6.4 Phase 9 extracted the bounded discard into the shared M4B staging
-    # module; the Maker engine delegates to it and adds nothing of its own.
+    # v0.6.4 Phase 9 extracted the bounded discard into the shared staging
+    # module (``act.core.staging`` since v0.9.0 P05-D); the Maker engine delegates
+    # to it and adds nothing of its own.
     engine = ast.parse(Path(proc.__file__).read_text(encoding="utf-8"))
     delegate = next(node for node in ast.walk(engine)
                     if isinstance(node, ast.FunctionDef) and node.name == "discard_staging")
-    assert "m4b_staging.discard_staging" in ast.unparse(delegate)
-    staging = ast.parse(Path(m4b_staging.__file__).read_text(encoding="utf-8"))
+    assert "staging.discard_staging" in ast.unparse(delegate)
+    staging = ast.parse(Path(shared_staging.__file__).read_text(encoding="utf-8"))
     discard = next(node for node in ast.walk(staging)
                    if isinstance(node, ast.FunctionDef) and node.name == "discard_staging")
     called = {node.func.id for node in ast.walk(discard)

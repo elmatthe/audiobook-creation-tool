@@ -1,4 +1,4 @@
-"""Private staging and atomic publication for the two M4B tools — v0.6.4 Phase 9.
+"""Private staging and atomic publication of a staged output — v0.6.4 Phase 9; in ``act.core`` since v0.9.0 P05-D.
 
 The minimum shared-safe pattern the M4B Maker's engine proved at Phase 4,
 extracted so the Metadata Editor's engine uses the very same code rather than
@@ -7,6 +7,15 @@ FFmpeg, tags, covers or actions. It answers three bounded questions about one
 planned output — make its private staging directory, publish its staged file
 onto its already-planned final path atomically, and remove its staging and
 nothing else.
+
+**Why it lives in core (v0.9.0 P05-D).** Nothing here is media: it is filesystem
+ownership on top of ``act.core.output_paths``' publication primitives, the layer
+it belongs with. Its bounded removal, :func:`discard_directory`, is also the MP3
+Tool's (which had carried a second copy of it); the per-output pattern —
+:func:`prepare_staging`, :func:`publish_staged`, :func:`discard_staging` — is
+still the two M4B engines' alone. Each other tool keeps its own publication
+contract (the MP3 Tool's whole-Book publication with take-back, the Converter's,
+Cover Image's and TTS's), because they are different contracts, not copies.
 
 A *staged output* is any frozen plan value carrying ``book_id``, ``filename``,
 ``staging_dir``, ``staged`` and ``published`` (both M4B ``BookPlan`` types
@@ -39,6 +48,7 @@ __all__ = [
     "StagedOutput",
     "require_owned",
     "prepare_staging",
+    "discard_directory",
     "discard_staging",
     "publish_staged",
     "prune_work_root",
@@ -129,15 +139,19 @@ def _remove_entries(root: Path, directory: Path) -> int:
     return removed
 
 
-def discard_staging(plan: StagedOutput, *, work_root: Path) -> int:
-    """Delete the staging area and everything inside it, and nothing else.
+def discard_directory(directory: Path, *, work_root: Path) -> int:
+    """Delete one private working directory and everything inside it, and nothing else.
 
+    *directory* must sit **directly** under *work_root*, or nothing is touched. The
+    caller has already proved it owns that work root (each tool by its own rule).
     Bounded to that one directory: every entry is re-checked to lie under it,
     links — symlinks and Windows junctions alike — are removed as links and
-    never followed. Returns entries removed.
+    never followed; a *directory* that is itself a link is refused. Returns
+    entries removed (0 when it is already gone).
     """
-    require_owned(plan, work_root)
-    root = plan.staging_dir
+    root = Path(directory)
+    if root.parent != Path(work_root):
+        raise StagingError(f"staging {root} is not directly under the work area {work_root}", stage="staging")
     if not root.exists() and not root.is_symlink():
         return 0
     if _is_link(root):
@@ -145,6 +159,17 @@ def discard_staging(plan: StagedOutput, *, work_root: Path) -> int:
     removed = _remove_entries(root, root)
     os.rmdir(root)
     return removed + 1
+
+
+def discard_staging(plan: StagedOutput, *, work_root: Path) -> int:
+    """Delete the staging area and everything inside it, and nothing else.
+
+    Bounded to that one directory (:func:`discard_directory`): every entry is
+    re-checked to lie under it, links — symlinks and Windows junctions alike —
+    are removed as links and never followed. Returns entries removed.
+    """
+    work = require_owned(plan, work_root)
+    return discard_directory(plan.staging_dir, work_root=work)
 
 
 def _occupied(published: Path, exc: BaseException) -> StagingError:

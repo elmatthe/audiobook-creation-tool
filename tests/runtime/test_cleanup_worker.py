@@ -38,9 +38,10 @@ UTC = timezone.utc
 #: ``engine_lease.py`` joined at v0.7.0 P04C: the environment and models items are
 #: removed only under this copy's engine lease. ``engine_policy.py`` joined
 #: at v0.8.x P4C: ``maintenance`` words its catalog for the engines the platform
-#: offers (standard library only; it acts on nothing).
+#: offers (standard library only; it acts on nothing). ``links.py`` joined at v0.9.0 P05-D: ``maintenance``'s link rule
+#: is the one core rule now, not its own copy (standard library only; it reads, never writes).
 COORDINATOR_MODULES = (
-    "act/__init__.py", "act/core/__init__.py", "act/core/paths.py", "act/core/version.py",
+    "act/__init__.py", "act/core/__init__.py", "act/core/links.py", "act/core/paths.py", "act/core/version.py",
     "act/runtime/__init__.py", "act/runtime/engines.py",
     "act/runtime/env/__init__.py", "act/runtime/env/env_paths.py", "act/runtime/env/leases.py",
     "act/runtime/env/python.py", "act/runtime/env/uv.py", "act/runtime/env/venv_layout.py",

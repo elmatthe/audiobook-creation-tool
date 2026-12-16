@@ -1145,7 +1145,7 @@ def test_the_panel_composes_the_editor_layers_and_defines_no_business_rule():
         assert required in modules, required
     for banned in ("act.media.metadata", "mutagen", "act.media.ffmpeg.utils", "act.core.cancellation",
                    "shutil", "tempfile", "act.features.m4b_metadata.processing",
-                   "act.media.m4b.staging", "act.features.m4b_maker.panel",
+                   "act.core.staging", "act.media.m4b.staging", "act.features.m4b_maker.panel",
                    "act.features.m4b_maker.workflow", "act.features.m4b_maker.plan",
                    "act.features.m4b_maker.batch", "act.features.mp3.workflow",
                    "act.features.mp3.plan", "act.features.mp3.processing", "act.features.mp3.panel"):

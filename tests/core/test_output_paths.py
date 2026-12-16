@@ -1081,28 +1081,48 @@ def test_the_launcher_still_does_not_reserve_output():
 def test_no_production_code_calls_the_legacy_output_helpers():
     """Phase 4 finished the migration: every legacy call site is gone.
 
-    ``next_output_dir`` and ``avoid_input_overwrite`` remain **defined** in
-    ``shared/paths.py`` as documented dormant compatibility API, but nothing in
-    the shipped tree calls either any more — the shared reservation and the
-    batch planner are now the single authority for a destination.
+    The shared reservation and the batch planner are the single authority for a
+    destination. v0.9.0 P05-D removed the dormant ``next_output_dir`` and
+    ``avoid_input_overwrite`` (a non-atomic second allocator and a second collision
+    rule) from ``act.core.paths``; nothing may call, define or bring them back.
     """
+    import ast
+
+    retired = {"next_output_dir", "avoid_input_overwrite"}
+    files = application_python_files(REPO_ROOT / "src")
+    assert files, "the scan must read the application tree"
     callers = set()
-    for path in application_python_files(REPO_ROOT / "src"):
-        if path.name == "paths.py":
-            continue
-        source = path.read_text(encoding="utf-8")
-        if "next_output_dir(" in source or "avoid_input_overwrite(" in source:
+    for path in files:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        named = {node.name for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        named |= {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+        named |= {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+        named |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) for alias in node.names}
+        if named & retired:
             callers.add(path.relative_to(REPO_ROOT / "src").as_posix())
-    assert callers == set(), f"legacy output helper still called by {sorted(callers)}"
+    assert callers == set(), f"legacy output helper still present in {sorted(callers)}"
 
 
-def test_the_legacy_helpers_survive_as_documented_dormant_api():
-    source = (REPO_ROOT / "src" / "act" / "core" / "paths.py").read_text(
-        encoding="utf-8"
-    )
-    assert "def next_output_dir" in source
-    assert "def avoid_input_overwrite" in source
-    assert "no longer called by any shipped tool" in source
+def test_the_output_services_the_importer_and_cleanup_share_one_link_rule():
+    """v0.9.0 P05-D: ``act.core.links.is_link`` is the very object each of them calls, not a copy of it."""
+    from act.core import links
+    from act.core.importing import importing
+    from act.runtime.maintenance import maintenance
+
+    assert op._is_link is links.is_link
+    assert importing._is_link is links.is_link
+    assert maintenance._is_link is links.is_link
+    for module in (op, importing, maintenance):
+        tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
+        defined = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+        assert "_is_link" not in defined, module.__name__
+
+
+def test_the_legacy_helpers_are_gone_from_the_path_authority():
+    from act.core import paths
+
+    for retired in ("next_output_dir", "avoid_input_overwrite"):
+        assert not hasattr(paths, retired), retired
 
 
 def test_no_cleanup_or_post_exit_behaviour_exists_anywhere():
