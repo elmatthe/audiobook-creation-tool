@@ -30,11 +30,13 @@ place.
 from __future__ import annotations
 
 import atexit
+import collections
 import gc
 import sys
 import threading
 import tkinter
 import weakref
+from tkinter import font as tkfont
 from tkinter import ttk
 
 import pytest
@@ -403,10 +405,87 @@ def armed_tk_objects(tk) -> list:
     return armed
 
 
+#: What a collection on a worker found and left for the main thread: ``(interpreter, kind, name, commands)``. The interpreter is held
+#: until then, so the collection cannot free a closed root's on the wrong thread either. See :func:`_leave_collected_tk_objects`.
+_DEFERRED: "collections.deque" = collections.deque()
+#: The thread a collection is running on, as the interpreter reports it; None between collections.
+_COLLECTING_THREAD = None
+
+
+def _note_collection(phase: str, _info: dict) -> None:
+    global _COLLECTING_THREAD
+    _COLLECTING_THREAD = threading.get_ident() if phase == "start" else None
+
+
+def _collected_on_a_worker() -> bool:
+    ident = threading.get_ident()
+    return ident == _COLLECTING_THREAD and ident != threading.main_thread().ident
+
+
+def _leave_collected_tk_objects() -> None:
+    """A collection on a worker leaves Tk objects to the main thread instead of calling into Tcl (v0.9.0 P04-F27).
+
+    :func:`finalise_before_thread` acts when a worker *starts*. A worker already running is past it, and the process-ownership layer's
+    guardian watch runs, polling, for as long as the process does. In the application Tk's main loop answers such a call at once.
+    Here no main loop runs, so Tkinter waits a second for one, for each object, and until that collection ends every other
+    ``gc.collect()`` does nothing. In both macOS full runs of 2026-12-15 one that began in ``test_tts_appearance`` ran on through 602 and
+    815 variables (10 minutes, and the rest of the run), and a test that needs its collection failed.
+
+    Only a finaliser that a *collection* runs on a worker is taken over. A worker that drops the last reference to a Tk object itself
+    is a real defect, and still meets Tkinter's own finaliser and its error. :func:`begin_test` finishes what was left.
+    """
+    if getattr(tkinter.Variable.__del__, "_tk_gate_deferred", False):
+        return
+
+    def take_over(cls, kind, armed, interpreter, commands, disarm) -> None:
+        real = cls.__del__
+
+        def finalise(self):
+            if _collected_on_a_worker() and armed(self):
+                _DEFERRED.append((interpreter(self), kind, str(vars(self).get("_name") or vars(self).get("name")), commands(self)))
+                disarm(self)
+                return
+            real(self)
+
+        finalise._tk_gate_deferred = True  # type: ignore[attr-defined]
+        cls.__del__ = finalise
+
+    def no_commands(_self):
+        return ()
+
+    take_over(tkinter.Variable, "variable", lambda o: getattr(o, "_tk", None) is not None, lambda o: o._tk,
+              lambda o: tuple(getattr(o, "_tclCommands", None) or ()), lambda o: vars(o).update(_tk=None, _tclCommands=None))
+    take_over(tkinter.Image, "image", lambda o: bool(getattr(o, "name", None)), lambda o: o.tk, no_commands,
+              lambda o: vars(o).update(name=None))
+    take_over(tkfont.Font, "font", lambda o: bool(getattr(o, "delete_font", False)), lambda o: o._tk, no_commands,
+              lambda o: vars(o).update(delete_font=False))
+    gc.callbacks.append(_note_collection)
+
+
+def finish_deferred() -> int:
+    """Finish in Tcl, on the main thread, what collections on workers left. Returns how many objects that was."""
+    finished = 0
+    while _DEFERRED:
+        interpreter, kind, name, commands = _DEFERRED.popleft()
+        finished += 1
+        try:
+            if kind != "variable":
+                interpreter.call(kind, "delete", name)
+            elif interpreter.getboolean(interpreter.call("info", "exists", name)):
+                interpreter.globalunsetvar(name)
+            for command in commands:
+                interpreter.deletecommand(command)
+        except Exception:  # noqa: BLE001 - its interpreter has gone, or its window took it: nothing is left to finish
+            continue
+    return finished
+
+
 def begin_test(nodeid: str) -> None:
-    """Tell the gate which test is running. Called by the suite's autouse fixture."""
+    """Tell the gate which test is running, and finish what collections on workers left. Called by the suite's autouse fixture."""
     global _CURRENT_TEST
     _CURRENT_TEST = nodeid
+    if _DEFERRED:
+        finish_deferred()
 
 
 def finalise_before_thread() -> int:
@@ -502,6 +581,7 @@ def install_thread_start_boundary() -> None:
     nothing about how it runs.
     """
     _track_own_roots()
+    _leave_collected_tk_objects()
     if getattr(threading.Thread.start, "_tk_gate_boundary", False):
         return
     real_start = threading.Thread.start

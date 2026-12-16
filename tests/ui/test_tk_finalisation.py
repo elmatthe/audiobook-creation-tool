@@ -37,6 +37,7 @@ import subprocess
 import sys
 import textwrap
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -330,6 +331,57 @@ def test_the_next_test_in_the_module_starts_its_worker_with_nothing_armed(
     worker.join(BOUND)
     assert tk_gate.armed_tk_objects(tk) == [], (
         "an armed Tk variable survived into a test that started a worker")
+
+
+def test_a_collection_on_a_worker_already_running_leaves_tk_to_the_main_thread(tk_root):
+    """v0.9.0 P04-F27. The thread-start boundary cannot help against a worker that is already running, and the process-ownership
+    layer keeps such threads for as long as the process lives, polling. A collection that landed on one waited a second in Tcl
+    for each of 815 leftovers (macOS full run c1be), and ``gc.collect()`` did nothing anywhere else meanwhile."""
+    go, ended, seconds = threading.Event(), threading.Event(), []
+
+    def worker():
+        go.wait(BOUND)
+        started = time.monotonic()
+        gc.collect()
+        seconds.append(time.monotonic() - started)
+        ended.set()
+
+    threading.Thread(target=worker, name="long-lived", daemon=True).start()
+    paused = gc.isenabled()
+    gc.disable()
+    try:
+        names = [leftover_variable(tk_root)._name for _ in range(5)]
+        image = tk.PhotoImage(master=tk_root, width=1, height=1)
+        image.cycle = [image]
+        del image
+        assert len(tk_gate.armed_tk_objects(tk)) >= 6
+        go.set()
+        assert ended.wait(BOUND), "the collection is still waiting in Tcl"
+    finally:
+        if paused:
+            gc.enable()
+    cost = seconds[0]
+    assert tk_gate.armed_tk_objects(tk) == []
+    exists = [tk_root.tk.getboolean(tk_root.tk.call("info", "exists", name)) for name in names]
+    assert exists == [True] * 5, "the worker called into Tcl"
+    assert cost < 3.0, f"{cost:.1f} s: the worker waited for a main loop, object by object"
+    assert tk_gate.finish_deferred() >= 6, "left for the main thread, not forgotten"
+    assert not any(tk_root.tk.getboolean(tk_root.tk.call("info", "exists", name)) for name in names)
+
+
+def test_a_tk_object_a_worker_itself_lets_go_is_still_reported(tk_root, monkeypatch):
+    """The limit of the rule above: only what a *collection* finds is left to the main thread. A worker that holds the last
+    reference to a Tk object is a defect in whoever handed it over, and stays as loud as Tkinter makes it."""
+    unraisable: list[str] = []
+    monkeypatch.setattr(sys, "unraisablehook", lambda report: unraisable.append(str(report.exc_value)))
+    held = [tk.StringVar(master=tk_root, value="x")]
+    name = held[0]._name
+    worker = threading.Thread(target=held.clear, name="last-holder", daemon=True)
+    worker.start()
+    worker.join(BOUND)
+    assert unraisable == ["main thread is not in main loop"]
+    assert tk_gate.finish_deferred() == 0
+    tk_root.tk.globalunsetvar(name)
 
 
 def test_the_shared_root_is_not_destroyed_by_the_boundary(tk_root):
