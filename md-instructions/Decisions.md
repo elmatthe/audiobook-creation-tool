@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-16 — v0.9.0 P05-A start: P04-F28 ACCEPTED; P04-F and P04 ACCEPTED WITH QUALIFICATIONS (P04 100%, overall 50%); the macOS `6da7` PASS and the Windows `e4a3` FAIL (55 of 56 journeys, 0 failed tests, the owner's exact Kokoro exception) and the quick `fa51` FAIL (owner-local deleted-plan links) kept as recorded; the `e7d05d0` archive pair stays tied to its own source; the owner's permanent autonomous assignment-completion directive added to `AGENTS.md` (section 9a); P05-A in progress
 - 2026-12-16 — v0.9.0 P04-F28: P04-F27 ACCEPTED (overall 40%, P04 83.3%); the Windows full gate `e4a3` at `dbe53a7` is FAIL only on the restricted `tts.kokoro-local` journey, which recurred with F11's documented engine-lock refusal exactly, so the owner's P04-F26 exception applies (verdicts kept); 15,545 passed, 0 failed, 55 of 56 journeys, 267 of 267 features; nothing corrected; macOS `6da7` and the `e7d05d0` pair stand
 - 2026-12-15 — v0.9.0 P04-F27: P04-F26 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the macOS full gate PASSES at `4703452` (`6da7`: 15,717 passed, 475 policy skips, 49 of 49 journeys, 267 of 267 features) after two FAILs (`a8bc`, `c1be`), each one test and each a test-harness defect corrected in tests only; clarification: the owner's seeking-only approval did not accept silent audio loss, an open concern for P06-D
 - 2026-12-15 — v0.9.0 P04-F26: P04-F25 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); three owner decisions: the macOS M4B Converter is seeking-only for v0.9.0, continuous-route qualification deferred beyond it (supersedes Revision 49's "to v0.9.0"; the D11c rule, now 14 exact nodes, is platform-exclusive on macOS); a narrow Windows Kokoro P04 acceptance exception for the restricted journey's documented engine-lock refusal, only if it recurs; six qualifications carried to P08, changed-mode and routing improvements to P07. Windows applicability unchanged
@@ -200,6 +201,36 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-16 — v0.9.0 P05-A start: P04 accepted with qualifications; the autonomous assignment-completion directive
+
+**Decision.**
+1. **Recorded from planning.** P04-F28 ACCEPTED. P04-F and P04 ACCEPTED WITH QUALIFICATIONS. P04 progress 100%; overall v0.9.0 progress
+   50%. P05-A (shared paths, settings and configuration) is in progress on `feature/p05-shared-services`, branched from the accepted P04 candidate
+   `0cd41c7b0618e45ad5d85671dc5c461e79950848` (tree `c924824c0efd8b4e56687e0f5fcbd3676a7076ae`), which stays where it is.
+2. **The actual full-gate results are kept as they are.** macOS `2026-12-15_185012_full_6da7` at `4703452`: PASS, 15,717 passed, 475 skipped, 49 of
+   49 journeys. Windows `2026-12-16_062841_full_e4a3` at `dbe53a7`: FAIL, 15,545 passed, 644 skipped, 0 failed tests, 55 of 56 journeys; the
+   owner's exact P04-F26 Kokoro exception applies to its one failed journey. Windows quick `2026-12-16_075117_quick_fa51`: FAIL on doc-links only,
+   every broken link an owner-local deleted plan file. None of these verdicts is restated as a PASS.
+3. **Archives.** The provisional P04 pair stays tied to its own archive source `e7d05d0e09d1a4bc8bdc8a5015185024d6bfa32a` (Windows
+   `6efbe6c8dade514e2b83f6964c968b81c2ecb4b85119b2fe0a56d39680461ad5`, macOS
+   `4196d74f1acfeb114b4fd240625c5a5ac9d09910cc4a9127294f6c21983c586a`). P05's production changes make a newer development source; the pair is
+   never presented as a package of it.
+4. **Owner directive (permanent).** `AGENTS.md` section 9a, "Autonomous assignment completion": the coding agent owns its checkpoint through
+   verified completion, investigates and corrects failures and retests within the approved scope, does not stop merely because a test or gate
+   fails, and escalates only for a genuine unresolved technical blocker, an owner product or architecture decision, a consequential action that
+   needs authorization, or an unavailable environment or native machine. The planning chat sets objectives and reviews completed work; it is not a
+   routine debugging or verification operator. Protective assertions, safeguards, actual verdicts and the documented scope of owner-approved
+   qualifications are preserved.
+
+**Why.** P04's acceptance closes the restructuring phase; the directive removes the routine round trips to planning that a failing test used to
+cause, while keeping every safeguard of the Application-First section.
+
+**Consequences.** Carried unchanged: P05-C (the unproved Tk collection lock-up), P06-D (damaged audio on the seeking route and its drift guard),
+P07 (canonical changed verification, routing), P08 (six qualifications, the Windows Kokoro release disposition) and the pre-release obligations
+(ACT72-082, the owner's listening and visual approval).
+
+Evidence: the P05-A assignment (planning, 2026-12-16). Signed: planning and the owner for 1 to 4; recorded by Claude Code.
 
 ## 2026-12-16 — v0.9.0 P04-F28 the Windows full gate at the frozen P04 source fails only on the excepted Kokoro journey; the owner's exception applies; nothing corrected; P04-F27 accepted
 

@@ -6,6 +6,16 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P05-A (shared paths, settings and configuration) — 2026-12-16, Claude Code on HOME-PC, branch `feature/p05-shared-services`.
+  IN PROGRESS. Accepted progress: overall 50%; P04 100% (ACCEPTED WITH QUALIFICATIONS); P05 0%, checkpoint A started.**
+  - **Recorded from planning.** P04-F28 ACCEPTED; P04-F and P04 ACCEPTED WITH QUALIFICATIONS. Kept as recorded: macOS `6da7` PASS (15,717
+    passed, 475 skipped, 49 of 49 journeys); Windows `e4a3` FAIL (15,545 passed, 644 skipped, 0 failed tests, 55 of 56 journeys; the owner's
+    exact Kokoro exception applies); Windows quick `fa51` FAIL on owner-local deleted-plan links. The `e7d05d0` archive pair (Windows
+    `6efbe6c8…1ad5`, macOS `4196d74f…586a`) stays tied to its own source and is not a package of any P05 source.
+  - **Start.** Branched from the accepted candidate `0cd41c7` (tree `c924824c`); `feature/p04-bc-candidate` stays there. Protected refs on the
+    remote unchanged: `0.9.0` `45785a38`, `master` `cf2ab5b0`, `0.8.2` `e5433d08`, `v0.8.1` `6a7be752`, `v0.8.2` `7f7ffc90`.
+  - **Owner directive.** `AGENTS.md` section 9a (autonomous assignment completion) added; see [Decisions](Decisions.md), 2026-12-16 "P05-A start".
+  - **Next action:** implement P05-A (plan section 12, P05) and verify it.
 - **v0.9.0 P04-F28 (final Windows full verification and P04 closeout) — 2026-12-16, Claude Code on HOME-PC, branch `feature/p04-bc-candidate`.
   STOP for independent planning review. Verdict: the Windows full gate `2026-12-16_062841_full_e4a3` is FAIL (exit 1) at `dbe53a7`
   (tree `26cb24d4`) on one check only: the restricted `tts.kokoro-local` journey, whose failure is exactly F11's documented engine-lock refusal, the

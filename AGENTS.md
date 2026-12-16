@@ -174,6 +174,46 @@ Before proposing any verification-related implementation, ask:
 If the proposed work primarily improves the verification infrastructure rather than application correctness, stop and
 obtain explicit owner approval.
 
+### 9a. Autonomous assignment completion — mandatory owner directive (owner, 2026-12-16)
+
+Every coding agent owns its assigned implementation phase or checkpoint from start through verified completion.
+
+The purpose of verification is to establish that application features work correctly. When verification uncovers a
+failure, the coding agent must investigate its cause, implement the appropriate correction, execute relevant regression
+checks and continue iterating until the assigned functionality works correctly.
+
+Routine test failures, application defects, outdated fixtures, import problems and verification configuration errors are
+normal parts of an implementation assignment. Resolve them autonomously within the approved scope.
+
+Do not impose single-attempt verification limits. Do not stop and return to the planning chat merely because a test or
+gate fails.
+
+Use targeted checks during debugging and execute the appropriate final verification when corrections are complete.
+
+Continue until the assignment's acceptance criteria are met or a genuine unresolved technical blocker remains despite
+meaningful corrective attempts.
+
+Escalate only when:
+
+- A technical problem genuinely cannot be resolved through continued reasonable investigation and correction.
+- A product or architecture decision requires owner approval.
+- A consequential action requires explicit authorization.
+- A required environment or native machine is unavailable.
+
+The planning chat establishes objectives, scope and acceptance criteria, then independently reviews completed work,
+completion reports and GitHub commits. It is not a routine debugging or verification operator.
+
+Preserve protective assertions, application safeguards and actual verification verdicts. Existing owner-approved
+qualifications remain subject to their documented scope.
+
+Use the smallest verification scope that establishes application correctness. Consolidate related work and avoid
+unnecessary agent handoffs, repeated audits and verification infrastructure development.
+
+This directive applies to all future ACT implementation agents and milestones. It works with sections 1 to 9, not
+against them: the safeguards above (no fabricated results, no suppressed application failures, no bypassed safety
+controls, genuine owner authorization never bypassed, no verification-infrastructure scope creep without owner approval)
+stay in force, and correcting a failure never means weakening the assertion that found it.
+
 THE PRODUCT IS THE AUDIOBOOK CREATION TOOL.
 
 THE VERIFICATION GATE EXISTS TO SERVE THE PRODUCT.
