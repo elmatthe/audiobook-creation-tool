@@ -54,19 +54,19 @@ def test_the_production_callers_use_only_that_api():
 
 
 def test_a_changed_pin_changes_the_fingerprint_an_existing_install_reconciles_against(tmp_path, monkeypatch):
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import common, base_env
 
     project = tmp_path / "pyproject.toml"
-    monkeypatch.setattr(bootstrap, "PYPROJECT_FILE", project)
+    monkeypatch.setattr(common, "PYPROJECT_FILE", project)
     project.write_text(PYPROJECT.read_text(encoding="utf-8").replace(f'"edge-tts=={PINNED}"', f'"edge-tts=={BROKEN}"'),
                        encoding="utf-8")
-    old = bootstrap.requirements_fingerprint()
+    old = base_env.requirements_fingerprint()
     project.write_text(PYPROJECT.read_text(encoding="utf-8"), encoding="utf-8")
-    new = bootstrap.requirements_fingerprint()
+    new = base_env.requirements_fingerprint()
     assert old and new and old != new
 
 
 def test_the_bootstrap_still_proves_edge_tts_imports():
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import base_env
 
-    assert "edge_tts" in bootstrap.REQUIRED_IMPORTS
+    assert "edge_tts" in base_env.REQUIRED_IMPORTS

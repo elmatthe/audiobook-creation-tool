@@ -425,10 +425,10 @@ def _sys_path_insert_argument(source: str) -> str:
 
 def test_setup_and_runtime_share_one_espeak_contract():
     """Not two hacks: the bootstrap subprocesses call the same function."""
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import common, optional_engines
 
-    preamble = bootstrap.KOKORO_SUBPROCESS_PREAMBLE
+    preamble = optional_engines.KOKORO_SUBPROCESS_PREAMBLE
     assert "from act.runtime.assets import espeak_data" in preamble
-    assert _sys_path_insert_argument(preamble) == str(bootstrap.SOURCE_ROOT), (
+    assert _sys_path_insert_argument(preamble) == str(common.SOURCE_ROOT), (
         "the subprocess must put this checkout's own source directory on sys.path")
 

@@ -29,12 +29,13 @@ import pytest
 
 import conftest
 import ownership_support
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, ownership, base_env, repair
 from act.runtime.maintenance import cleanup_worker, maintenance
 from act.runtime.env import engine_env, env_paths, kokoro_env, uv as uv_runner, venv_layout
 from act.runtime.setup import protocol as optional_setup_protocol
 from act.features.tts.engines.omnivoice import runtime as omnivoice_runtime
 from act.runtime import engines as registry
+from act.runtime.env import env_ownership
 
 REPO = Path(__file__).resolve().parents[2]
 BAT = REPO / "Setup_and_Run-audiobook-creation-tool.bat"
@@ -120,11 +121,11 @@ def test_the_registry_names_each_engine_environment_under_env_and_the_release_re
 
 def test_every_consumer_names_the_same_environments_and_transaction_folders():
     base = env_paths.base_env(REPO)
-    assert bootstrap.VENV_DIR == base == uv_runner.base_env(REPO) == optional_setup_protocol.main_venv(REPO)
+    assert common.VENV_DIR == base == uv_runner.base_env(REPO) == optional_setup_protocol.main_venv(REPO)
     assert maintenance.compiled_target("virtual_environment", REPO) == base
-    assert bootstrap._venv_aside_path() == REPO / "env" / ".venv.replaced"
-    assert bootstrap._venv_discard_path() == REPO / "env" / ".venv.discarded"
-    assert bootstrap._reserved_path("0123abcd") == REPO / "env" / ".venv.candidate-0123abcd"
+    assert ownership._venv_aside_path() == REPO / "env" / ".venv.replaced"
+    assert ownership._venv_discard_path() == REPO / "env" / ".venv.discarded"
+    assert ownership._reserved_path("0123abcd") == REPO / "env" / ".venv.candidate-0123abcd"
     for key in ENGINES:
         assert engine_env.env_dir(REPO, key) == env_paths.engine_env(REPO, key) == REPO / "env" / ".venv-engines" / key
     assert kokoro_env.env_dir(REPO) == env_paths.engine_env(REPO, "kokoro")
@@ -252,9 +253,9 @@ def app(monkeypatch, tmp_path):
     """A disposable app folder for the bootstrap: ``REPO_ROOT`` and ``VENV_DIR`` (``env/.venv``) inside it."""
     root = tmp_path / "ACT"
     (root / "env").mkdir(parents=True)
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", root)
-    monkeypatch.setattr(bootstrap, "VENV_DIR", env_paths.base_env(root))
-    monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
+    monkeypatch.setattr(common, "REPO_ROOT", root)
+    monkeypatch.setattr(common, "VENV_DIR", env_paths.base_env(root))
+    monkeypatch.setattr(common, "LOGS_DIR", tmp_path / "logs")
     ownership_support.stand_in_app_python(monkeypatch, tmp_path)
     return root
 
@@ -273,56 +274,56 @@ class _Log:
 
 def _fake_create(argv, log) -> bool:
     """What the pinned uv leaves in the published folder: a pyvenv.cfg and an interpreter, nothing else."""
-    _write(bootstrap.VENV_DIR / "pyvenv.cfg", f"home = {bootstrap.APP_PYTHON.parent}\nuv = {uv_runner.UV_VERSION}\n"
+    _write(common.VENV_DIR / "pyvenv.cfg", f"home = {common.APP_PYTHON.parent}\nuv = {uv_runner.UV_VERSION}\n"
            .encode())
-    ownership_support.make_interpreter(bootstrap.venv_python())
+    ownership_support.make_interpreter(common.venv_python())
     return True
 
 
 def test_a_new_environment_is_reserved_beside_env_venv_published_there_and_recorded(app, monkeypatch):
-    monkeypatch.setattr(bootstrap, "create_venv", _fake_create)
+    monkeypatch.setattr(base_env, "create_venv", _fake_create)
     log = _Log()
-    transaction = bootstrap.VenvReplacement()
+    transaction = repair.VenvReplacement()
     assert transaction.create(["python"], log), log.text
     assert sorted(p.name for p in (app / "env").iterdir()) == [".venv"]  # the reservation was renamed into place
-    record, problem = bootstrap.ownership_record()
+    record, problem = ownership.ownership_record()
     assert problem == "" and record["root"] == str(app / "env") and record["name"] == ".venv"
-    assert bootstrap.ownership_problem() == ""
-    assert bootstrap.directory_identity(bootstrap.VENV_DIR) == record["environment"]["id"]
+    assert ownership.ownership_problem() == ""
+    assert ownership.directory_identity(common.VENV_DIR) == record["environment"]["id"]
 
 
 def test_env_reached_through_a_link_is_never_used_written_through_or_recorded(app, monkeypatch, tmp_path):
-    monkeypatch.setattr(bootstrap, "create_venv", _fake_create)
+    monkeypatch.setattr(base_env, "create_venv", _fake_create)
     foreign = tmp_path / "someone else's env"
     _write(foreign / "pyproject.toml", b"not the app's")
     (app / "env").rmdir()
     _link(app / "env", foreign)
     try:
         before = _tree(foreign)
-        assert bootstrap.environments_folder_link() == app / "env"
+        assert ownership.environments_folder_link() == app / "env"
         log = _Log()
-        assert not bootstrap.VenvReplacement().create(["python"], log)
+        assert not repair.VenvReplacement().create(["python"], log)
         assert "reached through a link" in log.text
         assert _tree(foreign) == before, "something was reserved, published or built through the link"
-        assert bootstrap.ownership_record() == (None, "")
+        assert ownership.ownership_record() == (None, "")
         # Something already there through the link is not this copy's, and its interpreter may not run.
         _write(foreign / ".venv" / "pyvenv.cfg")
-        assert bootstrap.directory_identity(bootstrap.VENV_DIR) is None
-        assert bootstrap.ownership_problem() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
-        assert bootstrap.execution_problem()
+        assert ownership.directory_identity(common.VENV_DIR) is None
+        assert ownership.ownership_problem() == ownership.UNRECORDED_ENVIRONMENT_DETAIL
+        assert ownership.execution_problem()
     finally:
         _unlink(app / "env")
 
 
 def _earlier_record(app: Path, environment: dict | None, pending: dict | None) -> None:
     """A record as a build before P03-C wrote it: ``root`` is the app's folder itself, where its ``.venv`` stood."""
-    data = {"schema": bootstrap.OWNERSHIP_SCHEMA, "role": bootstrap.OWNERSHIP_ROLE, "root": str(app), "name": ".venv",
+    data = {"schema": ownership.OWNERSHIP_SCHEMA, "role": ownership.OWNERSHIP_ROLE, "root": str(app), "name": ".venv",
             "environment": environment, "pending": pending, "written_at": "2026-12-05T10:00:00"}
-    bootstrap.env_ownership.write_record(Path(bootstrap.OWNERSHIP_FILE), data, bootstrap._RECORD_FOLDERS)
+    env_ownership.write_record(Path(ownership.OWNERSHIP_FILE), data, ownership._RECORD_FOLDERS)
 
 
 def _identity(path: Path) -> list:
-    identity = bootstrap.env_ownership.directory_identity(path, path.parent)
+    identity = env_ownership.directory_identity(path, path.parent)
     assert identity is not None
     return identity
 
@@ -334,21 +335,21 @@ def test_a_record_written_before_p03c_is_never_evidence_for_env_and_its_folders_
     _earlier_record(app, None, {"operation": "replace", "previous": entry(earlier[".venv.replaced"]),
                                 "candidate": entry(earlier[".venv"]), "discard": None})
     before = _tree(app)
-    assert bootstrap.ownership_record() == (None, bootstrap.MOVED_INSTALLATION_DETAIL)
-    assert not bootstrap.unfinished_replacement()
+    assert ownership.ownership_record() == (None, ownership.MOVED_INSTALLATION_DETAIL)
+    assert not repair.unfinished_replacement()
     log = _Log()
-    assert bootstrap.recover_interrupted_replacement(log) == ""
+    assert repair.recover_interrupted_replacement(log) == ""
     assert _tree(app) == before, "recovery acted on a folder an earlier build recorded at the top of the app's folder"
     # A folder put at env/.venv is not vouched for by that record.
-    _write(bootstrap.VENV_DIR / "pyvenv.cfg")
-    assert bootstrap.ownership_problem() == bootstrap.MOVED_INSTALLATION_DETAIL
-    assert bootstrap.replacement_refusal()
-    bootstrap.VENV_DIR.joinpath("pyvenv.cfg").unlink()
-    bootstrap.VENV_DIR.rmdir()
+    _write(common.VENV_DIR / "pyvenv.cfg")
+    assert ownership.ownership_problem() == ownership.MOVED_INSTALLATION_DETAIL
+    assert ownership.replacement_refusal()
+    common.VENV_DIR.joinpath("pyvenv.cfg").unlink()
+    common.VENV_DIR.rmdir()
     # This copy makes its own: the earlier folders are left exactly as they were.
-    monkeypatch.setattr(bootstrap, "create_venv", _fake_create)
-    assert bootstrap.VenvReplacement().create(["python"], log), log.text
-    record, problem = bootstrap.ownership_record()
+    monkeypatch.setattr(base_env, "create_venv", _fake_create)
+    assert repair.VenvReplacement().create(["python"], log), log.text
+    record, problem = ownership.ownership_record()
     assert problem == "" and record["root"] == str(app / "env") and record["pending"] is None
     after = {path: digest for path, digest in _tree(app).items() if not path.startswith("env/")}
     assert after == before
@@ -360,35 +361,35 @@ def test_recovery_never_reaches_an_earlier_transaction_folder_even_when_the_reco
     or deleted."""
     earlier = _write(app / ".venv.replaced" / "pyvenv.cfg").parent
     entry = {"id": _identity(earlier), "interpreter": None, "reserved": None}
-    bootstrap._write_record(None, {"operation": "replace", "previous": entry, "candidate": None, "discard": None})
+    ownership._write_record(None, {"operation": "replace", "previous": entry, "candidate": None, "discard": None})
     before = _tree(app)
     log = _Log()
-    bootstrap.recover_interrupted_replacement(log)
+    repair.recover_interrupted_replacement(log)
     assert _tree(app) == before
-    assert not bootstrap.VENV_DIR.exists()
+    assert not common.VENV_DIR.exists()
 
 
 def test_a_full_replacement_under_env_keeps_the_previous_environment_until_the_new_one_commits(app, monkeypatch):
     """Positive control: make, record, set aside to ``env/.venv.replaced``, make again, roll back, then commit."""
-    monkeypatch.setattr(bootstrap, "create_venv", _fake_create)
+    monkeypatch.setattr(base_env, "create_venv", _fake_create)
     log = _Log()
-    assert bootstrap.VenvReplacement().create(["python"], log), log.text
-    first = bootstrap.directory_identity(bootstrap.VENV_DIR)
+    assert repair.VenvReplacement().create(["python"], log), log.text
+    first = ownership.directory_identity(common.VENV_DIR)
     _write(app / ".venv" / "pyvenv.cfg", b"an earlier version's")  # the top's .venv is never touched
     before_top = _tree(app / ".venv")
 
-    failed = bootstrap.VenvReplacement()
+    failed = repair.VenvReplacement()
     assert failed.set_aside(log), log.text
-    assert failed.aside == app / "env" / ".venv.replaced" and bootstrap.directory_identity(failed.aside) == first
+    assert failed.aside == app / "env" / ".venv.replaced" and ownership.directory_identity(failed.aside) == first
     assert failed.create(["python"], log), log.text
     assert failed.rollback(log), log.text  # a candidate that failed its proof: the previous environment comes back
-    assert bootstrap.directory_identity(bootstrap.VENV_DIR) == first
+    assert ownership.directory_identity(common.VENV_DIR) == first
     assert not (app / "env" / ".venv.replaced").exists()
 
-    replacement = bootstrap.VenvReplacement()
+    replacement = repair.VenvReplacement()
     assert replacement.set_aside(log) and replacement.create(["python"], log), log.text
     assert replacement.commit(log), log.text
-    assert bootstrap.directory_identity(bootstrap.VENV_DIR) not in (None, first)
+    assert ownership.directory_identity(common.VENV_DIR) not in (None, first)
     assert sorted(p.name for p in (app / "env").iterdir()) == [".venv"]
     assert _tree(app / ".venv") == before_top
 
@@ -398,7 +399,7 @@ def test_the_engine_lease_of_a_repair_is_the_app_folder_s_never_one_under_env(ap
     at the folder the environment stands in, they would have moved into ``env/files/...`` with it, beyond every other
     user's reach."""
     log = _Log()
-    lease, refusal = bootstrap._take_engine_lease(log, "refused")
+    lease, refusal = repair._take_engine_lease(log, "refused")
     try:
         assert refusal is None and lease is not None, log.text
         assert (app / "files" / "runtime-data" / "locks" / "setup.lock").exists()
@@ -408,12 +409,12 @@ def test_the_engine_lease_of_a_repair_is_the_app_folder_s_never_one_under_env(ap
 
 
 def test_an_unrecorded_folder_at_the_aside_under_env_blocks_a_repair_and_is_kept(app, monkeypatch):
-    monkeypatch.setattr(bootstrap, "create_venv", _fake_create)
+    monkeypatch.setattr(base_env, "create_venv", _fake_create)
     log = _Log()
-    assert bootstrap.VenvReplacement().create(["python"], log), log.text
+    assert repair.VenvReplacement().create(["python"], log), log.text
     stranger = _write(app / "env" / ".venv.replaced" / "keep.txt", b"somebody's")
-    assert bootstrap.replacement_refusal()
-    assert not bootstrap.VenvReplacement().set_aside(log)
+    assert ownership.replacement_refusal()
+    assert not repair.VenvReplacement().set_aside(log)
     assert stranger.read_bytes() == b"somebody's"
 
 
@@ -427,7 +428,7 @@ def test_an_engine_record_of_the_earlier_place_does_not_make_the_new_place_this_
                "root": str(copy), "name": ".venv-engines/kokoro", "environment": _identity(folder),
                "written_at": "2026-12-05T10:00:00"}
     record = engine_env.ownership_record_path(copy, "kokoro")
-    bootstrap.env_ownership.write_record(record, earlier, engine_env._RECORD_FOLDERS)
+    env_ownership.write_record(record, earlier, engine_env._RECORD_FOLDERS)
     problem = engine_env.ownership_problem(copy, "kokoro")
     assert problem and "moved or copied" in problem
     with pytest.raises(OSError):

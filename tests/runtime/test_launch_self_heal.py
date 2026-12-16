@@ -37,13 +37,17 @@ from pathlib import Path
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import (
+    common, processes, dialogs, base_env, optional_engines, ffmpeg_repair, repair, launch as bootstrap_launch
+)
 from act.media.ffmpeg import health as ffmpeg_health, portable as ffmpeg_portable, utils as ffmpeg_utils
 from source_probe import RETAINED_SCRIPT_SOURCES, application_python_files, pre_move_id, retained_source_id
+import shutil
+import source_probe  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 UNIVERSAL = REPO_ROOT / "src"
-BOOTSTRAP_SRC = (REPO_ROOT / "src/act/runtime/bootstrap/bootstrap.py").read_text(encoding="utf-8")
+BOOTSTRAP_SRC = source_probe.bootstrap_source()
 EXE = ffmpeg_health.EXE
 
 
@@ -120,15 +124,15 @@ def proves_nothing(monkeypatch):
 
 @pytest.fixture
 def windows(monkeypatch):
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
-    monkeypatch.setattr(bootstrap, "IS_MAC", False)
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
+    monkeypatch.setattr(common, "IS_MAC", False)
     monkeypatch.setattr(ffmpeg_health, "IS_MAC", False)
 
 
 @pytest.fixture
 def macos(monkeypatch):
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", False)
-    monkeypatch.setattr(bootstrap, "IS_MAC", True)
+    monkeypatch.setattr(common, "IS_WINDOWS", False)
+    monkeypatch.setattr(common, "IS_MAC", True)
     monkeypatch.setattr(ffmpeg_health, "IS_MAC", True)
 
 
@@ -144,7 +148,7 @@ def mac_own_build(monkeypatch, sandbox):
         install(final)
         return ffmpeg_health.adopt_pair(ffmpeg_health.pair_in(final), log).pinned
 
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_macos", acquire)
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_macos", acquire)
     return acquired, final
 
 
@@ -156,7 +160,7 @@ def tools(monkeypatch):
     def which(name):
         return f"/usr/bin/{name}" if name in present else None
 
-    monkeypatch.setattr(bootstrap.shutil, "which", which)
+    monkeypatch.setattr(shutil, "which", which)
     return present
 
 
@@ -175,7 +179,7 @@ def commands(monkeypatch):
         calls.append(list(cmd))
         return completed(calls.returncode)
 
-    monkeypatch.setattr(bootstrap, "_run", _run)
+    monkeypatch.setattr(processes, "_run", _run)
     return calls
 
 
@@ -192,7 +196,7 @@ def own_build(monkeypatch, sandbox):
         ffmpeg_health.adopt_pair(ffmpeg_health.pair_in(final), log)
         return True
 
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows", acquire)
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows", acquire)
     return acquired, final
 
 
@@ -210,7 +214,7 @@ def installs_when_run(commands, monkeypatch, sandbox):
     monkeypatch.setattr(ffmpeg_health, "_winget_package_dirs",
                         lambda: list(delivered))
     monkeypatch.setattr(ffmpeg_health, "_brew_dirs", lambda: list(delivered))
-    recording_run = bootstrap._run
+    recording_run = processes._run
 
     def _run(cmd, **kwargs):
         result = recording_run(cmd, **kwargs)
@@ -219,7 +223,7 @@ def installs_when_run(commands, monkeypatch, sandbox):
             delivered.append(package)
         return result
 
-    monkeypatch.setattr(bootstrap, "_run", _run)
+    monkeypatch.setattr(processes, "_run", _run)
     return package
 
 
@@ -240,6 +244,11 @@ def _called_names(fn) -> set[str]:
             elif isinstance(node.func, ast.Attribute):
                 names.add(node.func.attr)
     return names
+
+
+def _callee(call: ast.Call) -> str:
+    """A call's name: ``f()`` and ``module.f()`` alike (the bootstrap's modules call each other as ``module.f``)."""
+    return call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, "id", "")
 
 
 def reaches(entry: str, target: str) -> bool:
@@ -276,10 +285,9 @@ def test_both_launch_entry_points_use_the_same_orchestration():
     main = _FUNCTIONS["main"]
     launch_calls = [n for n in ast.walk(main)
                     if isinstance(n, ast.Call)
-                    and isinstance(n.func, ast.Name)
-                    and n.func.id.startswith("_launch")]
+                    and _callee(n).startswith("_launch")]
     assert launch_calls, "main() no longer calls a launch orchestration"
-    assert {n.func.id for n in launch_calls} == {"_launch_with_kokoro_healthcheck"}
+    assert {_callee(n) for n in launch_calls} == {"_launch_with_kokoro_healthcheck"}
     assert len(launch_calls) == 2, "the two existing-installation paths"
 
 
@@ -287,8 +295,7 @@ def test_the_post_repair_handoff_returns_to_the_same_orchestration():
     """After a venv repair, the Phase-2 no-second-handoff guard still applies."""
     fn = _FUNCTIONS["_repair_and_launch"]
     calls = [n for n in ast.walk(fn) if isinstance(n, ast.Call)
-             and isinstance(n.func, ast.Name)
-             and n.func.id == "_launch_with_kokoro_healthcheck"]
+             and _callee(n) == "_launch_with_kokoro_healthcheck"]
     # After a repair, and (v0.7.0 D3) after a failed repair of an environment that still runs: never another handoff.
     assert len(calls) == 2
     for call in calls:
@@ -337,10 +344,10 @@ def test_a_healthy_active_pair_installs_nothing(
     assert ffmpeg_health.establish() is not None
     monkeypatch.setenv("PATH", "")
 
-    result = bootstrap.repair_ffmpeg(Log())
+    result = ffmpeg_repair.repair_ffmpeg(Log())
 
     assert result.ready
-    assert result.routes == (bootstrap.FFMPEG_ROUTE_EXISTING,)
+    assert result.routes == (ffmpeg_repair.FFMPEG_ROUTE_EXISTING,)
     assert commands == [], "a working machine was needlessly reinstalled"
 
 
@@ -352,7 +359,7 @@ def test_a_discovered_but_unpinned_pair_is_proved_rather_than_reinstalled(
     monkeypatch.setenv("PATH", str(directory))
     assert ffmpeg_health.pinned_pair() is None
 
-    result = bootstrap.repair_ffmpeg(Log())
+    result = ffmpeg_repair.repair_ffmpeg(Log())
 
     assert result.ready
     assert commands == []
@@ -366,10 +373,10 @@ def test_winget_present_is_never_used_the_apps_own_build_completes_the_repair(
     tools.add("winget")
     acquired, final = own_build
 
-    result = bootstrap.repair_ffmpeg(Log())
+    result = ffmpeg_repair.repair_ffmpeg(Log())
 
     assert result.ready
-    assert result.routes == (bootstrap.FFMPEG_ROUTE_EXISTING, bootstrap.FFMPEG_ROUTE_PORTABLE)
+    assert result.routes == (ffmpeg_repair.FFMPEG_ROUTE_EXISTING, ffmpeg_repair.FFMPEG_ROUTE_PORTABLE)
     assert commands == [], "a package manager was invoked"
     assert acquired == [1]
     assert ffmpeg_health.pinned_pair().directory == final
@@ -379,15 +386,15 @@ def test_a_missing_winget_falls_through_to_the_repo_local_build(
         sandbox, windows, tools, commands, proves_nothing, monkeypatch):
     """Row 4. No package manager is not a dead end."""
     portable: list = []
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows",
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows",
                         lambda log: portable.append(1) or False)
 
-    result = bootstrap.repair_ffmpeg(Log())
+    result = ffmpeg_repair.repair_ffmpeg(Log())
 
     assert commands == [], "winget was invoked on a machine that has none"
     assert portable == [1]
-    assert result.routes == (bootstrap.FFMPEG_ROUTE_EXISTING,
-                             bootstrap.FFMPEG_ROUTE_PORTABLE)
+    assert result.routes == (ffmpeg_repair.FFMPEG_ROUTE_EXISTING,
+                             ffmpeg_repair.FFMPEG_ROUTE_PORTABLE)
 
 
 def test_the_repo_local_build_completes_the_repair(
@@ -399,9 +406,9 @@ def test_the_repo_local_build_completes_the_repair(
         ffmpeg_health.adopt_pair(ffmpeg_health.pair_in(final), log)
         return True
 
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows", acquire)
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows", acquire)
 
-    result = bootstrap.repair_ffmpeg(Log())
+    result = ffmpeg_repair.repair_ffmpeg(Log())
 
     assert result.ready
     assert ffmpeg_health.pinned_pair().directory == final
@@ -425,13 +432,13 @@ def test_a_portable_success_is_not_followed_by_a_second_discovery(
         monkeypatch.setenv("PATH", str(decoy))
         return True
 
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows", acquire)
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows", acquire)
     establishes: list = []
     real_establish = ffmpeg_health.establish
     monkeypatch.setattr(ffmpeg_health, "establish",
                         lambda *a, **kw: establishes.append(1) or real_establish(*a, **kw))
 
-    result = bootstrap.repair_ffmpeg(Log())
+    result = ffmpeg_repair.repair_ffmpeg(Log())
 
     assert result.ready
     assert ffmpeg_health.pinned_pair().directory == final, \
@@ -446,7 +453,7 @@ def test_a_portable_install_that_does_not_prove_is_not_ready(
     monkeypatch.setattr(
         ffmpeg_health, "prove_pair",
         lambda pair, runner=None: ffmpeg_health.Proof(ok=True))
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows",
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows",
                         lambda log: ffmpeg_health.adopt_pair(
                             ffmpeg_health.pair_in(final), log) and True)
     # It pinned. Now the binary stops running before the final confirmation.
@@ -455,17 +462,17 @@ def test_a_portable_install_that_does_not_prove_is_not_ready(
         lambda pair, runner=None: ffmpeg_health.Proof(
             ok=False, detail="refused", failed="ffmpeg"))
 
-    assert bootstrap.repair_ffmpeg(Log()).ready is False
+    assert ffmpeg_repair.repair_ffmpeg(Log()).ready is False
 
 
 def test_the_final_word_is_the_health_authority_not_the_installer(
         sandbox, windows, tools, commands, proves_nothing, monkeypatch):
     """Every route reported success; nothing proved; the repair failed."""
     tools.add("winget")
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows",
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows",
                         lambda log: True)
 
-    result = bootstrap.repair_ffmpeg(Log())
+    result = ffmpeg_repair.repair_ffmpeg(Log())
 
     assert result.ready is False
     assert ffmpeg_health.pinned_pair() is None
@@ -482,7 +489,7 @@ def test_a_mac_with_a_valid_pin_never_calls_anything(
     install(sandbox / "bin")
     assert ffmpeg_health.establish() is not None
 
-    assert bootstrap.repair_ffmpeg(Log()).ready
+    assert ffmpeg_repair.repair_ffmpeg(Log()).ready
     assert commands == []
 
 
@@ -492,12 +499,12 @@ def test_an_existing_mac_venv_reaches_the_apps_own_build(
     tools.add("brew")
     acquired, final = mac_own_build
 
-    result = bootstrap.repair_ffmpeg(Log())
+    result = ffmpeg_repair.repair_ffmpeg(Log())
 
     assert commands == [], "nothing is run: no brew, no installer"
     assert result.ready and acquired == [1]
-    assert result.routes == (bootstrap.FFMPEG_ROUTE_EXISTING,
-                             bootstrap.FFMPEG_ROUTE_PORTABLE)
+    assert result.routes == (ffmpeg_repair.FFMPEG_ROUTE_EXISTING,
+                             ffmpeg_repair.FFMPEG_ROUTE_PORTABLE)
     assert ffmpeg_health.pinned_pair().directory == final
 
 
@@ -524,7 +531,7 @@ def test_the_mac_repair_never_escapes_into_the_host(
 
     monkeypatch.setattr(ffmpeg_health, "candidate_directories", recording_sweep)
 
-    result = bootstrap.repair_ffmpeg(Log())
+    result = ffmpeg_repair.repair_ffmpeg(Log())
 
     assert result.ready
     assert searched, "the repair must actually have swept for candidates"
@@ -537,9 +544,9 @@ def test_the_apps_own_build_reporting_success_is_not_ffmpeg_succeeding(
         sandbox, macos, tools, commands, proves_nothing, monkeypatch):
     """Row 3. An acquisition that says it finished is not a pair that runs."""
     tools.add("brew")
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_macos", lambda log: True)
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_macos", lambda log: True)
 
-    result = bootstrap.repair_ffmpeg(Log())
+    result = ffmpeg_repair.repair_ffmpeg(Log())
 
     assert commands == []
     assert result.ready is False
@@ -549,21 +556,21 @@ def test_the_apps_own_build_reporting_success_is_not_ffmpeg_succeeding(
 def test_a_mac_never_installs_homebrew_or_anything_on_the_computer(
         sandbox, macos, tools, commands, proves_nothing, monkeypatch):
     """Row 4. A launch repair installs nothing on the Mac and does not loop; with no build available it says so."""
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_macos", lambda log: False)
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_macos", lambda log: False)
 
-    result = bootstrap.repair_ffmpeg(Log())
+    result = ffmpeg_repair.repair_ffmpeg(Log())
 
     assert commands == []
     assert result.ready is False
-    assert result.routes == (bootstrap.FFMPEG_ROUTE_EXISTING, bootstrap.FFMPEG_ROUTE_PORTABLE)
+    assert result.routes == (ffmpeg_repair.FFMPEG_ROUTE_EXISTING, ffmpeg_repair.FFMPEG_ROUTE_PORTABLE)
     assert "Homebrew" not in result.detail and "brew.sh" not in result.detail
 
 
 def test_the_mac_failure_notice_names_what_was_tried_truthfully(
         sandbox, macos, tools, commands, proves_nothing, monkeypatch):
     """It must not claim a route that was never attempted."""
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_macos", lambda log: False)
-    notice = bootstrap.repair_ffmpeg(Log()).notice()
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_macos", lambda log: False)
+    notice = ffmpeg_repair.repair_ffmpeg(Log()).notice()
 
     assert "the app's own verified FFmpeg build" in notice
     assert "Homebrew" not in notice
@@ -575,15 +582,15 @@ def test_the_windows_portable_route_is_never_used_on_macos(
         sandbox, macos, tools, commands, proves_nothing, monkeypatch):
     """The Windows build is never offered to a Mac; the Mac's route is its own (``acquire_macos``)."""
     portable: list = []
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows",
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows",
                         lambda log: portable.append(1) or True)
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_macos", lambda log: False)
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_macos", lambda log: False)
     tools.add("brew")
 
-    result = bootstrap.repair_ffmpeg(Log())
+    result = ffmpeg_repair.repair_ffmpeg(Log())
 
     assert portable == []
-    assert bootstrap.FFMPEG_ROUTE_PORTABLE in result.routes
+    assert ffmpeg_repair.FFMPEG_ROUTE_PORTABLE in result.routes
 
 
 # =========================================================================== #
@@ -628,25 +635,25 @@ def launch(monkeypatch, tmp_path, sandbox):
     warnings: list[tuple[str, str]] = []
 
     log = Log()
-    monkeypatch.setattr(bootstrap, "LOG", log)
-    monkeypatch.setattr(bootstrap, "assess_venv_health",
-                        lambda **kw: bootstrap.VenvHealth(
-                            state=bootstrap.VENV_HEALTHY, reason="ok",
+    monkeypatch.setattr(common, "LOG", log)
+    monkeypatch.setattr(base_env, "assess_venv_health",
+                        lambda **kw: base_env.VenvHealth(
+                            state=base_env.VENV_HEALTHY, reason="ok",
                             detail="ok", version=(3, 12), ssl=True, tk=True,
                             executes=True))
-    monkeypatch.setattr(bootstrap, "venv_python", lambda windowed=False:
+    monkeypatch.setattr(common, "venv_python", lambda windowed=False:
                         tmp_path / "python")
-    monkeypatch.setattr(bootstrap, "requirements_are_current", lambda: True)
-    monkeypatch.setattr(bootstrap, "required_modules_present",
+    monkeypatch.setattr(base_env, "requirements_are_current", lambda: True)
+    monkeypatch.setattr(base_env, "required_modules_present",
                         lambda py: (True, "ok"))
-    monkeypatch.setattr(bootstrap, "import_proof_is_current", lambda: True)
-    monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: (True, "ok"))
+    monkeypatch.setattr(base_env, "import_proof_is_current", lambda: True)
+    monkeypatch.setattr(optional_engines, "kokoro_is_healthy", lambda py: (True, "ok"))
     # v0.8.2 Phase 5C: the Kokoro engine has its own environment; here it is installed and vouched for, and the app's
     # .venv no longer carries it (never the real copy's state: an update's migration would otherwise act on it).
     from act.runtime.env import kokoro_env
 
     monkeypatch.setattr(kokoro_env, "assess", lambda root: kokoro_env.State(kokoro_env.READY, ""))
-    monkeypatch.setattr(bootstrap, "rebuild_kokoro_engine",
+    monkeypatch.setattr(optional_engines, "rebuild_kokoro_engine",
                         lambda log, reinstall=(): pytest.fail("the Kokoro environment was rebuilt"))
 
     def repair_dialog(work, **kwargs):
@@ -661,9 +668,9 @@ def launch(monkeypatch, tmp_path, sandbox):
         events.append("warning")
         warnings.append((title, message))
 
-    monkeypatch.setattr(bootstrap, "show_repair_dialog", repair_dialog)
-    monkeypatch.setattr(bootstrap, "launch_gui", gui)
-    monkeypatch.setattr(bootstrap, "show_warning_dialog", warn)
+    monkeypatch.setattr(dialogs, "show_repair_dialog", repair_dialog)
+    monkeypatch.setattr(bootstrap_launch, "launch_gui", gui)
+    monkeypatch.setattr(dialogs, "show_warning_dialog", warn)
 
     class Harness:
         def __init__(self) -> None:
@@ -672,7 +679,7 @@ def launch(monkeypatch, tmp_path, sandbox):
             self.log = log
 
         def run(self) -> int:
-            return bootstrap._launch_with_kokoro_healthcheck()
+            return bootstrap_launch._launch_with_kokoro_healthcheck()
 
     return Harness()
 
@@ -696,7 +703,7 @@ def test_a_failed_repair_launches_the_gui_before_it_says_anything(
     modal while it is displayed — so a launcher double-clicked by someone who
     then walked away sat on a warning with no window behind it, forever.
     """
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows",
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows",
                         lambda log: False)
 
     assert launch.run() == 0
@@ -708,13 +715,13 @@ def test_a_failed_repair_launches_the_gui_before_it_says_anything(
 def test_several_broken_components_still_produce_exactly_one_notice(
         launch, windows, tools, commands, proves_nothing, monkeypatch):
     """Requirements, FFmpeg and Kokoro could each open their own modal."""
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows",
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows",
                         lambda log: False)
-    monkeypatch.setattr(bootstrap, "requirements_are_current", lambda: False)
-    monkeypatch.setattr(bootstrap, "ensure_requirements_current",
+    monkeypatch.setattr(base_env, "requirements_are_current", lambda: False)
+    monkeypatch.setattr(base_env, "ensure_requirements_current",
                         lambda log: (False, "pip could not reach the index"))
-    monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: (False, "no kokoro"))
-    monkeypatch.setattr(bootstrap, "ensure_kokoro_installed", lambda py, log: False)
+    monkeypatch.setattr(optional_engines, "kokoro_is_healthy", lambda py: (False, "no kokoro"))
+    monkeypatch.setattr(optional_engines, "ensure_kokoro_installed", lambda py, log: False)
 
     assert launch.run() == 0
 
@@ -729,7 +736,7 @@ def test_several_broken_components_still_produce_exactly_one_notice(
 def test_the_one_notice_names_only_the_routes_that_actually_ran(
         launch, windows, tools, commands, proves_nothing, monkeypatch):
     """A machine with no WinGet must not be told WinGet was tried."""
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows",
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows",
                         lambda log: False)
 
     launch.run()
@@ -746,18 +753,18 @@ def test_a_fatal_environment_still_reports_before_there_is_a_gui(monkeypatch,
     """Not every failure is recoverable, and a fatal one has nothing to hide behind."""
     warned: list = []
     launched: list = []
-    monkeypatch.setattr(bootstrap, "LOG", Log())
-    monkeypatch.setattr(bootstrap, "assess_venv_health",
-                        lambda **kw: bootstrap.VenvHealth(
-                            state=bootstrap.VENV_REPAIRABLE, reason="broken",
+    monkeypatch.setattr(common, "LOG", Log())
+    monkeypatch.setattr(base_env, "assess_venv_health",
+                        lambda **kw: base_env.VenvHealth(
+                            state=base_env.VENV_REPAIRABLE, reason="broken",
                             detail="the interpreter does not run",
                             version=None, ssl=False, tk=False, executes=False))
-    monkeypatch.setattr(bootstrap, "show_warning_dialog",
+    monkeypatch.setattr(dialogs, "show_warning_dialog",
                         lambda title, message: warned.append(title))
-    monkeypatch.setattr(bootstrap, "launch_gui",
+    monkeypatch.setattr(bootstrap_launch, "launch_gui",
                         lambda log: launched.append(1) or True)
 
-    assert bootstrap._launch_with_kokoro_healthcheck(
+    assert bootstrap_launch._launch_with_kokoro_healthcheck(
         allow_repair_handoff=False) == 1
     assert warned and not launched
 
@@ -796,9 +803,9 @@ def test_a_second_launch_repairs_nothing_else_either(
     monkeypatch.setenv("PATH", str(directory))
     assert ffmpeg_health.establish() is not None
     forbidden = []
-    for name in ("repair_venv", "sync_base_packages", "install_requirements",
-                 "ensure_requirements_current", "ensure_kokoro_installed"):
-        monkeypatch.setattr(bootstrap, name,
+    for owner, name in ((repair, "repair_venv"), (base_env, "sync_base_packages"), (base_env, "install_requirements"),
+                        (base_env, "ensure_requirements_current"), (optional_engines, "ensure_kokoro_installed")):
+        monkeypatch.setattr(owner, name,
                             lambda *a, **kw: forbidden.append(name))
 
     assert launch.run() == 0
@@ -825,7 +832,7 @@ def test_a_broken_pin_enters_ffmpeg_repair_and_leaves_python_alone(
     acquired, final = own_build
     monkeypatch.setenv("PATH", "")
     repairs: list = []
-    monkeypatch.setattr(bootstrap, "repair_venv",
+    monkeypatch.setattr(repair, "repair_venv",
                         lambda *a, **kw: repairs.append(1) or (True, "ok"))
 
     assert launch.run() == 0
@@ -845,10 +852,10 @@ def test_windows_ffmpeg_repair_never_runs_a_package_manager(
     in any scope; a failed repair falls to the app's own build and nothing else."""
     tools.add("winget")
     portable: list = []
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows",
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows",
                         lambda log: portable.append(1) or False)
 
-    bootstrap.repair_ffmpeg(Log())
+    ffmpeg_repair.repair_ffmpeg(Log())
 
     assert commands == [] and portable == [1]
 
@@ -857,10 +864,10 @@ def test_windows_never_installs_python_on_the_computer(
         windows, tools, commands, monkeypatch):
     """v0.7.0 portable layout: the app's own Python is stage 0's (inside the app's folder); bootstrap runs nothing."""
     tools.add("winget")
-    monkeypatch.setattr(bootstrap, "find_suitable_python",
+    monkeypatch.setattr(base_env, "find_suitable_python",
                         lambda log, prefer_tk=True: None)
 
-    bootstrap.install_python(Log())
+    base_env.install_python(Log())
 
     assert commands == []
 
@@ -902,7 +909,7 @@ def test_no_production_install_asks_for_machine_scope():
 # =========================================================================== #
 def _active_source_id(path):
     if path.is_relative_to(UNIVERSAL):
-        return pre_move_id(path.relative_to(UNIVERSAL).as_posix())
+        return source_probe.node_id(path.relative_to(UNIVERSAL).as_posix())
     return retained_source_id(path)  # v0.9.0 P04-E: two retained sources moved to files/dev-tools/, ids unchanged
 
 
@@ -965,7 +972,7 @@ def test_a_repaired_pin_is_what_the_runtime_then_executes(
     package = install(sandbox / "winget-package")
     monkeypatch.setattr(ffmpeg_health, "_winget_package_dirs", lambda: [package])
 
-    assert bootstrap.repair_ffmpeg(Log()).ready
+    assert ffmpeg_repair.repair_ffmpeg(Log()).ready
     ffmpeg_utils.refresh()
 
     assert ffmpeg_utils.verified_ffmpeg() is True
@@ -1000,7 +1007,7 @@ def test_the_root_launchers_learned_no_ffmpeg_semantics(launcher):
 def ffmpeg_ready(monkeypatch):
     """FFmpeg is not the subject here; it is simply fine."""
     import types
-    monkeypatch.setattr(bootstrap, "ensure_ffmpeg_ready_for_launch",
+    monkeypatch.setattr(ffmpeg_repair, "ensure_ffmpeg_ready_for_launch",
                         lambda: types.SimpleNamespace(ready=True))
 
 
@@ -1011,9 +1018,9 @@ BLOCKED_KOKORO = ("import: ImportError: DLL load failed while importing _epoch: 
 def test_a_policy_blocked_kokoro_gets_one_repair_and_an_honest_notice(
         launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
     repairs: list = []
-    monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: (False, BLOCKED_KOKORO))
-    monkeypatch.setattr(bootstrap, "kokoro_repair_is_worthwhile", lambda: True)
-    monkeypatch.setattr(bootstrap, "ensure_kokoro_installed",
+    monkeypatch.setattr(optional_engines, "kokoro_is_healthy", lambda py: (False, BLOCKED_KOKORO))
+    monkeypatch.setattr(optional_engines, "kokoro_repair_is_worthwhile", lambda: True)
+    monkeypatch.setattr(optional_engines, "ensure_kokoro_installed",
                         lambda py, log: repairs.append(py) or False)
 
     assert launch.run() == 0
@@ -1028,10 +1035,10 @@ def test_a_policy_blocked_kokoro_gets_one_repair_and_an_honest_notice(
 def test_a_repair_that_already_failed_today_is_not_rerun(
         launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
     repairs: list = []
-    monkeypatch.setattr(bootstrap, "kokoro_is_healthy",
+    monkeypatch.setattr(optional_engines, "kokoro_is_healthy",
                         lambda py: (False, "import: ModuleNotFoundError: No module named 'misaki'"))
-    monkeypatch.setattr(bootstrap, "kokoro_repair_is_worthwhile", lambda: False)
-    monkeypatch.setattr(bootstrap, "ensure_kokoro_installed",
+    monkeypatch.setattr(optional_engines, "kokoro_repair_is_worthwhile", lambda: False)
+    monkeypatch.setattr(optional_engines, "ensure_kokoro_installed",
                         lambda py, log: repairs.append(py) or False)
 
     assert launch.run() == 0
@@ -1051,10 +1058,10 @@ def test_a_repair_that_already_failed_today_is_not_rerun(
 def test_an_unverified_kokoro_launches_with_an_honest_notice_and_no_repair(
         launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
     repairs: list = []
-    monkeypatch.setattr(bootstrap, "kokoro_is_healthy",
+    monkeypatch.setattr(optional_engines, "kokoro_is_healthy",
                         lambda py: (None, "could not be verified: the Kokoro proof did not finish within 120 s"))
-    monkeypatch.setattr(bootstrap, "kokoro_repair_is_worthwhile", lambda: True)
-    monkeypatch.setattr(bootstrap, "ensure_kokoro_installed",
+    monkeypatch.setattr(optional_engines, "kokoro_repair_is_worthwhile", lambda: True)
+    monkeypatch.setattr(optional_engines, "ensure_kokoro_installed",
                         lambda py, log: repairs.append(py) or False)
 
     assert launch.run() == 0
@@ -1071,10 +1078,10 @@ def test_an_unverified_kokoro_launches_with_an_honest_notice_and_no_repair(
 def test_a_repair_that_cannot_prove_its_result_is_reported_unverified_and_not_reprobed(
         launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
     probes: list = []
-    monkeypatch.setattr(bootstrap, "kokoro_is_healthy",
+    monkeypatch.setattr(optional_engines, "kokoro_is_healthy",
                         lambda py: probes.append(py) or (False, "import: ModuleNotFoundError: No module named 'misaki'"))
-    monkeypatch.setattr(bootstrap, "kokoro_repair_is_worthwhile", lambda: True)
-    monkeypatch.setattr(bootstrap, "ensure_kokoro_installed", lambda py, log: None)
+    monkeypatch.setattr(optional_engines, "kokoro_repair_is_worthwhile", lambda: True)
+    monkeypatch.setattr(optional_engines, "ensure_kokoro_installed", lambda py, log: None)
 
     assert launch.run() == 0
 
@@ -1086,9 +1093,9 @@ def test_a_repair_that_cannot_prove_its_result_is_reported_unverified_and_not_re
 def test_a_proved_repair_is_still_rechecked_and_launches_quietly(
         launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
     states = iter([(False, "MISSING:kokoro"), (True, "ok")])
-    monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: next(states))
-    monkeypatch.setattr(bootstrap, "kokoro_repair_is_worthwhile", lambda: True)
-    monkeypatch.setattr(bootstrap, "ensure_kokoro_installed", lambda py, log: True)
+    monkeypatch.setattr(optional_engines, "kokoro_is_healthy", lambda py: next(states))
+    monkeypatch.setattr(optional_engines, "kokoro_repair_is_worthwhile", lambda: True)
+    monkeypatch.setattr(optional_engines, "ensure_kokoro_installed", lambda py, log: True)
 
     assert launch.run() == 0
 
@@ -1108,7 +1115,7 @@ def _kokoro_state(monkeypatch, state, reason=""):
 def test_no_kokoro_environment_is_no_finding_and_starts_nothing(
         launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
     kokoro_env = _kokoro_state(monkeypatch, "absent", "not installed")
-    monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: pytest.fail("an absent engine was probed"))
+    monkeypatch.setattr(optional_engines, "kokoro_is_healthy", lambda py: pytest.fail("an absent engine was probed"))
 
     assert launch.run() == 0
 
@@ -1122,25 +1129,25 @@ def test_an_environment_its_receipt_does_not_vouch_for_is_rebuilt_offline_then_p
     kokoro_env = _kokoro_state(monkeypatch, "not-ready", "the app folder moved")
     rebuilt: list = []
     probed: list = []
-    monkeypatch.setattr(bootstrap, "rebuild_kokoro_engine",
+    monkeypatch.setattr(optional_engines, "rebuild_kokoro_engine",
                         lambda log, reinstall=(): rebuilt.append(reinstall) or kokoro_env.Result(True, "ok"))
-    monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: probed.append(py) or (True, "ok"))
+    monkeypatch.setattr(optional_engines, "kokoro_is_healthy", lambda py: probed.append(py) or (True, "ok"))
 
     assert launch.run() == 0
 
     assert rebuilt == [()] and "repair-dialog" in launch.events
-    assert probed == [kokoro_env.python(bootstrap.REPO_ROOT)], "proved in the Kokoro environment's own interpreter"
+    assert probed == [kokoro_env.python(common.REPO_ROOT)], "proved in the Kokoro environment's own interpreter"
     assert launch.warnings == []
 
 
 def test_a_rebuild_that_needs_a_download_launches_with_one_honest_notice(
         launch, windows, tools, commands, ffmpeg_ready, monkeypatch):
     kokoro_env = _kokoro_state(monkeypatch, "not-ready", "no receipt")
-    monkeypatch.setattr(bootstrap, "rebuild_kokoro_engine",
+    monkeypatch.setattr(optional_engines, "rebuild_kokoro_engine",
                         lambda log, reinstall=(): kokoro_env.Result(
                             False, "uv could not install the Kokoro packages from the files kept on this computer "
                                    "(nothing was downloaded) (exit 2)"))
-    monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: pytest.fail("a failed rebuild was probed"))
+    monkeypatch.setattr(optional_engines, "kokoro_is_healthy", lambda py: pytest.fail("a failed rebuild was probed"))
 
     assert launch.run() == 0
 
@@ -1156,16 +1163,16 @@ def test_an_update_syncs_the_base_and_never_moves_kokoro_out_of_it(
     environment is absent the voice setup offers it, and the launch says nothing about it."""
     kokoro_env = _kokoro_state(monkeypatch, "absent", "not installed")
     order: list = []
-    assert not hasattr(kokoro_env, "base_carries_kokoro") and not hasattr(bootstrap, "migrate_kokoro_out_of_base")
-    monkeypatch.setattr(bootstrap, "requirements_are_current", lambda: order.count("base-sync") > 0)
-    monkeypatch.setattr(bootstrap, "rebuild_kokoro_engine",
+    assert not hasattr(kokoro_env, "base_carries_kokoro") and not source_probe.bootstrap_defines("migrate_kokoro_out_of_base")
+    monkeypatch.setattr(base_env, "requirements_are_current", lambda: order.count("base-sync") > 0)
+    monkeypatch.setattr(optional_engines, "rebuild_kokoro_engine",
                         lambda log, reinstall=(): pytest.fail("the launch built the Kokoro engine"))
 
     def base_sync(log):
         order.append("base-sync")
         return True, "ok"
 
-    monkeypatch.setattr(bootstrap, "ensure_requirements_current", base_sync)
+    monkeypatch.setattr(base_env, "ensure_requirements_current", base_sync)
 
     assert launch.run() == 0
 

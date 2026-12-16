@@ -1,6 +1,6 @@
 """optional_setup_panel.py — the review → install → result panel for the optional voices.
 
-v0.7.0 release. One Tk frame, used by the first-run wizard (``act.runtime.bootstrap.bootstrap``, after the app's environment is built)
+v0.7.0 release. One Tk frame, used by the first-run wizard (``act.runtime.bootstrap.first_run``, after the app's environment is built)
 and by the TTS panel's *Install & Continue*. It drives ``act.runtime.setup.client`` and never blocks the Tk thread:
 each worker run happens on a background thread that only posts to a queue, and the frame drains that queue with
 ``after``.

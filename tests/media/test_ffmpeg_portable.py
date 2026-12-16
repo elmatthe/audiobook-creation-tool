@@ -36,6 +36,7 @@ from types import SimpleNamespace
 import pytest
 
 from act.media.ffmpeg import health as ffmpeg_health, portable as ffmpeg_portable  # noqa: E402
+import source_probe  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 BUILD = ffmpeg_portable.PORTABLE_FFMPEG_BUILD_DIR
@@ -171,9 +172,7 @@ def test_no_actionable_floating_source_survives_in_production():
     superseded implementation in a docstring is how the next reader learns why
     this module exists, so the assertion is about fetchable addresses.
     """
-    from act.runtime.bootstrap import bootstrap
-
-    for module in (ffmpeg_portable, ffmpeg_health, bootstrap):
+    for module in (ffmpeg_portable, ffmpeg_health, *source_probe.bootstrap_modules()):
         text = Path(module.__file__).read_text(encoding="utf-8")
         assert "github.com/BtbN" not in text
         assert "/releases/latest/" not in text
@@ -181,9 +180,7 @@ def test_no_actionable_floating_source_survives_in_production():
 
 
 def test_the_only_download_url_in_production_is_the_pinned_one():
-    from act.runtime.bootstrap import bootstrap
-
-    for module in (ffmpeg_portable, ffmpeg_health, bootstrap):
+    for module in (ffmpeg_portable, ffmpeg_health, *source_probe.bootstrap_modules()):
         text = Path(module.__file__).read_text(encoding="utf-8")
         for line in text.splitlines():
             if "releases/download" in line:
@@ -912,11 +909,11 @@ def test_there_is_no_second_health_state_file(sandbox, monkeypatch):
 # J. Normal-launch reachability seal
 # --------------------------------------------------------------------------- #
 def _reaches(entry: str, target: str) -> bool:
-    """Whether ``target`` is reachable from ``entry`` in bootstrap's call graph."""
+    """Whether ``target`` is reachable from ``entry`` in bootstrap's call graph (all its modules: a call across them is
+    matched by its final name, as every call is)."""
     import ast
-    from act.runtime.bootstrap import bootstrap
 
-    src = Path(bootstrap.__file__).read_text(encoding="utf-8")
+    src = source_probe.bootstrap_source()
     tree = ast.parse(src)
     functions = {n.name: n for n in ast.walk(tree)
                  if isinstance(n, ast.FunctionDef)}
@@ -976,8 +973,7 @@ def test_the_acquisition_route_is_reachable_where_it_should_be():
 
 
 def test_bootstrap_has_exactly_one_portable_implementation():
-    from act.runtime.bootstrap import bootstrap
-    text = Path(bootstrap.__file__).read_text(encoding="utf-8")
+    text = source_probe.bootstrap_source()
     assert text.count("def _download_portable_ffmpeg_windows") == 1
     assert "ffmpeg_portable.acquire" in text
     assert "urlretrieve" not in text

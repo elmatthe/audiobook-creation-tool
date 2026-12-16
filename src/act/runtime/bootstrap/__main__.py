@@ -28,7 +28,7 @@ if Path(act.__file__).resolve() != _SRC / "act" / "__init__.py":
     raise SystemExit(f"ACT cannot start: act was imported from {act.__file__}, not from {_SRC / 'act'}.")
 # --- end of the ACT script-entry prologue ---
 
-from act.runtime.bootstrap.bootstrap import main
+from act.runtime.bootstrap.cli import main
 
 
 if __name__ == "__main__":

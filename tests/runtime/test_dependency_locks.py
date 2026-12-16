@@ -207,7 +207,7 @@ def test_the_first_run_window_states_the_base_download_and_installed_size_of_its
     """v0.8.2 Phase 8 (owner-approved): the welcome text said "about 2.5 GB" for the base long after Phases 5C/5D moved
     every engine out of it. It now reads the planner: the download from this platform's lock, the installed size from
     the one measured figure. Both differ, and the text never falls back to a fixed estimate."""
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import first_run
     from act.runtime.setup import client
     from act.runtime.setup import planner as osu
 
@@ -217,8 +217,8 @@ def test_the_first_run_window_states_the_base_download_and_installed_size_of_its
                                              {"bytes": osu.BASE_PACKAGES_INSTALLED_BYTES, "basis": "approximate"}]
     expected = (f"about {client.format_bytes(download)} to download, "
                 f"about {client.format_bytes(osu.BASE_PACKAGES_INSTALLED_BYTES)} once installed")
-    assert bootstrap.base_packages_estimate(platform) == expected
-    text = bootstrap.welcome_text(bootstrap.base_packages_estimate(platform))
+    assert first_run.base_packages_estimate(platform) == expected
+    text = first_run.welcome_text(first_run.base_packages_estimate(platform))
     assert f"its packages (the packages alone: {expected}; each package checked against a fixed SHA-256)" in text
     # Phase 8 planning review (owner-approved): the figure is the packages', never the whole app's storage.
     assert ("The app's own Python, its package tool, the copy of the packages kept for repairs and the audio tools take "
@@ -227,7 +227,7 @@ def test_the_first_run_window_states_the_base_download_and_installed_size_of_its
 
 
 def test_an_unreadable_base_lock_leaves_the_download_out_never_guessed(monkeypatch):
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import first_run
     from act.runtime.setup import client
     from act.runtime.setup import planner as osu
 
@@ -239,14 +239,14 @@ def test_an_unreadable_base_lock_leaves_the_download_out_never_guessed(monkeypat
         download, installed_figure = osu.base_package_figures("win32")
         assert download.to_json()["bytes"] is None
         assert installed_figure.to_json()["bytes"] == osu.BASE_PACKAGES_INSTALLED_BYTES
-        assert bootstrap.base_packages_estimate("win32") == (
+        assert first_run.base_packages_estimate("win32") == (
             f"about {client.format_bytes(osu.BASE_PACKAGES_INSTALLED_BYTES)} once installed")
     assert osu.base_package_figures("linux")[0].to_json()["bytes"] is None  # a platform the reader does not know
     with monkeypatch.context() as patch:
         patch.setattr(osu, "base_package_figures", unreadable)
-        assert bootstrap.base_packages_estimate("win32") == ""
-    assert "(each package checked against a fixed SHA-256)" in bootstrap.welcome_text("")
-    assert "these package figures" not in bootstrap.welcome_text(""), "no figures shown, none referred to"
+        assert first_run.base_packages_estimate("win32") == ""
+    assert "(each package checked against a fixed SHA-256)" in first_run.welcome_text("")
+    assert "these package figures" not in first_run.welcome_text(""), "no figures shown, none referred to"
 
 
 #: A lock whose one dependency has only a Windows wheel and no source archive: nothing installable for a Mac. (Until

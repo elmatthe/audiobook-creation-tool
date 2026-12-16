@@ -660,8 +660,8 @@ def first_run_cancel_macos(context: Context) -> None:
     session.start()
     started = wait_until(lambda: next((item for item in read_record(record) if item["kind"] == "started"), None), 10, "the window's record")
     command = _process_line(session.pid)
-    report.check("the real first-run window: the copy's own bootstrap.run_with_gui on the app's base Python, as the kernel lists it",
-                 Path(started["app_root"]) == copy and Path(started["bootstrap_file"]) == copy / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py"
+    report.check("the real first-run window: the copy's own first_run.run_with_gui on the app's base Python, as the kernel lists it",
+                 Path(started["app_root"]) == copy and Path(started["bootstrap_file"]) == copy / "src" / "act" / "runtime" / "bootstrap" / "first_run.py"
                  and started["platform"] == "darwin" and command.split(None, 2)[2:3] == [f"{interpreter} -I -B {MACOS_SETUP_LAUNCHER} "
                                                                                           f"{session.work / 'setup-config.json'}"],
                  {"started": started, "ps": command})

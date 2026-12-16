@@ -6441,7 +6441,7 @@
           ]
         },
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/optional_engines.py",
           "symbols": [
             "rebuild_kokoro_engine",
             "ensure_kokoro_installed",
@@ -24659,27 +24659,47 @@
           "symbols": []
         },
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/cli.py",
           "symbols": [
             "main",
+            "_configure_hf_cache",
+            "_platform_sane"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/launch.py",
+          "symbols": [
             "_venv_check",
             "_launch_with_kokoro_healthcheck",
             "launch_gui",
             "hand_off_launch_only",
             "_has_console_window",
-            "venv_python",
             "_launch_target",
             "_tail_text",
-            "_configure_hf_cache",
-            "_platform_sane",
+            "_running_interpreter_problem"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/common.py",
+          "symbols": [
+            "venv_python",
+            "SetupLog"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/dialogs.py",
+          "symbols": [
             "show_repair_dialog",
             "show_warning_dialog",
-            "SetupLog",
             "_append_following",
-            "show_repair_dialog.append",
+            "show_repair_dialog.append"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/ownership.py",
+          "symbols": [
             "execution_problem",
-            "_refuse_unowned_interpreter",
-            "_running_interpreter_problem"
+            "_refuse_unowned_interpreter"
           ]
         },
         {
@@ -24909,7 +24929,7 @@
           "symbols": []
         },
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/first_run.py",
           "symbols": [
             "run_with_gui",
             "run_with_gui.begin",
@@ -24920,17 +24940,42 @@
             "run_with_gui.finish_and_launch",
             "run_with_gui._wrap_to_width",
             "run_setup",
-            "optional_estimates",
             "fetch_sentence_data",
             "_open_folder",
-            "_run_headless",
-            "SetupLog",
-            "install_path_problem",
-            "_append_following",
             "run_with_gui.append_log",
-            "OPTIONAL_CHOICES",
             "base_packages_estimate",
             "welcome_text"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/optional_engines.py",
+          "symbols": [
+            "optional_estimates",
+            "OPTIONAL_CHOICES"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/cli.py",
+          "symbols": [
+            "_run_headless"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/common.py",
+          "symbols": [
+            "SetupLog"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/base_env.py",
+          "symbols": [
+            "install_path_problem"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/dialogs.py",
+          "symbols": [
+            "_append_following"
           ]
         },
         {
@@ -25084,29 +25129,39 @@
           "symbols": []
         },
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/first_run.py",
           "symbols": [
             "setup_exit_code",
             "run_with_gui",
             "run_with_gui.optional_phase",
             "run_with_gui.optional_phase.on_close",
             "run_with_gui.on_close_during_base",
+            "_stopped",
+            "run_setup"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/processes.py",
+          "symbols": [
             "request_setup_stop",
             "setup_stop_requested",
             "clear_setup_stop",
             "_end_owned_pip",
             "_pip",
-            "_stopped",
-            "run_setup",
             "_contained",
             "_owner",
             "_child_run",
-            "own_optional_setup",
-            "settle_optional_setup",
-            "OPTIONAL_SETUP_SETTLE_S",
             "SCOPED_STOP_EXIT_CODE",
             "_terminate_observed",
             "_terminate_handle"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/optional_engines.py",
+          "symbols": [
+            "own_optional_setup",
+            "settle_optional_setup",
+            "OPTIONAL_SETUP_SETTLE_S"
           ]
         },
         {
@@ -25349,17 +25404,22 @@
           "symbols": []
         },
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/base_env.py",
           "symbols": [
             "find_suitable_python",
             "install_python",
-            "is_full_feature_python",
-            "_is_kokoro_compatible",
             "probe_capabilities",
             "_tcl_tk_ok",
             "preflight_report",
             "_interp_version_argv",
             "_is_app_python"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/common.py",
+          "symbols": [
+            "is_full_feature_python",
+            "_is_kokoro_compatible"
           ]
         },
         {
@@ -25557,7 +25617,7 @@
       },
       "source": [
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/base_env.py",
           "symbols": [
             "assess_venv_health",
             "VenvHealth",
@@ -25566,9 +25626,20 @@
             "tk_error_is_no_display",
             "venv_is_valid",
             "_locked_distributions",
+            "UNOWNED_ENVIRONMENT"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/launch.py",
+          "symbols": [
             "_venv_check",
+            "_running_interpreter_problem"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/ownership.py",
+          "symbols": [
             "ownership_problem",
-            "UNOWNED_ENVIRONMENT",
             "UNRECORDED_ENVIRONMENT_DETAIL",
             "MOVED_INSTALLATION_DETAIL",
             "OWNERSHIP_RECORD_DETAIL",
@@ -25577,8 +25648,7 @@
             "directory_identity",
             "interpreter_problem",
             "compatibility_problem",
-            "execution_problem",
-            "_running_interpreter_problem"
+            "execution_problem"
           ]
         },
         {
@@ -25785,17 +25855,15 @@
           "symbols": []
         },
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/repair.py",
           "symbols": [
             "repair_venv",
-            "_repair_and_launch",
             "VenvReplacement",
             "VenvReplacement.commit",
             "VenvReplacement.rollback",
             "recover_interrupted_replacement",
             "unfinished_replacement",
             "_create_validated_venv",
-            "create_venv",
             "VenvReplacement.set_aside",
             "VenvReplacement.create",
             "VenvReplacement.recreate",
@@ -25804,9 +25872,32 @@
             "_delete_identified",
             "_replace_retrying",
             "_repair_damaged_packages_in_place",
-            "repair_base_packages",
-            "replacement_refusal",
             "REPLACE_REFUSED",
+            "_delete_environment",
+            "DOWNLOAD_DECLINED",
+            "REPAIR_DOWNLOAD_WHY",
+            "download_was_declined",
+            "_recover_replacement",
+            "DOWNLOAD_DECLINED_AFTER_RECOVERY"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/launch.py",
+          "symbols": [
+            "_repair_and_launch"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/base_env.py",
+          "symbols": [
+            "create_venv",
+            "repair_base_packages"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/ownership.py",
+          "symbols": [
+            "replacement_refusal",
             "HELD_ENGINES_DETAIL",
             "FRESH_INSTALL_ADVICE",
             "ownership_problem",
@@ -25814,17 +25905,11 @@
             "OWNERSHIP_RECORD_DETAIL",
             "OBSTRUCTED_DETAIL",
             "UNFINISHED_DETAIL",
-            "_delete_environment",
-            "DOWNLOAD_DECLINED",
-            "REPAIR_DOWNLOAD_WHY",
             "_cfg_values",
-            "download_was_declined",
             "OWNERSHIP_FILE",
             "_write_record",
             "_record_problem",
-            "_recover_replacement",
             "identity_problem",
-            "DOWNLOAD_DECLINED_AFTER_RECOVERY",
             "PROTECTED_ASIDE_DETAIL"
           ]
         },
@@ -26703,9 +26788,14 @@
           ]
         },
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/base_env.py",
           "symbols": [
-            "assess_venv_health",
+            "assess_venv_health"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/launch.py",
+          "symbols": [
             "_repair_and_launch"
           ]
         }
@@ -26784,19 +26874,34 @@
           ]
         },
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/base_env.py",
           "symbols": [
             "sync_base_packages",
             "install_requirements",
-            "_uv",
-            "_pip",
-            "allow_downloads",
-            "_ask_download_consent",
             "_prune_cache",
             "select_profile",
             "selected_profile",
-            "_set_profile",
             "in_place_sync_problem"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/processes.py",
+          "symbols": [
+            "_uv",
+            "_pip"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/dialogs.py",
+          "symbols": [
+            "allow_downloads",
+            "_ask_download_consent"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/cli.py",
+          "symbols": [
+            "_set_profile"
           ]
         },
         {
@@ -27483,7 +27588,7 @@
       },
       "source": [
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/base_env.py",
           "symbols": [
             "requirements_fingerprint",
             "requirements_are_current",
@@ -27702,7 +27807,7 @@
           ]
         },
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/ffmpeg_repair.py",
           "symbols": [
             "_download_portable_ffmpeg_windows",
             "_download_portable_ffmpeg_macos"
@@ -27764,7 +27869,7 @@
       },
       "source": [
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/ffmpeg_repair.py",
           "symbols": [
             "repair_ffmpeg",
             "ensure_ffmpeg",
@@ -27838,7 +27943,7 @@
       },
       "source": [
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/optional_engines.py",
           "symbols": [
             "kokoro_is_healthy",
             "prove_kokoro_dependencies",
@@ -28102,7 +28207,7 @@
           ]
         },
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/first_run.py",
           "symbols": [
             "fetch_sentence_data"
           ]
@@ -28235,7 +28340,7 @@
       },
       "source": [
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/base_env.py",
           "symbols": [
             "install_path_problem",
             "windows_long_paths_enabled",
@@ -28379,10 +28484,15 @@
           ]
         },
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/base_env.py",
           "symbols": [
             "long_path_runtime_problem",
-            "prove_long_paths",
+            "prove_long_paths"
+          ]
+        },
+        {
+          "path": "src/act/runtime/bootstrap/first_run.py",
+          "symbols": [
             "relaunch_setup"
           ]
         }
@@ -28704,7 +28814,7 @@
           ]
         },
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/repair.py",
           "symbols": [
             "_take_engine_lease"
           ]
@@ -29443,7 +29553,7 @@
           ]
         },
         {
-          "path": "src/act/runtime/bootstrap/bootstrap.py",
+          "path": "src/act/runtime/bootstrap/base_env.py",
           "symbols": [
             "_is_app_python",
             "find_suitable_python"
@@ -30656,9 +30766,9 @@
       "binding:src/act/ui/appearance.py::apply_native_appearance::bind:<Map>": "ACT.SHARED.APPEARANCE",
       "binding:src/act/ui/book_workspace_ui.py::BookNavigator.__init__::bind:<<ComboboxSelected>>": "ACT.SHARED.BOOK-WORKSPACE",
       "binding:src/act/ui/book_workspace_ui.py::BookNavigator.__init__::bind:<Configure>": "ACT.SHARED.BOOK-WORKSPACE",
-      "binding:src/act/runtime/bootstrap/bootstrap.py::run_with_gui.begin::protocol:WM_DELETE_WINDOW": "ACT.SETUP.FIRST-RUN.CANCEL",
-      "binding:src/act/runtime/bootstrap/bootstrap.py::run_with_gui.optional_phase::protocol:WM_DELETE_WINDOW": "ACT.SETUP.FIRST-RUN.CANCEL",
-      "binding:src/act/runtime/bootstrap/bootstrap.py::run_with_gui::bind:<Configure>": "ACT.SETUP.FIRST-RUN",
+      "binding:src/act/runtime/bootstrap/first_run.py::run_with_gui.begin::protocol:WM_DELETE_WINDOW": "ACT.SETUP.FIRST-RUN.CANCEL",
+      "binding:src/act/runtime/bootstrap/first_run.py::run_with_gui.optional_phase::protocol:WM_DELETE_WINDOW": "ACT.SETUP.FIRST-RUN.CANCEL",
+      "binding:src/act/runtime/bootstrap/first_run.py::run_with_gui::bind:<Configure>": "ACT.SETUP.FIRST-RUN",
       "binding:src/act/ui/job_ui.py::ImportedFileList.__init__::bind:<<ListboxSelect>>": "ACT.SHARED.FILE-LIST",
       "binding:src/act/ui/job_ui.py::JobStatusView.fit_status::bind:<Configure>": "ACT.SHARED.PROGRESS",
       "binding:src/act/ui/job_ui.py::SummaryDetailsView._page::bind:<Configure>": "ACT.SHARED.LOG-VIEW",
@@ -30751,12 +30861,12 @@
       "dialog:src/act/features/mp3/panel.py::MP3ToolUI.clear_all_imports::messagebox.showerror:APP_TITLE": "ACT.MP3.CLEAR-IMPORTS",
       "dialog:src/act/features/mp3/panel.py::MP3ToolUI.retry_failed::messagebox.showerror:APP_TITLE": "ACT.MP3.RETRY",
       "dialog:src/act/features/mp3/panel.py::MP3ToolUI.retry_failed::messagebox.showerror:APP_TITLE#2": "ACT.MP3.RETRY",
-      "dialog:src/act/runtime/bootstrap/bootstrap.py::_ask_download_consent::messagebox.askyesno:CONSENT_TITLE": "ACT.SETUP.DEPENDENCY-LOCK",
-      "dialog:src/act/runtime/bootstrap/bootstrap.py::run_with_gui.on_close_during_base::messagebox.askyesno:Stop setup?": "ACT.SETUP.FIRST-RUN.CANCEL",
-      "dialog:src/act/runtime/bootstrap/bootstrap.py::run_with_gui.optional_phase.on_close::messagebox.askyesno:Stop setup?": "ACT.SETUP.FIRST-RUN.CANCEL",
-      "dialog:src/act/runtime/bootstrap/bootstrap.py::run_with_gui.poll::messagebox.showerror:Setup did not complete": "ACT.SETUP.FIRST-RUN",
-      "dialog:src/act/runtime/bootstrap/bootstrap.py::show_repair_dialog.poll::messagebox.askyesno:CONSENT_TITLE": "ACT.SETUP.DEPENDENCY-LOCK",
-      "dialog:src/act/runtime/bootstrap/bootstrap.py::show_warning_dialog::messagebox.showwarning:title": "ACT.SETUP.LAUNCH",
+      "dialog:src/act/runtime/bootstrap/dialogs.py::_ask_download_consent::messagebox.askyesno:CONSENT_TITLE": "ACT.SETUP.DEPENDENCY-LOCK",
+      "dialog:src/act/runtime/bootstrap/first_run.py::run_with_gui.on_close_during_base::messagebox.askyesno:Stop setup?": "ACT.SETUP.FIRST-RUN.CANCEL",
+      "dialog:src/act/runtime/bootstrap/first_run.py::run_with_gui.optional_phase.on_close::messagebox.askyesno:Stop setup?": "ACT.SETUP.FIRST-RUN.CANCEL",
+      "dialog:src/act/runtime/bootstrap/first_run.py::run_with_gui.poll::messagebox.showerror:Setup did not complete": "ACT.SETUP.FIRST-RUN",
+      "dialog:src/act/runtime/bootstrap/dialogs.py::show_repair_dialog.poll::messagebox.askyesno:CONSENT_TITLE": "ACT.SETUP.DEPENDENCY-LOCK",
+      "dialog:src/act/runtime/bootstrap/dialogs.py::show_warning_dialog::messagebox.showwarning:title": "ACT.SETUP.LAUNCH",
       "dialog:src/act/ui/job_ui.py::ask_confirm::messagebox.askyesno:title": "ACT.SHARED.CONFIRMATIONS",
       "dialog:src/act/ui/job_ui.py::ask_files::filedialog.askopenfilenames:title": "ACT.SHARED.IMPORTING",
       "dialog:src/act/ui/job_ui.py::ask_folder::filedialog.askdirectory:title": "ACT.SHARED.IMPORTING",
@@ -30875,13 +30985,13 @@
       "widget:src/act/ui/book_workspace_ui.py::BookNavigator.__init__::Combobox:@self.selector": "ACT.SHARED.BOOK-WORKSPACE",
       "widget:src/act/ui/book_workspace_ui.py::SharedMetadataSurface.__init__::Entry:var=row.book_variable": "ACT.SHARED.BOOK-WORKSPACE.SHARED-METADATA",
       "widget:src/act/ui/book_workspace_ui.py::SharedMetadataSurface.__init__::Entry:var=row.shared_variable": "ACT.SHARED.BOOK-WORKSPACE.SHARED-METADATA",
-      "widget:src/act/runtime/bootstrap/bootstrap.py::run_with_gui._add_failure_buttons::Button:Close": "ACT.SETUP.FIRST-RUN",
-      "widget:src/act/runtime/bootstrap/bootstrap.py::run_with_gui._add_failure_buttons::Button:Open log folder": "ACT.SETUP.FIRST-RUN",
-      "widget:src/act/runtime/bootstrap/bootstrap.py::run_with_gui::Button:Begin Setup": "ACT.SETUP.FIRST-RUN",
-      "widget:src/act/runtime/bootstrap/bootstrap.py::run_with_gui::Button:Cancel": "ACT.SETUP.FIRST-RUN.CANCEL",
-      "widget:src/act/runtime/bootstrap/bootstrap.py::run_with_gui::Checkbutton:text=label + (f' (up to {size})' if size else '')": "ACT.SETUP.FIRST-RUN",
-      "widget:src/act/runtime/bootstrap/bootstrap.py::run_with_gui::Text:@log_box": "ACT.SETUP.FIRST-RUN",
-      "widget:src/act/runtime/bootstrap/bootstrap.py::show_repair_dialog::Text:@log_box": "ACT.SETUP.LAUNCH",
+      "widget:src/act/runtime/bootstrap/first_run.py::run_with_gui._add_failure_buttons::Button:Close": "ACT.SETUP.FIRST-RUN",
+      "widget:src/act/runtime/bootstrap/first_run.py::run_with_gui._add_failure_buttons::Button:Open log folder": "ACT.SETUP.FIRST-RUN",
+      "widget:src/act/runtime/bootstrap/first_run.py::run_with_gui::Button:Begin Setup": "ACT.SETUP.FIRST-RUN",
+      "widget:src/act/runtime/bootstrap/first_run.py::run_with_gui::Button:Cancel": "ACT.SETUP.FIRST-RUN.CANCEL",
+      "widget:src/act/runtime/bootstrap/first_run.py::run_with_gui::Checkbutton:text=label + (f' (up to {size})' if size else '')": "ACT.SETUP.FIRST-RUN",
+      "widget:src/act/runtime/bootstrap/first_run.py::run_with_gui::Text:@log_box": "ACT.SETUP.FIRST-RUN",
+      "widget:src/act/runtime/bootstrap/dialogs.py::show_repair_dialog::Text:@log_box": "ACT.SETUP.LAUNCH",
       "widget:src/act/ui/job_ui.py::ImportOptionsBar.__init__::Checkbutton:Allow duplicate files": "ACT.SHARED.IMPORTING",
       "widget:src/act/ui/job_ui.py::ImportOptionsBar.__init__::Checkbutton:Include hidden folders": "ACT.SHARED.IMPORTING",
       "widget:src/act/ui/job_ui.py::ImportOptionsBar.__init__::Checkbutton:Include subfolders": "ACT.SHARED.IMPORTING",

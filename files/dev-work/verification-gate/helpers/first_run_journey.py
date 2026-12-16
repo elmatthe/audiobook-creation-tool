@@ -84,19 +84,19 @@ import json, sys
 root = sys.argv[1]
 sys.path.insert(0, root + "/src")
 import tkinter
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, first_run, optional_engines
 from act.runtime import engine_policy
 facts = {
     "platform": sys.platform, "probe_interpreter": sys.executable, "probe_is_a_venv": sys.prefix != sys.base_prefix,
-    "tk_version": tkinter.TkVersion, "repo_root": str(bootstrap.REPO_ROOT), "bootstrap_module": str(bootstrap.__file__),
-    "mutable": {"virtual_environment": str(bootstrap.VENV_DIR), "portable_binaries": str(bootstrap.BIN_DIR),
-                "runtime_data": str(bootstrap.RESOURCES_DIR), "logs": str(bootstrap.LOGS_DIR), "app_python": str(bootstrap.APP_PYTHON)},
-    "choices": [[c, label, bool(default), note] for c, label, default, note in bootstrap.OPTIONAL_CHOICES],
-    "estimates": bootstrap.optional_estimates(),
-    "status": {"succeeded": bootstrap.setup_exit_code(started=True, done=True, ok=True),
-               "failed": bootstrap.setup_exit_code(started=True, done=True, ok=False),
-               "cancelled_before_begin": bootstrap.setup_exit_code(started=False, done=False, ok=False)},
-    "cancelled_constant": bootstrap.EXIT_SETUP_CANCELLED,
+    "tk_version": tkinter.TkVersion, "repo_root": str(common.REPO_ROOT), "bootstrap_module": str(first_run.__file__),
+    "mutable": {"virtual_environment": str(common.VENV_DIR), "portable_binaries": str(common.BIN_DIR),
+                "runtime_data": str(common.RESOURCES_DIR), "logs": str(common.LOGS_DIR), "app_python": str(common.APP_PYTHON)},
+    "choices": [[c, label, bool(default), note] for c, label, default, note in optional_engines.OPTIONAL_CHOICES],
+    "estimates": optional_engines.optional_estimates(),
+    "status": {"succeeded": first_run.setup_exit_code(started=True, done=True, ok=True),
+               "failed": first_run.setup_exit_code(started=True, done=True, ok=False),
+               "cancelled_before_begin": first_run.setup_exit_code(started=False, done=False, ok=False)},
+    "cancelled_constant": common.EXIT_SETUP_CANCELLED,
     "offered": [c for c in ("kokoro", "omnivoice")
                 if engine_policy.component_offered(c)],
 }
@@ -161,8 +161,8 @@ def isolation_problems(facts: dict, *, copy: Path, scratch: Path, real_root: Pat
         problems.append(f"the copy's own path goes through a link ({copy} is really {os.path.realpath(copy)})")
     if not _same(facts.get("repo_root", ""), copy):
         problems.append(f"the copy's code says its root is {facts.get('repo_root')}, not {copy}")
-    if not _same(facts.get("bootstrap_module", ""), copy / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py"):
-        problems.append(f"the setup code that would run is {facts.get('bootstrap_module')}, not the copy's own bootstrap.py")
+    if not _same(facts.get("bootstrap_module", ""), copy / "src" / "act" / "runtime" / "bootstrap" / "first_run.py"):
+        problems.append(f"the setup code that would run is {facts.get('bootstrap_module')}, not the copy's own bootstrap")
     mutable = facts.get("mutable", {})
     base = real_root.joinpath(*MANAGED_PYTHON_ROOT)
     expected = dict(MUTABLE)

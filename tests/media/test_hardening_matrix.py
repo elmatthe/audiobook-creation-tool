@@ -44,8 +44,11 @@ from pathlib import Path
 import pytest
 
 import source_probe
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, processes, dialogs, base_env, optional_engines, ffmpeg_repair, repair, launch
 from act.media.ffmpeg import health as ffmpeg_health
+from act.runtime.env import kokoro_env
+import shutil
+from act.runtime.env import uv as uv_runner
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 EXE = ffmpeg_health.EXE
@@ -181,17 +184,17 @@ def spaced_repo(monkeypatch, tmp_path):
     root = tmp_path / "My Audio Books" / "Audiobook Creation Tool"
     (root / "env" / ".venv" / "Scripts").mkdir(parents=True)  # v0.9.0 P03-C
     (root / "env" / ".venv" / "bin").mkdir(parents=True)
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", root)
-    monkeypatch.setattr(bootstrap, "VENV_DIR", root / "env" / ".venv")
-    monkeypatch.setattr(bootstrap, "FILES_DIR", root / "files")
-    monkeypatch.setattr(bootstrap, "RESOURCES_DIR", root / "files" / "runtime-data")
-    monkeypatch.setattr(bootstrap, "LOGS_DIR",
+    monkeypatch.setattr(common, "REPO_ROOT", root)
+    monkeypatch.setattr(common, "VENV_DIR", root / "env" / ".venv")
+    monkeypatch.setattr(common, "FILES_DIR", root / "files")
+    monkeypatch.setattr(common, "RESOURCES_DIR", root / "files" / "runtime-data")
+    monkeypatch.setattr(common, "LOGS_DIR",
                         root / "files" / "runtime-data" / "logs")
     return root
 
 
 def test_the_venv_interpreter_survives_a_spaced_repository_path(spaced_repo):
-    interpreter = bootstrap.venv_python()
+    interpreter = common.venv_python()
 
     assert " " in str(interpreter)
     assert str(interpreter).startswith(str(spaced_repo))
@@ -205,22 +208,22 @@ def test_pip_is_one_argv_element_per_token_not_a_command_string(spaced_repo):
     (spaced_repo / "env").mkdir(exist_ok=True)  # v0.9.0 P03-C: env/.venv is already in it
     for name in ("pyproject.toml", "uv.lock"):  # the wrapper refuses a project that is not there
         (spaced_repo / "env" / name).write_text("x = 1\n", encoding="utf-8")
-    argv = bootstrap.uv_runner.sync_command(spaced_repo, bootstrap.VENV_DIR, profile="user", offline=True)
+    argv = uv_runner.sync_command(spaced_repo, common.VENV_DIR, profile="user", offline=True)
 
     assert isinstance(argv, list) and all(isinstance(part, str) for part in argv)
     assert " " in argv[0], "the fixture did not actually produce a spaced path"
-    assert argv[0] == str(bootstrap.uv_runner.uv_exe(spaced_repo))
+    assert argv[0] == str(uv_runner.uv_exe(spaced_repo))
     assert argv[argv.index("--project") + 1] == str(spaced_repo / "env"), f"a spaced path was split into extra tokens: {argv}"
     assert argv[1] == "sync" and argv.count("--project") == 1
 
 
 def test_no_production_command_is_built_by_splitting_a_string():
-    """Structural, over every argv-building call in bootstrap.
+    """Structural, over every argv-building call in bootstrap (all its modules).
 
     ``shlex.split``/``str.split`` on a path is how a spaced repository breaks,
     and it breaks silently: the first element still looks like a program name.
     """
-    tree = source_probe.module("act/runtime/bootstrap/bootstrap.py")
+    tree = ast.parse(source_probe.bootstrap_source())
     offenders = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
@@ -238,7 +241,7 @@ def test_no_production_command_is_built_by_splitting_a_string():
 
 def test_every_subprocess_argv_in_bootstrap_is_a_list(spaced_repo):
     """A string command line is where quoting rules start deciding correctness."""
-    tree = source_probe.module("act/runtime/bootstrap/bootstrap.py")
+    tree = ast.parse(source_probe.bootstrap_source())
     bad = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
@@ -323,31 +326,31 @@ def mac_launch(monkeypatch, tmp_path, sandbox):
     argv: list[list[str]] = []
     warnings: list[tuple[str, str]] = []
 
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", False)
-    monkeypatch.setattr(bootstrap, "IS_MAC", True)
+    monkeypatch.setattr(common, "IS_WINDOWS", False)
+    monkeypatch.setattr(common, "IS_MAC", True)
     monkeypatch.setattr(ffmpeg_health, "IS_MAC", True)
-    monkeypatch.setattr(bootstrap, "LOG", Log())
-    monkeypatch.setattr(bootstrap, "assess_venv_health",
-                        lambda **kw: bootstrap.VenvHealth(
-                            state=bootstrap.VENV_HEALTHY, reason="ok",
+    monkeypatch.setattr(common, "LOG", Log())
+    monkeypatch.setattr(base_env, "assess_venv_health",
+                        lambda **kw: base_env.VenvHealth(
+                            state=base_env.VENV_HEALTHY, reason="ok",
                             detail="ok", version=(3, 12), ssl=True, tk=True,
                             executes=True))
-    monkeypatch.setattr(bootstrap, "venv_python",
+    monkeypatch.setattr(common, "venv_python",
                         lambda windowed=False: tmp_path / "python")
-    monkeypatch.setattr(bootstrap, "requirements_are_current", lambda: True)
-    monkeypatch.setattr(bootstrap, "required_modules_present",
+    monkeypatch.setattr(base_env, "requirements_are_current", lambda: True)
+    monkeypatch.setattr(base_env, "required_modules_present",
                         lambda py: (True, "ok"))
-    monkeypatch.setattr(bootstrap, "import_proof_is_current", lambda: True)
+    monkeypatch.setattr(base_env, "import_proof_is_current", lambda: True)
     # v0.9.0 P02-C: never the checkout's own .venv-engines (this launch reads Kokoro's state; it is not its subject).
-    monkeypatch.setattr(bootstrap.kokoro_env, "assess",
-                        lambda root: bootstrap.kokoro_env.State(bootstrap.kokoro_env.ABSENT))
-    monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: (True, "ok"))
-    monkeypatch.setattr(bootstrap, "show_repair_dialog",
+    monkeypatch.setattr(kokoro_env, "assess",
+                        lambda root: kokoro_env.State(kokoro_env.ABSENT))
+    monkeypatch.setattr(optional_engines, "kokoro_is_healthy", lambda py: (True, "ok"))
+    monkeypatch.setattr(dialogs, "show_repair_dialog",
                         lambda work, **kw: (events.append("repair-dialog")
                                             or work()))
-    monkeypatch.setattr(bootstrap, "launch_gui",
+    monkeypatch.setattr(launch, "launch_gui",
                         lambda log: (events.append("launch_gui") or True))
-    monkeypatch.setattr(bootstrap, "show_warning_dialog",
+    monkeypatch.setattr(dialogs, "show_warning_dialog",
                         lambda title, message: (events.append("warning")
                                                 or warnings.append((title, message))))
 
@@ -355,7 +358,7 @@ def mac_launch(monkeypatch, tmp_path, sandbox):
         argv.append(list(cmd))
         return completed(0)
 
-    monkeypatch.setattr(bootstrap, "_run", _run)
+    monkeypatch.setattr(processes, "_run", _run)
 
     class Harness:
         events = None
@@ -374,7 +377,7 @@ def mac_launch(monkeypatch, tmp_path, sandbox):
             """
             self.acquired = []
             monkeypatch.setattr(
-                bootstrap.shutil, "which",
+                shutil, "which",
                 lambda name: "/opt/homebrew/bin/brew" if name == "brew" else None)
 
             def acquire(log):
@@ -384,14 +387,14 @@ def mac_launch(monkeypatch, tmp_path, sandbox):
                 install(delivers)
                 return ffmpeg_health.adopt_pair(ffmpeg_health.pair_in(delivers), log).pinned
 
-            monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_macos", acquire)
+            monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_macos", acquire)
 
         def without_build(self):
             """No build is adopted (the state of P1A): nothing can be installed."""
             self.with_own_build(delivers=None)
 
         def run(self) -> int:
-            return bootstrap._launch_with_kokoro_healthcheck()
+            return launch._launch_with_kokoro_healthcheck()
 
     return Harness()
 
@@ -453,7 +456,7 @@ def test_a_normal_mac_launch_never_reaches_a_windows_portable_route(
         mac_launch, sandbox, monkeypatch):
     """The Windows build is never offered to a Mac; the Mac's route is its own."""
     portable: list = []
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows",
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows",
                         lambda log: portable.append(1) or True)
     monkeypatch.setattr(
         ffmpeg_health, "prove_pair",
@@ -487,7 +490,7 @@ def test_a_mac_ffmpeg_failure_never_rebuilds_the_environment(
         mac_launch, sandbox, monkeypatch):
     """Minimum scope, on the platform where the repair route is different."""
     repairs: list = []
-    monkeypatch.setattr(bootstrap, "repair_venv",
+    monkeypatch.setattr(repair, "repair_venv",
                         lambda *a, **kw: repairs.append(1) or (True, "ok"))
     monkeypatch.setattr(
         ffmpeg_health, "prove_pair",
@@ -547,16 +550,16 @@ def test_the_probe_separates_code_strings_from_docstrings():
 
 
 def test_the_probe_follows_an_edge_and_stops_at_a_missing_one():
-    assert source_probe.reaches("act/runtime/bootstrap/bootstrap.py", "ensure_ffmpeg",
+    assert source_probe.reaches("act/runtime/bootstrap/ffmpeg_repair.py", "ensure_ffmpeg",
                                 "repair_ffmpeg")
-    assert not source_probe.reaches("act/runtime/bootstrap/bootstrap.py", "ensure_ffmpeg",
+    assert not source_probe.reaches("act/runtime/bootstrap/ffmpeg_repair.py", "ensure_ffmpeg",
                                     "a_function_that_does_not_exist")
 
 
 def test_the_probe_refuses_to_silently_match_nothing():
     """Naming a function that no longer exists must fail, not pass vacuously."""
     with pytest.raises(AssertionError):
-        source_probe.function("act/runtime/bootstrap/bootstrap.py", "no_such_function")
+        source_probe.function("act/runtime/bootstrap/ffmpeg_repair.py", "no_such_function")
 
 
 def test_no_structural_guard_in_this_phase_slices_python_source():

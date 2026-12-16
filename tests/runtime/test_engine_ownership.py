@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, dialogs, optional_engines
 from act.runtime.env import engine_env, kokoro_env, uv as uv_runner, venv_layout
 
 SENTINEL = b"somebody else's data -- never changed by the app"
@@ -176,14 +176,14 @@ def test_the_launch_check_never_runs_or_changes_what_this_copy_did_not_make(copy
     copy.commands.clear()
     before = snapshot(copy.folder)
     ran: list = []
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", copy.root)
-    monkeypatch.setattr(bootstrap, "_kokoro_runner", lambda log: copy.run)
-    monkeypatch.setattr(bootstrap, "show_repair_dialog", lambda work, *a, **k: work())
-    monkeypatch.setattr(bootstrap, "prove_kokoro_dependencies", lambda py: ran.append(py) or (True, "ok", {}))
-    monkeypatch.setattr(bootstrap, "kokoro_is_healthy", lambda py: ran.append(py) or (True, "ok"))
+    monkeypatch.setattr(common, "REPO_ROOT", copy.root)
+    monkeypatch.setattr(optional_engines, "_kokoro_runner", lambda log: copy.run)
+    monkeypatch.setattr(dialogs, "show_repair_dialog", lambda work, *a, **k: work())
+    monkeypatch.setattr(optional_engines, "prove_kokoro_dependencies", lambda py: ran.append(py) or (True, "ok", {}))
+    monkeypatch.setattr(optional_engines, "kokoro_is_healthy", lambda py: ran.append(py) or (True, "ok"))
     notices: list[str] = []
 
-    bootstrap._check_kokoro_engine(notices)
+    optional_engines._check_kokoro_engine(notices)
 
     assert ran == [] and copy.commands == []
     assert snapshot(copy.folder) == before and not copy.set_aside().exists()

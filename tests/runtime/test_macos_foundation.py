@@ -30,13 +30,17 @@ STAGE0 = REPO_ROOT / "src" / "act" / "runtime" / "stage0" / "bootstrap_host_maco
 NATIVE_MACOS = "native macOS only (P1A): bash 3.2 stage 0, POSIX process groups, Mach-O and codesign checks"
 native = pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_MACOS)
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, ownership, processes, base_env, ffmpeg_repair
 from act.runtime.env import engine_env
 from act.media.ffmpeg import health as ffmpeg_health, portable as ffmpeg_portable, macho  # noqa: E402
 from ownership_support import make_interpreter, record_environment  # noqa: E402
+from act.runtime.env import env_paths
+from act.runtime.env import uv as uv_runner
+from act.runtime.env import integrity as venv_integrity
+import source_probe  # noqa: E402
 
 #: The real macOS own-build route, before conftest's _no_real_provisioning refuses it for every test.
-REAL_MAC_ROUTE = bootstrap._download_portable_ffmpeg_macos
+REAL_MAC_ROUTE = ffmpeg_repair._download_portable_ffmpeg_macos
 
 
 # --------------------------------------------------------------------------- #
@@ -133,15 +137,15 @@ def test_the_requirements_digest_names_the_file_not_the_checkouts_line_endings(m
     project and lock; the receipt fingerprint is the same for all of them (v0.8.2 Phase 4, the stamp that replaced the
     ``requirements.txt`` digest), and anything but line endings is a different one."""
     project, lock = tmp_path / "pyproject.toml", tmp_path / "uv.lock"
-    monkeypatch.setattr(bootstrap, "PYPROJECT_FILE", project)
-    monkeypatch.setattr(bootstrap, "UV_LOCK_FILE", lock)
+    monkeypatch.setattr(common, "PYPROJECT_FILE", project)
+    monkeypatch.setattr(common, "UV_LOCK_FILE", lock)
     lf_project = PYPROJECT.read_bytes().replace(b"\r\n", b"\n")
     lf_lock = BASE_LOCK.read_bytes().replace(b"\r\n", b"\n")
 
     def fingerprint(project_bytes: bytes, lock_bytes: bytes) -> str:
         project.write_bytes(project_bytes)
         lock.write_bytes(lock_bytes)
-        return bootstrap.requirements_fingerprint()
+        return base_env.requirements_fingerprint()
 
     released = fingerprint(lf_project, lf_lock)
     assert fingerprint(lf_project.replace(b"\n", b"\r\n"), lf_lock.replace(b"\n", b"\r\n")) == released
@@ -156,8 +160,8 @@ def test_a_lock_from_another_requirements_file_is_still_refused(tmp_path):
     made from the project as it stands (the pip-era header digest check retired with it in v0.8.2 Phase 6)."""
     for platform in ("win32", "darwin"):
         for profile in ("user", "dev"):
-            command = bootstrap.uv_runner.sync_command(REPO_ROOT, bootstrap.env_paths.base_env(REPO_ROOT), profile=profile, offline=True,
-                                                       platform=platform)
+            command = uv_runner.sync_command(REPO_ROOT, env_paths.base_env(REPO_ROOT), profile=profile, offline=True,
+                                             platform=platform)
             assert "--locked" in command and "--frozen" not in command, (platform, profile)
 
 
@@ -171,8 +175,8 @@ def test_the_receipt_fingerprint_is_the_same_project_and_lock_on_both_platforms(
     expected = hashlib.sha256(PYPROJECT.read_bytes().replace(b"\r\n", b"\n"))
     expected.update(b"\0uv.lock\0" + BASE_LOCK.read_bytes().replace(b"\r\n", b"\n"))
     for mac in (False, True):
-        monkeypatch.setattr(bootstrap, "IS_MAC", mac)
-        assert bootstrap.requirements_fingerprint() == expected.hexdigest()
+        monkeypatch.setattr(common, "IS_MAC", mac)
+        assert base_env.requirements_fingerprint() == expected.hexdigest()
 
 
 def test_a_mac_installs_only_hash_checked_files_from_the_one_lock():
@@ -186,8 +190,8 @@ def test_a_mac_installs_only_hash_checked_files_from_the_one_lock():
     for package in lock["package"]:
         for artifact in [*package.get("wheels", []), *([package["sdist"]] if "sdist" in package else [])]:
             assert str(artifact.get("hash", "")).startswith("sha256:"), package["name"]
-    command = bootstrap.uv_runner.sync_command(REPO_ROOT, bootstrap.env_paths.base_env(REPO_ROOT), profile="user", offline=True,
-                                               platform="darwin")
+    command = uv_runner.sync_command(REPO_ROOT, env_paths.base_env(REPO_ROOT), profile="user", offline=True,
+                                     platform="darwin")
     assert "--locked" in command and command[command.index("--link-mode") + 1] == "clone"
 
 
@@ -384,17 +388,17 @@ def test_interrupted_macos_acquisitions_leave_only_what_the_next_run_removes(ffm
 
 
 def test_a_mac_ffmpeg_repair_never_runs_homebrew_and_says_what_it_tried(monkeypatch, ffmpeg_sandbox):
-    monkeypatch.setattr(bootstrap, "IS_MAC", True)
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", False)
-    monkeypatch.setattr(bootstrap, "_run", lambda cmd, **kw: pytest.fail(f"ran {cmd}"))
+    monkeypatch.setattr(common, "IS_MAC", True)
+    monkeypatch.setattr(common, "IS_WINDOWS", False)
+    monkeypatch.setattr(processes, "_run", lambda cmd, **kw: pytest.fail(f"ran {cmd}"))
     monkeypatch.setattr(ffmpeg_health, "establish", lambda log=None, **kw: None)
     monkeypatch.setattr(ffmpeg_portable, "acquire_macos", lambda log=None, **kw: None)
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_macos", REAL_MAC_ROUTE)   # the real wrapper, sandboxed
-    result = bootstrap.repair_ffmpeg(_Log())
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_macos", REAL_MAC_ROUTE)   # the real wrapper, sandboxed
+    result = ffmpeg_repair.repair_ffmpeg(_Log())
     assert not result.ready
-    assert result.routes == (bootstrap.FFMPEG_ROUTE_EXISTING, bootstrap.FFMPEG_ROUTE_PORTABLE)
+    assert result.routes == (ffmpeg_repair.FFMPEG_ROUTE_EXISTING, ffmpeg_repair.FFMPEG_ROUTE_PORTABLE)
     assert "Homebrew" not in result.notice() and "brew" not in result.notice()
-    assert bootstrap._package_manager_route() is None
+    assert ffmpeg_repair._package_manager_route() is None
 
 
 RIEDL_ZIPS = REPO_ROOT / "files" / "temp" / "bootstrap" / "riedl-9.0.1"
@@ -431,24 +435,24 @@ def test_the_adopted_build_passes_proofs_1_to_7_through_the_production_acquisiti
 # --------------------------------------------------------------------------- #
 def test_a_mac_builds_its_environment_only_on_the_apps_own_python(monkeypatch, tmp_path):
     """(v0.8.2 Phase 6: the candidate walk around this one interpreter is gone; the rule is unchanged.)"""
-    monkeypatch.setattr(bootstrap, "IS_MAC", True)
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", False)
-    monkeypatch.setattr(bootstrap, "_is_app_python", lambda exe: False)
-    monkeypatch.setattr(bootstrap, "_tcl_tk_ok", lambda argv: True)
-    monkeypatch.setattr(bootstrap, "APP_PYTHON", tmp_path / "env" / "python" / "bin" / "python3.12")
+    monkeypatch.setattr(common, "IS_MAC", True)
+    monkeypatch.setattr(common, "IS_WINDOWS", False)
+    monkeypatch.setattr(base_env, "_is_app_python", lambda exe: False)
+    monkeypatch.setattr(base_env, "_tcl_tk_ok", lambda argv: True)
+    monkeypatch.setattr(common, "APP_PYTHON", tmp_path / "env" / "python" / "bin" / "python3.12")
     started = []
-    monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: started.append(argv) or (3, 12))
-    assert bootstrap.find_suitable_python(_Log()) is None, "the running Python is not the app's own: never used"
+    monkeypatch.setattr(base_env, "_interp_version_argv", lambda argv: started.append(argv) or (3, 12))
+    assert base_env.find_suitable_python(_Log()) is None, "the running Python is not the app's own: never used"
     assert started == [], "nothing but the app's own Python is ever started, and it is not in this folder"
-    assert bootstrap.install_python(_Log()) is None
+    assert base_env.install_python(_Log()) is None
 
 
 @native
 def test_app_python_layout_matches_the_coordinators_and_no_path_python_is_a_candidate(monkeypatch):
     from act.runtime.maintenance import cleanup_state
 
-    assert bootstrap.APP_PYTHON.relative_to(bootstrap.REPO_ROOT).parts == cleanup_state.APP_BASE_PYTHON_PARTS
-    assert bootstrap.APP_PYTHON.parts[-2:] == ("bin", "python3.12")
+    assert common.APP_PYTHON.relative_to(common.REPO_ROOT).parts == cleanup_state.APP_BASE_PYTHON_PARTS
+    assert common.APP_PYTHON.parts[-2:] == ("bin", "python3.12")
     monkeypatch.setattr(cleanup_state.shutil, "which", lambda name: pytest.fail(f"PATH was searched for {name}"))
     assert all("/usr/bin/" not in str(c) for c in cleanup_state.interpreter_candidates())
 
@@ -518,9 +522,9 @@ def _fake_venv(monkeypatch, tmp_path, *, site: bool, pip: bool):
     venv = tmp_path / ".venv"
     # v0.9.0 P02-B-R2: a disposable copy with its own managed Python (a stand-in, never the real one), which uv's
     # environment links to on macOS.
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path)
-    monkeypatch.setattr(bootstrap, "APP_PYTHON", bootstrap.uv_runner.managed_python(tmp_path))
-    monkeypatch.setattr(bootstrap, "APP_PYTHON_ROOT", tmp_path)
+    monkeypatch.setattr(common, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(common, "APP_PYTHON", uv_runner.managed_python(tmp_path))
+    monkeypatch.setattr(common, "APP_PYTHON_ROOT", tmp_path)
     (venv / "bin").mkdir(parents=True)
     make_interpreter(venv / "bin" / "python", b"")
     if site:
@@ -529,25 +533,25 @@ def _fake_venv(monkeypatch, tmp_path, *, site: bool, pip: bool):
         if pip:
             (packages / "pip-25.0.1.dist-info").mkdir()
             (packages / "pip-25.0.1.dist-info" / "RECORD").write_text("pip/__init__.py,,\n")
-    monkeypatch.setattr(bootstrap, "VENV_DIR", venv)
-    monkeypatch.setattr(bootstrap, "venv_python", lambda windowed=False: venv / "bin" / "python")
-    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: {"version": (3, 12), "ssl": True, "tk": True})
-    monkeypatch.setattr(bootstrap.venv_integrity, "repair_requested", lambda venv_dir: False)
-    monkeypatch.setattr(bootstrap.venv_integrity, "package_damage", lambda venv_dir, required=(): [])
+    monkeypatch.setattr(common, "VENV_DIR", venv)
+    monkeypatch.setattr(common, "venv_python", lambda windowed=False: venv / "bin" / "python")
+    monkeypatch.setattr(base_env, "probe_venv", lambda py: {"version": (3, 12), "ssl": True, "tk": True})
+    monkeypatch.setattr(venv_integrity, "repair_requested", lambda venv_dir: False)
+    monkeypatch.setattr(venv_integrity, "package_damage", lambda venv_dir, required=(): [])
     return venv
 
 
 def _pip_built(venv: Path) -> None:
     """What ``python -m venv`` writes (v0.8.1 and earlier on a Mac): no ``uv`` line."""
     (venv / "pyvenv.cfg").write_text(
-        f"home = {bootstrap.uv_runner.managed_venv_home(bootstrap.REPO_ROOT)}\nversion = 3.12.15\n"
+        f"home = {uv_runner.managed_venv_home(common.REPO_ROOT)}\nversion = 3.12.15\n"
         "include-system-site-packages = false\n", encoding="utf-8")
 
 
 def _uv_built(venv: Path) -> None:
     """v0.8.2 Phase 4: what uv writes for an environment on this copy's managed interpreter (uv installs no pip)."""
     (venv / "pyvenv.cfg").write_text(
-        f"home = {bootstrap.uv_runner.managed_venv_home(bootstrap.REPO_ROOT)}\nuv = {bootstrap.uv_runner.UV_VERSION}\n"
+        f"home = {uv_runner.managed_venv_home(common.REPO_ROOT)}\nuv = {uv_runner.UV_VERSION}\n"
         "version_info = 3.12.15\ninclude-system-site-packages = false\n", encoding="utf-8")
 
 
@@ -558,22 +562,22 @@ def test_an_environment_venv_built_is_unowned_never_incomplete_or_rebuilt(monkey
     "incomplete" rule, retired with it) -- is not this app's: unowned on both platforms, so it is never run, and its
     repair refuses to replace it."""
     venv = _fake_venv(monkeypatch, tmp_path, site=True, pip=pip)
-    monkeypatch.setattr(bootstrap, "IS_MAC", is_mac)
+    monkeypatch.setattr(common, "IS_MAC", is_mac)
     _pip_built(venv)
-    health = bootstrap.assess_venv_health()
-    assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, bootstrap.UNOWNED_ENVIRONMENT)
-    assert not health.can_launch and bootstrap.replacement_refusal() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
-    assert not hasattr(bootstrap, "venv_creation_cut_short")
+    health = base_env.assess_venv_health()
+    assert (health.state, health.reason) == (base_env.VENV_REPAIRABLE, base_env.UNOWNED_ENVIRONMENT)
+    assert not health.can_launch and ownership.replacement_refusal() == ownership.UNRECORDED_ENVIRONMENT_DETAIL
+    assert not source_probe.bootstrap_defines("venv_creation_cut_short")
 
 
 def test_a_uv_environment_has_no_pip_and_is_healthy(monkeypatch, tmp_path):
     venv = _fake_venv(monkeypatch, tmp_path, site=True, pip=False)
-    monkeypatch.setattr(bootstrap, "IS_MAC", True)
+    monkeypatch.setattr(common, "IS_MAC", True)
     _uv_built(venv)
-    bootstrap.APP_PYTHON.parent.mkdir(parents=True, exist_ok=True)
-    bootstrap.APP_PYTHON.write_bytes(b"this copy's own managed Python")
+    common.APP_PYTHON.parent.mkdir(parents=True, exist_ok=True)
+    common.APP_PYTHON.write_bytes(b"this copy's own managed Python")
     record_environment()  # v0.9.0 P02-B-R2: only the record makes it this copy's own
-    assert bootstrap.assess_venv_health().state == bootstrap.VENV_HEALTHY
+    assert base_env.assess_venv_health().state == base_env.VENV_HEALTHY
 
 
 @pytest.mark.parametrize("is_mac", [True, False], ids=["mac", "windows"])
@@ -583,12 +587,12 @@ def test_an_environment_without_pyvenv_cfg_is_unproven_never_run_or_replaced(mon
     its interpreter is never run to find out, and it is never replaced (since v0.9.0 P02-B-R2 only the ownership record
     could show it)."""
     _fake_venv(monkeypatch, tmp_path, site=True, pip=False)
-    monkeypatch.setattr(bootstrap, "IS_MAC", is_mac)
-    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: pytest.fail("an interpreter nobody vouches for was run"))
-    health = bootstrap.assess_venv_health()
-    assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, bootstrap.UNOWNED_ENVIRONMENT)
-    assert health.detail == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
-    assert bootstrap.replacement_refusal() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
+    monkeypatch.setattr(common, "IS_MAC", is_mac)
+    monkeypatch.setattr(base_env, "probe_venv", lambda py: pytest.fail("an interpreter nobody vouches for was run"))
+    health = base_env.assess_venv_health()
+    assert (health.state, health.reason) == (base_env.VENV_REPAIRABLE, base_env.UNOWNED_ENVIRONMENT)
+    assert health.detail == ownership.UNRECORDED_ENVIRONMENT_DETAIL
+    assert ownership.replacement_refusal() == ownership.UNRECORDED_ENVIRONMENT_DETAIL
 
 
 def test_the_macos_download_names_the_app_not_python_and_never_waits_forever(monkeypatch):

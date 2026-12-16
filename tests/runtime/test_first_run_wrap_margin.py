@@ -25,10 +25,11 @@ from pathlib import Path
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap  # noqa: E402
+from act.runtime.bootstrap import common, optional_engines, launch, first_run  # noqa: E402
 import tk_gate  # noqa: E402
+import source_probe  # noqa: E402
 
-SRC = Path(bootstrap.__file__).read_text(encoding="utf-8")
+SRC = source_probe.bootstrap_source()
 
 
 def _run_with_gui_source() -> str:
@@ -106,11 +107,11 @@ def _overlaps(a, b) -> bool:
 
 @pytest.mark.parametrize("platform", ["darwin", "win32"])
 def test_no_description_loses_text_or_overlaps_at_any_supported_width(monkeypatch, tk_root, setup_log, native_theme, platform):
-    choices = bootstrap.optional_choices_for(platform)
-    monkeypatch.setattr(bootstrap, "OPTIONAL_CHOICES", choices)
-    monkeypatch.setattr(bootstrap, "optional_estimates", lambda: dict(ESTIMATES))
-    monkeypatch.setattr(bootstrap, "run_setup", lambda *a, **k: pytest.fail("a layout test started setup"))
-    monkeypatch.setattr(bootstrap, "launch_gui", lambda *a, **k: pytest.fail("a layout test launched the app"))
+    choices = optional_engines.optional_choices_for(platform)
+    monkeypatch.setattr(optional_engines, "OPTIONAL_CHOICES", choices)
+    monkeypatch.setattr(optional_engines, "optional_estimates", lambda: dict(ESTIMATES))
+    monkeypatch.setattr(first_run, "run_setup", lambda *a, **k: pytest.fail("a layout test started setup"))
+    monkeypatch.setattr(launch, "launch_gui", lambda *a, **k: pytest.fail("a layout test launched the app"))
     seen: dict = {}
 
     def script(window):
@@ -137,7 +138,7 @@ def test_no_description_loses_text_or_overlaps_at_any_supported_width(monkeypatc
         window.destroy()
 
     run_as_toplevel(monkeypatch, tk_root, script)
-    assert bootstrap.run_with_gui() == bootstrap.EXIT_SETUP_CANCELLED, "closing before Begin Setup is still the cancellation status"
+    assert first_run.run_with_gui() == common.EXIT_SETUP_CANCELLED, "closing before Begin Setup is still the cancellation status"
     assert len([k for k in seen if isinstance(k, tuple)]) >= 30, "the sweep ran"
     for size, found in ((k, v) for k, v in seen.items() if isinstance(k, tuple)):
         assert found["size"] == size, (size, found["size"])

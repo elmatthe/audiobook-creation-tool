@@ -3,7 +3,7 @@
 Windows ends a setup's or the app's children through Job Objects (kill-on-close). macOS has no such object and no
 ``PR_SET_PDEATHSIG``, and ``atexit`` does not run when a process is SIGKILLed, crashes, is force-quit or loses its
 Terminal window. This module is the macOS mechanism (plan section 11.2.2). A process that starts children is their
-*owner* (P1A: the setup process, ``bootstrap.py``; P1B: the app window, ``launcher.py``) and holds one
+*owner* (P1A: the setup process, ``act.runtime.bootstrap``; P1B: the app window, ``launcher.py``) and holds one
 :class:`Owner`.
 
 **Class A -- ACT-authored Python children** (pip with its build backends, ``python -m venv``, setup probes and proofs).

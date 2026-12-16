@@ -21,7 +21,8 @@ import gate_locator
 import source_probe
 from ownership_support import make_interpreter, record_environment
 from act.runtime.env import python as app_python, uv as uv_runner
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, ownership, processes, dialogs, base_env, repair, first_run, cli
+from act.runtime.env import integrity as venv_integrity
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOT = REPO_ROOT / "src"
@@ -310,22 +311,22 @@ def uv_env(monkeypatch, tmp_path):
     (root / "env").mkdir()
     for name in ("pyproject.toml", "uv.lock"):
         (root / "env" / name).write_text("x = 1\n", encoding="utf-8")
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", root)
-    monkeypatch.setattr(bootstrap, "VENV_DIR", root / "env" / ".venv")  # v0.9.0 P03-C
-    monkeypatch.setattr(bootstrap, "PYPROJECT_FILE", root / "env" / "pyproject.toml")
-    monkeypatch.setattr(bootstrap, "UV_LOCK_FILE", root / "env" / "uv.lock")
-    monkeypatch.setattr(bootstrap, "PROFILE_FILE", root / "files" / "runtime-data" / "environment-profile.json")
+    monkeypatch.setattr(common, "REPO_ROOT", root)
+    monkeypatch.setattr(common, "VENV_DIR", root / "env" / ".venv")  # v0.9.0 P03-C
+    monkeypatch.setattr(common, "PYPROJECT_FILE", root / "env" / "pyproject.toml")
+    monkeypatch.setattr(common, "UV_LOCK_FILE", root / "env" / "uv.lock")
+    monkeypatch.setattr(base_env, "PROFILE_FILE", root / "files" / "runtime-data" / "environment-profile.json")
     managed = uv_runner.managed_python(root)
-    monkeypatch.setattr(bootstrap, "APP_PYTHON", managed)
-    monkeypatch.setattr(bootstrap, "APP_PYTHON_ROOT", root)
+    monkeypatch.setattr(common, "APP_PYTHON", managed)
+    monkeypatch.setattr(common, "APP_PYTHON_ROOT", root)
     managed.parent.mkdir(parents=True)
     managed.write_bytes(b"python")
     _cfg(root / "env" / ".venv", uv_runner.managed_venv_home(root), uv=True)
-    make_interpreter(bootstrap.venv_python(), b"python")
+    make_interpreter(common.venv_python(), b"python")
     record_environment()  # v0.9.0 P02-B-R2: only the record makes it this copy's own
-    monkeypatch.setattr(bootstrap.uv_runner, "uv_problem", lambda root, platform=None: "")
-    monkeypatch.setattr(bootstrap, "_SYNCED", [False])  # module state: never leaks into another test
-    monkeypatch.setattr(bootstrap, "_REINSTALLS", [0])
+    monkeypatch.setattr(uv_runner, "uv_problem", lambda root, platform=None: "")
+    monkeypatch.setattr(base_env, "_SYNCED", [False])  # module state: never leaks into another test
+    monkeypatch.setattr(base_env, "_REINSTALLS", [0])
     calls: list[SimpleNamespace] = []
     outcomes: list[tuple[int, list[str]]] = []
 
@@ -333,9 +334,9 @@ def uv_env(monkeypatch, tmp_path):
         calls.append(SimpleNamespace(command=list(command), offline=offline, env_dir=env_dir))
         return outcomes.pop(0) if outcomes else (0, [])
 
-    monkeypatch.setattr(bootstrap, "_uv", fake_uv)
+    monkeypatch.setattr(processes, "_uv", fake_uv)
     asked: list[str] = []
-    monkeypatch.setattr(bootstrap, "_ask_download_consent", lambda log, why: asked.append(why) or allowed[0])
+    monkeypatch.setattr(dialogs, "_ask_download_consent", lambda log, why: asked.append(why) or allowed[0])
     allowed = [False]
     return SimpleNamespace(root=root, calls=calls, outcomes=outcomes, asked=asked, allowed=allowed)
 
@@ -344,23 +345,23 @@ def test_a_sync_asks_first_and_then_runs_once_through_the_repair_cache_with_no_o
     """v0.9.0 P02-B retired the mandatory offline trial: the person is asked first, then one locked sync runs that may
     use the internet; uv reuses every package file the repair cache holds (no ``--no-cache``)."""
     uv_env.allowed[0] = True
-    assert bootstrap.sync_base_packages(_Log()) is True
+    assert base_env.sync_base_packages(_Log()) is True
     [call] = uv_env.calls
     assert call.offline is False and "--offline" not in call.command and "--no-cache" not in call.command
     assert "--locked" in call.command and "--no-dev" in call.command
-    assert call.env_dir == bootstrap.VENV_DIR and len(uv_env.asked) == 1
+    assert call.env_dir == common.VENV_DIR and len(uv_env.asked) == 1
 
 
 def test_a_no_runs_nothing_and_downloads_nothing(uv_env):
     log = _Log()
-    assert bootstrap.sync_base_packages(log) is False
+    assert base_env.sync_base_packages(log) is False
     assert uv_env.calls == [] and len(uv_env.asked) == 1
     assert "downloading them was not allowed, so nothing was installed or downloaded" in log.text
 
 
 def test_a_yes_syncs_online_once(uv_env):
     uv_env.allowed[0] = True
-    assert bootstrap.sync_base_packages(_Log()) is True
+    assert base_env.sync_base_packages(_Log()) is True
     [online] = uv_env.calls
     assert not online.offline and "--offline" not in online.command
 
@@ -375,16 +376,16 @@ def test_any_other_failure_is_not_a_reason_to_go_online(uv_env, said):
     uv_env.allowed[0] = True
     uv_env.outcomes.append((1, [said]))
     log = _Log()
-    assert bootstrap.sync_base_packages(log) is False
+    assert base_env.sync_base_packages(log) is False
     assert len(uv_env.calls) == 1 and len(uv_env.asked) == 1, "a failed sync is reported, never retried"
     assert "[!!] uv could not install the packages (exit 1)" in log.text
-    assert not hasattr(bootstrap, "_OFFLINE_MISSING_MARKERS")
+    assert not source_probe.bootstrap_defines("_OFFLINE_MISSING_MARKERS")
 
 
 def test_the_developer_profile_is_kept_by_every_sync(uv_env):
     uv_env.allowed[0] = True
-    bootstrap.select_profile("dev")
-    bootstrap.sync_base_packages(_Log(), reinstall=("kokoro",))
+    base_env.select_profile("dev")
+    base_env.sync_base_packages(_Log(), reinstall=("kokoro",))
     command = uv_env.calls[-1].command
     assert command[command.index("--group") + 1] == "dev" and "--no-dev" not in command
 
@@ -394,22 +395,22 @@ def test_uv_never_syncs_an_environment_it_could_delete_with_its_engines(uv_env, 
     """uv recreates an environment it cannot use -- deleting everything in it, engines included. Only uv's own
     environment on exactly this copy's managed interpreter is synced where it stands."""
     if damage == "legacy":
-        _cfg(bootstrap.VENV_DIR, uv_env.root / "files" / "runtime-data" / "python", uv=False)
+        _cfg(common.VENV_DIR, uv_env.root / "files" / "runtime-data" / "python", uv=False)
     elif damage == "foreign-home":
-        _cfg(bootstrap.VENV_DIR, uv_env.root.parent / "ACT A1" / "env" / "python" / uv_runner.pins().python_key,
+        _cfg(common.VENV_DIR, uv_env.root.parent / "ACT A1" / "env" / "python" / uv_runner.pins().python_key,
              uv=True)
     else:
-        bootstrap.APP_PYTHON.unlink()
+        common.APP_PYTHON.unlink()
     log = _Log()
-    assert bootstrap.sync_base_packages(log) is False
+    assert base_env.sync_base_packages(log) is False
     assert uv_env.calls == [] and "was not synced where it stands" in log.text
 
 
 def test_damaged_files_are_reinstalled_from_the_cache_then_fetched_again_then_refused(uv_env, monkeypatch):
     reports = [{"numpy": "x is missing"}, {"numpy": "x has changed (SHA-256)"}, {"numpy": "x has changed (SHA-256)"}]
-    monkeypatch.setattr(bootstrap.venv_integrity, "record_damage", lambda venv, **kw: reports.pop(0))
+    monkeypatch.setattr(venv_integrity, "record_damage", lambda venv, **kw: reports.pop(0))
     uv_env.allowed[0] = True
-    assert bootstrap.prove_installed_files(_Log()) is False
+    assert base_env.prove_installed_files(_Log()) is False
     cache, clean, refresh = uv_env.calls
     assert not cache.offline and cache.command[cache.command.index("--reinstall-package") + 1] == "numpy"
     # The damaged kept files are removed first: --refresh-package alone revalidates metadata and installs the same
@@ -421,8 +422,8 @@ def test_damaged_files_are_reinstalled_from_the_cache_then_fetched_again_then_re
 
 def test_a_no_to_fetching_damaged_kept_files_again_removes_nothing(uv_env, monkeypatch):
     reports = [{"numpy": "x is missing"}, {"numpy": "x has changed (SHA-256)"}]
-    monkeypatch.setattr(bootstrap.venv_integrity, "record_damage", lambda venv, **kw: reports.pop(0))
-    assert bootstrap.prove_installed_files(_Log()) is False
+    monkeypatch.setattr(venv_integrity, "record_damage", lambda venv, **kw: reports.pop(0))
+    assert base_env.prove_installed_files(_Log()) is False
     assert uv_env.calls == [] and len(uv_env.asked) == 1, "asked, refused: nothing reinstalled, cleaned or downloaded"
 
 
@@ -434,40 +435,40 @@ def test_cleaning_the_cache_always_names_its_packages():
 
 def test_files_repaired_from_the_cache_are_proved_before_anything_is_recorded(uv_env, monkeypatch):
     reports = [{"tqdm": "its RECORD is missing"}, {}]
-    monkeypatch.setattr(bootstrap.venv_integrity, "record_damage", lambda venv, **kw: reports.pop(0))
+    monkeypatch.setattr(venv_integrity, "record_damage", lambda venv, **kw: reports.pop(0))
     uv_env.allowed[0] = True
-    assert bootstrap.prove_installed_files(_Log()) is True
+    assert base_env.prove_installed_files(_Log()) is True
     [call] = uv_env.calls
     assert not call.offline and "tqdm" in call.command
 
 
 def test_a_targeted_repair_withdraws_the_receipt_and_names_the_damage_too(uv_env, monkeypatch):
-    bootstrap.requirements_state_path().write_text("{}", encoding="utf-8")
+    base_env.requirements_state_path().write_text("{}", encoding="utf-8")
     seen = []
-    monkeypatch.setattr(bootstrap.venv_integrity, "record_damage", lambda venv, **kw: {"scipy": "x is missing"})
+    monkeypatch.setattr(venv_integrity, "record_damage", lambda venv, **kw: {"scipy": "x is missing"})
 
     def fake_sync(log, reinstall=(), refresh=()):
-        seen.append((bootstrap.requirements_state_path().exists(), tuple(reinstall)))
+        seen.append((base_env.requirements_state_path().exists(), tuple(reinstall)))
         return False
 
-    monkeypatch.setattr(bootstrap, "sync_base_packages", fake_sync)
-    assert bootstrap.repair_base_packages(("kokoro", "misaki"), _Log()) is False
+    monkeypatch.setattr(base_env, "sync_base_packages", fake_sync)
+    assert base_env.repair_base_packages(("kokoro", "misaki"), _Log()) is False
     assert seen == [(False, ("kokoro", "misaki", "scipy"))]
 
 
 def test_a_successful_install_tidies_the_cache_once_and_only_after_a_real_sync(uv_env):
     uv_env.allowed[0] = True
-    assert bootstrap.install_requirements(_Log()) is True
+    assert base_env.install_requirements(_Log()) is True
     commands = [call.command[1:3] for call in uv_env.calls]
     assert commands == [["sync", "--project"], ["cache", "prune"]]
-    bootstrap._prune_cache(_Log())
+    base_env._prune_cache(_Log())
     assert len(uv_env.calls) == 2, "nothing synced since the last prune"
 
 
 def test_creating_the_environment_uses_uv_on_the_managed_python_only(uv_env):
-    assert bootstrap.create_venv([str(bootstrap.APP_PYTHON)], _Log()) is True
+    assert base_env.create_venv([str(common.APP_PYTHON)], _Log()) is True
     [call] = uv_env.calls
-    assert call.command[1:3] == ["venv", str(bootstrap.VENV_DIR)] and call.command[call.command.index("--python") + 1] \
+    assert call.command[1:3] == ["venv", str(common.VENV_DIR)] and call.command[call.command.index("--python") + 1] \
         == "3.12.15"
 
 
@@ -478,7 +479,7 @@ def test_the_spacy_model_is_installed_by_uv_into_the_kokoro_environment_not_the_
 
     from act.runtime.env import kokoro_env
 
-    assert not hasattr(bootstrap, "restore_kept_spacy_model")
+    assert not source_probe.bootstrap_defines("restore_kept_spacy_model")
     assert "uv_runner.pip_install_command(" in inspect.getsource(kokoro_env.install_kept_spacy_model)
     assert "install_kept_spacy_model(" in inspect.getsource(kokoro_env._build)
 
@@ -487,7 +488,7 @@ def test_the_spacy_model_is_installed_by_uv_into_the_kokoro_environment_not_the_
 # F. No second installer, no second wrapper
 # --------------------------------------------------------------------------- #
 def test_bootstrap_runs_uv_only_through_the_one_wrapper():
-    source = (SOURCE_ROOT / "act/runtime/bootstrap/bootstrap.py").read_text(encoding="utf-8")
+    source = source_probe.bootstrap_source()
     assert len(re.findall(r"uv_runner\.Operation\(", source)) == 1, "one place builds uv's environment"
     assert "astral.sh/uv/install" not in source and "pip install uv" not in source
     from source_probe import application_python_files, pre_move_id
@@ -499,14 +500,14 @@ def test_bootstrap_runs_uv_only_through_the_one_wrapper():
     assert SOURCE_ROOT / "act/runtime/env/env_paths.py" in subjects
     assert REPO_ROOT / "files/dev-tools/release.py" in subjects
     for module in subjects:
-        if module in (SOURCE_ROOT / "act/runtime/env/uv.py", SOURCE_ROOT / "act/runtime/bootstrap/bootstrap.py"):
+        if module == SOURCE_ROOT / "act/runtime/env/uv.py" or module.parent == SOURCE_ROOT / "act/runtime/bootstrap":
             continue
         text = module.read_text(encoding="utf-8")
         assert "UV_PYTHON_INSTALL_DIR" not in text and '"sync", "--project"' not in text, module.name
 
 
 def test_the_profile_switch_is_explicit_and_never_inferred_from_pytest():
-    source = (SOURCE_ROOT / "act/runtime/bootstrap/bootstrap.py").read_text(encoding="utf-8")
+    source = source_probe.bootstrap_source()
     writers = re.findall(r"select_profile\(", source)
     assert len(writers) == 2, "the definition and the --profile handler"
     assert "pytest" not in source[source.index("def selected_profile"):source.index("def select_profile")]
@@ -519,7 +520,7 @@ def test_the_path_budget_covers_what_python_opens_and_only_uv_touches_the_deeper
     app's Python may name it except the path authority the wrapper asks for the place it hands to uv (P03-A).
     v0.9.0 P03-B: the cache is env/cache/uv (10 characters shorter than files/runtime-data/uvc), still named only by the
     authority; the earlier name is spelled by no module at all, so nothing falls back to it."""
-    assert bootstrap.DEEPEST_FILE_CHARS >= 164 + 1
+    assert base_env.DEEPEST_FILE_CHARS >= 164 + 1
     assert uv_runner.cache_dir(Path("R")).relative_to("R").as_posix() == "env/cache/uv", "kept short"
     assert len("env/cache/uv") < len("files/runtime-data/uvc")
     def code(path: Path) -> str:  # comments may describe it
@@ -544,14 +545,14 @@ def test_a_worker_thread_never_creates_tk_and_asks_through_the_window_that_owns_
 
     import tkinter
 
-    monkeypatch.setattr(bootstrap, "_DOWNLOAD_ALLOWED", None)
+    monkeypatch.setattr(dialogs, "_DOWNLOAD_ALLOWED", None)
     monkeypatch.setattr(tkinter, "Tk", lambda *a, **k: pytest.fail("Tk was created on a worker thread"))
     answers: dict = {}
 
     def ask(asker):
-        monkeypatch.setattr(bootstrap, "_CONSENT_ASKER", asker)
+        monkeypatch.setattr(dialogs, "_CONSENT_ASKER", asker)
         worker = threading.Thread(target=lambda: answers.setdefault(
-            asker, bootstrap._ask_download_consent(lambda line: None, "why")))
+            asker, dialogs._ask_download_consent(lambda line: None, "why")))
         worker.start()
         worker.join(10)
 
@@ -561,8 +562,8 @@ def test_a_worker_thread_never_creates_tk_and_asks_through_the_window_that_owns_
     assert list(answers.values()) == [False, True]
     assert "Allow downloading what is needed" in seen[0] and "already kept on this computer are reused" in seen[0]
     assert "work offline" not in seen[0], "v0.9.0 P02-B: no promise that later repairs work offline"
-    monkeypatch.setattr(bootstrap, "_DOWNLOAD_ALLOWED", True)
-    assert bootstrap._ask_download_consent(lambda line: None, "why") is True, "setup itself already consented"
+    monkeypatch.setattr(dialogs, "_DOWNLOAD_ALLOWED", True)
+    assert dialogs._ask_download_consent(lambda line: None, "why") is True, "setup itself already consented"
 
 
 def test_a_persons_answer_is_asked_once_per_process_and_a_no_without_anyone_to_ask_is_not_kept(monkeypatch):
@@ -571,18 +572,18 @@ def test_a_persons_answer_is_asked_once_per_process_and_a_no_without_anyone_to_a
     given only because no window could ask is not remembered, so a later window still asks."""
     import threading
 
-    monkeypatch.setattr(bootstrap, "_DOWNLOAD_ALLOWED", None)
+    monkeypatch.setattr(dialogs, "_DOWNLOAD_ALLOWED", None)
     asked: list[str] = []
 
     def on_worker(asker):
-        monkeypatch.setattr(bootstrap, "_CONSENT_ASKER", asker)
+        monkeypatch.setattr(dialogs, "_CONSENT_ASKER", asker)
         result: list[bool] = []
-        worker = threading.Thread(target=lambda: result.append(bootstrap._ask_download_consent(lambda line: None, "x")))
+        worker = threading.Thread(target=lambda: result.append(dialogs._ask_download_consent(lambda line: None, "x")))
         worker.start()
         worker.join(10)
         return result[0]
 
-    assert on_worker(None) is False and bootstrap._DOWNLOAD_ALLOWED is None, "nobody answered: nothing is kept"
+    assert on_worker(None) is False and dialogs._DOWNLOAD_ALLOWED is None, "nobody answered: nothing is kept"
     assert on_worker(lambda question: asked.append(question) or False) is False
     assert on_worker(lambda question: asked.append(question) or True) is False, "the person's No stands"
     assert len(asked) == 1, "asked exactly once"
@@ -593,21 +594,21 @@ def test_a_persons_answer_is_asked_once_per_process_and_a_no_without_anyone_to_a
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def repair_route(uv_env, monkeypatch):
-    monkeypatch.setattr(bootstrap, "install_path_problem", lambda *a, **k: None)
-    monkeypatch.setattr(bootstrap, "long_path_runtime_problem", lambda log: None)
-    monkeypatch.setattr(bootstrap, "_take_engine_lease", lambda log, refusal: (None, None))
-    monkeypatch.setattr(bootstrap, "recover_interrupted_replacement", lambda log, **k: None)
+    monkeypatch.setattr(base_env, "install_path_problem", lambda *a, **k: None)
+    monkeypatch.setattr(base_env, "long_path_runtime_problem", lambda log: None)
+    monkeypatch.setattr(repair, "_take_engine_lease", lambda log, refusal: (None, None))
+    monkeypatch.setattr(repair, "recover_interrupted_replacement", lambda log, **k: None)
     rebuilt: list[str] = []
-    monkeypatch.setattr(bootstrap, "_create_validated_venv", lambda *a, **k: rebuilt.append("rebuild") or False)
-    damaged = bootstrap.VenvHealth(bootstrap.VENV_REPAIRABLE, "damaged-packages", "numpy is not installed",
-                                   version=(3, 12), ssl=True, tk=True, executes=True)
-    healthy = bootstrap.VenvHealth(bootstrap.VENV_HEALTHY, "ok", "ok", version=(3, 12), ssl=True, tk=True,
-                                   executes=True)
+    monkeypatch.setattr(repair, "_create_validated_venv", lambda *a, **k: rebuilt.append("rebuild") or False)
+    damaged = base_env.VenvHealth(base_env.VENV_REPAIRABLE, "damaged-packages", "numpy is not installed",
+                                  version=(3, 12), ssl=True, tk=True, executes=True)
+    healthy = base_env.VenvHealth(base_env.VENV_HEALTHY, "ok", "ok", version=(3, 12), ssl=True, tk=True,
+                                  executes=True)
     verdicts: list = []
-    monkeypatch.setattr(bootstrap, "assess_venv_health", lambda **k: verdicts.pop(0))
+    monkeypatch.setattr(base_env, "assess_venv_health", lambda **k: verdicts.pop(0))
     repaired: list[tuple] = []
     outcome = [True]
-    monkeypatch.setattr(bootstrap, "repair_base_packages",
+    monkeypatch.setattr(base_env, "repair_base_packages",
                         lambda names, log: repaired.append(tuple(names)) or outcome[0])
     uv_env.allowed[0] = True  # the person allows the download (v0.9.0 P02-B: every repair asks first)
     return SimpleNamespace(rebuilt=rebuilt, verdicts=verdicts, damaged=damaged, healthy=healthy,
@@ -616,44 +617,44 @@ def repair_route(uv_env, monkeypatch):
 
 def test_damaged_packages_are_reinstalled_in_place_and_nothing_is_rebuilt(repair_route):
     repair_route.verdicts += [repair_route.damaged, repair_route.healthy]
-    ok, message = bootstrap.repair_venv(_Log(), headless=True)
+    ok, message = repair.repair_venv(_Log(), headless=True)
     assert ok is True and "reinstalled" in message
     assert repair_route.repaired == [()] and repair_route.rebuilt == []
 
 
 def test_a_targeted_repair_that_does_not_make_it_whole_falls_back_to_the_rebuild(repair_route, monkeypatch):
-    monkeypatch.setattr(bootstrap, "find_suitable_python", lambda log, prefer_tk=True: [str(bootstrap.APP_PYTHON)])
-    monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: (3, 12))
+    monkeypatch.setattr(base_env, "find_suitable_python", lambda log, prefer_tk=True: [str(common.APP_PYTHON)])
+    monkeypatch.setattr(base_env, "_interp_version_argv", lambda argv: (3, 12))
     repair_route.verdicts += [repair_route.damaged, repair_route.damaged]
-    ok, _message = bootstrap.repair_venv(_Log(), headless=True)
+    ok, _message = repair.repair_venv(_Log(), headless=True)
     assert ok is False and repair_route.repaired == [()] and repair_route.rebuilt == ["rebuild"]
 
 
 @pytest.mark.parametrize("reason", ["repair-requested", "interpreter-dead", "interpreter-ineligible"])
 def test_other_reasons_go_straight_to_the_rebuild(repair_route, monkeypatch, reason):
-    monkeypatch.setattr(bootstrap, "find_suitable_python", lambda log, prefer_tk=True: [str(bootstrap.APP_PYTHON)])
-    monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: (3, 12))
-    repair_route.verdicts.append(bootstrap.VenvHealth(bootstrap.VENV_REPAIRABLE, reason, "x", executes=True))
-    bootstrap.repair_venv(_Log(), headless=True)
+    monkeypatch.setattr(base_env, "find_suitable_python", lambda log, prefer_tk=True: [str(common.APP_PYTHON)])
+    monkeypatch.setattr(base_env, "_interp_version_argv", lambda argv: (3, 12))
+    repair_route.verdicts.append(base_env.VenvHealth(base_env.VENV_REPAIRABLE, reason, "x", executes=True))
+    repair.repair_venv(_Log(), headless=True)
     assert repair_route.repaired == [] and repair_route.rebuilt == ["rebuild"]
-    assert repair_route.asked == [bootstrap.REPAIR_DOWNLOAD_WHY], "asked once, before anything was set aside"
+    assert repair_route.asked == [repair.REPAIR_DOWNLOAD_WHY], "asked once, before anything was set aside"
 
 
 @pytest.mark.parametrize("route", ["in-place", "rebuild"])
 def test_a_repair_asks_before_it_changes_anything_and_a_no_changes_nothing(repair_route, monkeypatch, route):
     """v0.9.0 P02-B: a repair may need the internet, so it asks first -- before a package is touched or anything is
     set aside -- and a No (or nobody to ask) changes nothing and says so truthfully."""
-    monkeypatch.setattr(bootstrap, "find_suitable_python",
+    monkeypatch.setattr(base_env, "find_suitable_python",
                         lambda *a, **k: pytest.fail("no interpreter is looked for once the download is refused"))
     repair_route.allowed[0] = False
-    verdict = repair_route.damaged if route == "in-place" else bootstrap.VenvHealth(
-        bootstrap.VENV_REPAIRABLE, "repair-requested", "x", executes=True)
+    verdict = repair_route.damaged if route == "in-place" else base_env.VenvHealth(
+        base_env.VENV_REPAIRABLE, "repair-requested", "x", executes=True)
     repair_route.verdicts.append(verdict)
     log = _Log()
-    ok, message = bootstrap.repair_venv(log, headless=True)
-    assert ok is False and message == bootstrap.DOWNLOAD_DECLINED and "Nothing was changed." in message
+    ok, message = repair.repair_venv(log, headless=True)
+    assert ok is False and message == repair.DOWNLOAD_DECLINED and "Nothing was changed." in message
     assert repair_route.repaired == [] and repair_route.rebuilt == []
-    assert repair_route.asked == [bootstrap.REPAIR_DOWNLOAD_WHY]
+    assert repair_route.asked == [repair.REPAIR_DOWNLOAD_WHY]
 
 
 def _tree_state(folder: Path) -> dict:
@@ -666,11 +667,11 @@ def test_a_repair_never_replaces_an_environment_it_cannot_own(repair_route, monk
     """v0.9.0 P02-A: an environment this app's uv did not build (pip/venv: an earlier version's, or someone else's) and
     one holding anything under ``engines/`` (an earlier version's engines) are refused before anything is set aside:
     nothing is rebuilt, moved or deleted, and the refusal says why -- never the pip-era "rebuilt" route."""
-    venv = bootstrap.VENV_DIR
+    venv = common.VENV_DIR
     if held == "unowned":
         _cfg(venv, venv.parent / "files" / "runtime-data" / "python", uv=False)  # a pip-era home: never trusted
-        bootstrap.OWNERSHIP_FILE.unlink()  # v0.9.0 P02-B-R2: one this copy never recorded
-        expected = bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
+        ownership.OWNERSHIP_FILE.unlink()  # v0.9.0 P02-B-R2: one this copy never recorded
+        expected = ownership.UNRECORDED_ENVIRONMENT_DETAIL
     else:
         engines = venv / "engines"
         if held == "held-engines":
@@ -678,14 +679,14 @@ def test_a_repair_never_replaces_an_environment_it_cannot_own(repair_route, monk
             (engines / "omnivoice" / "pyvenv.cfg").write_text("home = x\n", encoding="utf-8")
         else:
             engines.write_bytes(b"not a folder")  # a file in its place is held too
-        expected = bootstrap.HELD_ENGINES_DETAIL
-    monkeypatch.setattr(bootstrap, "find_suitable_python",
+        expected = ownership.HELD_ENGINES_DETAIL
+    monkeypatch.setattr(base_env, "find_suitable_python",
                         lambda *a, **k: pytest.fail("no interpreter is looked for once the replacement is refused"))
     before = _tree_state(venv)
-    repair_route.verdicts.append(bootstrap.VenvHealth(bootstrap.VENV_REPAIRABLE, "repair-requested", "x",
-                                                      executes=True, ssl=True))
-    ok, message = bootstrap.repair_venv(_Log(), headless=True)
-    assert ok is False and message == f"{bootstrap.REPLACE_REFUSED} {expected}"
+    repair_route.verdicts.append(base_env.VenvHealth(base_env.VENV_REPAIRABLE, "repair-requested", "x",
+                                                     executes=True, ssl=True))
+    ok, message = repair.repair_venv(_Log(), headless=True)
+    assert ok is False and message == f"{repair.REPLACE_REFUSED} {expected}"
     assert "new, empty folder" in message and "not replaced" in message
     assert repair_route.rebuilt == [] and repair_route.repaired == []
     assert repair_route.asked == [], "a refusal asks nothing: it would download nothing"
@@ -700,23 +701,23 @@ def test_a_pip_built_environment_is_unowned_never_legacy_and_is_not_synced_in_pl
     v0.9.0 P02-B-R2: only the ownership record decides, never ``pyvenv.cfg``. One this copy never recorded is unowned
     whatever its ``pyvenv.cfg`` says; one it did record stays its own when that file loses uv's line or disappears
     (ownership survives damage), but is never synced in place until its files match this version's tools again."""
-    bootstrap.OWNERSHIP_FILE.unlink()
-    _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=False)
-    assert bootstrap.ownership_problem() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
-    assert bootstrap.in_place_sync_problem() == "this copy of the app's record does not show that it made it"
-    assert bootstrap.replacement_refusal() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
-    _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=True)
-    assert bootstrap.ownership_problem(), "uv's line in pyvenv.cfg is no evidence of ownership"
+    ownership.OWNERSHIP_FILE.unlink()
+    _cfg(common.VENV_DIR, uv_runner.managed_venv_home(common.REPO_ROOT), uv=False)
+    assert ownership.ownership_problem() == ownership.UNRECORDED_ENVIRONMENT_DETAIL
+    assert base_env.in_place_sync_problem() == "this copy of the app's record does not show that it made it"
+    assert ownership.replacement_refusal() == ownership.UNRECORDED_ENVIRONMENT_DETAIL
+    _cfg(common.VENV_DIR, uv_runner.managed_venv_home(common.REPO_ROOT), uv=True)
+    assert ownership.ownership_problem(), "uv's line in pyvenv.cfg is no evidence of ownership"
     record_environment()
-    _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=False)
-    assert bootstrap.ownership_problem() == "" and bootstrap.replacement_refusal() == ""
-    assert bootstrap.in_place_sync_problem().startswith("it was made by uv of no stated version")
-    (bootstrap.VENV_DIR / "pyvenv.cfg").unlink()
-    assert bootstrap.ownership_problem() == "", "ownership survives a damaged or missing pyvenv.cfg"
-    assert bootstrap.in_place_sync_problem() == "it has no readable pyvenv.cfg"
-    _cfg(bootstrap.VENV_DIR, uv_runner.managed_venv_home(bootstrap.REPO_ROOT), uv=True)
-    assert bootstrap.in_place_sync_problem() == "" and bootstrap.replacement_refusal() == ""
-    assert "legacy-environment" not in Path(bootstrap.__file__).read_text(encoding="utf-8")
+    _cfg(common.VENV_DIR, uv_runner.managed_venv_home(common.REPO_ROOT), uv=False)
+    assert ownership.ownership_problem() == "" and ownership.replacement_refusal() == ""
+    assert base_env.in_place_sync_problem().startswith("it was made by uv of no stated version")
+    (common.VENV_DIR / "pyvenv.cfg").unlink()
+    assert ownership.ownership_problem() == "", "ownership survives a damaged or missing pyvenv.cfg"
+    assert base_env.in_place_sync_problem() == "it has no readable pyvenv.cfg"
+    _cfg(common.VENV_DIR, uv_runner.managed_venv_home(common.REPO_ROOT), uv=True)
+    assert base_env.in_place_sync_problem() == "" and ownership.replacement_refusal() == ""
+    assert "legacy-environment" not in source_probe.bootstrap_source()
 
 
 # --------------------------------------------------------------------------- #
@@ -755,10 +756,10 @@ def test_the_headless_summary_says_what_the_environment_really_has(monkeypatch, 
     """Minor finding 2: headless setup always said the window "needs Tk, which is not available", also on a Python whose
     Tk works (seen natively on HOME-MacOS, Phase 4). The summary now follows a real Tk proof of the environment."""
     lines: list[str] = []
-    monkeypatch.setattr(bootstrap, "LOG", SimpleNamespace(line=lines.append, close=lambda: None))
-    monkeypatch.setattr(bootstrap, "run_setup", lambda progress, log, headless: (True, "Setup complete."))
-    monkeypatch.setattr(bootstrap, "_tcl_tk_ok", lambda py: tk_works)
-    assert bootstrap._run_headless(skip_kokoro=True) == 0
+    monkeypatch.setattr(common, "LOG", SimpleNamespace(line=lines.append, close=lambda: None))
+    monkeypatch.setattr(first_run, "run_setup", lambda progress, log, headless: (True, "Setup complete."))
+    monkeypatch.setattr(base_env, "_tcl_tk_ok", lambda py: tk_works)
+    assert cli._run_headless(skip_kokoro=True) == 0
     text = "\n".join(lines)
     assert "Tk is unavailable" not in text
     assert ("needs Tk" in text) is (not tk_works)

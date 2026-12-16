@@ -18,7 +18,7 @@ import os
 from pathlib import Path
 
 import pytest
-from source_probe import RETAINED_SCRIPT_SOURCES, pre_move_id, retained_source_id
+from source_probe import RETAINED_SCRIPT_SOURCES, node_id, pre_move_id, retained_source_id
 
 from source_probe import application_python_files
 
@@ -602,7 +602,7 @@ def test_a_plan3_module_reimplements_no_plan2_service(plan3_trees, name):
         "act.core.output_paths", "act.core.settings", "act.ui.preferences",
         "act.runtime.maintenance.cleanup_state", "act.runtime.maintenance.cleanup_worker",
         "scripts.shared.release", "release", "act.runtime.process.subprocess_utils",
-        "act.ui.theme", "act.media.ffmpeg.utils", "act.media.metadata", "act.runtime.bootstrap.bootstrap",
+        "act.ui.theme", "act.media.ffmpeg.utils", "act.media.metadata", "act.runtime.bootstrap",
     ]
     if name != "job_control.py":
         # §8's Phase 7 task 2 directs the job module to bridge technical events into
@@ -903,7 +903,7 @@ def test_exactly_these_twenty_production_modules_are_authorized_to_adopt():
     }
 
 
-@pytest.mark.parametrize("path", UNADOPTED_SOURCES, ids=lambda path: pre_move_id(relative_name(path)))
+@pytest.mark.parametrize("path", UNADOPTED_SOURCES, ids=lambda path: node_id(relative_name(path)))
 def test_no_production_module_imports_the_plan3_foundation(path):
     """The whole shipped tree, minus the modules in ``ADOPTED``.
 

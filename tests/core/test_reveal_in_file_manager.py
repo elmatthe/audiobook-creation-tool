@@ -266,7 +266,7 @@ def test_the_application_reaches_the_operating_system_call_in_one_place():
                 if isinstance(node, ast.Attribute) and node.attr == "startfile":
                     users.setdefault(path.name, []).append(function.name)
     assert {name: sorted(set(found)) for name, found in users.items()} == {
-        "subprocess_utils.py": ["_ask_file_manager"], "bootstrap.py": ["_open_folder"]}
+        "subprocess_utils.py": ["_ask_file_manager"], "first_run.py": ["_open_folder"]}
 
 
 # --------------------------------------------------------------------------- #

@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import repair
 from act.runtime.env import venv_layout as vl
 
 from test_runtime_support import HOST_PLATFORM, make_junction
@@ -76,7 +76,7 @@ def rename(source: Path, destination: Path) -> None:
     A just-created venv is often refused once (WinError 5, measured clearing within ~16 ms on HOME-PC), so a bare
     ``os.replace`` here would test the scanner rather than the layout.
     """
-    attempts, error = bootstrap._replace_retrying(source, destination, appeared=destination.exists)
+    attempts, error = repair._replace_retrying(source, destination, appeared=destination.exists)
     assert error is None, f"rename refused after {attempts} attempts: {error}"
 
 

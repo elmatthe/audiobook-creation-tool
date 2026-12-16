@@ -36,7 +36,7 @@ from pathlib import Path
 import pytest
 
 import routine_effects
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, processes, optional_engines, launch as bootstrap_launch, first_run
 from act.runtime.process import ownership as child_ownership
 from act.runtime.env import env_paths
 from act.runtime.setup import client
@@ -58,6 +58,7 @@ from test_setup_log_follow import (  # noqa: E402,F401  (fixtures are collected 
     setup_log,
     tk_root,
 )
+import source_probe  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 K = proto.KOKORO
@@ -299,7 +300,7 @@ def _function(tree: ast.AST, name: str) -> ast.FunctionDef:
 
 
 def test_the_window_owns_its_workers_before_the_first_check_and_settles_them_once_it_is_gone():
-    source = (REPO / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py").read_text(encoding="utf-8")
+    source = source_probe.bootstrap_source()
     tree = ast.parse(source)
     phase = ast.get_source_segment(source, _function(_function(tree, "run_with_gui"), "optional_phase"))
     assert phase.index("own_optional_setup()") < phase.index("OptionalSetupPanel(") < phase.index("panel.start()")
@@ -312,7 +313,7 @@ def test_the_window_owns_its_workers_before_the_first_check_and_settles_them_onc
 def test_the_settle_bound_covers_a_runs_own_stop():
     """A run asked to stop gives its worker CANCEL_GRACE_S, then ends and confirms its group within TERMINATE_WAIT_S;
     the window's settle must outlast both, or the orderly end would reap a worker its run was still judging."""
-    assert bootstrap.OPTIONAL_SETUP_SETTLE_S >= proto.CANCEL_GRACE_S + proto.TERMINATE_WAIT_S
+    assert optional_engines.OPTIONAL_SETUP_SETTLE_S >= proto.CANCEL_GRACE_S + proto.TERMINATE_WAIT_S
 
 
 def test_every_detached_process_this_module_starts_is_on_its_lifeline():
@@ -329,14 +330,14 @@ def test_every_detached_process_this_module_starts_is_on_its_lifeline():
 
 def test_windows_first_run_window_takes_no_new_ownership(monkeypatch):
     """Deterministic, on any platform: with Windows' answer the first-run window changes nothing (Job Objects)."""
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
 
     def never(*args, **kwargs):
         raise AssertionError("the POSIX first-run ownership was consulted on Windows")
 
-    monkeypatch.setattr(bootstrap, "_owner", never)
+    monkeypatch.setattr(processes, "_owner", never)
     monkeypatch.setattr(subprocess_utils, "enable_containment", never)
-    assert bootstrap.own_optional_setup() is None
+    assert optional_engines.own_optional_setup() is None
     assert subprocess_utils.containment_owner() is None
 
 
@@ -352,9 +353,9 @@ def test_the_app_windows_own_ownership_path_is_unchanged():
 
 @POSIX_ONLY
 def test_the_first_run_owner_is_setups_own_and_the_one_the_spawn_path_uses():
-    owner = bootstrap.own_optional_setup()
+    owner = optional_engines.own_optional_setup()
     assert owner is not None
-    assert owner is bootstrap._owner() is subprocess_utils.containment_owner() is child_ownership.owner()
+    assert owner is processes._owner() is subprocess_utils.containment_owner() is child_ownership.owner()
 
 
 # --------------------------------------------------------------------------- #
@@ -364,15 +365,15 @@ def drive_window(monkeypatch, tk_root, app_copy, ev, behaviours: str, script) ->
     """``run_with_gui`` with the base install already done, the copy as the app's folder and the stand-in as the
     worker; *script* drives the window. Returns the exit code and what was seen."""
     seen = {"launched": 0, "asked": [], "errors": []}
-    monkeypatch.setattr(bootstrap, "run_setup", lambda on_progress, log: (True, "Setup complete."))
-    monkeypatch.setattr(bootstrap, "optional_estimates", lambda: {})
-    monkeypatch.setattr(bootstrap, "launch_gui", lambda log: seen.__setitem__("launched", seen["launched"] + 1))
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", app_copy)
+    monkeypatch.setattr(first_run, "run_setup", lambda on_progress, log: (True, "Setup complete."))
+    monkeypatch.setattr(optional_engines, "optional_estimates", lambda: {})
+    monkeypatch.setattr(bootstrap_launch, "launch_gui", lambda log: seen.__setitem__("launched", seen["launched"] + 1))
+    monkeypatch.setattr(common, "REPO_ROOT", app_copy)
     monkeypatch.setattr(proto, "worker_launch", launch_with(ev, behaviours))
     monkeypatch.setattr(messagebox, "askyesno", lambda title, text, **kw: seen["asked"].append(title) or True)
     monkeypatch.setattr(messagebox, "showerror", lambda *a, **k: seen["errors"].append(a))
     run_as_toplevel(monkeypatch, tk_root, lambda window: script(window, seen))
-    code = bootstrap.run_with_gui(skip_kokoro_default=False)
+    code = first_run.run_with_gui(skip_kokoro_default=False)
     return code, seen
 
 
@@ -525,7 +526,7 @@ def run_owned(app_copy, ev, monkeypatch, behaviours: str, action: str, **kwargs)
 @pytest.mark.parametrize("action", [proto.ACTION_PLAN, proto.ACTION_INSTALL])
 def test_a_timed_out_first_run_step_ends_the_worker_pip_and_its_helper(action, monkeypatch, app_copy, ev, sentinel):
     runs = Runs(monkeypatch)
-    owner = bootstrap.own_optional_setup()
+    owner = optional_engines.own_optional_setup()
     try:
         result = run_owned(app_copy, ev, monkeypatch, f"{action}=block", action, timeout_s=8.0)
         ids = identities(ev)
@@ -533,7 +534,7 @@ def test_a_timed_out_first_run_step_ends_the_worker_pip_and_its_helper(action, m
         assert runs.made[0].group_end == child_ownership.GROUP_ENDED
         assert {f"{action}-worker", f"{action}-pip", f"{action}-pip-helper"} <= set(ids)
         assert left_running(ids) == []
-        assert bootstrap.settle_optional_setup(owner) is True
+        assert optional_engines.settle_optional_setup(owner) is True
         assert alive(sentinel)
     finally:
         end_identified(ev)
@@ -542,7 +543,7 @@ def test_a_timed_out_first_run_step_ends_the_worker_pip_and_its_helper(action, m
 @POSIX_ONLY
 def test_a_worker_that_exits_leaving_a_probe_and_a_child_takes_both_with_it(monkeypatch, app_copy, ev, sentinel):
     runs = Runs(monkeypatch)
-    bootstrap.own_optional_setup()
+    optional_engines.own_optional_setup()
     try:
         result = run_owned(app_copy, ev, monkeypatch, "plan=exit", proto.ACTION_PLAN)
         ids = identities(ev)
@@ -561,7 +562,7 @@ def test_after_the_window_closes_each_run_ends_its_own_worker_before_the_orderly
     """The race between the owner's orderly end and a run still stopping its worker: settle waits for the run to end,
     judge and reap its worker, then ends what is left -- the orderly end never reaps a worker its run is judging."""
     runs = Runs(monkeypatch)
-    owner = bootstrap.own_optional_setup()
+    owner = optional_engines.own_optional_setup()
     cancel = threading.Event()
     out = {}
     thread = threading.Thread(target=lambda: out.setdefault("result", run_owned(
@@ -581,7 +582,7 @@ def test_after_the_window_closes_each_run_ends_its_own_worker_before_the_orderly
         ids = identities(ev)
         assert {"plan-worker", "plan-worker-own", "plan-pip", "plan-pip-helper"} <= set(ids)
         cancel.set()                                   # what the window's close does to its panel
-        assert bootstrap.settle_optional_setup(owner) is True
+        assert optional_engines.settle_optional_setup(owner) is True
         thread.join(30)
         assert at_shutdown == [(True, child_ownership.GROUP_ENDED)], "reaped by its run, group confirmed ended"
         assert out["result"]["state"] == proto.CANCELLED_STATE
@@ -597,7 +598,7 @@ def test_a_run_still_stopping_when_the_bound_runs_out_is_never_reported_clean(mo
     cancel grace. Whichever reaps first, everything ends, and the run's outcome is clean only if its own end of the
     group was confirmed; otherwise it is a containment failure, never a success or a clean Cancel."""
     runs = Runs(monkeypatch)
-    owner = bootstrap.own_optional_setup()
+    owner = optional_engines.own_optional_setup()
     cancel = threading.Event()
     out = {}
     thread = threading.Thread(target=lambda: out.setdefault("result", run_owned(
@@ -608,7 +609,7 @@ def test_a_run_still_stopping_when_the_bound_runs_out_is_never_reported_clean(mo
         ids = identities(ev)
         assert {"plan-worker", "plan-worker-own", "plan-pip", "plan-pip-helper"} <= set(ids)
         cancel.set()
-        assert bootstrap.settle_optional_setup(owner, bound_s=0.0) is False
+        assert optional_engines.settle_optional_setup(owner, bound_s=0.0) is False
         thread.join(60)
         result, run = out["result"], runs.made[0]
         assert result["state"] != proto.SUCCEEDED
@@ -633,7 +634,7 @@ def test_an_unconfirmed_end_under_the_first_run_owner_is_never_a_success(monkeyp
     """P5-A-R1 still holds under the first-run window's ownership: a group that was signalled but not confirmed empty
     makes the run a containment failure, even for a worker that published its own success."""
     runs = Runs(monkeypatch)
-    bootstrap.own_optional_setup()
+    optional_engines.own_optional_setup()
     real_end = child_ownership.end_led_group
 
     def unconfirmed(proc, start_time, **kwargs):
@@ -654,8 +655,8 @@ def test_an_unconfirmed_end_under_the_first_run_owner_is_never_a_success(monkeyp
 
 @POSIX_ONLY
 def test_once_the_window_has_closed_no_worker_can_start(monkeypatch, app_copy, ev):
-    owner = bootstrap.own_optional_setup()
-    assert bootstrap.settle_optional_setup(owner) is True
+    owner = optional_engines.own_optional_setup()
+    assert optional_engines.settle_optional_setup(owner) is True
     with pytest.raises(client.SetupUnavailable):
         run_owned(app_copy, ev, monkeypatch, "plan=block", proto.ACTION_PLAN)
     assert not exists(ev, "plan-worker") and owner.children() == []
@@ -671,7 +672,7 @@ import json, os, signal, sys, threading, time
 from pathlib import Path
 copy, ev, behaviours, case = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
 sys.path.insert(0, str(copy / "src"))
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import optional_engines
 from act.runtime.process import ownership as child_ownership
 from act.runtime.setup import client, protocol as proto
 STANDIN = (ev / "standin.py").read_text()
@@ -686,7 +687,7 @@ def launch(root, path, session, **kw):
                              str(result)), Path(root) / "src", env, Path(path), result)
 
 proto.worker_launch = launch
-assert bootstrap.own_optional_setup() is not None
+assert optional_engines.own_optional_setup() is not None
 if case == "before-start":
     def start(self):
         note("start-called", {})
@@ -823,7 +824,7 @@ copy, ev, behaviours = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 sys.path.insert(0, str(copy / "src"))
 import tkinter as tk
 from tkinter import ttk
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import first_run, launch, optional_engines
 from act.runtime.setup import protocol as proto
 STANDIN = (ev / "standin.py").read_text()
 
@@ -834,9 +835,9 @@ def launch(root, path, session, **kw):
                              str(result)), Path(root) / "src", env, Path(path), result)
 
 proto.worker_launch = launch
-bootstrap.run_setup = lambda on_progress, log: (True, "Setup complete.")
-bootstrap.optional_estimates = lambda: {}
-bootstrap.launch_gui = lambda log: True
+first_run.run_setup = lambda on_progress, log: (True, "Setup complete.")
+optional_engines.optional_estimates = lambda: {}
+launch.launch_gui = lambda log: True
 real_root = tk.Tk()
 real_root.withdraw()
 
@@ -867,7 +868,7 @@ class Window(tk.Toplevel):
             time.sleep(0.05)
 
 tk.Tk = lambda *a, **k: Window(real_root)
-bootstrap.run_with_gui(skip_kokoro_default=False)
+first_run.run_with_gui(skip_kokoro_default=False)
 """
 
 

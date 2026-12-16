@@ -3,7 +3,7 @@
 v0.7.0 P05B Stage 2 (plan Revision 2 §5.4). Runs in the setup worker, before and after an acquisition:
 
 * **Engine health** of Kokoro -- do its *packages* load? In its own environment (``env/.venv-engines/kokoro``, v0.8.2
-  Phase 5C), probed only once its receipt says it is installed. It is the launcher's own proof (``act.runtime.bootstrap.bootstrap``:
+  Phase 5C), probed only once its receipt says it is installed. It is the launcher's own proof (``act.runtime.bootstrap.optional_engines``:
   the Kokoro dependency proof, which also builds the English G2P when the spaCy model is installed), run in a fresh
   interpreter with the Hugging Face hub offline, so a probe can never download anything. (Chatterbox Turbo's import
   probe, v0.8.2 Phase 5D, went with that engine in v0.9.0 P01-D.) A probe is bounded: it runs as a contained child
@@ -198,9 +198,9 @@ def kokoro_health(root: Path, *, cancel_check: CancelCheck, runner: Optional[Run
 
 def _kokoro_health_once(root: Path, *, cancel_check: CancelCheck, runner: Optional[Runner],
                         timeout_s: float, python: Optional[Path] = None) -> tuple[Optional[bool], str]:
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import optional_engines
 
-    code, lines, why = run_probe(root, bootstrap._KOKORO_PROOF, timeout_s=timeout_s, cancel_check=cancel_check,
+    code, lines, why = run_probe(root, optional_engines._KOKORO_PROOF, timeout_s=timeout_s, cancel_check=cancel_check,
                                  runner=runner, python=python)
     if code is None:
         return None, why

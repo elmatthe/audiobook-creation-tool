@@ -451,7 +451,7 @@ def test_the_command_helpers_are_the_only_path_resolution():
         # The setup layer legitimately *looks* for FFmpeg on PATH to decide
         # whether to install one. What it must never do is hand that answer to
         # a runtime execution, and it does not: it feeds ffmpeg_health.
-        if path.name in ("ffmpeg_health.py", "ffmpeg_portable.py", "bootstrap.py"):
+        if path.name in ("ffmpeg_health.py", "ffmpeg_portable.py") or "bootstrap" in path.parts:  # setup decides
             continue
         text = path.read_text(encoding="utf-8")
         for needle in ('shutil.which("ffmpeg")', 'shutil.which("ffprobe")'):
@@ -514,7 +514,7 @@ def test_no_consumer_can_provision_ffmpeg():
     """Phase 4 refuses; Phase 5 is what makes repair automatic."""
     offenders = []
     for path in production_python_files(UNIVERSAL):
-        if path.name in ("bootstrap.py", "ffmpeg_portable.py"):
+        if path.name == "ffmpeg_portable.py" or "bootstrap" in path.parts:  # setup provisions
             continue
         text = path.read_text(encoding="utf-8")
         for needle in ("ffmpeg_portable.acquire", "ensure_ffmpeg(", "_install_ffmpeg("):

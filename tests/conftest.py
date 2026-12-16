@@ -784,19 +784,19 @@ def _no_real_provisioning(monkeypatch):
 
     monkeypatch.setattr(urllib.request, "urlopen", _refuse_download)
 
-    bootstrap = _already_imported("act.runtime.bootstrap.bootstrap")
+    bootstrap = _bootstrap()
     if bootstrap is None:
         return
 
     def _refuse_portable(log=None):
         raise AssertionError(
-            "a test reached bootstrap._download_portable_ffmpeg_windows "
+            "a test reached ffmpeg_repair._download_portable_ffmpeg_windows "
             "without stubbing it. That path acquires the real ~251 MB build "
             "and creates files/runtime-data/ffmpeg-staging, which is part of "
             "the preserved no-FFmpeg reproduction condition. Patch it, or "
             "drive ffmpeg_portable.acquire directly with a fixture archive.")
 
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows",
+    monkeypatch.setattr(bootstrap.ffmpeg_repair, "_download_portable_ffmpeg_windows",
                         _refuse_portable)
 
     def _refuse_portable_macos(log=None):
@@ -804,34 +804,34 @@ def _no_real_provisioning(monkeypatch):
         # above is caught and logged by the download step like any network error, after the staging folder exists,
         # so without this a test that reached it would pass while writing files/runtime-data/ffmpeg-staging.
         raise AssertionError(
-            "a test reached bootstrap._download_portable_ffmpeg_macos without "
+            "a test reached ffmpeg_repair._download_portable_ffmpeg_macos without "
             "stubbing it. That path acquires the adopted macOS FFmpeg build "
             "and creates files/runtime-data/ffmpeg-staging. Patch it, or drive "
             "ffmpeg_portable.acquire_macos directly with a fixture build and opener.")
 
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_macos",
+    monkeypatch.setattr(bootstrap.ffmpeg_repair, "_download_portable_ffmpeg_macos",
                         _refuse_portable_macos)
-    real_run = bootstrap._run
+    real_run = bootstrap.processes._run
 
     def _guarded_run(cmd, **kwargs):
         head = Path(str(cmd[0])).name.lower() if cmd else ""
         if head.split(".")[0] in ("winget", "brew"):
             raise AssertionError(
                 f"a test tried to run a real package manager: {list(cmd)!r}. "
-                "Patch bootstrap._run (or the route function) in the test.")
+                "Patch processes._run (or the route function) in the test.")
         return real_run(cmd, **kwargs)
 
-    monkeypatch.setattr(bootstrap, "_run", _guarded_run)
+    monkeypatch.setattr(bootstrap.processes, "_run", _guarded_run)
 
     def _refuse_uv(command, **kwargs):
         # v0.8.2 Phase 4: uv is the base environment's only installer. A real ``uv sync`` from a test would rebuild a
-        # real environment and download or prune the real package cache. A test driving a route stubs ``bootstrap._uv``
+        # real environment and download or prune the real package cache. A test driving a route stubs ``processes._uv``
         # (or the function above it) itself; a function-scoped patch wins over this one.
         raise AssertionError(
-            f"a test tried to run the real uv: {list(command)[:3]!r}. Patch bootstrap._uv, sync_base_packages or "
+            f"a test tried to run the real uv: {list(command)[:3]!r}. Patch processes._uv, sync_base_packages or "
             "install_requirements in the test.")
 
-    monkeypatch.setattr(bootstrap, "_uv", _refuse_uv)
+    monkeypatch.setattr(bootstrap.processes, "_uv", _refuse_uv)
 
 
 @pytest.fixture(scope="session")
@@ -843,11 +843,11 @@ def _ownership_scratch_root(tmp_path_factory):
 def _scratch_ownership_record(monkeypatch, _ownership_scratch_root):
     """v0.9.0 P02-B-R2: every test reads and writes a scratch base-environment ownership record of its own, never the
     real one (which would make this copy claim or disown the real ``.venv``). Nothing is created until a test writes
-    it; a test that builds a whole app copy points ``bootstrap.OWNERSHIP_FILE`` at that copy itself."""
-    bootstrap = _already_imported("act.runtime.bootstrap.bootstrap")
+    it; a test that builds a whole app copy points ``ownership.OWNERSHIP_FILE`` at that copy itself."""
+    bootstrap = _bootstrap()
     if bootstrap is None:
         return
-    monkeypatch.setattr(bootstrap, "OWNERSHIP_FILE",
+    monkeypatch.setattr(bootstrap.ownership, "OWNERSHIP_FILE",
                         _ownership_scratch_root / uuid.uuid4().hex[:12] / "runtime-data" / "base-environment.json")
 
 
@@ -866,7 +866,7 @@ def _no_real_environment_lease(monkeypatch):
 
     def guarded(self, root) -> None:
         if os.path.normcase(os.path.abspath(str(root))) == os.path.normcase(str(REPO_ROOT)):
-            raise AssertionError("a test took the real checkout's environment lease: point bootstrap.REPO_ROOT (and "
+            raise AssertionError("a test took the real checkout's environment lease: point common.REPO_ROOT (and "
                                  "VENV_DIR, its env/.venv) at the test's own folder first")
         real(self, root)
 
@@ -884,7 +884,7 @@ def _no_real_setup_command(monkeypatch):
     of a multi-gigabyte pip install. (v0.9.0 P01-B moved the runner here from the Qwen3 installer, removed in P01-C.)
     """
     # Imported here rather than looked up: a test that first imports the installer inside its own body would otherwise
-    # keep the real runner. (Unlike act.runtime.bootstrap.bootstrap, importing it has no side effects.)
+    # keep the real runner. (Unlike the bootstrap's ``common``, importing it has no side effects.)
     import importlib
 
     setup = importlib.import_module("act.runtime.setup.downloads")
@@ -937,7 +937,7 @@ def _already_imported(name: str):
     """The module if this session has imported it, else None.
 
     The redirect below must not be what *causes* a module to be imported.
-    Importing ``act.runtime.bootstrap.bootstrap`` reconfigures ``sys.stdout``/``sys.stderr`` to
+    Importing the bootstrap (``act.runtime.bootstrap.common``) reconfigures ``sys.stdout``/``sys.stderr`` to
     UTF-8 at module scope, which is correct for a real setup run and disruptive
     when triggered from a fixture in the middle of an unrelated test — it broke
     a threading test in ``test_job_ui.py`` that has nothing to do with setup.
@@ -945,6 +945,28 @@ def _already_imported(name: str):
     module the suite actually uses is already here by the time this is asked.
     """
     return sys.modules.get(name)
+
+
+#: v0.9.0 P05-B: the modules the former single ``act.runtime.bootstrap.bootstrap`` was split into.
+_BOOTSTRAP_MODULES = ("common", "ownership", "processes", "dialogs", "base_env", "optional_engines", "ffmpeg_repair",
+                      "repair", "launch", "first_run", "cli")
+
+
+def _bootstrap():
+    """The bootstrap's modules as one namespace (``.common``, ``.processes``, ...) if this session has imported the
+    bootstrap, else None.
+
+    Every bootstrap module imports ``common`` first, so it alone says whether the bootstrap is loaded (importing it is
+    what reconfigures the console; see :func:`_already_imported`). Once it is, the rest is imported here too, as the
+    single module always loaded all of it: a guard below then covers every module that could reach its seam, exactly
+    as it covered the one module before."""
+    if _already_imported("act.runtime.bootstrap.common") is None:
+        return None
+    import importlib
+    import types
+
+    return types.SimpleNamespace(**{name: importlib.import_module(f"act.runtime.bootstrap.{name}")
+                                    for name in _BOOTSTRAP_MODULES})
 
 
 @pytest.fixture(scope="session")
@@ -955,16 +977,17 @@ def _sandbox_setup_log(_sandbox_logs_dir):
     file handle for every test that logs, and on Windows those open handles then
     block pytest's temp-directory cleanup at interpreter shutdown.
     """
-    bootstrap = _already_imported("act.runtime.bootstrap.bootstrap")
+    bootstrap = _bootstrap()
     if bootstrap is None:
         yield None
         return
 
-    original = bootstrap.LOGS_DIR
-    bootstrap.LOGS_DIR = _sandbox_logs_dir
+    common = bootstrap.common
+    original = common.LOGS_DIR
+    common.LOGS_DIR = _sandbox_logs_dir
     log = None
     try:
-        log = bootstrap.SetupLog()
+        log = common.SetupLog()
         # Resolve the path now, while LOGS_DIR is definitely the sandbox.
         # SetupLog resolves lazily and then caches, so a test that redirects
         # LOGS_DIR for its own purposes before this logger is first used would
@@ -975,7 +998,7 @@ def _sandbox_setup_log(_sandbox_logs_dir):
     finally:
         if log is not None:
             log.close()
-        bootstrap.LOGS_DIR = original
+        common.LOGS_DIR = original
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -988,7 +1011,7 @@ def _isolated_runtime_data(_sandbox_logs_dir, tmp_path_factory):
     first smoke test also rewrote the real ``settings.json``. Here the two modules are imported explicitly instead of
     looked up, so the redirect cannot depend on import or collection order. Both are constants-only modules
     (``act.core.settings`` imports nothing but ``act.core.paths``), so importing them disturbs nothing -- unlike
-    ``act.runtime.bootstrap.bootstrap``, see ``_already_imported``.
+    the bootstrap (``act.runtime.bootstrap.common``), see ``_already_imported``.
 
     Session-scoped fixtures are set up before the first test body, and a test body is the earliest anything here starts
     the logger, so the redirect always comes first. Teardown restores only the two attributes this fixture replaced; the
@@ -1102,15 +1125,16 @@ def _isolated_setup_log(_isolated_runtime_data, _sandbox_logs_dir, _sandbox_setu
     themselves with ``monkeypatch``; a function-scoped patch wins over this and
     is undone normally.
     """
-    bootstrap = _already_imported("act.runtime.bootstrap.bootstrap")
+    bootstrap = _bootstrap()
     restore: list[tuple[object, str, object]] = []
 
     if bootstrap is not None:
-        restore.append((bootstrap, "LOGS_DIR", bootstrap.LOGS_DIR))
-        bootstrap.LOGS_DIR = _sandbox_logs_dir
+        common = bootstrap.common
+        restore.append((common, "LOGS_DIR", common.LOGS_DIR))
+        common.LOGS_DIR = _sandbox_logs_dir
         if _sandbox_setup_log is not None:
-            restore.append((bootstrap, "LOG", bootstrap.LOG))
-            bootstrap.LOG = _sandbox_setup_log
+            restore.append((common, "LOG", common.LOG))
+            common.LOG = _sandbox_setup_log
 
     try:
         yield
@@ -1129,7 +1153,7 @@ def _violations(before: dict, paths: dict | None = None) -> list[str]:
 
 
 _ADVICE = ("\nRedirect the writer to tmp_path before it runs — "
-           "bootstrap.VENV_DIR / bootstrap.LOGS_DIR for setup state, "
+           "common.VENV_DIR / common.LOGS_DIR (act.runtime.bootstrap) for setup state, "
            "ffmpeg_health.RESOURCES_DIR / ffmpeg_health.BIN_DIR for the FFmpeg "
            "pin, installed build and staging tree, and runtime_support.repo_root for the "
            "engine environments, models, install records and jobs — instead of "
@@ -1138,26 +1162,27 @@ _ADVICE = ("\nRedirect the writer to tmp_path before it runs — "
 
 @pytest.fixture(autouse=True)
 def _no_real_download_question(monkeypatch):
-    """v0.9.0 P02-B: every base install or repair asks before it may download (``bootstrap._ask_download_consent``), and
+    """v0.9.0 P02-B: every base install or repair asks before it may download (``dialogs._ask_download_consent``), and
     on the main thread that question is a modal window. A test that reaches it unanswered fails here, loudly, instead
     of opening that window on the desktop and hanging the run. Tests of the question itself answer it first
-    (``bootstrap._DOWNLOAD_ALLOWED``, a ``_CONSENT_ASKER`` or a worker thread) or stand in for it."""
+    (``dialogs._DOWNLOAD_ALLOWED``, a ``_CONSENT_ASKER`` or a worker thread) or stand in for it."""
     import threading
 
-    bootstrap = sys.modules.get("act.runtime.bootstrap.bootstrap")
-    real = getattr(bootstrap, "_ask_download_consent", None)
-    if real is None:
+    bootstrap = _bootstrap()
+    if bootstrap is None:
         yield
         return
+    dialogs = bootstrap.dialogs
+    real = dialogs._ask_download_consent
 
     def guarded(log, why):
-        if (bootstrap._DOWNLOAD_ALLOWED is None and bootstrap._CONSENT_ASKER is None
+        if (dialogs._DOWNLOAD_ALLOWED is None and dialogs._CONSENT_ASKER is None
                 and threading.current_thread() is threading.main_thread()):
             raise AssertionError("a test reached the real download question (a modal window): answer it first with "
-                                 "bootstrap._DOWNLOAD_ALLOWED, or stand in for bootstrap._ask_download_consent")
+                                 "dialogs._DOWNLOAD_ALLOWED, or stand in for dialogs._ask_download_consent")
         return real(log, why)
 
-    monkeypatch.setattr(bootstrap, "_ask_download_consent", guarded)
+    monkeypatch.setattr(dialogs, "_ask_download_consent", guarded)
     yield
 
 
@@ -1184,7 +1209,7 @@ def _no_production_state_writes():
 
     Tests exercising setup, logging, environment stamping or FFmpeg
     acquisition must redirect the module-level paths first —
-    ``bootstrap.VENV_DIR``, ``bootstrap.LOGS_DIR``,
+    ``common.VENV_DIR``, ``common.LOGS_DIR`` (``act.runtime.bootstrap``),
     ``ffmpeg_health.RESOURCES_DIR``, ``ffmpeg_health.BIN_DIR`` — into
     ``tmp_path``, **before the first write**. If this fires, that redirect is
     missing or came too late.
@@ -1268,7 +1293,7 @@ def _no_production_log_writes():
 
 
 def stand_in_for_setups_python_children(monkeypatch, fake) -> None:
-    """Answer every ACT-authored Python child setup runs (``bootstrap._child_run``: its probes, proofs, ``-m venv``
+    """Answer every ACT-authored Python child setup runs (``processes._child_run``: its probes, proofs, ``-m venv``
     and offline pip) with *fake*, called as ``subprocess.run`` would be, with the command line that would run.
 
     Windows runs those children through ``subprocess.run``. A contained POSIX setup runs them through its owner, and
@@ -1276,10 +1301,11 @@ def stand_in_for_setups_python_children(monkeypatch, fake) -> None:
     process group has been ended), so *fake* stands in there too -- given ``child_ownership.python_argv`` of the
     command, exactly what it received through ``subprocess.run`` before.
     """
-    from act.runtime.bootstrap import bootstrap
+    import subprocess
+
     from act.runtime.process import ownership as child_ownership
 
-    monkeypatch.setattr(bootstrap.subprocess, "run", fake)
+    monkeypatch.setattr(subprocess, "run", fake)
     monkeypatch.setattr(child_ownership.Owner, "run_python",
                         lambda owner, argv, **kwargs: fake(child_ownership.python_argv(argv), **kwargs))
 
@@ -1288,17 +1314,17 @@ def stand_in_for_setups_python_children(monkeypatch, fake) -> None:
 def fresh_containment_owner(monkeypatch):
     """v0.8.x P5-B: this test process starts with no POSIX containment owner and leaves none behind.
 
-    The first-run window makes its setup process an owner (``bootstrap.own_optional_setup``) and, once closed, retires
-    it (``bootstrap.settle_optional_setup``: no new start, lifeline closed). Both are process-wide by design; a test
+    The first-run window makes its setup process an owner (``optional_engines.own_optional_setup``) and, once closed, retires
+    it (``optional_engines.settle_optional_setup``: no new start, lifeline closed). Both are process-wide by design; a test
     that drives that window in this process gets a fresh owner here, which is shut down afterwards, and the suite's own
     owner state is put back untouched for the tests that follow.
     """
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import processes
     from act.runtime.process import ownership as child_ownership, subprocess_utils
 
     monkeypatch.setattr(child_ownership, "_OWNER", None)
     monkeypatch.setattr(subprocess_utils, "_owner", None)
-    monkeypatch.setattr(bootstrap, "_OWNER_SHUTDOWN_REGISTERED", True)  # no atexit entry per test
+    monkeypatch.setattr(processes, "_OWNER_SHUTDOWN_REGISTERED", True)  # no atexit entry per test
     yield
     made = child_ownership._OWNER
     if made is not None:

@@ -457,7 +457,7 @@ def test_aqua_roles_repaint_in_place_on_a_live_light_dark_switch(tk_root):
 #: Each stays on its platform/plain style until the maintainer classifies it.
 UNCLASSIFIED_BUTTON_SOURCES = {
     "act/app/launcher.py": "application shell: navigation, toggle, Preferences, log folder (all E)",
-    "act/runtime/bootstrap/bootstrap.py": "first-run wizard's own Begin Setup / Cancel / Close (pre-app, native)",
+    "act/runtime/bootstrap/first_run.py": "first-run wizard's own Begin Setup / Cancel / Close (pre-app, native)",
     "act/runtime/long_paths.py": "stage-0 long-path prompt (pre-app, native)",
 }
 ROLE_HELPERS = {"_action_style", "action_style", "role"}
@@ -506,7 +506,7 @@ def test_no_widget_source_picks_a_button_colour_directly():
     assert not offenders, offenders
 
 
-@pytest.mark.parametrize("relative", ["act/runtime/bootstrap/bootstrap.py", "act/features/tts/panel.py"], ids=pre_move_id)
+@pytest.mark.parametrize("relative", ["act/runtime/bootstrap/first_run.py", "act/features/tts/panel.py"], ids=pre_move_id)
 def test_both_hosts_of_the_setup_panel_hand_it_a_theme(relative):
     """The first-run wizard (Light palette: its window is the platform's own) and the TTS
     Install & Continue dialog (the app's live bundle) both pass ``theme=``."""

@@ -394,7 +394,7 @@ class RealAcquirer:
         package cache -- one locked sync that reuses what the cache holds and downloads the rest, which this consent
         covers (v0.9.0 P02-B: no offline trial first) -- then proved in its own interpreter (bounded, cancellable)
         before its receipt is written."""
-        from act.runtime.bootstrap import bootstrap
+        from act.runtime.bootstrap import optional_engines
         from act.runtime.env import kokoro_env
         from act.runtime.setup import health
 
@@ -414,7 +414,7 @@ class RealAcquirer:
                        check_cancel=lambda: setup_support._check_cancel(cancel_check))
         if not result.ok:
             raise AcquisitionError(result.message)
-        bootstrap.record_kokoro_proof(True, "ok")
+        optional_engines.record_kokoro_proof(True, "ok")
 
     def _spacy_python(self, root: Path) -> Path:
         """The exact Kokoro interpreter uv may use, independently of the engine's readiness receipt."""

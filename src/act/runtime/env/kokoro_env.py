@@ -7,7 +7,7 @@ approved A3). The voice worker (``act.features.tts.engines.local_worker``) runs 
 Kokoro.
 
 This module is the one place that builds and judges that environment, for both of its callers: the launcher
-(``act.runtime.bootstrap.bootstrap``: the offline self-heal of this copy's own environment after an update or damage) and the voice setup (``act.runtime.setup.acquire``: Install & Continue, and Check and repair). It
+(``act.runtime.bootstrap.optional_engines``: the offline self-heal of this copy's own environment after an update or damage) and the voice setup (``act.runtime.setup.acquire``: Install & Continue, and Check and repair). It
 reuses ``act.runtime.env.engine_env`` for everything an engine environment shares (place, ``uv venv``/``uv sync`` through
 ``act.runtime.env.uv``, identity, the RECORD check, the receipt) and adds only what is Kokoro's own:
 

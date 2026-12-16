@@ -32,7 +32,7 @@ Developers use the same rules from a terminal::
     python src/act/runtime/env/uv.py uv -- tree           # any other uv command, contained (the base project)
     python src/act/runtime/env/uv.py uv --engine kokoro -- tree
 
-The developer profile (pytest) is chosen with ``bootstrap.py --profile dev``, which records the choice so every later
+The developer profile (pytest) is chosen with the bootstrap's ``--profile dev``, which records the choice so every later
 launch keeps it, syncs and writes the receipt. Setup itself never runs ``lock``: launches and repairs use
 ``sync --locked``.
 """

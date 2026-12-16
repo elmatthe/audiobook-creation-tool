@@ -38,10 +38,12 @@ import pytest
 
 import source_probe
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, processes, base_env, ffmpeg_repair, first_run as bootstrap_first_run
 from act.media.ffmpeg import health as ffmpeg_health
 
 from test_ffmpeg_health import Log, both, install, runner_for  # noqa: F401
+import shutil
+from act.runtime.env import uv as uv_runner
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 BAT = REPO_ROOT / "Setup_and_Run-audiobook-creation-tool.bat"
@@ -137,7 +139,7 @@ def test_the_located_interpreter_is_what_runs_the_bootstrap(bat_text):
         in bat_text or "BOOTSTRAP=src\\act\\runtime\\bootstrap\\__main__.py" in bat_text
     # P04-B/C: that entry is the bootstrap's program entry; run, it runs the bootstrap's own main().
     entry = ast.parse((REPO_ROOT / "src" / "act" / "runtime" / "bootstrap" / "__main__.py").read_text(encoding="utf-8"))
-    assert any(isinstance(node, ast.ImportFrom) and node.module == "act.runtime.bootstrap.bootstrap"
+    assert any(isinstance(node, ast.ImportFrom) and node.module == "act.runtime.bootstrap.cli"
                and [alias.name for alias in node.names] == ["main"] for node in entry.body)
     run = [node for node in entry.body
            if isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'"]
@@ -168,22 +170,22 @@ def test_the_bootstrap_probes_only_the_apps_own_python(monkeypatch):
     Windows contract, and a macOS run that quietly skipped it would stop
     protecting it.
     """
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
     monkeypatch.setenv("LOCALAPPDATA", r"C:\Users\someone\AppData\Local")
-    assert not hasattr(bootstrap, "_candidate_interpreters"), "no discovery walk: the app's own Python is the only base"
-    assert bootstrap.APP_PYTHON == bootstrap.uv_runner.managed_python(bootstrap.REPO_ROOT)
+    assert not source_probe.bootstrap_defines("_candidate_interpreters"), "no discovery walk: the app's own Python is the only base"
+    assert common.APP_PYTHON == uv_runner.managed_python(common.REPO_ROOT)
 
 
 def test_installing_python_re_probes_even_if_winget_reports_a_problem(monkeypatch):
     """A non-zero package-manager exit is not proof the interpreter is absent (Windows installs nothing here at all)."""
     calls: list = []
-    monkeypatch.setattr(bootstrap.shutil, "which", lambda name: "winget")
-    monkeypatch.setattr(bootstrap, "_run",
+    monkeypatch.setattr(shutil, "which", lambda name: "winget")
+    monkeypatch.setattr(processes, "_run",
                         lambda *a, **k: calls.append(a) or _Completed(1))
     probed: list = []
-    monkeypatch.setattr(bootstrap, "find_suitable_python",
+    monkeypatch.setattr(base_env, "find_suitable_python",
                         lambda log, prefer_tk=True: probed.append(1) or ["python"])
-    assert bootstrap.install_python(Log()) == ["python"]
+    assert base_env.install_python(Log()) == ["python"]
     assert probed == [1], "the re-probe must happen regardless of the exit code"
 
 
@@ -192,11 +194,11 @@ def test_no_python_at_all_produces_a_truthful_setup_failure(monkeypatch, tmp_pat
     # P01-C the common setup lock and OmniVoice's locks), so the environment it would set up is one of this test's own,
     # never the developer's real one.
     # v0.9.0 P03-C: the lease is the app folder's (REPO_ROOT), the environment env/.venv in it.
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path)
-    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / "env" / ".venv")
-    monkeypatch.setattr(bootstrap, "find_suitable_python", lambda log, prefer_tk=True: None)
-    monkeypatch.setattr(bootstrap, "install_python", lambda log, prefer_tk=True: None)
-    ok, message = bootstrap.run_setup(lambda step, text: None, Log())
+    monkeypatch.setattr(common, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(common, "VENV_DIR", tmp_path / "env" / ".venv")
+    monkeypatch.setattr(base_env, "find_suitable_python", lambda log, prefer_tk=True: None)
+    monkeypatch.setattr(base_env, "install_python", lambda log, prefer_tk=True: None)
+    ok, message = bootstrap_first_run.run_setup(lambda step, text: None, Log())
     assert ok is False
     assert "Python 3.12 could not be found or installed" in message
 
@@ -231,8 +233,8 @@ def installer(monkeypatch, tmp_path):
         monkeypatch.setattr(ffmpeg_health, "_winget_package_dirs", lambda: [package])
         return True
 
-    monkeypatch.setattr(bootstrap, "_install_ffmpeg", do_install)
-    if bootstrap.IS_WINDOWS or bootstrap.IS_MAC:
+    monkeypatch.setattr(ffmpeg_repair, "_install_ffmpeg", do_install)
+    if common.IS_WINDOWS or common.IS_MAC:
         # v0.7.0 portable layout: on Windows the app installs only its own pinned build, into files/bin, and pins it
         # (ffmpeg_portable.acquire does that through ffmpeg_health). The stand-in does exactly that much. v0.8.x P1A:
         # a Mac does the same through its own route (ffmpeg_portable.acquire_macos; D2/D3, no Homebrew).
@@ -244,9 +246,9 @@ def installer(monkeypatch, tmp_path):
             ffmpeg_health.establish(log)
             return True
 
-        monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows" if bootstrap.IS_WINDOWS
+        monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows" if common.IS_WINDOWS
                             else "_download_portable_ffmpeg_macos", own_build)
-        monkeypatch.setattr(bootstrap.shutil, "which", lambda name: None)
+        monkeypatch.setattr(shutil, "which", lambda name: None)
         state["package"] = package
         return state
     # PRE-PLAN-6 Phase 5 chooses the route before calling the installer, and it
@@ -254,13 +256,13 @@ def installer(monkeypatch, tmp_path):
     # PATH, so say plainly that this machine has a package manager rather than
     # letting the answer fall out of a PATH the test is manipulating for an
     # unrelated reason.
-    monkeypatch.setattr(bootstrap.shutil, "which",
+    monkeypatch.setattr(shutil, "which",
                         lambda name: f"/usr/bin/{name}"
                         if name in ("winget", "brew") else None)
     # The repo-local fallback now sits behind the installer instead of inside
     # it. It exists and delivers nothing, so these tests still prove that the
     # package-manager route is what succeeded.
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows",
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows",
                         lambda log: False)
     state["package"] = package
     return state
@@ -269,18 +271,18 @@ def installer(monkeypatch, tmp_path):
 @pytest.fixture()
 def no_package_manager(monkeypatch):
     """A machine with neither winget nor brew, and no repo-local build either."""
-    monkeypatch.setattr(bootstrap.shutil, "which", lambda name: None)
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows",
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows",
                         lambda log: False)
     # v0.8.x P1A D3: a Mac's own-build route, which now has an adopted build to fetch.
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_macos",
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_macos",
                         lambda log: False)
 
 
 def test_an_empty_machine_is_not_reported_as_ready(monkeypatch,
                                                    no_package_manager):
-    monkeypatch.setattr(bootstrap, "_install_ffmpeg", lambda log: False)
-    assert bootstrap.ensure_ffmpeg(Log()) is False
+    monkeypatch.setattr(ffmpeg_repair, "_install_ffmpeg", lambda log: False)
+    assert ffmpeg_repair.ensure_ffmpeg(Log()) is False
     assert ffmpeg_health.pinned_pair() is None
 
 
@@ -289,7 +291,7 @@ def test_setup_installs_ffmpeg_itself_and_pins_the_result(monkeypatch, installer
                         lambda pair, runner=None: ffmpeg_health.Proof(
                             ok=True, version_text="ffmpeg version 9.0"))
     log = Log()
-    assert bootstrap.ensure_ffmpeg(log) is True
+    assert ffmpeg_repair.ensure_ffmpeg(log) is True
     assert installer["installed"] == 1
     pinned = ffmpeg_health.pinned_pair()
     assert pinned is not None
@@ -301,7 +303,7 @@ def test_the_installed_pair_is_found_even_though_path_never_refreshed(
     """The install lands off-PATH, which is the realistic case."""
     monkeypatch.setattr(ffmpeg_health, "prove_pair",
                         lambda pair, runner=None: ffmpeg_health.Proof(ok=True))
-    bootstrap.ensure_ffmpeg(Log())
+    ffmpeg_repair.ensure_ffmpeg(Log())
     assert os.environ.get("PATH", "") == ""
     assert ffmpeg_health.pinned_pair().directory == installer["package"]
 
@@ -315,7 +317,7 @@ def test_both_halves_of_the_installed_pair_are_executed(monkeypatch, installer):
         return ffmpeg_health.Proof(ok=True)
 
     monkeypatch.setattr(ffmpeg_health, "prove_pair", watching)
-    bootstrap.ensure_ffmpeg(Log())
+    ffmpeg_repair.ensure_ffmpeg(Log())
     # Every proof runs both halves (the Windows route proves while pinning and again before use).
     assert executed and len(executed) % 2 == 0
     assert all(a.name.startswith("ffmpeg") and b.name.startswith("ffprobe")
@@ -329,8 +331,8 @@ def test_an_install_that_still_does_not_run_is_reported_as_failure(
                         lambda pair, runner=None: ffmpeg_health.Proof(
                             ok=False, detail="blocked", failed="ffprobe"))
     log = Log()
-    assert bootstrap.ensure_ffmpeg(log) is False
-    assert ("installed but did not prove" if bootstrap.IS_WINDOWS or bootstrap.IS_MAC
+    assert ffmpeg_repair.ensure_ffmpeg(log) is False
+    assert ("installed but did not prove" if common.IS_WINDOWS or common.IS_MAC
             else "no pair here could be proved") in log.text
     assert ffmpeg_health.pinned_pair() is None
 
@@ -341,7 +343,7 @@ def test_setup_does_not_reinstall_when_a_healthy_pair_already_exists(
     monkeypatch.setenv("PATH", str(directory))
     monkeypatch.setattr(ffmpeg_health, "prove_pair",
                         lambda pair, runner=None: ffmpeg_health.Proof(ok=True))
-    assert bootstrap.ensure_ffmpeg(Log()) is True
+    assert ffmpeg_repair.ensure_ffmpeg(Log()) is True
     assert installer["installed"] == 0
 
 
@@ -349,18 +351,18 @@ def test_windows_never_installs_ffmpeg_on_the_computer_only_the_apps_own_pinned_
     """v0.7.0 portable layout: no WinGet (or any other) install on Windows; the app's own stable, pinned Gyan build
     (ffmpeg_portable, verified by SHA-256) is the Windows route, into files/bin. A moving nightly cannot accumulate the
     reputation an unsigned build needs, so the pin stays a stable release (test_ffmpeg_portable.py)."""
-    source = (REPO_ROOT / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py").read_text(encoding="utf-8")
+    source = source_probe.bootstrap_source()
     assert '"winget", "install"' not in source.replace("'", '"')
-    original = bootstrap.IS_WINDOWS
+    original = common.IS_WINDOWS
     try:
-        bootstrap.IS_WINDOWS = True
-        assert bootstrap._package_manager_route() is None
-        assert bootstrap._install_ffmpeg(Log()) is False
+        common.IS_WINDOWS = True
+        assert ffmpeg_repair._package_manager_route() is None
+        assert ffmpeg_repair._install_ffmpeg(Log()) is False
     finally:
-        bootstrap.IS_WINDOWS = original
+        common.IS_WINDOWS = original
 
     order = source_probe.call_order(
-        source_probe.function("act/runtime/bootstrap/bootstrap.py", "repair_ffmpeg"),
+        source_probe.function("act/runtime/bootstrap/ffmpeg_repair.py", "repair_ffmpeg"),
         ("_install_ffmpeg", "_download_portable_ffmpeg_windows"))
     assert order == ["_install_ffmpeg", "_download_portable_ffmpeg_windows"]
 
@@ -375,7 +377,7 @@ def test_the_user_is_never_told_to_fetch_ffmpeg_before_using_the_app():
     moved that function, and the slice silently began covering a different range
     of the file while still passing.
     """
-    setup = source_probe.function("act/runtime/bootstrap/bootstrap.py", "run_setup")
+    setup = source_probe.function("act/runtime/bootstrap/first_run.py", "run_setup")
     strings = source_probe.code_strings(setup)
     links = [text for text in strings if "ffmpeg.org/download" in text]
 
@@ -400,11 +402,11 @@ def blocked(monkeypatch, tmp_path):
 
 def test_a_blocked_installation_does_not_count_as_ready(monkeypatch, blocked,
                                                        no_package_manager):
-    monkeypatch.setattr(bootstrap, "_install_ffmpeg", lambda log: False)
+    monkeypatch.setattr(ffmpeg_repair, "_install_ffmpeg", lambda log: False)
     monkeypatch.setattr(ffmpeg_health, "prove_pair",
                         lambda pair, runner=None: ffmpeg_health.Proof(
                             ok=False, detail="WinError 4551", failed="ffprobe"))
-    assert bootstrap.ensure_ffmpeg(Log()) is False
+    assert ffmpeg_repair.ensure_ffmpeg(Log()) is False
 
 
 def test_setup_still_installs_rather_than_giving_up_because_ffmpeg_exists(
@@ -423,7 +425,7 @@ def test_setup_still_installs_rather_than_giving_up_because_ffmpeg_exists(
                                    failed="" if ok else "ffprobe")
 
     monkeypatch.setattr(ffmpeg_health, "prove_pair", prove)
-    assert bootstrap.ensure_ffmpeg(Log()) is True
+    assert ffmpeg_repair.ensure_ffmpeg(Log()) is True
     assert installer["installed"] == 1, "setup gave up instead of installing"
     assert ffmpeg_health.pinned_pair().directory == healthy
 
@@ -437,7 +439,7 @@ def test_the_new_pair_wins_even_though_the_blocked_one_is_earlier_on_path(
             ok=os.path.normcase(str(pair.directory)) == os.path.normcase(str(healthy)))
 
     monkeypatch.setattr(ffmpeg_health, "prove_pair", prove)
-    bootstrap.ensure_ffmpeg(Log())
+    ffmpeg_repair.ensure_ffmpeg(Log())
 
     # The blocked directory is still first on PATH, and still loses.
     assert os.environ["PATH"].startswith(str(blocked))
@@ -458,7 +460,7 @@ def test_the_blocked_candidate_is_not_executed_again_after_the_install(
             ok=os.path.normcase(str(pair.directory)) == os.path.normcase(str(healthy)))
 
     monkeypatch.setattr(ffmpeg_health, "prove_pair", prove)
-    bootstrap.ensure_ffmpeg(Log())
+    ffmpeg_repair.ensure_ffmpeg(Log())
     assert seen.count(os.path.normcase(str(blocked))) == 1, seen
 
 
@@ -469,7 +471,7 @@ def test_a_later_launch_does_not_probe_the_blocked_installation_at_all(
                         lambda pair, runner=None: ffmpeg_health.Proof(
                             ok=os.path.normcase(str(pair.directory))
                             == os.path.normcase(str(healthy))))
-    bootstrap.ensure_ffmpeg(Log())
+    ffmpeg_repair.ensure_ffmpeg(Log())
 
     seen: list = []
 
@@ -478,7 +480,7 @@ def test_a_later_launch_does_not_probe_the_blocked_installation_at_all(
         return ffmpeg_health.Proof(ok=True)
 
     monkeypatch.setattr(ffmpeg_health, "prove_pair", prove)
-    assert bootstrap.ensure_ffmpeg_ready_for_launch().ready is True
+    assert ffmpeg_repair.ensure_ffmpeg_ready_for_launch().ready is True
     assert seen == [os.path.normcase(str(healthy))], seen
 
 
@@ -486,7 +488,8 @@ def test_nothing_in_the_setup_path_weakens_a_security_policy():
     """**Structural.** The one thing this must never buy readiness with."""
     # P04-B/C: scripts/shared/{bootstrap,ffmpeg_health,ffmpeg_utils}.py moved into the package; the bootstrap's new
     # program entry (what the launcher runs) is on the setup path too.
-    for name in ("runtime/bootstrap/__main__.py", "runtime/bootstrap/bootstrap.py", "media/ffmpeg/health.py",
+    for name in ("runtime/bootstrap/__main__.py", *(relative.removeprefix("act/") for relative in
+                                                    source_probe.BOOTSTRAP_MODULES), "media/ffmpeg/health.py",
                  "media/ffmpeg/utils.py"):
         source = (REPO_ROOT / "src" / "act" / name).read_text(encoding="utf-8")
         lowered = source.lower()

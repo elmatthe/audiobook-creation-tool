@@ -33,7 +33,7 @@ from pathlib import Path
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common
 from act.core import paths
 
 import conftest
@@ -51,11 +51,11 @@ def test_the_guard_watches_the_real_requirements_stamp():
 
 def test_the_guard_watches_the_real_uv_receipt_and_profile_choice_every_test():
     """v0.8.2 Phase 4: the receipt the launch trusts and the profile every sync keeps."""
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import base_env
 
     watched = {conftest._GUARDED_PATHS[name] for name in conftest._PER_TEST_GUARDED}
-    assert REPO_ROOT / ".venv" / bootstrap.REQUIREMENTS_STATE_NAME in watched
-    assert bootstrap.PROFILE_FILE in watched
+    assert REPO_ROOT / ".venv" / base_env.REQUIREMENTS_STATE_NAME in watched
+    assert base_env.PROFILE_FILE in watched
 
 
 def test_the_guard_watches_the_real_independent_engine_environments_every_test():
@@ -502,7 +502,7 @@ def test_a_missing_path_fingerprints_as_nothing_rather_than_raising(tmp_path):
 # --------------------------------------------------------------------------- #
 def test_setup_logging_is_redirected_away_from_the_real_logs_directory():
     real = REPO_ROOT / "files" / "runtime-data" / "logs"
-    assert bootstrap.LOGS_DIR != real
+    assert common.LOGS_DIR != real
     assert paths.LOGS_DIR != real
 
 
@@ -512,11 +512,11 @@ def test_writing_a_setup_log_line_lands_in_the_sandbox():
     The autouse guard re-checks the real log directory when this test ends, so
     if the redirect ever stopped working this test fails twice over.
     """
-    bootstrap.LOG.line("phase-1 isolation probe")
+    common.LOG.line("phase-1 isolation probe")
 
-    assert bootstrap.LOG.path.is_relative_to(bootstrap.LOGS_DIR)
-    assert bootstrap.LOG.path.exists()
-    assert "phase-1 isolation probe" in bootstrap.LOG.path.read_text(encoding="utf-8")
+    assert common.LOG.path.is_relative_to(common.LOGS_DIR)
+    assert common.LOG.path.exists()
+    assert "phase-1 isolation probe" in common.LOG.path.read_text(encoding="utf-8")
 
 
 def test_importing_bootstrap_creates_no_log_file_of_its_own(tmp_path, monkeypatch):
@@ -525,9 +525,9 @@ def test_importing_bootstrap_creates_no_log_file_of_its_own(tmp_path, monkeypatc
     This is what made every test that merely imported ``bootstrap`` append to the
     production log.
     """
-    monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
+    monkeypatch.setattr(common, "LOGS_DIR", tmp_path / "logs")
 
-    log = bootstrap.SetupLog()
+    log = common.SetupLog()
 
     assert not (tmp_path / "logs").exists()
     log.line("now it may exist")
@@ -536,8 +536,8 @@ def test_importing_bootstrap_creates_no_log_file_of_its_own(tmp_path, monkeypatc
 
 def test_the_header_is_still_the_first_thing_written(tmp_path, monkeypatch):
     """Deferring the open must not reorder what a user reads in the log."""
-    monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
-    log = bootstrap.SetupLog()
+    monkeypatch.setattr(common, "LOGS_DIR", tmp_path / "logs")
+    log = common.SetupLog()
 
     log.line("first real line")
 
@@ -548,8 +548,8 @@ def test_the_header_is_still_the_first_thing_written(tmp_path, monkeypatch):
 
 
 def test_the_run_header_is_written_once_per_logger(tmp_path, monkeypatch):
-    monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
-    log = bootstrap.SetupLog()
+    monkeypatch.setattr(common, "LOGS_DIR", tmp_path / "logs")
+    log = common.SetupLog()
 
     log.line("a")
     log.line("b")

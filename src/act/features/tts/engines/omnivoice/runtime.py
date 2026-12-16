@@ -728,7 +728,7 @@ DEEPEST_NATIVE_LIBRARY_CHARS = 144
 #: The deepest file of any kind there (168 + 1) plus a margin: the limit for every file while Windows long-path
 #: support is off, when the installer could not even write it. (uv's own temporary download folder under
 #: ``env/uv/t`` (v0.9.0 P03-B; ``files/runtime-data/uv/t`` before) is deeper, but only uv, which switches to long
-#: paths by itself, touches it: the rule ``act.runtime.bootstrap.bootstrap`` applies to the repair cache.) v0.9.0 P03-C: 176 became 180,
+#: paths by itself, touches it: the rule ``act.runtime.bootstrap.base_env`` applies to the repair cache.) v0.9.0 P03-C: 176 became 180,
 #: PROVISIONAL like the native limit (+4 for ``env\``; 173 at the new place by the same read-only look). v0.9.0 P03-D
 #: MEASURED 173 (a transformers ``.pyc``) on both real installs: 173 + 7 = 180 stands as measured.
 DEEPEST_FILE_CHARS = 180

@@ -31,6 +31,7 @@ import pytest
 tk = pytest.importorskip("tkinter")
 
 from act.runtime import engine_policy  # noqa: E402
+from act.runtime.env import uv as uv_runner  # noqa: E402
 from act.runtime.setup import protocol as proto  # noqa: E402
 from act.features.tts import panel as panel_module  # noqa: E402
 from act.features.tts import voice_install  # noqa: E402
@@ -135,13 +136,13 @@ def test_every_platform_offers_edge_kokoro_and_omnivoice_and_nothing_else(on_pla
 
 
 def test_the_platform_is_read_at_call_time_and_changes_only_wording(monkeypatch):
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import optional_engines
 
     for platform in (MAC, WINDOWS):
         monkeypatch.setattr(sys, "platform", platform)
         assert engine_policy.current_platform() == platform
         assert engine_policy.is_offered("omnivoice") and engine_policy.component_offered(proto.OMNIVOICE)
-    assert [c for c, *_ in bootstrap.optional_choices_for(MAC)] == [c for c, *_ in bootstrap.optional_choices_for(WINDOWS)]
+    assert [c for c, *_ in optional_engines.optional_choices_for(MAC)] == [c for c, *_ in optional_engines.optional_choices_for(WINDOWS)]
 
 
 @pytest.mark.parametrize("key", UNKNOWN_KEYS, ids=repr)
@@ -226,22 +227,22 @@ def test_all_six_omnivoice_voices_are_offered_with_their_own_recordings(on_platf
 # First-run setup (the wizard)
 # =========================================================================== #
 def test_the_mac_first_run_offers_exactly_kokoro_and_omnivoice():
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import optional_engines
 
-    mac = bootstrap.optional_choices_for(MAC)
+    mac = optional_engines.optional_choices_for(MAC)
     assert [(c, label, default) for c, label, default, _note in mac] == [
         ("kokoro", "Kokoro voices", True), ("omnivoice", "OmniVoice — Six Cloned Voices", False)]
-    assert mac[0][3] == bootstrap.WINDOWS_OPTIONAL_CHOICES[0][3], "Kokoro's choice is Windows' own, unchanged"
-    assert mac[1][3] == bootstrap.OMNIVOICE_MAC_NOTE and "Apple Silicon" in mac[1][3] and "NON-COMMERCIAL" in mac[1][3]
+    assert mac[0][3] == optional_engines.WINDOWS_OPTIONAL_CHOICES[0][3], "Kokoro's choice is Windows' own, unchanged"
+    assert mac[1][3] == optional_engines.OMNIVOICE_MAC_NOTE and "Apple Silicon" in mac[1][3] and "NON-COMMERCIAL" in mac[1][3]
     assert not any(mentions_another_engine(" ".join(row[1:2] + row[3:])) for row in mac)
-    assert bootstrap.OPTIONAL_CHOICES == bootstrap.optional_choices_for(sys.platform)
+    assert optional_engines.OPTIONAL_CHOICES == optional_engines.optional_choices_for(sys.platform)
 
 
 def test_windows_first_run_offers_its_two_choices():
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import optional_engines
 
-    windows = bootstrap.optional_choices_for(WINDOWS)
-    assert windows is bootstrap.WINDOWS_OPTIONAL_CHOICES
+    windows = optional_engines.optional_choices_for(WINDOWS)
+    assert windows is optional_engines.WINDOWS_OPTIONAL_CHOICES
     assert [(c, label, d) for c, label, d, _n in windows] == [
         ("kokoro", "Kokoro voices", True), ("omnivoice", "OmniVoice — Six Cloned Voices", False)]
     assert "NVIDIA" in windows[1][3] and "NON-COMMERCIAL" in windows[1][3], "OmniVoice's Windows line, unchanged"
@@ -258,11 +259,11 @@ def _descendants(widget):
 @pytest.mark.parametrize("skip_kokoro_default", [False, True])
 def test_the_mac_first_run_window_shows_two_choices_and_names_no_other_engine(
         monkeypatch, tk_root, setup_log, native_theme, skip_kokoro_default):
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import optional_engines, first_run
 
-    monkeypatch.setattr(bootstrap, "OPTIONAL_CHOICES", bootstrap.optional_choices_for(MAC))
-    monkeypatch.setattr(bootstrap, "optional_estimates", lambda: {})
-    monkeypatch.setattr(bootstrap, "run_setup", lambda *a, **k: pytest.fail("Cancel started setup"))
+    monkeypatch.setattr(optional_engines, "OPTIONAL_CHOICES", optional_engines.optional_choices_for(MAC))
+    monkeypatch.setattr(optional_engines, "optional_estimates", lambda: {})
+    monkeypatch.setattr(first_run, "run_setup", lambda *a, **k: pytest.fail("Cancel started setup"))
     seen: dict = {}
 
     def script(window):
@@ -276,7 +277,7 @@ def test_the_mac_first_run_window_shows_two_choices_and_names_no_other_engine(
         window.destroy()
 
     run_as_toplevel(monkeypatch, tk_root, script)
-    bootstrap.run_with_gui(skip_kokoro_default=skip_kokoro_default)
+    first_run.run_with_gui(skip_kokoro_default=skip_kokoro_default)
     assert seen["labels"] == ["Kokoro voices", "OmniVoice — Six Cloned Voices"]
     assert seen["values"] == [not skip_kokoro_default, False], "Kokoro's default and its skip are unchanged"
     assert not [t for t in seen["texts"] if mentions_another_engine(t)], "no word about an engine a Mac does not offer"
@@ -650,26 +651,26 @@ def test_an_empty_quality_or_acceptance_report_is_never_a_success(sample_cli):
 def test_an_environment_on_an_incompatible_python_names_only_kokoro(on_platform, monkeypatch, tmp_path):
     """Reachable where an existing ``.venv`` was built on another Python (one from before the app's own Python). Since
     v0.9.0 P01-D Windows names only Kokoro too (it named Kokoro and Chatterbox until then)."""
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import common, ownership, base_env
 
     python = tmp_path / "python3"
     python.write_text("")
     (tmp_path / ".venv").mkdir()
-    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")
-    monkeypatch.setattr(bootstrap, "venv_python", lambda: python)
-    monkeypatch.setattr(bootstrap, "probe_venv", lambda _py: {"version": (3, 13), "ssl": True, "tk": True})
+    monkeypatch.setattr(common, "VENV_DIR", tmp_path / ".venv")
+    monkeypatch.setattr(common, "venv_python", lambda: python)
+    monkeypatch.setattr(base_env, "probe_venv", lambda _py: {"version": (3, 13), "ssl": True, "tk": True})
     # An environment this copy did not make is refused before its version is weighed (v0.9.0 P02-A, P02-B-R2:
     # "unowned-environment"), so the wording is reached by one it recorded, whose interpreter may run and matches this
     # version's tools, that nevertheless reports another version.
-    monkeypatch.setattr(bootstrap, "ownership_problem", lambda *a, **k: "")
-    monkeypatch.setattr(bootstrap, "interpreter_problem", lambda: "")
-    monkeypatch.setattr(bootstrap, "compatibility_problem", lambda: "")
-    monkeypatch.setattr(bootstrap.uv_runner, "home_problem", lambda *a, **k: "")
+    monkeypatch.setattr(ownership, "ownership_problem", lambda *a, **k: "")
+    monkeypatch.setattr(ownership, "interpreter_problem", lambda: "")
+    monkeypatch.setattr(ownership, "compatibility_problem", lambda: "")
+    monkeypatch.setattr(uv_runner, "home_problem", lambda *a, **k: "")
 
     on_platform(MAC)
-    mac = bootstrap.assess_venv_health(compatible_base_available=True)
+    mac = base_env.assess_venv_health(compatible_base_available=True)
     on_platform(WINDOWS)
-    windows = bootstrap.assess_venv_health(compatible_base_available=True)
+    windows = base_env.assess_venv_health(compatible_base_available=True)
 
     assert mac.reason == windows.reason == "incompatible-python" and mac.state == windows.state
     assert mac.detail == windows.detail == ("The environment runs Python 3.13, which cannot install the local Kokoro "
@@ -694,13 +695,13 @@ class _Lines:
 @pytest.fixture
 def lease_copy(tmp_path, monkeypatch):
     """A disposable copy of the app's folder for the engine lease; the repair's ``.venv`` is pointed inside it."""
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import common
 
     root = tmp_path / "copy"
     (root / "files" / "runtime-data").mkdir(parents=True)
     # v0.9.0 P03-C: the lease is the app folder's (REPO_ROOT); the environment is env/.venv inside it.
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", root)
-    monkeypatch.setattr(bootstrap, "VENV_DIR", root / "env" / ".venv")
+    monkeypatch.setattr(common, "REPO_ROOT", root)
+    monkeypatch.setattr(common, "VENV_DIR", root / "env" / ".venv")
     return root
 
 
@@ -734,7 +735,7 @@ UNCHECKABLE = [
                          ids=[row[0] for row in UNCHECKABLE])
 def test_a_repair_or_cleanup_that_cannot_check_the_locks_names_no_unoffered_or_removed_engine(
         on_platform, monkeypatch, lease_copy, folder, lock, unavailable, repair_words, cleanup_words):
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import repair as bootstrap_repair
     from act.runtime.maintenance import cleanup_worker, maintenance
     from act.runtime.env import leases as engine_lease
 
@@ -745,7 +746,7 @@ def test_a_repair_or_cleanup_that_cannot_check_the_locks_names_no_unoffered_or_r
         with pytest.raises(engine_lease.Refused) as caught:
             engine_lease.EnvironmentLease(lease_copy).take()
         repair_log, cleanup_log = _Lines(), _Lines()
-        repair = bootstrap._take_engine_lease(repair_log, "Not repaired.")
+        repair = bootstrap_repair._take_engine_lease(repair_log, "Not repaired.")
         cleanup = cleanup_worker.hold_engine_still(lease_copy, cleanup_log)
         results[platform] = (str(caught.value), repair, repair_log.text, cleanup, cleanup_log.text)
 
@@ -765,7 +766,7 @@ def test_a_repair_or_cleanup_that_cannot_check_the_locks_names_no_unoffered_or_r
 
 def test_a_repair_names_only_omnivoice_when_the_locks_cannot_be_made_or_are_held_still(
         on_platform, monkeypatch, lease_copy):
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import repair as bootstrap_repair
     from act.runtime.maintenance import cleanup_worker
     from act.runtime.env import leases as engine_lease
 
@@ -777,11 +778,11 @@ def test_a_repair_names_only_omnivoice_when_the_locks_cannot_be_made_or_are_held
         on_platform(platform)
         monkeypatch.setattr(engine_lease.EnvironmentLease, "take", unmakeable)
         refused_log = _Lines()
-        refused = bootstrap._take_engine_lease(refused_log, "Not repaired.")
+        refused = bootstrap_repair._take_engine_lease(refused_log, "Not repaired.")
         cleanup = cleanup_worker.hold_engine_still(lease_copy, _Lines())
         monkeypatch.setattr(engine_lease.EnvironmentLease, "take", lambda self: None)
         held_log = _Lines()
-        held = bootstrap._take_engine_lease(held_log, "Not repaired.")
+        held = bootstrap_repair._take_engine_lease(held_log, "Not repaired.")
         assert refused[0] is None and cleanup[0] is None and held[1] is None
         texts[platform] = (refused[1], cleanup[1], held_log.text)
 

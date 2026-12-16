@@ -23,7 +23,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, first_run
 from act.runtime.assets import nltk_store
 from source_probe import application_python_files
 from act.features.tts import panel as panel_module
@@ -37,6 +37,7 @@ from test_tts_importing import (  # noqa: F401  (fixtures)
     tk_root,
 )
 from test_tts_jobs import accept, direct_panel, folder_panel  # noqa: E402
+import source_probe  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO_ROOT / "src"
@@ -402,18 +403,18 @@ class _Log:
 
 
 def test_setup_fetches_missing_data_and_a_failure_is_not_fatal(tmp_path, monkeypatch):
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(common, "REPO_ROOT", tmp_path)
     calls = []
-    monkeypatch.setattr(bootstrap.nltk_store, "download", lambda root: calls.append(root))
+    monkeypatch.setattr(nltk_store, "download", lambda root: calls.append(root))
     log = _Log()
-    assert bootstrap.fetch_sentence_data(log) is True and calls == [tmp_path]
+    assert first_run.fetch_sentence_data(log) is True and calls == [tmp_path]
 
     def fail(root):
         raise nltk_store.SentenceDataError("the sentence data could not be downloaded (offline); nothing was changed")
 
-    monkeypatch.setattr(bootstrap.nltk_store, "download", fail)
+    monkeypatch.setattr(nltk_store, "download", fail)
     log = _Log()
-    assert bootstrap.fetch_sentence_data(log) is False
+    assert first_run.fetch_sentence_data(log) is False
     assert any("ask again" in line for line in log.lines)
 
 
@@ -421,21 +422,21 @@ def test_setup_does_not_fetch_data_that_is_already_intact(tmp_path, monkeypatch,
     import shutil
 
     shutil.copytree(_session_files(_sentence_data_for_tests), _session_files(tmp_path))
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path)
-    monkeypatch.setattr(bootstrap.nltk_store, "download", lambda root: pytest.fail("already intact"))
-    assert bootstrap.fetch_sentence_data(_Log()) is True
+    monkeypatch.setattr(common, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(nltk_store, "download", lambda root: pytest.fail("already intact"))
+    assert first_run.fetch_sentence_data(_Log()) is True
 
 
 def test_the_wizard_discloses_the_sentence_data_before_begin_setup():
-    source = Path(bootstrap.__file__).read_text(encoding="utf-8")
+    source = source_probe.bootstrap_source()
     tree = ast.parse(source)
     wizard = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "run_with_gui")
     # v0.8.2 Phase 8: the opening paragraphs moved into ``welcome_text`` (the base size is read from the lock there).
     assert "welcome_text(base_packages_estimate())" in ast.get_source_segment(source, wizard)
     for sizes in ("", "about 1.0 MB to download, about 2.0 MB once installed"):
-        text = bootstrap.welcome_text(sizes)
-        assert f"English sentence data the Edge voices use ({bootstrap.nltk_store.DOWNLOAD_SIZE_TEXT} from" in text
+        text = first_run.welcome_text(sizes)
+        assert f"English sentence data the Edge voices use ({nltk_store.DOWNLOAD_SIZE_TEXT} from" in text
         assert "NLTK's data repository" in text and "Everything is kept inside this folder" in text
-    assert bootstrap.BASE_SETUP_STEPS == 5
+    assert first_run.BASE_SETUP_STEPS == 5
     run_setup = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "run_setup")
     assert "fetch_sentence_data(log)" in ast.get_source_segment(source, run_setup)

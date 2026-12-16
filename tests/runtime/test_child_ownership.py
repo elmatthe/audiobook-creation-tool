@@ -28,13 +28,16 @@ from pathlib import Path
 
 import pytest
 
+import source_probe
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOT = REPO_ROOT / "src"
-BOOTSTRAP = SOURCE_ROOT / "act" / "runtime" / "bootstrap" / "bootstrap.py"
+#: v0.9.0 P05-B: the bootstrap is these modules (the former single bootstrap.py); every guard here reads all of them.
+BOOTSTRAP = tuple(SOURCE_ROOT / relative for relative in source_probe.BOOTSTRAP_MODULES)
 NATIVE_MACOS = "native macOS only (P1A): bash 3.2 stage 0, POSIX process groups, Mach-O and codesign checks"
 native = pytest.mark.skipif(sys.platform != "darwin", reason=NATIVE_MACOS)
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, processes
 from act.runtime.process import ownership as child_ownership  # noqa: E402
 
 
@@ -68,9 +71,9 @@ def _wait_for_line(path: Path, prefix: str, timeout: float = 30) -> list[str]:
 DRIVER_HEAD = f"""
 import os, sys, time, types
 sys.path.insert(0, {str(SOURCE_ROOT)!r})
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, processes
 from act.runtime.process import ownership as child_ownership
-bootstrap.LOG = types.SimpleNamespace(line=lambda *a, **k: None, path=None)
+common.LOG = types.SimpleNamespace(line=lambda *a, **k: None, path=None)
 out = sys.argv[1]
 def note(text):
     with open(out, "a") as handle:
@@ -123,13 +126,13 @@ def test_a_class_a_child_always_leads_its_own_group_and_never_gets_the_write_end
 
 def test_containment_is_posix_only_and_windows_keeps_its_spawn_paths(monkeypatch):
     assert child_ownership.supported("win32") is False
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
-    monkeypatch.setattr(bootstrap, "_hidden", lambda: {})
-    assert bootstrap._contained() is False
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
+    monkeypatch.setattr(processes, "_hidden", lambda: {})
+    assert processes._contained() is False
     calls = []
-    monkeypatch.setattr(bootstrap.subprocess, "run", lambda cmd, **kw: calls.append((cmd, kw)) or "ran")
-    assert bootstrap._child_run(["python.exe", "-c", "x"], timeout=5) == "ran"
-    assert bootstrap._run(["python.exe", "-m", "venv", "v"]) == "ran"
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: calls.append((cmd, kw)) or "ran")
+    assert processes._child_run(["python.exe", "-c", "x"], timeout=5) == "ran"
+    assert processes._run(["python.exe", "-m", "venv", "v"]) == "ran"
     assert calls[0] == (["python.exe", "-c", "x"], {"timeout": 5})
     assert calls[1] == (["python.exe", "-m", "venv", "v"], {"capture_output": True, "text": True})
     assert all(str(child_ownership.ENTRY) not in cmd for cmd, _ in calls), "Windows commands are not rewritten"
@@ -165,7 +168,7 @@ def _spawn_calls(tree: ast.AST):
 
 
 def test_kx9_every_spawn_in_bootstrap_is_contained_or_allow_listed():
-    tree = ast.parse(BOOTSTRAP.read_text(encoding="utf-8"))
+    tree = ast.parse(source_probe.bootstrap_source())
     seen = set()
     for function, call, branch in _spawn_calls(tree):
         seen.add(function)
@@ -178,11 +181,11 @@ def test_kx9_every_spawn_in_bootstrap_is_contained_or_allow_listed():
     # No Homebrew anywhere it could run.
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and node.value in ("brew", "/opt/homebrew/bin"):
-            raise AssertionError("bootstrap.py still names Homebrew as something to run")
+            raise AssertionError("the bootstrap still names Homebrew as something to run")
 
 
 def test_kx9_the_only_detached_spawn_is_the_app_window():
-    tree = ast.parse(BOOTSTRAP.read_text(encoding="utf-8"))
+    tree = ast.parse(source_probe.bootstrap_source())
     detached = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Subscript) and ast.unparse(node) == 'kwargs["start_new_session"]':
@@ -200,7 +203,7 @@ def test_no_production_module_forks_without_exec():
 
     offenders = []
     sources = [*application_python_files(), *RETAINED_SCRIPT_SOURCES]
-    assert BOOTSTRAP in sources
+    assert set(BOOTSTRAP) <= set(sources)
     for path in sources:
         text = path.read_text(encoding="utf-8", errors="replace")
         if "set_start_method" in text or "os.fork(" in text or "os.forkpty(" in text:
@@ -253,7 +256,7 @@ def test_kx8_a_recorded_pid_with_another_start_time_is_never_signalled():
 @native
 def test_kx4_killing_the_setup_owner_ends_pip_and_its_build_backend_within_3s(tmp_path):
     driver, out = _start_driver(tmp_path, f"""
-bootstrap._pip([sys.executable, "-c", {FAKE_PIP!r}], dict(os.environ), note)
+processes._pip([sys.executable, "-c", {FAKE_PIP!r}], dict(os.environ), note)
 """)
     try:
         _, child, grandchild = _wait_for_line(out, "PIDS")
@@ -277,7 +280,7 @@ bootstrap._pip([sys.executable, "-c", {FAKE_PIP!r}], dict(os.environ), note)
 def test_kx7_negative_control_without_the_lifeline_the_orphan_is_seen(tmp_path):
     driver, out = _start_driver(tmp_path, f"""
 child_ownership._OWNER = child_ownership.Owner(lifeline=False)
-bootstrap._pip([sys.executable, "-c", {FAKE_PIP!r}], dict(os.environ), note)
+processes._pip([sys.executable, "-c", {FAKE_PIP!r}], dict(os.environ), note)
 """)
     identities = []
     try:
@@ -299,11 +302,11 @@ bootstrap._pip([sys.executable, "-c", {FAKE_PIP!r}], dict(os.environ), note)
 def test_an_orderly_stop_ends_pip_by_identity(tmp_path):
     driver, out = _start_driver(tmp_path, f"""
 import threading
-threading.Thread(target=lambda: note("CODE %s" % bootstrap._pip([sys.executable, "-c", {FAKE_PIP!r}],
+threading.Thread(target=lambda: note("CODE %s" % processes._pip([sys.executable, "-c", {FAKE_PIP!r}],
                                                                  dict(os.environ), note)), daemon=True).start()
 while not os.path.exists(out) or "PIDS" not in open(out).read():
     time.sleep(0.05)
-note("STOPPED %s" % bootstrap.request_setup_stop())
+note("STOPPED %s" % processes.request_setup_stop())
 time.sleep(2)
 """)
     try:
@@ -311,7 +314,7 @@ time.sleep(2)
         identities = [(int(child), child_ownership.process_start_time(int(child))),
                       (int(grandchild), child_ownership.process_start_time(int(grandchild)))]
         assert _wait_for_line(out, "STOPPED") == ["STOPPED", "True"]
-        assert _wait_for_line(out, "CODE") == ["CODE", str(bootstrap.PIP_STOPPED)]
+        assert _wait_for_line(out, "CODE") == ["CODE", str(processes.PIP_STOPPED)]
         assert _wait_gone(identities, 3.0) == []
     finally:
         driver.wait(timeout=30)
@@ -321,7 +324,7 @@ time.sleep(2)
 def test_guardian_loss_fails_closed_then_a_new_guardian_contains_the_next_program(tmp_path):
     """The user's safeguard 1: a guardian that dies on its own never leaves an uncounted, uncontained program."""
     driver, out = _start_driver(tmp_path, """
-o = bootstrap._owner()
+o = processes._owner()
 first = o.popen_external(["/bin/sleep", "600"], label="first")
 note("FIRST %d %d" % (first.pid, o.guardian_pid()))
 while not o.degraded:

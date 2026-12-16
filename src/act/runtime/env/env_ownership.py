@@ -1,7 +1,7 @@
 """env_ownership.py — the evidence that an environment folder is one this copy of the app made. Standard library only.
 
 One identity and one small record mechanism for every environment (v0.9.0 P02-B-R2 introduced them for the base ``env/.venv``
-in ``act.runtime.bootstrap.bootstrap``; P02-C moved them here, unchanged, so the engine environments use the same ones):
+in the bootstrap; P02-C moved them here, unchanged, so the engine environments use the same ones):
 
 * :func:`directory_identity` -- which folder this is, kept through a rename and a restart.
 * :func:`read_record` / :func:`write_record` -- a small JSON record in this copy's runtime data, read strictly and
@@ -10,7 +10,7 @@ in ``act.runtime.bootstrap.bootstrap``; P02-C moved them here, unchanged, so the
   ``files/runtime-data/<engine>/environment.json`` three.
 * :func:`rename_new` -- publish a reserved folder at its place, never over anything.
 
-What a record says, and what may be done on the strength of it, stays its owner's: ``act.runtime.bootstrap.bootstrap`` (the base
+What a record says, and what may be done on the strength of it, stays its owner's: ``act.runtime.bootstrap.ownership`` (the base
 environment and its replacement transaction) and ``act.runtime.env.engine_env`` (the engine environments). Nothing here runs or
 deletes anything but its own temporary file.
 """

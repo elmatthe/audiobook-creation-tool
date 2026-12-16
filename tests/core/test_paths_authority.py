@@ -24,6 +24,7 @@ import pytest
 
 import source_probe
 from act.core import config, paths
+import os
 
 REPO = Path(__file__).resolve().parents[2]
 AUTHORITY = REPO / "src" / "act" / "core" / "paths.py"
@@ -81,17 +82,17 @@ def test_every_former_re_spelling_answers_what_the_authority_answers(tmp_path):
     from act.media.ffmpeg import health as ffmpeg_health
     from act.media.ffmpeg import portable as ffmpeg_portable
     from act.runtime.assets import nltk_store, spacy_store
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import common
     from act.runtime.env import engine_env, kokoro_env, leases
     from act.runtime.maintenance import cleanup_state, maintenance
     from act.runtime.setup import health as setup_health
     from act.runtime.setup import model_assets, protocol
 
     # the module attributes tests relocate an installation by: still there, equal to the authority's
-    for module in (bootstrap, ffmpeg_health, ffmpeg_portable):
+    for module in (common, ffmpeg_health, ffmpeg_portable):
         for name in ("REPO_ROOT", "FILES_DIR", "RESOURCES_DIR", "BIN_DIR"):
             assert getattr(module, name) == getattr(paths, name), (module.__name__, name)
-    assert bootstrap.LOGS_DIR == paths.LOGS_DIR and bootstrap.LAUNCHER == paths.ACT_DIR / "__main__.py"
+    assert common.LOGS_DIR == paths.LOGS_DIR and common.LAUNCHER == paths.ACT_DIR / "__main__.py"
 
     # another installation's places, through each module's own root parameter
     root = tmp_path / "Another Copy"
@@ -124,14 +125,14 @@ def test_every_former_re_spelling_answers_what_the_authority_answers(tmp_path):
 def test_the_hugging_face_cache_is_pointed_at_the_same_place_by_the_bootstrap_and_the_launcher(monkeypatch):
     """Both redirect ``HF_HOME`` before any model import (the bootstrap for the GUI it starts, the launcher when it is
     started directly); both name the authority's folder and its hub."""
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import cli
 
     created = []
     monkeypatch.setattr(Path, "mkdir", lambda self, *a, **k: created.append(self))
     monkeypatch.delenv("HF_HOME", raising=False)
     monkeypatch.delenv("HUGGINGFACE_HUB_CACHE", raising=False)
-    assert bootstrap._configure_hf_cache() == paths.hf_cache_dir()
-    assert (bootstrap.os.environ["HF_HOME"], bootstrap.os.environ["HUGGINGFACE_HUB_CACHE"]) == (
+    assert cli._configure_hf_cache() == paths.hf_cache_dir()
+    assert (os.environ["HF_HOME"], os.environ["HUGGINGFACE_HUB_CACHE"]) == (
         str(paths.hf_cache_dir()), str(paths.hf_hub_dir()))
     assert created == [paths.hf_cache_dir()]
 

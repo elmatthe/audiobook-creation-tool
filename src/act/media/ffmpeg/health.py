@@ -49,7 +49,7 @@ ready when it is no longer able to decode anything.
 
 Stdlib only, and free of intra-package imports beyond the subprocess wrappers
 and the standard-library path authority ``act.core.paths``, because
-``bootstrap.py`` imports this file in the fragile pre-venv environment.
+The bootstrap (``act.runtime.bootstrap``) imports this file in the fragile pre-venv environment.
 """
 
 from __future__ import annotations

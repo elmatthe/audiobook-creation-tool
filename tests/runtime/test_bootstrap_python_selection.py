@@ -23,7 +23,10 @@ from pathlib import Path
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap  # noqa: E402
+from act.runtime.bootstrap import common, processes, base_env  # noqa: E402
+import shutil
+from act.runtime.env import uv as uv_runner
+import source_probe  # noqa: E402
 
 
 class _Log:
@@ -53,9 +56,9 @@ def probe(monkeypatch):
         return versions.get(tuple(argv))
 
     monkeypatch.setattr(sys, "executable", "")
-    monkeypatch.setattr(bootstrap, "_interp_version_argv", fake_version)
-    monkeypatch.setattr(bootstrap, "_tcl_tk_ok", lambda argv: tk["ok"])
-    monkeypatch.setattr(bootstrap.shutil, "which", lambda name: f"/path/{name}")
+    monkeypatch.setattr(base_env, "_interp_version_argv", fake_version)
+    monkeypatch.setattr(base_env, "_tcl_tk_ok", lambda argv: tk["ok"])
+    monkeypatch.setattr(shutil, "which", lambda name: f"/path/{name}")
 
     from types import SimpleNamespace
     return SimpleNamespace(versions=versions, seen=seen, tk=tk)
@@ -71,7 +74,7 @@ def _install(directory: Path, name: str = "python.exe") -> Path:
 
 def _own(monkeypatch, tmp_path, folder="ACT") -> Path:
     own = _install(tmp_path / folder / "env" / "python" / "cpython-3.12.15-windows-x86_64-none")  # v0.9.0 P03-B
-    monkeypatch.setattr(bootstrap, "APP_PYTHON", own)
+    monkeypatch.setattr(common, "APP_PYTHON", own)
     return own
 
 
@@ -79,7 +82,7 @@ def _own(monkeypatch, tmp_path, folder="ACT") -> Path:
 # The app's own Python and nothing else
 # --------------------------------------------------------------------------- #
 def test_the_apps_own_python_is_the_managed_one():
-    assert bootstrap.APP_PYTHON == bootstrap.uv_runner.managed_python(bootstrap.REPO_ROOT)
+    assert common.APP_PYTHON == uv_runner.managed_python(common.REPO_ROOT)
 
 
 def test_the_apps_own_managed_python_is_found_even_in_a_spaced_folder(probe, monkeypatch, tmp_path):
@@ -87,7 +90,7 @@ def test_the_apps_own_managed_python_is_found_even_in_a_spaced_folder(probe, mon
     own = _own(monkeypatch, tmp_path, "My Apps/ACT C1")
     probe.versions[(str(own),)] = (3, 12)
 
-    assert bootstrap.find_suitable_python(_Log()) == [str(own)]
+    assert base_env.find_suitable_python(_Log()) == [str(own)]
     assert probe.seen == [[str(own)]]
 
 
@@ -100,10 +103,10 @@ def test_no_python_on_the_computer_is_ever_probed(probe, monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(local))
     for argv in ((str(machine),), (str(user),), ("py", "-3.12"), ("python",), ("python3",)):
         probe.versions[argv] = (3, 12)
-    monkeypatch.setattr(bootstrap, "APP_PYTHON", tmp_path / "ACT" / "no-managed-python" / "python.exe")
+    monkeypatch.setattr(common, "APP_PYTHON", tmp_path / "ACT" / "no-managed-python" / "python.exe")
     log = _Log()
 
-    assert bootstrap.find_suitable_python(log) is None
+    assert base_env.find_suitable_python(log) is None
     assert probe.seen == [], "nothing was started: the app's own Python is absent, and nothing else is a candidate"
     assert "no suitable python" in log.text.lower()
 
@@ -114,7 +117,7 @@ def test_an_own_python_that_does_not_run_is_reported_truthfully(probe, monkeypat
     probe.versions[(str(own),)] = None
     log = _Log()
 
-    assert bootstrap.find_suitable_python(log) is None
+    assert base_env.find_suitable_python(log) is None
     assert probe.seen == [[str(own)]] and "no suitable python" in log.text.lower()
 
 
@@ -122,32 +125,32 @@ def test_a_candidate_that_cannot_execute_yields_no_version_instead_of_raising(tm
     """The real probe, not a stub: a non-executable file must not raise."""
     monkeypatch.setattr(sys, "executable", "")
     broken = _install(tmp_path / "broken")
-    assert bootstrap._interp_version_argv([str(broken)]) is None
+    assert base_env._interp_version_argv([str(broken)]) is None
 
 
 def test_a_running_interpreter_that_is_not_the_apps_own_is_not_chosen(monkeypatch, tmp_path):
     """A developer's ``python bootstrap.py`` on another 3.12 must not become the environment's base."""
-    monkeypatch.setattr(bootstrap, "APP_PYTHON", tmp_path / "absent" / "python.exe")
-    monkeypatch.setattr(bootstrap, "_tcl_tk_ok", lambda argv: True)
-    monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: None)
-    assert bootstrap.find_suitable_python(_Log()) is None
-    monkeypatch.setattr(bootstrap, "APP_PYTHON", Path(sys.executable))
-    assert bootstrap.find_suitable_python(_Log()) == [sys.executable], "the app's own one, running, is used"
+    monkeypatch.setattr(common, "APP_PYTHON", tmp_path / "absent" / "python.exe")
+    monkeypatch.setattr(base_env, "_tcl_tk_ok", lambda argv: True)
+    monkeypatch.setattr(base_env, "_interp_version_argv", lambda argv: None)
+    assert base_env.find_suitable_python(_Log()) is None
+    monkeypatch.setattr(common, "APP_PYTHON", Path(sys.executable))
+    assert base_env.find_suitable_python(_Log()) == [sys.executable], "the app's own one, running, is used"
 
 
 def test_creating_the_environment_refuses_any_other_base(monkeypatch, tmp_path):
-    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")
-    monkeypatch.setattr(bootstrap.uv_runner, "uv_problem", lambda root, platform=None: "")
-    monkeypatch.setattr(bootstrap, "_uv", lambda *a, **k: pytest.fail("uv must not run for a foreign base"))
+    monkeypatch.setattr(common, "VENV_DIR", tmp_path / ".venv")
+    monkeypatch.setattr(uv_runner, "uv_problem", lambda root, platform=None: "")
+    monkeypatch.setattr(processes, "_uv", lambda *a, **k: pytest.fail("uv must not run for a foreign base"))
     log = _Log()
-    assert bootstrap.create_venv([r"C:\Program Files\Python312\python.exe"], log) is False
+    assert base_env.create_venv([r"C:\Program Files\Python312\python.exe"], log) is False
     assert "is not the app's own Python" in log.text
 
 
 def test_the_retired_discovery_walk_is_gone():
     """v0.8.2 Phase 6: no candidate list, no PATH/launcher probe filter, no preferred-version table is left behind."""
     for name in ("_candidate_interpreters", "_candidate_is_worth_probing", "_is_path_like", "PREFERRED_PY"):
-        assert not hasattr(bootstrap, name), name
+        assert not source_probe.bootstrap_defines(name), name
 
 
 # --------------------------------------------------------------------------- #
@@ -158,8 +161,8 @@ def test_an_own_python_outside_the_range_is_a_degraded_fallback_never_the_prefer
     probe.versions[(str(own),)] = (3, 13)
     log = _Log()
 
-    assert bootstrap.find_suitable_python(log) == [str(own)]
-    assert bootstrap.is_full_feature_python((3, 13)) is False
+    assert base_env.find_suitable_python(log) == [str(own)]
+    assert common.is_full_feature_python((3, 13)) is False
     assert "degraded" in log.text.lower()
 
 
@@ -169,19 +172,19 @@ def test_an_own_python_without_tk_is_still_returned_for_the_command_line(probe, 
     probe.tk["ok"] = False
     log = _Log()
 
-    assert bootstrap.find_suitable_python(log, prefer_tk=True) == [str(own)]
+    assert base_env.find_suitable_python(log, prefer_tk=True) == [str(own)]
     assert "gui may be unavailable" in log.text.lower()
     log = _Log()
-    assert bootstrap.find_suitable_python(log, prefer_tk=False) == [str(own)]
+    assert base_env.find_suitable_python(log, prefer_tk=False) == [str(own)]
     assert "gui may be unavailable" not in log.text.lower(), "the headless path does not ask for Tk"
 
 
 def test_the_full_feature_range_is_311_to_312_inclusive():
-    assert bootstrap.is_full_feature_python((3, 11)) is True
-    assert bootstrap.is_full_feature_python((3, 12)) is True
-    assert bootstrap.is_full_feature_python((3, 13)) is False
-    assert bootstrap.is_full_feature_python((3, 14)) is False
-    assert bootstrap.is_full_feature_python(None) is False
+    assert common.is_full_feature_python((3, 11)) is True
+    assert common.is_full_feature_python((3, 12)) is True
+    assert common.is_full_feature_python((3, 13)) is False
+    assert common.is_full_feature_python((3, 14)) is False
+    assert common.is_full_feature_python(None) is False
 
 
 def test_the_project_floor_is_311_and_is_not_widened_to_310():
@@ -189,5 +192,5 @@ def test_the_project_floor_is_311_and_is_not_widened_to_310():
 
     These are two different questions and must not collapse into one predicate.
     """
-    assert bootstrap.is_full_feature_python((3, 10)) is False
-    assert bootstrap._is_kokoro_compatible((3, 10)) is True
+    assert common.is_full_feature_python((3, 10)) is False
+    assert common._is_kokoro_compatible((3, 10)) is True

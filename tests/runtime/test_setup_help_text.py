@@ -16,11 +16,12 @@ import re
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import repair, cli
 
 import source_probe
 
-BOOTSTRAP = "act/runtime/bootstrap/bootstrap.py"
+#: The bootstrap's modules, read as one call graph (v0.9.0 P05-B split the former single bootstrap.py).
+BOOTSTRAP = source_probe.BOOTSTRAP_MODULES
 #: Every way the code can install or repair the audio tools.
 PROVISIONING = ("repair_ffmpeg", "_install_ffmpeg", "_download_portable_ffmpeg_windows", "acquire")
 #: The claim that was false: that a launch (or a repair run, which ends in one) never installs FFmpeg.
@@ -34,7 +35,7 @@ def _flat(text: str) -> str:
 def _help(capsys) -> dict[str, str]:
     """The real ``--help`` of the real parser, as argparse prints it, split by option."""
     with pytest.raises(SystemExit) as stopped:
-        bootstrap.main(["--help"])
+        cli.main(["--help"])
     assert stopped.value.code == 0
     printed = capsys.readouterr().out
     options: dict[str, str] = {}
@@ -58,7 +59,7 @@ def test_the_rebuild_itself_never_touches_ffmpeg_and_the_launch_after_it_repairs
     assert source_probe.reaches(BOOTSTRAP, "_repair_and_launch", "repair_ffmpeg"), \
         "a repair run no longer ends in a launch that repairs FFmpeg: the help and the docstring must be rewritten"
     assert source_probe.reaches(BOOTSTRAP, "_launch_with_kokoro_healthcheck", "repair_ffmpeg")
-    main = source_probe.function(BOOTSTRAP, "main")
+    main = source_probe.function("act/runtime/bootstrap/cli.py", "main")
     routed = [node for node in ast.walk(main) if isinstance(node, ast.If)
               and isinstance(node.test, ast.Attribute) and node.test.attr == "repair_venv"]
     assert len(routed) == 1 and source_probe.calls(routed[0]) >= {"_repair_and_launch"}, \
@@ -87,7 +88,7 @@ def test_no_setup_option_claims_that_ffmpeg_is_never_installed(capsys):
 
 
 def test_the_repair_venv_docstring_no_longer_says_a_launch_never_installs_ffmpeg():
-    text = _flat(bootstrap.repair_venv.__doc__)
+    text = _flat(repair.repair_venv.__doc__)
     assert "still never installs" not in text
     assert "never looks at FFmpeg" in text, "what this function itself does not do"
     assert "installs or repairs them" in text and "ensure_ffmpeg_ready_for_launch" in text, \

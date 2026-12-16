@@ -26,7 +26,7 @@ This module is the one place that
   the installation's deepest, installs a generated package that deep with pip, and loads a native library as deep as
   the installation's deepest one. When Windows is not applying the setting yet, the answer is "restart Windows".
 
-Standard library only (it is imported by ``act.runtime.bootstrap.bootstrap`` before any environment exists). It never changes any other
+Standard library only (it is imported by ``act.runtime.bootstrap`` before any environment exists). It never changes any other
 setting, never retries a refused change, and never deletes anything outside its own probe folder.
 """
 from __future__ import annotations
@@ -160,7 +160,7 @@ class Limits:
 
 def limits_from(deepest_native_library: int, deepest_file: int) -> Limits:
     """The folder limits of an installation whose deepest native library and deepest file are that deep below it: the
-    one calculation the app's rule (``act.runtime.bootstrap.bootstrap.install_path_problem``), OmniVoice's
+    one calculation the app's rule (``act.runtime.bootstrap.base_env.install_path_problem``), OmniVoice's
     (``act.features.tts.engines.omnivoice.runtime.install_depth_problem``) and the first-run window's offer share. As
     Windows comes, every file must fit :data:`WINDOWS_MAX_PATH` and every native library
     :data:`WINDOWS_MAX_NATIVE_LIBRARY_PATH`; with long paths on, only the native libraries' limit remains."""

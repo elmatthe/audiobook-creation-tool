@@ -39,6 +39,7 @@ import pytest
 
 import release  # files/dev-tools/release.py: conftest.py puts files/dev-tools on sys.path (v0.9.0 P04-E)
 from source_probe import application_python_files  # noqa: E402
+import source_probe  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 #: The packager's own source (``scripts/shared/release.py`` until v0.9.0 P04-E).
@@ -2295,7 +2296,8 @@ def test_every_tool_and_the_engine_workers_still_ship(archives, os_name):
                      "src/act/features/tts/engines/omnivoice/manifest.json",
                      "src/act/features/tts/engines/local_worker.py", "src/act/features/tts/voices.py",
                      "src/act/features/tts/engines/clone_references.json",
-                     "src/act/runtime/bootstrap/bootstrap.py", "src/act/runtime/bootstrap/__main__.py",
+                     *(f"src/{relative}" for relative in source_probe.BOOTSTRAP_MODULES),
+                     "src/act/runtime/bootstrap/__main__.py",
                      "src/act/runtime/stage0/bootstrap_host.ps1", "src/act/runtime/stage0/bootstrap_host_fallback.cmd",
                      "src/act/runtime/stage0/bootstrap_host_macos.sh", "src/act/runtime/stage0/python-downloads.json",
                      *REFERENCE_MEMBERS):
@@ -2481,7 +2483,7 @@ def test_a_source_zip_carries_what_a_launch_needs_and_no_repository_history(tmp_
         members = {i.filename[len(prefix):]: i for i in zf.infolist()}
         assert not [m for m in members if m == ".git" or m.startswith(".git/")]
         for required in (*LAUNCHERS.values(), *ROOT_MEMBERS, CONFIG_MEMBER, *REFERENCE_MEMBERS, *release.PROJECT_FILES,
-                         "src/act/__main__.py", "src/act/runtime/bootstrap/bootstrap.py",
+                         "src/act/__main__.py", *(f"src/{relative}" for relative in source_probe.BOOTSTRAP_MODULES),
                          "src/act/runtime/stage0/bootstrap_host.ps1", "src/act/runtime/stage0/bootstrap_host_fallback.cmd",
                          "src/act/runtime/stage0/bootstrap_host_macos.sh", "src/act/runtime/stage0/python-downloads.json",
                          "src/act/features/tts/engines/omnivoice/manifest.json"):

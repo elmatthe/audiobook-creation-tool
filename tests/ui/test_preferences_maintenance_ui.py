@@ -38,6 +38,7 @@ from act.runtime.maintenance import maintenance
 from act.ui import preferences as preferences_ui, theme as ui_theme  # noqa: E402
 from act.core import settings as app_settings  # noqa: E402
 import tk_gate  # noqa: E402
+import source_probe  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -1009,9 +1010,7 @@ def test_the_launcher_still_carries_no_cleanup_behaviour():
 
 
 def test_bootstrap_and_the_root_launchers_are_untouched_by_phase_six():
-    bootstrap = (REPO_ROOT / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py").read_text(
-        encoding="utf-8"
-    )
+    bootstrap = source_probe.bootstrap_source()
     for phase_seven in ("cleanup_request", "CleanupRequest", "maintenance",
                         "clear_downloaded_data", "post_exit"):
         assert phase_seven not in bootstrap, phase_seven

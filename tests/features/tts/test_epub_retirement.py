@@ -868,20 +868,20 @@ def test_a_removed_dependency_has_no_active_test_consumer(import_name):
 
 @pytest.mark.parametrize("import_name", REMOVED_IMPORT_NAMES)
 def test_bootstrap_no_longer_requires_a_removed_dependency(import_name):
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import base_env
 
-    assert import_name not in bootstrap.REQUIRED_IMPORTS
-    assert import_name not in bootstrap._PIP_NAME
+    assert import_name not in base_env.REQUIRED_IMPORTS
+    assert import_name not in base_env._PIP_NAME
 
 
 def test_bootstrap_still_requires_every_surviving_package():
-    from act.runtime.bootstrap import bootstrap
-
-    # "chatterbox" joined the list in v0.6.1 Plan 4 Phase 8 and left it in v0.8.2 Phase 5D (its packages moved to
+    from act.runtime.bootstrap import (  # "chatterbox" joined the list in v0.6.1 Plan 4 Phase 8 and left it in v0.8.2 Phase 5D (its packages moved to
+        base_env
+    )
     # .venv-engines/chatterbox until v0.9.0 P01-D removed the engine), replaced by the two it used to prove that the
     # app itself imports (numpy, soundfile);
     # the six EPUB-era survivors are unchanged and still in their original order.
-    assert bootstrap.REQUIRED_IMPORTS == [
+    assert base_env.REQUIRED_IMPORTS == [
         "edge_tts", "pydub", "fitz", "mutagen", "PIL", "nltk", "numpy", "soundfile"
     ]
 

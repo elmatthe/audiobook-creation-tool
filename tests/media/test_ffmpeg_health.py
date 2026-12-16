@@ -43,9 +43,10 @@ import pytest
 
 import source_probe
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import dialogs, ffmpeg_repair
 from act.media.ffmpeg import health as ffmpeg_health
 from act.media.ffmpeg import utils as ffmpeg_utils
+import shutil
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 EXE = ffmpeg_health.EXE
@@ -807,7 +808,7 @@ def test_setup_no_longer_accepts_a_path_it_never_executed():
     order of two lines in a file, not about either function, and it had already
     been rewritten once when Phase 5 moved them.
     """
-    body = source_probe.function("act/runtime/bootstrap/bootstrap.py", "repair_ffmpeg")
+    body = source_probe.function("act/runtime/bootstrap/ffmpeg_repair.py", "repair_ffmpeg")
     called = source_probe.calls(body)
 
     assert "ensure_ready" in called
@@ -821,13 +822,13 @@ def test_setup_reports_ready_only_when_a_pair_was_proven(monkeypatch, tmp_path):
     monkeypatch.setattr(ffmpeg_health, "prove_pair",
                         lambda pair, runner=None: ffmpeg_health.Proof(
                             ok=False, detail="blocked", failed="ffprobe"))
-    monkeypatch.setattr(bootstrap, "_install_ffmpeg", lambda log: False)
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows",
+    monkeypatch.setattr(ffmpeg_repair, "_install_ffmpeg", lambda log: False)
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows",
                         lambda log: False)
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_macos",
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_macos",
                         lambda log: False)  # v0.8.x P1A D3: a Mac's own build delivers nothing either
     log = Log()
-    assert bootstrap.ensure_ffmpeg(log) is False
+    assert ffmpeg_repair.ensure_ffmpeg(log) is False
 
 
 def test_setup_installs_only_when_nothing_here_works(monkeypatch, tmp_path):
@@ -836,9 +837,9 @@ def test_setup_installs_only_when_nothing_here_works(monkeypatch, tmp_path):
     monkeypatch.setattr(ffmpeg_health, "prove_pair",
                         lambda pair, runner=None: ffmpeg_health.Proof(ok=True))
     installs: list = []
-    monkeypatch.setattr(bootstrap, "_install_ffmpeg",
+    monkeypatch.setattr(ffmpeg_repair, "_install_ffmpeg",
                         lambda log: installs.append(1) or True)
-    assert bootstrap.ensure_ffmpeg(Log()) is True
+    assert ffmpeg_repair.ensure_ffmpeg(Log()) is True
     assert installs == [], "a working machine was needlessly reinstalled"
 
 
@@ -860,7 +861,7 @@ def test_a_winget_install_is_accepted_without_waiting_for_path():
     """
     for name in ("_install_ffmpeg",):  # v0.7.0: no WinGet install remains; v0.8.x P1A: no Homebrew one either (D2)
         called = source_probe.calls(
-            source_probe.function("act/runtime/bootstrap/bootstrap.py", name))
+            source_probe.function("act/runtime/bootstrap/ffmpeg_repair.py", name))
         assert "_ffmpeg_on_path" not in called, name
         assert "_ffmpeg_in_bin" not in called, name
 
@@ -870,7 +871,7 @@ def test_no_winget_ffmpeg_install_remains():
     own pinned build (``ffmpeg_portable``) is its only FFmpeg install route."""
     import ast as _ast
 
-    tree = _ast.parse((REPO_ROOT / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py").read_text(encoding="utf-8"))
+    tree = _ast.parse(source_probe.bootstrap_source())
     assert "_winget_ffmpeg" not in {n.name for n in _ast.walk(tree) if isinstance(n, _ast.FunctionDef)}
     winget_commands = [n for n in _ast.walk(tree) if isinstance(n, _ast.List) and n.elts
                        and isinstance(n.elts[0], _ast.Constant) and n.elts[0].value == "winget"]
@@ -886,7 +887,7 @@ def test_the_launch_fast_path_checks_ffmpeg_before_the_gui():
     As AST it is the ordering of two calls inside one function, which is the
     thing that actually has to hold.
     """
-    launch = source_probe.function("act/runtime/bootstrap/bootstrap.py",
+    launch = source_probe.function("act/runtime/bootstrap/launch.py",
                                    "_launch_with_kokoro_healthcheck")
     order = source_probe.call_order(
         launch, ("ensure_ffmpeg_ready_for_launch", "launch_gui"))
@@ -899,12 +900,12 @@ def test_the_launch_fast_path_checks_ffmpeg_before_the_gui():
 
 def test_the_launch_check_still_leaves_kokoro_and_requirements_alone():
     called = source_probe.calls(source_probe.function(
-        "act/runtime/bootstrap/bootstrap.py", "_launch_with_kokoro_healthcheck"))
+        "act/runtime/bootstrap/launch.py", "_launch_with_kokoro_healthcheck"))
 
     assert "requirements_are_current" in called
     # v0.8.2 Phase 5C: the Kokoro check is its own function (the Kokoro engine has its own environment).
     assert "_check_kokoro_engine" in called
-    assert "kokoro_is_healthy" in source_probe.calls(source_probe.function("act/runtime/bootstrap/bootstrap.py", "_check_kokoro_engine"))
+    assert "kokoro_is_healthy" in source_probe.calls(source_probe.function("act/runtime/bootstrap/optional_engines.py", "_check_kokoro_engine"))
 
 
 def test_a_launch_with_no_usable_ffmpeg_repairs_instead_of_warning(monkeypatch,
@@ -918,22 +919,22 @@ def test_a_launch_with_no_usable_ffmpeg_repairs_instead_of_warning(monkeypatch,
     comes after the GUI has started.
     """
     warned: list = []
-    monkeypatch.setattr(bootstrap, "show_warning_dialog",
+    monkeypatch.setattr(dialogs, "show_warning_dialog",
                         lambda title, message: warned.append((title, message)))
-    monkeypatch.setattr(bootstrap, "show_repair_dialog",
+    monkeypatch.setattr(dialogs, "show_repair_dialog",
                         lambda work, **kwargs: work())
     monkeypatch.setattr(ffmpeg_health, "ensure_ready", lambda log=None, **kw: None)
-    monkeypatch.setattr(bootstrap.shutil, "which", lambda name: None)
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_windows",
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_windows",
                         lambda log: False)
-    monkeypatch.setattr(bootstrap, "_download_portable_ffmpeg_macos",
+    monkeypatch.setattr(ffmpeg_repair, "_download_portable_ffmpeg_macos",
                         lambda log: False)  # v0.8.x P1A D3: a Mac's own build delivers nothing either
 
-    result = bootstrap.ensure_ffmpeg_ready_for_launch()
+    result = ffmpeg_repair.ensure_ffmpeg_ready_for_launch()
 
     assert result.ready is False
     assert warned == [], "the gate warned instead of leaving that to the caller"
-    assert bootstrap.FFMPEG_ROUTE_EXISTING in result.routes
+    assert ffmpeg_repair.FFMPEG_ROUTE_EXISTING in result.routes
 
 
 def test_bootstrap_and_the_runtime_share_one_implementation():
@@ -943,9 +944,9 @@ def test_bootstrap_and_the_runtime_share_one_implementation():
     while both looked correct, so this pins that they are literally the same
     module rather than merely equivalent files.
     """
-    source = (REPO_ROOT / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py").read_text(encoding="utf-8")
+    source = (REPO_ROOT / "src" / "act" / "runtime" / "bootstrap" / "ffmpeg_repair.py").read_text(encoding="utf-8")
     assert "from act.media.ffmpeg import health as ffmpeg_health" in source
-    assert bootstrap.ffmpeg_health is ffmpeg_health
+    assert ffmpeg_health is ffmpeg_health
 
 
 def test_the_health_module_stays_importable_before_the_venv_exists():

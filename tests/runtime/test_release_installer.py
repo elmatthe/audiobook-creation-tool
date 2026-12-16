@@ -314,29 +314,29 @@ def test_every_installer_location_is_inside_the_approved_environment_folders_or_
 # A copy extracted too deep for Windows is refused before anything is installed
 # --------------------------------------------------------------------------- #
 def test_the_install_folder_depth_limit_follows_windows_long_path_support(monkeypatch):
-    from act.runtime.bootstrap import bootstrap
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
-    with_long, without = bootstrap.app_path_limits().long_paths, bootstrap.app_path_limits().default
+    from act.runtime.bootstrap import common, base_env
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
+    with_long, without = base_env.app_path_limits().long_paths, base_env.app_path_limits().default
     assert (without, with_long) == (82, 107)  # v0.9.0 P05-A: 116 with long paths until the loader limit was measured
-    assert bootstrap.install_path_problem("C:\\" + "a" * (with_long - 3), long_paths=True) == ""
-    message = bootstrap.install_path_problem("C:\\" + "a" * (with_long - 2), long_paths=True)
+    assert base_env.install_path_problem("C:\\" + "a" * (with_long - 3), long_paths=True) == ""
+    message = base_env.install_path_problem("C:\\" + "a" * (with_long - 2), long_paths=True)
     assert "too long for Windows" in message and "Nothing was installed" in message
-    assert bootstrap.install_path_problem("C:\\" + "a" * (without - 2), long_paths=False)
+    assert base_env.install_path_problem("C:\\" + "a" * (without - 2), long_paths=False)
     typical = "C:\\Users\\JohnSmith\\Downloads\\AudiobookTool-Windows-v0.7.0"
-    assert bootstrap.install_path_problem(typical, long_paths=False) == ""
+    assert base_env.install_path_problem(typical, long_paths=False) == ""
     # v0.9.0 P03-C: env/ makes every environment four characters deeper; v0.9.0 P03-D measured real installs there
     # (177/143), so the limit without long paths is 82: a folder extracted twice into Downloads (86 here, within the
     # 87 before P03-C) now needs Windows long paths, which the first-run window offers; with them it is within 107.
     twice = typical + "\\AudiobookTool-Windows-v0.7.0"
-    assert len(twice) == 86 and "long paths" in bootstrap.install_path_problem(twice, long_paths=False)
-    assert bootstrap.install_path_problem(twice, long_paths=True) == ""
+    assert len(twice) == 86 and "long paths" in base_env.install_path_problem(twice, long_paths=False)
+    assert base_env.install_path_problem(twice, long_paths=True) == ""
 
 
 def test_first_run_setup_refuses_a_too_deep_folder_before_touching_anything(monkeypatch, tmp_path):
-    from act.runtime.bootstrap import bootstrap
-    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / "env" / ".venv")
-    monkeypatch.setattr(bootstrap, "install_path_problem", lambda *a, **k: "too deep")
-    monkeypatch.setattr(bootstrap, "_take_engine_lease", lambda *a, **k: pytest.fail("setup went ahead"))
+    from act.runtime.bootstrap import common, base_env, repair, first_run
+    monkeypatch.setattr(common, "VENV_DIR", tmp_path / "env" / ".venv")
+    monkeypatch.setattr(base_env, "install_path_problem", lambda *a, **k: "too deep")
+    monkeypatch.setattr(repair, "_take_engine_lease", lambda *a, **k: pytest.fail("setup went ahead"))
     class Quiet:  # never the real setup log
         def __init__(self):
             self.lines = []
@@ -345,8 +345,8 @@ def test_first_run_setup_refuses_a_too_deep_folder_before_touching_anything(monk
             self.lines.append(text)
 
     log = Quiet()
-    assert bootstrap.run_setup(lambda *a: None, log) == (False, "too deep")
-    assert bootstrap.repair_venv(log, headless=True) == (False, "too deep")
+    assert first_run.run_setup(lambda *a: None, log) == (False, "too deep")
+    assert repair.repair_venv(log, headless=True) == (False, "too deep")
     assert log.lines.count("too deep") == 2
 
 

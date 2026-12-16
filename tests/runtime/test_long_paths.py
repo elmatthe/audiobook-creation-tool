@@ -45,7 +45,7 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from act.runtime.bootstrap import bootstrap  # noqa: E402
+from act.runtime.bootstrap import common, base_env, optional_engines, repair, first_run  # noqa: E402
 from act.runtime import long_paths as lp  # noqa: E402
 from act.features.tts.engines.omnivoice import runtime as ov  # noqa: E402
 
@@ -61,7 +61,7 @@ from test_setup_log_follow import (  # noqa: E402,F401  (fixtures are collected 
 
 REPO = Path(__file__).resolve().parents[2]
 README = (REPO / "README.md").read_text(encoding="utf-8")
-APP = lp.limits_from(bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS, bootstrap.DEEPEST_FILE_CHARS)
+APP = lp.limits_from(base_env.DEEPEST_NATIVE_LIBRARY_CHARS, base_env.DEEPEST_FILE_CHARS)
 OMNI = lp.OMNIVOICE_LIMITS
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="Windows long paths exist on Windows only")
 #: A character beyond the Basic Multilingual Plane: one Python code point, two UTF-16 units (two Windows "characters").
@@ -122,12 +122,12 @@ def test_the_tested_limits_are_the_ones_the_installer_enforces_and_one_set_of_nu
     250 - 144: 107 and 106. The limits without long paths, set by the deepest file, are unchanged.)"""
     assert (APP.default, APP.long_paths) == (82, 107)
     assert (OMNI.default, OMNI.long_paths) == (79, 106)
-    assert (bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS, bootstrap.DEEPEST_FILE_CHARS) == (143, 177)
+    assert (base_env.DEEPEST_NATIVE_LIBRARY_CHARS, base_env.DEEPEST_FILE_CHARS) == (143, 177)
     assert (ov.DEEPEST_NATIVE_LIBRARY_CHARS, ov.DEEPEST_FILE_CHARS) == (144, 180)
-    assert bootstrap.app_path_limits() == APP
+    assert base_env.app_path_limits() == APP
     # one authority for Windows' own limits (v0.9.0 P05-A): bootstrap reads it; the OmniVoice runtime no longer keeps a copy
-    assert lp.WINDOWS_MAX_PATH == bootstrap.WINDOWS_MAX_PATH == 259
-    assert lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH == bootstrap.WINDOWS_MAX_NATIVE_LIBRARY_PATH == 250
+    assert lp.WINDOWS_MAX_PATH == base_env.WINDOWS_MAX_PATH == 259
+    assert lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH == base_env.WINDOWS_MAX_NATIVE_LIBRARY_PATH == 250
     assert not hasattr(ov, "WINDOWS_MAX_PATH")
     # this module may not import tts, so the OmniVoice depths are held equal here
     assert lp.OMNIVOICE_DEEPEST_NATIVE_LIBRARY_CHARS == ov.DEEPEST_NATIVE_LIBRARY_CHARS
@@ -139,11 +139,11 @@ def test_the_tested_limits_are_the_ones_the_installer_enforces_and_one_set_of_nu
         assert not hasattr(lp, gone), gone
     # measured 2026-11-13 on HOME-PC and on a cold install: the deepest native library the app-wide rule must cover
     # is Qwen3's (132 below the app's folder), OmniVoice's own is 136, and the deepest files are 165 and 169
-    assert bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS >= 132 and bootstrap.DEEPEST_FILE_CHARS >= 165
+    assert base_env.DEEPEST_NATIVE_LIBRARY_CHARS >= 132 and base_env.DEEPEST_FILE_CHARS >= 165
     assert ov.DEEPEST_NATIVE_LIBRARY_CHARS >= 136 and ov.DEEPEST_FILE_CHARS >= 169
     # v0.9.0 P03-D, measured at the env/ places on two real installs (HOME-PC 2026-12-06): Kokoro 139/170 (the app-wide
     # rule covers it), OmniVoice 140/173; each limit stays above its measurement
-    assert bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS > 139 and bootstrap.DEEPEST_FILE_CHARS > 170
+    assert base_env.DEEPEST_NATIVE_LIBRARY_CHARS > 139 and base_env.DEEPEST_FILE_CHARS > 170
     assert ov.DEEPEST_NATIVE_LIBRARY_CHARS > 140 and ov.DEEPEST_FILE_CHARS > 173
 
 
@@ -171,26 +171,26 @@ def test_the_folder_is_compared_with_both_configurations_at_their_exact_boundari
     assert found.needs_long_paths is (length > APP.default)
     # the offer never contradicts the depth rules: it exists only where the rule refuses now and accepts with long paths
     if app_offer:
-        assert bootstrap.install_path_problem(synthetic_folder(length), long_paths=False)
-        assert bootstrap.install_path_problem(synthetic_folder(length), long_paths=True) == ""
+        assert base_env.install_path_problem(synthetic_folder(length), long_paths=False)
+        assert base_env.install_path_problem(synthetic_folder(length), long_paths=True) == ""
     if omnivoice_offer:
         assert ov.install_depth_problem(synthetic_folder(length), long_paths=False)
         assert ov.install_depth_problem(synthetic_folder(length), long_paths=True) == ""
 
 
 def test_a_folder_too_long_even_with_long_paths_is_told_to_move_and_never_offered_the_change(monkeypatch):
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
     too_long = synthetic_folder(APP.long_paths + 1)
-    message = bootstrap.install_path_problem(too_long, long_paths=False)
+    message = base_env.install_path_problem(too_long, long_paths=False)
     assert "would not be enough" in message and lp.SHORT_FOLDER_EXAMPLE in message
     assert "Or switch on Windows long paths" not in message
     assert not lp.assess(too_long, APP, enabled=False).app_offer
     # ...and it is still refused once long paths ARE on: enabling them is never a way round the rule
-    assert bootstrap.install_path_problem(too_long, long_paths=True)
-    within = bootstrap.install_path_problem(synthetic_folder(APP.long_paths), long_paths=False)
+    assert base_env.install_path_problem(too_long, long_paths=True)
+    within = base_env.install_path_problem(synthetic_folder(APP.long_paths), long_paths=False)
     assert "Or switch on Windows long paths" in within and lp.README_SECTION in within
     assert "would not be enough" not in within
-    assert "long paths" not in bootstrap.install_path_problem(too_long, long_paths=True).lower().replace(
+    assert "long paths" not in base_env.install_path_problem(too_long, long_paths=True).lower().replace(
         "too long for windows", "")
 
 
@@ -215,14 +215,14 @@ def test_the_depth_rule_and_the_live_probe_agree_at_the_native_library_boundary(
 
     for length, works in ((APP.long_paths, True), (APP.long_paths + 1, False)):
         folder = synthetic_folder(length)
-        proof = lp.verify_runtime(folder, deepest_file=max(bootstrap.DEEPEST_FILE_CHARS, lp.OMNIVOICE_DEEPEST_FILE_CHARS),
-                                  deepest_native=bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS, spawn=spawn, read=lambda: True)
+        proof = lp.verify_runtime(folder, deepest_file=max(base_env.DEEPEST_FILE_CHARS, lp.OMNIVOICE_DEEPEST_FILE_CHARS),
+                                  deepest_native=base_env.DEEPEST_NATIVE_LIBRARY_CHARS, spawn=spawn, read=lambda: True)
         assert proof.ok is works, (length, proof.message)
-        assert (bootstrap.install_path_problem(folder, long_paths=True) == "") is works, length
+        assert (base_env.install_path_problem(folder, long_paths=True) == "") is works, length
         assert lp.assess(folder, APP, enabled=True).app_fits is works
     assert asked == [lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH, lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH + 1]
     # the setup probe's depth is the rule's own, so neither can drift from the other
-    assert APP.long_paths + bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS == lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH
+    assert APP.long_paths + base_env.DEEPEST_NATIVE_LIBRARY_CHARS == lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH
     assert OMNI.long_paths + ov.DEEPEST_NATIVE_LIBRARY_CHARS == lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH
 
 
@@ -264,7 +264,7 @@ def test_windows_loads_a_native_library_by_its_full_path_up_to_the_measured_limi
 @pytest.fixture
 def as_windows(monkeypatch):
     """The depth rules answer only on Windows; these pure checks are given the setting, so nothing is read."""
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
     monkeypatch.setattr(ov.sys, "platform", "win32")
 
 
@@ -275,14 +275,14 @@ def test_a_path_is_measured_in_utf16_units_the_unit_of_every_windows_limit():
     assert lp.windows_length("C:\\" + BOOK * 8 + "\\x") == 3 + 16 + 2
     assert lp.windows_length(Path("C:/books") / BOOK) == utf16(str(Path("C:/books") / BOOK))
     assert lp.windows_length("C:\\a\udc80") == 5, "an unpaired surrogate (an undecodable name) is one unit, no error"
-    assert bootstrap._windows_length is lp.windows_length, "setup counts with the same one helper"
+    assert base_env._windows_length is lp.windows_length, "setup counts with the same one helper"
 
 
 LIMITS = [("app", False, 82), ("app", True, 107), ("omnivoice", False, 79), ("omnivoice", True, 106)]
 
 
 def depth_rule(engine: str):
-    return bootstrap.install_path_problem if engine == "app" else ov.install_depth_problem
+    return base_env.install_path_problem if engine == "app" else ov.install_depth_problem
 
 
 @pytest.mark.parametrize("engine, enabled, limit", LIMITS, ids=["app-82", "app-107", "omnivoice-79", "omnivoice-106"])
@@ -325,13 +325,13 @@ def test_the_long_path_offer_is_made_only_where_it_could_help_counted_as_windows
     assert found.length == length and (found.app_offer, found.omnivoice_offer) == (app_offer, omnivoice_offer)
     assert found.needs_long_paths is (length > APP.default)
     if app_offer:   # the offer never contradicts the depth rule, in the same unit
-        assert bootstrap.install_path_problem(path, long_paths=False)
-        assert bootstrap.install_path_problem(path, long_paths=True) == ""
+        assert base_env.install_path_problem(path, long_paths=False)
+        assert base_env.install_path_problem(path, long_paths=True) == ""
     if omnivoice_offer:
         assert ov.install_depth_problem(path, long_paths=False)
         assert ov.install_depth_problem(path, long_paths=True) == ""
     if length > APP.long_paths:
-        message = bootstrap.install_path_problem(path, long_paths=False)
+        message = base_env.install_path_problem(path, long_paths=False)
         assert "would not be enough" in message and "Or switch on" not in message
     page = lp.offer_text(found, omnivoice_only=omnivoice_offer)
     assert f"whose path is {length} characters long" in page["body"], "the page states the Windows length"
@@ -347,14 +347,14 @@ def test_the_fresh_process_proof_is_asked_at_depths_counted_in_the_same_unit(as_
         return dict(WORKS)
 
     monkeypatch.setattr(lp, "_spawn_probe", spawn)
-    assert bootstrap.long_path_runtime_problem(Lines(), synthetic_folder(APP.default)) == "" and asked == []
+    assert base_env.long_path_runtime_problem(Lines(), synthetic_folder(APP.default)) == "" and asked == []
     wide = synthetic_folder(APP.default + 2, 2)
     assert len(wide) == APP.default, "within the ordinary limit by Python's count: the proof used to be skipped"
-    assert bootstrap.long_path_runtime_problem(Lines(), wide) == ""
+    assert base_env.long_path_runtime_problem(Lines(), wide) == ""
     (base, file_chars, native_chars), = asked
-    deepest = max(bootstrap.DEEPEST_FILE_CHARS, ov.DEEPEST_FILE_CHARS)  # (and Chatterbox Turbo's until v0.9.0 P01-D)
+    deepest = max(base_env.DEEPEST_FILE_CHARS, ov.DEEPEST_FILE_CHARS)  # (and Chatterbox Turbo's until v0.9.0 P01-D)
     units = APP.default + 2
-    assert (file_chars, native_chars) == (units + deepest, units + bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS)
+    assert (file_chars, native_chars) == (units + deepest, units + base_env.DEEPEST_NATIVE_LIBRARY_CHARS)
     assert base.startswith(wide) and not os.path.lexists(base)
 
 
@@ -364,8 +364,8 @@ def test_a_wide_folder_is_not_waved_through_the_proof_by_a_code_point_count():
     root = synthetic_folder(83, 4)
     assert len(root) + 180 <= lp.WINDOWS_MAX_PATH < utf16(root) + 180
     result, seen = proof(root, dict(WORKS, process_long_paths=False), setting=False,
-                         deepest_file=max(bootstrap.DEEPEST_FILE_CHARS, ov.DEEPEST_FILE_CHARS),
-                         deepest_native=bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS)
+                         deepest_file=max(base_env.DEEPEST_FILE_CHARS, ov.DEEPEST_FILE_CHARS),
+                         deepest_native=base_env.DEEPEST_NATIVE_LIBRARY_CHARS)
     assert not result.ok and not result.restart_needed and "not switched on" in result.message
     (_python, _base, file_chars, native_chars), = seen
     assert (file_chars, native_chars) == (83 + 180, 83 + 143)  # 140 before v0.9.0 P03-D measured the base's 139
@@ -777,15 +777,15 @@ class Lines:
 
 
 def test_a_folder_that_does_not_need_long_paths_is_never_probed(monkeypatch):
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
     monkeypatch.setattr(lp, "_spawn_probe", lambda *a: pytest.fail("probed a folder that needs no long paths"))
-    assert bootstrap.long_path_runtime_problem(Lines(), synthetic_folder(APP.default)) == ""
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", False)
-    assert bootstrap.long_path_runtime_problem(Lines(), synthetic_folder(120)) == ""
+    assert base_env.long_path_runtime_problem(Lines(), synthetic_folder(APP.default)) == ""
+    monkeypatch.setattr(common, "IS_WINDOWS", False)
+    assert base_env.long_path_runtime_problem(Lines(), synthetic_folder(120)) == ""
 
 
 def test_a_folder_that_needs_long_paths_is_proved_at_the_installation_s_depth_before_setup_goes_on(monkeypatch):
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
     asked = []
 
     def spawn(python, base, file_chars, native_chars, timeout_s):
@@ -795,36 +795,36 @@ def test_a_folder_that_needs_long_paths_is_proved_at_the_installation_s_depth_be
     monkeypatch.setattr(lp, "_spawn_probe", spawn)
     log = Lines()
     deep = synthetic_folder(APP.default + 1)
-    assert bootstrap.long_path_runtime_problem(log, deep) == ""
-    assert asked == [(sys.executable, utf16(deep) + max(bootstrap.DEEPEST_FILE_CHARS, ov.DEEPEST_FILE_CHARS),
-                      utf16(deep) + bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS)]  # (Chatterbox's file too until P01-D)
+    assert base_env.long_path_runtime_problem(log, deep) == ""
+    assert asked == [(sys.executable, utf16(deep) + max(base_env.DEEPEST_FILE_CHARS, ov.DEEPEST_FILE_CHARS),
+                      utf16(deep) + base_env.DEEPEST_NATIVE_LIBRARY_CHARS)]  # (Chatterbox's file too until P01-D)
     assert any("checked in a new process and working" in line for line in log.lines)
 
 
 def test_setup_and_repair_stop_before_touching_anything_when_long_paths_do_not_really_work(monkeypatch):
     """The registry says "on", the depth rule therefore passes, and a new process cannot use long paths: both setup
     and repair refuse with the restart sentence, before the engine lease, before any environment is touched."""
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", Path(synthetic_folder(100)))
-    monkeypatch.setattr(bootstrap, "windows_long_paths_enabled", lambda: True)
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
+    monkeypatch.setattr(common, "REPO_ROOT", Path(synthetic_folder(100)))
+    monkeypatch.setattr(base_env, "windows_long_paths_enabled", lambda: True)
     monkeypatch.setattr(lp, "read_setting", lambda: True)
     monkeypatch.setattr(lp, "_spawn_probe", lambda *a: dict(WORKS, process_long_paths=False, file={"ok": False}))
     monkeypatch.setattr(lp, "_remove_tree", lambda path: None)
-    monkeypatch.setattr(bootstrap, "_take_engine_lease", lambda *a, **k: pytest.fail("setup went ahead"))
+    monkeypatch.setattr(repair, "_take_engine_lease", lambda *a, **k: pytest.fail("setup went ahead"))
     log = Lines()
-    assert bootstrap.install_path_problem() == "", "the depth rule itself accepts this folder with long paths on"
-    assert bootstrap.run_setup(lambda *a: None, log) == (False, lp.RESTART_MESSAGE)
-    assert bootstrap.repair_venv(log, headless=True) == (False, lp.RESTART_MESSAGE)
+    assert base_env.install_path_problem() == "", "the depth rule itself accepts this folder with long paths on"
+    assert first_run.run_setup(lambda *a: None, log) == (False, lp.RESTART_MESSAGE)
+    assert repair.repair_venv(log, headless=True) == (False, lp.RESTART_MESSAGE)
     assert any("NOT working" in line for line in log.lines)
 
 
 def test_the_depth_rule_is_asked_first_and_its_refusal_is_never_softened_by_the_probe(monkeypatch):
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", Path(synthetic_folder(APP.long_paths + 1)))
-    monkeypatch.setattr(bootstrap, "windows_long_paths_enabled", lambda: True)
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
+    monkeypatch.setattr(common, "REPO_ROOT", Path(synthetic_folder(APP.long_paths + 1)))
+    monkeypatch.setattr(base_env, "windows_long_paths_enabled", lambda: True)
     monkeypatch.setattr(lp, "_spawn_probe", lambda *a: pytest.fail("the probe was asked about a refused folder"))
-    monkeypatch.setattr(bootstrap, "_take_engine_lease", lambda *a, **k: pytest.fail("setup went ahead"))
-    ok, message = bootstrap.run_setup(lambda *a: None, Lines())
+    monkeypatch.setattr(repair, "_take_engine_lease", lambda *a, **k: pytest.fail("setup went ahead"))
+    ok, message = first_run.run_setup(lambda *a: None, Lines())
     assert ok is False and "too long for Windows" in message
 
 
@@ -848,7 +848,7 @@ def window_at(monkeypatch, tk_root, setup_log, native_theme):
     def run(length, enabled, script, *, change=None, proof_result=None):
         real_assess = lp.assess
         seen = {"setup": [], "relaunch": 0, "changes": 0, "proofs": 0, "exit": None}
-        monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
+        monkeypatch.setattr(common, "IS_WINDOWS", True)
         monkeypatch.setattr(lp, "assess", lambda root, app, **k: real_assess(synthetic_folder(length), app, enabled=enabled))
 
         def fake_enable(*, window=0):
@@ -864,14 +864,14 @@ def window_at(monkeypatch, tk_root, setup_log, native_theme):
             return False, "stopped by the test"
 
         monkeypatch.setattr(lp, "enable", fake_enable)
-        monkeypatch.setattr(bootstrap, "prove_long_paths", fake_proof)
-        monkeypatch.setattr(bootstrap, "run_setup", fake_setup)
-        monkeypatch.setattr(bootstrap, "relaunch_setup", lambda: seen.__setitem__("relaunch", seen["relaunch"] + 1) or 0)
-        monkeypatch.setattr(bootstrap, "optional_estimates", lambda: {})
+        monkeypatch.setattr(base_env, "prove_long_paths", fake_proof)
+        monkeypatch.setattr(first_run, "run_setup", fake_setup)
+        monkeypatch.setattr(first_run, "relaunch_setup", lambda: seen.__setitem__("relaunch", seen["relaunch"] + 1) or 0)
+        monkeypatch.setattr(optional_engines, "optional_estimates", lambda: {})
         from tkinter import messagebox
         monkeypatch.setattr(messagebox, "showerror", lambda *a, **k: None)
         run_as_toplevel(monkeypatch, tk_root, script)
-        seen["exit"] = bootstrap.run_with_gui()
+        seen["exit"] = first_run.run_with_gui()
         return seen
 
     return run
@@ -900,7 +900,7 @@ def test_a_folder_too_deep_for_default_windows_is_shown_the_two_ways_forward_bef
     assert all(shown["buttons"]) and shown["skip"] is None
     assert text.index("A. Move") < text.index("B. Switch on")
     assert seen["changes"] == 0 and seen["setup"] == [] and seen["relaunch"] == 0, "choosing A changes nothing"
-    assert seen["exit"] == bootstrap.setup_exit_code(started=False, done=False, ok=False)
+    assert seen["exit"] == first_run.setup_exit_code(started=False, done=False, ok=False)
 
 
 def test_between_the_two_limits_the_page_says_omnivoice_still_cannot_be_installed_here(window_at):
@@ -962,7 +962,7 @@ def test_a_declined_denied_or_failed_change_leaves_setup_where_it_was_and_both_w
     assert shown["states"] == ("normal", "normal") and shown["begin"] is None
     assert seen["changes"] == 1 and seen["proofs"] == 0, "nothing to prove: nothing changed"
     assert seen["setup"] == [] and seen["relaunch"] == 0, "setup did not go on"
-    assert seen["exit"] == bootstrap.setup_exit_code(started=False, done=False, ok=False)
+    assert seen["exit"] == first_run.setup_exit_code(started=False, done=False, ok=False)
 
 
 def test_a_change_that_reads_back_and_works_in_a_new_process_restarts_setup_in_a_new_process(window_at):
@@ -998,7 +998,7 @@ def test_a_change_that_reads_back_but_does_not_work_yet_asks_for_a_restart_and_g
     assert shown["state"] == "disabled", "the setting is on: offering it again would mean nothing"
     assert shown["begin"] is None
     assert seen["relaunch"] == 0 and seen["setup"] == [], "setup does not continue until long paths really work"
-    assert seen["exit"] == bootstrap.setup_exit_code(started=False, done=False, ok=False)
+    assert seen["exit"] == first_run.setup_exit_code(started=False, done=False, ok=False)
 
 
 def test_where_only_omnivoice_is_too_deep_the_question_comes_when_omnivoice_is_chosen_and_setup_can_go_on_without_it(
@@ -1059,15 +1059,15 @@ def test_the_worker_of_the_page_reports_through_a_queue_and_proves_only_a_change
 
 def test_setup_started_again_runs_this_same_program_with_the_same_arguments_and_returns_its_exit_code(monkeypatch):
     calls = []
-    monkeypatch.setattr(bootstrap.subprocess, "call", lambda command, **k: calls.append((command, k)) or 7)
+    monkeypatch.setattr(subprocess, "call", lambda command, **k: calls.append((command, k)) or 7)
     monkeypatch.setattr(sys, "argv", ["bootstrap.py", "--skip-kokoro-download"])
-    assert bootstrap.relaunch_setup() == 7
+    assert first_run.relaunch_setup() == 7
     (command, options), = calls
     # P04-B/C: the program both launchers start (their BOOTSTRAP) is the bootstrap's entry, not bootstrap.py itself.
     entry = REPO / "src" / "act" / "runtime" / "bootstrap" / "__main__.py"
     assert entry.is_file()
     assert command == [sys.executable, str(entry), "--skip-kokoro-download"]
-    assert options == {"cwd": str(bootstrap.REPO_ROOT)}
+    assert options == {"cwd": str(common.REPO_ROOT)}
 
 
 # --------------------------------------------------------------------------- the README says what the code does
@@ -1170,9 +1170,9 @@ def test_the_first_run_page_names_every_engine_that_cannot_fit_even_with_long_pa
 def test_the_long_path_proof_goes_as_deep_as_the_deepest_engine_file(monkeypatch, tmp_path):
     seen = {}
     monkeypatch.setattr(lp, "verify_runtime", lambda root, **kw: seen.update(kw) or "ok")
-    bootstrap.prove_long_paths(tmp_path)
+    base_env.prove_long_paths(tmp_path)
     # (178, Chatterbox Turbo's deepest file, until v0.9.0 P01-D; OmniVoice's is the deepest now: 176 until v0.9.0 P03-C
     # moved its environment into env/, 180 since -- provisional until P03-D measured 173 there, so 180 stands)
-    assert seen["deepest_file"] == max(bootstrap.DEEPEST_FILE_CHARS, lp.OMNIVOICE_DEEPEST_FILE_CHARS) == 180
-    assert seen["deepest_native"] == bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS
+    assert seen["deepest_file"] == max(base_env.DEEPEST_FILE_CHARS, lp.OMNIVOICE_DEEPEST_FILE_CHARS) == 180
+    assert seen["deepest_native"] == base_env.DEEPEST_NATIVE_LIBRARY_CHARS
 

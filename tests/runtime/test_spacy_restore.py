@@ -17,10 +17,11 @@ from pathlib import Path
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, base_env
 from act.runtime.env import kokoro_env, uv as uv_runner
 from act.runtime.assets import spacy_store
 from act.runtime.setup import model_assets as assets
+import source_probe  # noqa: E402
 
 WHEEL = b"synthetic en_core_web_sm wheel " * 64
 ENGLISH = spacy_store.SPACY_ENGLISH
@@ -124,12 +125,12 @@ def test_an_environment_outside_the_copy_is_refused_before_anything_runs(kept, u
 def test_the_base_reconcile_no_longer_touches_the_english_model(monkeypatch, tmp_path, validated):
     """Phase 5C: the app's .venv holds no spaCy; its reconcile stamps and proves only its own packages."""
     calls = []
-    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")  # the receipt is withdrawn first: never the real one
-    monkeypatch.setattr(bootstrap, "install_requirements", lambda log: True)
-    monkeypatch.setattr(bootstrap, "validate_installed_packages", lambda log: validated)
-    monkeypatch.setattr(bootstrap, "record_requirements_state", lambda **kw: calls.append("stamp"))
-    monkeypatch.setattr(bootstrap, "record_import_proof", lambda: calls.append("proof"))
-    ok, _reason = bootstrap.reconcile_requirements(type("Log", (), {"line": lambda self, text: None})())
+    monkeypatch.setattr(common, "VENV_DIR", tmp_path / ".venv")  # the receipt is withdrawn first: never the real one
+    monkeypatch.setattr(base_env, "install_requirements", lambda log: True)
+    monkeypatch.setattr(base_env, "validate_installed_packages", lambda log: validated)
+    monkeypatch.setattr(base_env, "record_requirements_state", lambda **kw: calls.append("stamp"))
+    monkeypatch.setattr(base_env, "record_import_proof", lambda: calls.append("proof"))
+    ok, _reason = base_env.reconcile_requirements(type("Log", (), {"line": lambda self, text: None})())
     assert ok is validated
     assert calls == (["stamp", "proof"] if validated else [])
-    assert not hasattr(bootstrap, "restore_kept_spacy_model")
+    assert not source_probe.bootstrap_defines("restore_kept_spacy_model")

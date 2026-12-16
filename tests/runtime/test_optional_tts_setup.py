@@ -110,8 +110,8 @@ def sandbox(tmp_path, monkeypatch):
     # v0.9.0 P03-D (found natively on macOS): what setup records about the copy it set up (the Kokoro proof,
     # ``bootstrap.record_kokoro_proof``) is aimed at ``bootstrap.REPO_ROOT``, which in production is that copy; here it
     # is the sandbox too, so a checkout that has its own Kokoro is never written to (the session guard refused it).
-    from act.runtime.bootstrap import bootstrap as _bootstrap
-    monkeypatch.setattr(_bootstrap, "REPO_ROOT", tmp_path)
+    from act.runtime.bootstrap import common
+    monkeypatch.setattr(common, "REPO_ROOT", tmp_path)
     (tmp_path / "src").mkdir()
     monkeypatch.setattr(sys, "platform", "win32")
     windows_file_locks_on_this_host(monkeypatch)  # the locks' Windows branch, with a real lock under it on any host
@@ -321,7 +321,7 @@ def test_an_unknown_component_keeps_its_own_refusal_words():
 
 
 def test_constants_repeated_for_the_pre_venv_path_agree_with_their_authorities():
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import common
 
     from act.runtime.env import uv as uv_runner
 
@@ -330,8 +330,8 @@ def test_constants_repeated_for_the_pre_venv_path_agree_with_their_authorities()
     assert osu.OMNIVOICE_DISK_MARGIN_BYTES == setup_support.DISK_MARGIN_BYTES
     assert not hasattr(osu, "QWEN3_DISK_MARGIN_BYTES")
     assert proto.MAIN_PYTHON == tuple(int(p) for p in uv_runner.PYTHON_VERSION.split(".")[:2]) == (3, 12)
-    assert osu.hf_hub_root() == runtime_support.repo_root() / Path(bootstrap.RESOURCES_DIR, "models", "huggingface", "hub") \
-        .relative_to(bootstrap.REPO_ROOT)
+    assert osu.hf_hub_root() == runtime_support.repo_root() / Path(common.RESOURCES_DIR, "models", "huggingface", "hub") \
+        .relative_to(common.REPO_ROOT)
     assert {assets.kokoro_voice_name(v) for v in osu.kokoro_roster()} <= set(assets.KOKORO_FILES), \
         "every roster voice needs a pinned identity"
     assert len(osu.kokoro_roster()) == 9
@@ -1341,7 +1341,7 @@ def test_negative_control_an_ambient_pythonpath_cannot_choose_the_workers_code(a
 # --------------------------------------------------------------------------- #
 FORBIDDEN_PRE_VENV = ("subprocess", "socket", "ssl", "urllib.request", "http.client", "tkinter", "_tkinter",
                       "threading", "ctypes", "act.runtime.setup.downloads", "act.features.tts.engines.omnivoice.setup", "act.runtime.process.job",
-                      "act.runtime.bootstrap.bootstrap")
+                      "act.runtime.bootstrap")  # v0.9.0 P05-B: any of its modules
 # v0.9.0 P01-B: tts.qwen3_process became act.runtime.process.job and the download/command half of tts.qwen3_setup
 # became act.runtime.setup.downloads (both forbidden here); act.runtime.support (the engine-neutral half of tts.qwen3_runtime:
 # repo root, links, hashing, locks) imports only the standard library and act.runtime.env.venv_layout at module level.
@@ -2624,7 +2624,7 @@ def request_names(root: Path) -> set:
 
 
 def test_the_app_python_location_agrees_with_setup_and_the_integrity_check():
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import common
     from act.runtime.env import integrity as venv_integrity
 
     # v0.9.0 P02-A: the historical place both named (files/runtime-data/python) is gone from both; the one resolver
@@ -2633,7 +2633,7 @@ def test_the_app_python_location_agrees_with_setup_and_the_integrity_check():
     assert proto.app_python(Path("ROOT")) == app_python_paths.managed(Path("ROOT"), "darwin")
     assert proto.POSIX_APP_PYTHON == "python%d.%d" % proto.MAIN_PYTHON
     if os.name != "nt":
-        assert proto.app_python(bootstrap.FILES_DIR.parent) == bootstrap.APP_PYTHON
+        assert proto.app_python(common.FILES_DIR.parent) == common.APP_PYTHON
 
 
 def test_the_real_app_environment_on_this_computer_passes_the_launch_rule_and_the_workers_own_check():

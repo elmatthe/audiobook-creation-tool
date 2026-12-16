@@ -18,9 +18,11 @@ from pathlib import Path
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, ownership, processes, base_env
 from ownership_support import record_environment
 from conftest import stand_in_for_setups_python_children  # noqa: E402  (v0.8.x P5-C: setup's child seam)
+from act.runtime.env import uv as uv_runner
+import source_probe  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 STAGE_ZERO = REPO_ROOT / "src" / "act" / "runtime" / "stage0" / "bootstrap_host.ps1"
@@ -44,7 +46,7 @@ def _not_the_checkouts_environment(monkeypatch, tmp_path):
     as a stand-in for the one setup judges. bootstrap never runs ``.venv``'s interpreter unless its ownership record
     allows it (``_refuse_unowned_interpreter``), so ``.venv`` is pointed at a folder of the test's own; nothing is
     recorded for the real one."""
-    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / "no-environment" / ".venv")
+    monkeypatch.setattr(common, "VENV_DIR", tmp_path / "no-environment" / ".venv")
 
 
 @pytest.fixture
@@ -66,7 +68,7 @@ needs_tk = pytest.mark.skipif(not _tk_works_here(), reason="no working Tk/displa
 
 
 def run_venv_probe() -> dict:
-    out = subprocess.run([sys.executable, "-c", bootstrap._VENV_PROBE], capture_output=True, text=True, timeout=120)
+    out = subprocess.run([sys.executable, "-c", base_env._VENV_PROBE], capture_output=True, text=True, timeout=120)
     return json.loads(out.stdout.strip())
 
 
@@ -97,7 +99,7 @@ def test_the_venv_probe_reports_broken_tk_with_its_reason(broken_tk):
 
 @needs_tk
 def test_the_base_interpreter_check_rejects_broken_tk(broken_tk):
-    assert bootstrap._tcl_tk_ok([sys.executable]) is False
+    assert base_env._tcl_tk_ok([sys.executable]) is False
 
 
 @needs_tk
@@ -105,10 +107,10 @@ def test_a_healthy_tk_still_passes_quickly_and_leaves_no_window():
     started = time.monotonic()
     payload = run_venv_probe()
     assert payload["tk"] is True and "tk_error" not in payload
-    assert bootstrap._tcl_tk_ok([sys.executable]) is True
+    assert base_env._tcl_tk_ok([sys.executable]) is True
     assert time.monotonic() - started < 30
     # The proof withdraws the root before the event loop ever runs and destroys it: nothing can be mapped.
-    lines = bootstrap._TK_PROOF_LINES
+    lines = base_env._TK_PROOF_LINES
     assert lines.index("_root.withdraw()") == lines.index("_root = tkinter.Tk()") + 1
     assert lines[-1] == "_root.destroy()" and not any("mainloop" in line or "update" in line for line in lines)
 
@@ -120,43 +122,43 @@ def test_a_hung_tk_counts_as_no_tk_within_the_bound(monkeypatch):
         seen["timeout"] = kwargs.get("timeout")
         raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout"))
 
-    monkeypatch.setattr(bootstrap, "_run", hang)
-    assert bootstrap._tcl_tk_ok(["python"]) is False
-    assert seen["timeout"] == bootstrap.TK_PROOF_TIMEOUT_S
+    monkeypatch.setattr(processes, "_run", hang)
+    assert base_env._tcl_tk_ok(["python"]) is False
+    assert seen["timeout"] == base_env.TK_PROOF_TIMEOUT_S
 
 
 def _assess(monkeypatch, tmp_path, tk_error: str, require_tk: bool = True):
     py = tmp_path / "python.exe"
     py.write_bytes(b"")
     # v0.9.0 P03-C: env/.venv of an app folder of the test's own (env must be reached from it through no link).
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(common, "REPO_ROOT", tmp_path)
     venv = tmp_path / "env" / ".venv"
     venv.mkdir(parents=True, exist_ok=True)
     # v0.8.2 Phase 4: an environment uv built on this copy's managed Python (anything else is rebuilt before Tk counts).
     (venv / "pyvenv.cfg").write_text(
-        f"home = {bootstrap.uv_runner.managed_venv_home(bootstrap.REPO_ROOT)}\nuv = {bootstrap.uv_runner.UV_VERSION}\n",
+        f"home = {uv_runner.managed_venv_home(common.REPO_ROOT)}\nuv = {uv_runner.UV_VERSION}\n",
         encoding="utf-8")
-    monkeypatch.setattr(bootstrap, "VENV_DIR", venv)
-    monkeypatch.setattr(bootstrap, "venv_python", lambda windowed=False: py)
-    monkeypatch.setattr(bootstrap, "probe_venv",
+    monkeypatch.setattr(common, "VENV_DIR", venv)
+    monkeypatch.setattr(common, "venv_python", lambda windowed=False: py)
+    monkeypatch.setattr(base_env, "probe_venv",
                         lambda p: {"version": (3, 12), "ssl": True, "tk": False, "tk_error": tk_error})
     # v0.9.0 P02-B-R2: one this copy recorded, whose interpreter may run (the subject here is Tk, not the interpreter).
     record_environment()
-    monkeypatch.setattr(bootstrap, "interpreter_problem", lambda: "")
-    return bootstrap.assess_venv_health(require_tk=require_tk)
+    monkeypatch.setattr(ownership, "interpreter_problem", lambda: "")
+    return base_env.assess_venv_health(require_tk=require_tk)
 
 
 def test_broken_tk_makes_the_environment_repairable(monkeypatch, tmp_path):
     health = _assess(monkeypatch, tmp_path, "TclError: Can't find a usable tk.tcl")
-    assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, "no-tk")
+    assert (health.state, health.reason) == (base_env.VENV_REPAIRABLE, "no-tk")
 
 
 def test_no_display_is_not_mistaken_for_a_broken_environment(monkeypatch, tmp_path):
     """A service or CI box without a display cannot open a window whatever the venv; rebuilding it would loop."""
     error = "TclError: no display name and no $DISPLAY environment variable"
     health = _assess(monkeypatch, tmp_path, error)
-    assert (health.state, health.reason) == (bootstrap.VENV_DEGRADED, "no-display")
-    assert _assess(monkeypatch, tmp_path, error, require_tk=False).state == bootstrap.VENV_HEALTHY
+    assert (health.state, health.reason) == (base_env.VENV_DEGRADED, "no-display")
+    assert _assess(monkeypatch, tmp_path, error, require_tk=False).state == base_env.VENV_HEALTHY
 
 
 def test_stage_zero_uses_the_same_real_tk_proof_and_a_bounded_run():
@@ -185,9 +187,8 @@ def test_stage_zero_rejects_a_python_whose_tk_cannot_initialise(tmp_path):
     uv's SHA-256, so nothing else can stand in); a development checkout always has both once its launcher has run."""
     import shutil
 
-    uv_runner = bootstrap.uv_runner
-    base = uv_runner.managed_python_home(bootstrap.REPO_ROOT)
-    if uv_runner.uv_problem(bootstrap.REPO_ROOT) or uv_runner.interpreter_build(bootstrap.REPO_ROOT) != \
+    base = uv_runner.managed_python_home(common.REPO_ROOT)
+    if uv_runner.uv_problem(common.REPO_ROOT) or uv_runner.interpreter_build(common.REPO_ROOT) != \
             uv_runner.PYTHON_BUILD or not (base / "python.exe").is_file():
         pytest.skip("this checkout has no pinned uv and managed Python to copy")
     repo = tmp_path / "repo"
@@ -199,7 +200,7 @@ def test_stage_zero_rejects_a_python_whose_tk_cannot_initialise(tmp_path):
     home = uv_runner.managed_python_home(repo)
     shutil.copytree(base, home, ignore=shutil.ignore_patterns("__pycache__", "*.pdb", "include", "libs", "Scripts"))
     uv_runner.uv_exe(repo).parent.mkdir(parents=True, exist_ok=True)  # env/uv, no longer beside the Python (P03-B)
-    shutil.copyfile(uv_runner.uv_exe(bootstrap.REPO_ROOT), uv_runner.uv_exe(repo))
+    shutil.copyfile(uv_runner.uv_exe(common.REPO_ROOT), uv_runner.uv_exe(repo))
     site_packages = home / "Lib" / "site-packages"
     assert not (site_packages / "sitecustomize.py").exists()
 
@@ -277,15 +278,15 @@ def test_the_venv_probe_passes_the_shared_tk_bound(monkeypatch):
         return subprocess.CompletedProcess(cmd, 1, "", "")
 
     stand_in_for_setups_python_children(monkeypatch, capture)
-    assert bootstrap.probe_venv(Path("python")) is None
-    assert seen["timeout"] == bootstrap.TK_PROOF_TIMEOUT_S == 30
+    assert base_env.probe_venv(Path("python")) is None
+    assert seen["timeout"] == base_env.TK_PROOF_TIMEOUT_S == 30
 
 
 def test_every_gui_capability_proof_is_bounded_by_the_one_constant():
     """Source-level companion to the call tests: no literal bound can creep back next to a Tk proof."""
     import ast
 
-    tree = ast.parse(Path(bootstrap.__file__).read_text(encoding="utf-8"))
+    tree = ast.parse(source_probe.bootstrap_source())
     functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
     for name in ("probe_venv", "_tcl_tk_ok"):
         timeouts = [kw.value for call in ast.walk(functions[name]) if isinstance(call, ast.Call)
@@ -295,17 +296,17 @@ def test_every_gui_capability_proof_is_bounded_by_the_one_constant():
 
 
 def test_a_hung_venv_probe_is_ended_at_the_bound_and_leaves_no_child(hung_interpreter, monkeypatch):
-    monkeypatch.setattr(bootstrap, "TK_PROOF_TIMEOUT_S", 2)  # accelerated: the same code path, a shorter bound
+    monkeypatch.setattr(base_env, "TK_PROOF_TIMEOUT_S", 2)  # accelerated: the same code path, a shorter bound
     started = time.monotonic()
-    assert bootstrap.probe_venv(Path(sys.executable)) is None
+    assert base_env.probe_venv(Path(sys.executable)) is None
     assert time.monotonic() - started < 20
     _assert_child_gone(hung_interpreter)
 
 
 def test_a_hung_base_interpreter_check_is_ended_at_the_bound_and_leaves_no_child(hung_interpreter, monkeypatch):
-    monkeypatch.setattr(bootstrap, "TK_PROOF_TIMEOUT_S", 2)
+    monkeypatch.setattr(base_env, "TK_PROOF_TIMEOUT_S", 2)
     started = time.monotonic()
-    assert bootstrap._tcl_tk_ok([sys.executable]) is False
+    assert base_env._tcl_tk_ok([sys.executable]) is False
     assert time.monotonic() - started < 20
     _assert_child_gone(hung_interpreter)
 

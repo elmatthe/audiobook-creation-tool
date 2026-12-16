@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 from source_probe import pre_move_id
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import optional_engines
 from act.runtime import engine_policy
 from act.runtime.setup import protocol as proto
 import release  # files/dev-tools/release.py since v0.9.0 P04-E (conftest.py puts that folder on sys.path)
@@ -79,7 +79,7 @@ def test_every_consumer_holds_the_registry_s_table_not_a_copy_of_its_own():
     assert voice_registry.BACKENDS == t.engines
     assert proto.COMPONENTS == t.components and proto.LABELS == t.component_labels
     assert proto.WIZARD_DEFAULTS == t.wizard_defaults and not hasattr(proto, "QWEN3_MODEL_KEYS")
-    assert bootstrap.WINDOWS_OPTIONAL_CHOICES == t.optional_choices
+    assert optional_engines.WINDOWS_OPTIONAL_CHOICES == t.optional_choices
     assert local_engine_host.ENGINE_NAMES == t.local_host_names
     assert not hasattr(registry, "QWEN3") and registry.get("qwen3") is None
     assert not hasattr(registry, "CHATTERBOX") and registry.get("chatterbox") is None  # v0.9.0 P01-D
@@ -102,7 +102,7 @@ _TABLE_NAMES = {
     "act/runtime/engine_policy.py": {"ENGINES", "ENGINE_NAMES", "COMPONENT_ENGINES"},
     "act/features/tts/voices.py": {"BACKENDS"},
     "act/runtime/setup/protocol.py": {"COMPONENTS", "LABELS", "WIZARD_DEFAULTS"},
-    "act/runtime/bootstrap/bootstrap.py": {"WINDOWS_OPTIONAL_CHOICES"},
+    "act/runtime/bootstrap/optional_engines.py": {"WINDOWS_OPTIONAL_CHOICES"},
     "act/features/tts/engines/local_host.py": {"ENGINE_NAMES"},
 }
 

@@ -24,6 +24,7 @@ import pytest
 
 from act.runtime.maintenance import cleanup_state as state
 from act.runtime.maintenance import maintenance as mnt
+import source_probe  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 MODULE = Path(state.__file__)
@@ -483,9 +484,9 @@ def test_the_apps_own_portable_base_python_is_the_one_exception_inside_the_proje
 
 
 def test_the_portable_base_python_is_bootstraps_and_no_cleanup_target_holds_it(tmp_path):
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import common
 
-    assert bootstrap.APP_PYTHON.relative_to(bootstrap.REPO_ROOT).parts == state.APP_BASE_PYTHON_PARTS
+    assert common.APP_PYTHON.relative_to(common.REPO_ROOT).parts == state.APP_BASE_PYTHON_PARTS
     root = fake_root(tmp_path)
     portable = state.app_base_python(root)
     for asset in mnt.CATALOG:
@@ -805,9 +806,7 @@ def test_neither_root_launcher_gained_a_cleanup_route():
 
 
 def test_bootstrap_is_unchanged_by_this_phase():
-    source = (REPO_ROOT / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py").read_text(
-        encoding="utf-8"
-    )
+    source = source_probe.bootstrap_source()
     for word in ("cleanup_state", "cleanup_worker", "CleanupRequest", "maintenance",
                  "request-id"):
         assert word not in source, word

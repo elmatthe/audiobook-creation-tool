@@ -924,7 +924,7 @@ def _finish_tk_objects(root: tk.Tk) -> int:
 def _configure_hf_cache() -> None:
     """Keep the HuggingFace model cache inside the project tree.
 
-    Mirrors ``bootstrap.py``: point ``HF_HOME`` at ``files/runtime-data/models/huggingface/``
+    Mirrors the bootstrap (``act.runtime.bootstrap.cli``): point ``HF_HOME`` at ``files/runtime-data/models/huggingface/``
     so the ~300 MB Kokoro model never lands in ``~/.cache/huggingface/``. The
     bootstrap fast-path already sets this and it inherits to the launched GUI, but
     set it here too for the case where the launcher is started directly (dev /

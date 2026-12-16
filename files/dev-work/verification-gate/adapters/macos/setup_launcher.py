@@ -74,15 +74,15 @@ def main() -> int:
         with open(record, "a", encoding="utf-8") as sink:
             sink.write(json.dumps({"kind": kind, "at": time.monotonic(), **facts}) + "\n")
 
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import common, optional_engines, launch, first_run
 
-    if (Path(bootstrap.REPO_ROOT).resolve() != app_root.resolve() or app_root.resolve() == REPO_ROOT.resolve()
+    if (Path(common.REPO_ROOT).resolve() != app_root.resolve() or app_root.resolve() == REPO_ROOT.resolve()
             or REPO_ROOT.resolve() in app_root.resolve().parents):
-        raise SystemExit(f"refused: setup would run on {bootstrap.REPO_ROOT}, not the disposable copy {app_root}")
-    note("started", app_root=str(bootstrap.REPO_ROOT), bootstrap_file=str(Path(bootstrap.__file__).resolve()), venv=str(bootstrap.VENV_DIR),
-         logs=str(bootstrap.LOGS_DIR), interpreter=sys.executable, platform=sys.platform,
-         choices=[[component, label, bool(default)] for component, label, default, _note in bootstrap.OPTIONAL_CHOICES],
-         cancelled_status=bootstrap.EXIT_SETUP_CANCELLED)
+        raise SystemExit(f"refused: setup would run on {common.REPO_ROOT}, not the disposable copy {app_root}")
+    note("started", app_root=str(common.REPO_ROOT), bootstrap_file=str(Path(first_run.__file__).resolve()), venv=str(common.VENV_DIR),
+         logs=str(common.LOGS_DIR), interpreter=sys.executable, platform=sys.platform,
+         choices=[[component, label, bool(default)] for component, label, default, _note in optional_engines.OPTIONAL_CHOICES],
+         cancelled_status=common.EXIT_SETUP_CANCELLED)
 
     launcher._record_spawns()  # every child process the window starts, the moment it starts: children.jsonl
 
@@ -90,9 +90,9 @@ def main() -> int:
         note("run-setup-called")
         raise RuntimeError("the install was called by a journey that must never install; the gate's tripwire refuses it")
 
-    bootstrap.run_setup = refuse_setup
-    bootstrap._open_folder = lambda path: note("open-folder", path=str(path))
-    bootstrap.launch_gui = lambda log: note("launch-gui") or True
+    first_run.run_setup = refuse_setup
+    first_run._open_folder = lambda path: note("open-folder", path=str(path))
+    launch.launch_gui = lambda log: note("launch-gui") or True
 
     def host_of(address) -> str:
         if isinstance(address, (tuple, list)) and address:
@@ -164,7 +164,7 @@ def main() -> int:
             self._acceptance_channel = SetupChannel(self, channel_file=CONFIG["channel_file"], resolve=lambda scope: self)
 
     tk.Tk = ObservedTk
-    code = bootstrap.run_with_gui()
+    code = first_run.run_with_gui()
     note("exit", code=code)
     return code
 

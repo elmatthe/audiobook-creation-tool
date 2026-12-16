@@ -7,7 +7,7 @@ optional-setup choices that install it. The app's scattered engine tables are **
 * ``act.runtime.engine_policy`` -- ``ENGINES``, ``ENGINE_NAMES``, ``COMPONENT_ENGINES``;
 * ``act.features.tts.voices.BACKENDS``;
 * ``act.runtime.setup.protocol`` -- ``COMPONENTS``, ``LABELS``, ``WIZARD_DEFAULTS``;
-* ``act.runtime.bootstrap.bootstrap.WINDOWS_OPTIONAL_CHOICES`` (the first-run wizard's choices, Windows wording);
+* ``act.runtime.bootstrap.optional_engines.WINDOWS_OPTIONAL_CHOICES`` (the first-run wizard's choices, Windows wording);
 * ``act.features.tts.engines.local_host.ENGINE_NAMES`` (the engines served by the local worker);
 * ``act.runtime.env.venv_layout``'s engine locations and the packager's (``files/dev-tools/release.py``) excluded
   environment folders and required engine projects.

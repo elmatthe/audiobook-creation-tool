@@ -40,7 +40,7 @@ from pathlib import Path
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, ownership, base_env, repair, first_run
 from act.runtime.env import engine_env
 from act.runtime.env import leases as el
 from act.runtime.setup import protocol as proto
@@ -61,10 +61,11 @@ from test_optional_tts_setup import (component, fig, probes_are_explicit, sandbo
 from test_venv_recovery import (_Log, _existing_venv, _live_txn, _probe, _protected,  # noqa: F401
                                 _protected_after, _reconcile_spy, _seed_interpreter, _successful_repair_fakes, _tree,
                                 env)
+import source_probe  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("production_writes_refused")
 
-SCRIPTS = Path(bootstrap.SOURCE_ROOT)
+SCRIPTS = Path(common.SOURCE_ROOT)
 NESTED = ("engines", "omnivoice")
 QWEN3 = ("engines", "qwen3")
 MODEL_PATHS = [f"/k2-fsa/OmniVoice/resolve/{'c' * 40}/{name}" for name in MODEL_FILES]
@@ -651,7 +652,7 @@ def test_an_omnivoice_only_repair_changes_nothing_of_qwen3_or_of_the_app_s_own_p
 
 
 # =========================================================================== #
-# 5. The parent's repair never replaces an environment holding an earlier version's engines (act.runtime.bootstrap.bootstrap,
+# 5. The parent's repair never replaces an environment holding an earlier version's engines (act.runtime.bootstrap.repair,
 #    act.runtime.env.leases; v0.9.0 P02-A)
 # =========================================================================== #
 @pytest.mark.parametrize("held", ["both engines", "qwen3 only", "omnivoice only", "an unknown folder", "a stray file"])
@@ -677,15 +678,15 @@ def test_a_repair_never_replaces_an_environment_that_holds_anything_under_engine
     _successful_repair_fakes(monkeypatch)
     log = _Log()
 
-    ok, message = bootstrap.repair_venv(log)
+    ok, message = repair.repair_venv(log)
 
-    assert ok is False and message == f"{bootstrap.REPLACE_REFUSED} {bootstrap.HELD_ENGINES_DETAIL}", message
+    assert ok is False and message == f"{repair.REPLACE_REFUSED} {ownership.HELD_ENGINES_DETAIL}", message
     assert "new, empty folder" in message and "Replacing the existing environment" not in log.text
     assert _tree(env.venv) == everything and keepsake.read_text(encoding="utf-8") == "previous"
     assert not (env.venv / "candidate.txt").exists()
-    assert not os.path.lexists(bootstrap._venv_aside_path()) and not os.path.lexists(bootstrap._venv_discard_path())
+    assert not os.path.lexists(ownership._venv_aside_path()) and not os.path.lexists(ownership._venv_discard_path())
     assert _protected_after(env) == protected
-    assert bootstrap.unfinished_replacement() is False
+    assert repair.unfinished_replacement() is False
 
 
 @pytest.mark.parametrize("route", ["first-run setup", "repair"])
@@ -695,29 +696,29 @@ def test_a_parent_folder_that_lost_its_interpreter_is_never_replaced_while_it_ho
     is gone: the launcher takes the first-run route. An environment that cannot run is ordinarily set aside and
     replaced; one that holds anything under ``engines/`` is not, by either route, and nothing is renamed or deleted."""
     keepsake = _existing_venv(env)
-    bootstrap.venv_python().unlink()  # the interpreter is gone; everything else, engines included, is still there
+    common.venv_python().unlink()  # the interpreter is gone; everything else, engines included, is still there
     both_engines(env.venv)
     everything, protected = _tree(env.venv), _protected(env)
     _successful_repair_fakes(monkeypatch)
-    assert bootstrap.assess_venv_health().state == bootstrap.VENV_ABSENT and env.venv.is_dir()
+    assert base_env.assess_venv_health().state == base_env.VENV_ABSENT and env.venv.is_dir()
     log = _Log()
 
     if route == "repair":
-        ok, message = bootstrap.repair_venv(log)
-        assert ok is False and message.startswith(bootstrap.REPLACE_REFUSED), message
+        ok, message = repair.repair_venv(log)
+        assert ok is False and message.startswith(repair.REPLACE_REFUSED), message
     else:  # what run_setup does for the environment itself, owning the transaction
-        assert bootstrap._create_validated_venv(["py", "-3.12"], log, headless=True) is False
+        assert repair._create_validated_venv(["py", "-3.12"], log, headless=True) is False
 
-    assert f"[!!] {bootstrap.REPLACE_REFUSED} {bootstrap.HELD_ENGINES_DETAIL}" in log.text
+    assert f"[!!] {repair.REPLACE_REFUSED} {ownership.HELD_ENGINES_DETAIL}" in log.text
     assert "Replacing the existing environment" not in log.text
     assert _tree(env.venv) == everything and keepsake.exists() and not (env.venv / "candidate.txt").exists()
-    assert not os.path.lexists(bootstrap._venv_aside_path()) and _protected_after(env) == protected
+    assert not os.path.lexists(ownership._venv_aside_path()) and _protected_after(env) == protected
 
 
 def test_a_rollback_never_deletes_a_candidate_holding_anything_under_engines(env):
     """L. The restore direction: a replacement that holds anything under ``engines/`` is never deleted to make room;
     both folders are kept, whole."""
-    aside = bootstrap._venv_aside_path()
+    aside = ownership._venv_aside_path()
     _seed_interpreter(aside)
     (aside / "keepsake.txt").write_text("previous", encoding="utf-8")
     _seed_interpreter(env.venv)
@@ -737,15 +738,15 @@ def test_interrupted_with_the_parent_set_aside_holding_engines_it_is_never_moved
     ``engines/`` in the folder it moved. A folder holding anything there is now never moved, on either side, so the
     aside is left exactly as it is -- and is never reported as unfinished, so it never becomes a repair on every
     launch."""
-    aside = bootstrap._venv_aside_path()
+    aside = ownership._venv_aside_path()
     _seed_interpreter(aside)
     (aside / "keepsake.txt").write_text("previous", encoding="utf-8")
     qwen3, omnivoice = both_engines(aside)
     before = _tree(aside)
-    assert bootstrap.unfinished_replacement() is False and not env.venv.exists()
+    assert repair.unfinished_replacement() is False and not env.venv.exists()
     log = _Log()
 
-    assert bootstrap.recover_interrupted_replacement(log) == ""
+    assert repair.recover_interrupted_replacement(log) == ""
 
     assert "it was left exactly as it is" in log.text
     assert _tree(aside) == before and engines_of(aside) == (qwen3, omnivoice)
@@ -760,7 +761,7 @@ def test_an_interrupted_repair_with_an_earlier_engine_in_either_folder_is_left_e
     holds an earlier version's engine. Neither the commit condition nor its absence decides anything then: nothing is
     restored, discarded, merged or chosen, and it is never reported as unfinished, so it can never become a repair on
     every launch."""
-    aside = bootstrap._venv_aside_path()
+    aside = ownership._venv_aside_path()
     _seed_interpreter(aside)
     (aside / "keepsake.txt").write_text("previous", encoding="utf-8")
     _seed_interpreter(env.venv)
@@ -769,18 +770,18 @@ def test_an_interrupted_repair_with_an_earlier_engine_in_either_folder_is_left_e
         plant(aside, QWEN3, "qwen3")
     if holder in ("the candidate", "each"):
         plant(env.venv, NESTED, "omnivoice")
-    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: _probe())
+    monkeypatch.setattr(base_env, "probe_venv", lambda py: _probe())
     if proved:
-        bootstrap.record_import_proof("3.12")
+        base_env.record_import_proof("3.12")
     previous, candidate = _tree(aside), _tree(env.venv)
-    assert bootstrap.unfinished_replacement() is False
+    assert repair.unfinished_replacement() is False
     log = _Log()
 
-    bootstrap.recover_interrupted_replacement(log)
+    repair.recover_interrupted_replacement(log)
 
     assert "both were left exactly as they are" in log.text
     assert _tree(aside) == previous and _tree(env.venv) == candidate
-    assert not os.path.lexists(bootstrap._venv_discard_path())
+    assert not os.path.lexists(ownership._venv_discard_path())
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="a junction is the Windows link that needs no privilege")
@@ -799,12 +800,12 @@ def test_a_junction_under_engines_is_never_followed_and_the_environment_holding_
     _winapi.CreateJunction(str(elsewhere), str(env.venv.joinpath(*NESTED)))
     _successful_repair_fakes(monkeypatch)
 
-    ok, message = bootstrap.repair_venv(_Log())
+    ok, message = repair.repair_venv(_Log())
 
-    assert ok is False and message.startswith(bootstrap.REPLACE_REFUSED), message
+    assert ok is False and message.startswith(repair.REPLACE_REFUSED), message
     assert keepsake.read_text(encoding="utf-8") == "previous" and _tree(env.venv.joinpath(*QWEN3)) == qwen3
     assert venv_layout.is_link(env.venv.joinpath(*NESTED)) and _tree(elsewhere) == target_before
-    assert not os.path.lexists(bootstrap._venv_aside_path())
+    assert not os.path.lexists(ownership._venv_aside_path())
 
 
 def test_the_lease_is_the_common_setup_lock_then_omnivoice_s_two_all_or_none(tmp_path):
@@ -845,11 +846,11 @@ def test_a_parent_repair_is_refused_while_the_omnivoice_engine_is_in_use_and_not
     folder = el.omnivoice_runtime_dir(env.tmp)
     log = _Log()
     with held_elsewhere(folder / lock):
-        ok, message = bootstrap.repair_venv(log, headless=True)
+        ok, message = repair.repair_venv(log, headless=True)
         assert ok is False and el.OMNIVOICE_BUSY_MESSAGES[lock] in message and el.NOTHING_CHANGED in message
         assert "The OmniVoice voice engine of this copy is in use" in log.text
         assert keepsake.read_text(encoding="utf-8") == "previous" and not (env.venv / "candidate.txt").exists()
-        assert not os.path.lexists(bootstrap._venv_aside_path())
+        assert not os.path.lexists(ownership._venv_aside_path())
         # everything already taken was given back: the common setup lock is free again for its own users
         for name in el.SETUP_ORDER:
             probe = el.FileLock(el.setup_lock_dir(env.tmp) / name)
@@ -857,7 +858,7 @@ def test_a_parent_repair_is_refused_while_the_omnivoice_engine_is_in_use_and_not
             probe.release()
     deadline = __import__("time").monotonic() + 10
     while True:  # Windows drops a dead process's locks a moment after it exits
-        ok, message = bootstrap.repair_venv(_Log(), headless=True)
+        ok, message = repair.repair_venv(_Log(), headless=True)
         if ok or __import__("time").monotonic() > deadline:
             break
     assert ok is True, f"no stale lock: the repair goes ahead afterwards ({message})"
@@ -865,20 +866,20 @@ def test_a_parent_repair_is_refused_while_the_omnivoice_engine_is_in_use_and_not
 
 def test_a_setup_and_first_run_recovery_hold_the_same_two_engine_lease(env, monkeypatch):
     folder = el.omnivoice_runtime_dir(env.tmp)
-    monkeypatch.setattr(bootstrap, "install_path_problem", lambda: "")
+    monkeypatch.setattr(base_env, "install_path_problem", lambda: "")
     with held_elsewhere(folder / el.INFERENCE_LOCK):
-        ok, message = bootstrap.run_setup(lambda step, text: None, _Log(), headless=True)
+        ok, message = first_run.run_setup(lambda step, text: None, _Log(), headless=True)
     assert ok is False and message.startswith("Setup was not started.")
     assert el.OMNIVOICE_BUSY_MESSAGES[el.INFERENCE_LOCK] in message
 
 
 def test_an_omnivoice_install_and_a_parent_repair_exclude_each_other_in_both_orders(omni, env, monkeypatch):
     """Q. One ``setup.lock`` for every installer of this copy and for the repair of the app's own environment."""
-    monkeypatch.setattr(bootstrap, "VENV_DIR", omni.root / "env" / ".venv")  # v0.9.0 P03-C
+    monkeypatch.setattr(common, "VENV_DIR", omni.root / "env" / ".venv")  # v0.9.0 P03-C
     _successful_repair_fakes(monkeypatch)
     parent_before = omni.tree(omni.root / "env" / ".venv")
     with ovs.InstallLock():  # the installer first (it is about to create env/.venv-engines/omnivoice)
-        ok, message = bootstrap.repair_venv(_Log(), headless=True)
+        ok, message = repair.repair_venv(_Log(), headless=True)
         assert ok is False and el.SETUP_BUSY_MESSAGES[el.SETUP_LOCK] in message
         assert omni.tree(omni.root / "env" / ".venv") == parent_before
         assert not os.path.lexists(omni.root / "env" / ".venv.replaced")
@@ -1166,14 +1167,14 @@ def test_the_setup_lock_sentence_names_no_engine_and_a_refused_repair_says_what_
     _existing_venv(env)
     log = _Log()
     with held_elsewhere(el.setup_lock_dir(env.tmp) / el.SETUP_LOCK):
-        ok, message = bootstrap.repair_venv(log, headless=True)
+        ok, message = repair.repair_venv(log, headless=True)
     assert ok is False and sentence in message and el.NOTHING_CHANGED in message
     refusal = "\n".join(line for line in log.lines if "[!!]" in line)
     assert "Voices of this copy are being installed or repaired" in refusal
     assert "Qwen3 voice engine" not in refusal and "OmniVoice voice engine" not in refusal
     log = _Log()
     with held_elsewhere(el.omnivoice_runtime_dir(env.tmp) / el.ENGINE_LOCK):
-        ok, message = bootstrap.repair_venv(log, headless=True)
+        ok, message = repair.repair_venv(log, headless=True)
     assert ok is False and any("The OmniVoice voice engine of this copy is in use" in line for line in log.lines)
 
 
@@ -1190,7 +1191,7 @@ def test_locks_that_cannot_even_be_checked_refuse_a_repair_with_nothing_changed(
 
     monkeypatch.setattr(el.EnvironmentLease, "take", refuse)
     log = _Log()
-    ok, message = bootstrap.repair_venv(log, headless=True)
+    ok, message = repair.repair_venv(log, headless=True)
     # v0.9.0 P01-C: the OmniVoice voices are the only ones with locks of their own (was "the Qwen3 or OmniVoice voices")
     assert ok is False and "could not check whether the OmniVoice voices are in use" in message
     assert "Qwen3" not in message
@@ -1230,7 +1231,7 @@ def test_folder_names_in_messages_a_mac_reads_use_its_separator():
                 if isinstance(node, ast.Constant) and isinstance(node.value, str) and folder.search(node.value)
                 and id(node) not in wrapped and id(node) not in docs]
         assert bare == [], (module.__name__, bare)
-    source = Path(bootstrap.__file__).read_text(encoding="utf-8")
+    source = source_probe.bootstrap_source()
     # (v0.9.0 P02-A retired the Kokoro move message this checked; the refusal naming .venv\engines is shown instead)
     assert "HELD_ENGINES_DETAIL = venv_layout.shown(" in source
 

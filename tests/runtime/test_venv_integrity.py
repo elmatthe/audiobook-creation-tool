@@ -20,9 +20,11 @@ from types import SimpleNamespace
 import pytest
 
 from ownership_support import make_interpreter, record_environment
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, ownership, dialogs, base_env, repair, launch
 from act.media.ffmpeg import health as ffmpeg_health
 from act.runtime.env import integrity as venv_integrity
+from act.runtime.env import uv as uv_runner  # noqa: E402
+import source_probe  # noqa: E402
 
 EXE = ".exe" if os.name == "nt" else ""
 
@@ -35,14 +37,14 @@ def make_venv(venv: Path, *, home: Path | None = None, version: str = "3.12.15",
     lines = [] if home is None else [f"home = {home}"]
     lines += ["include-system-site-packages = false", f"version = {version}"]
     if uv:
-        lines.append(f"uv = {bootstrap.uv_runner.UV_VERSION}")  # what uv writes; pip's venv module never does
+        lines.append(f"uv = {uv_runner.UV_VERSION}")  # what uv writes; pip's venv module never does
     (venv / "pyvenv.cfg").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return venv
 
 
 def make_uv_venv(venv: Path, root: Path) -> Path:
     """An environment as v0.8.2 Phase 4 setup leaves it: built by uv, on ``root``'s own managed Python."""
-    return make_venv(venv, home=bootstrap.uv_runner.managed_venv_home(root), uv=True)
+    return make_venv(venv, home=uv_runner.managed_venv_home(root), uv=True)
 
 
 def site_of(venv: Path) -> Path:
@@ -81,7 +83,7 @@ def healthy_numpy(tmp_path):
 # (D1, "whose Python is it?": v0.9.0 P02-C retired ``venv_integrity.foreign_base_python``. A copied or moved folder is
 # refused because the environment record names the installation it was made in, below.)
 def _managed_home(root: Path) -> Path:
-    return bootstrap.uv_runner.managed_venv_home(root)
+    return uv_runner.managed_venv_home(root)
 
 
 @pytest.fixture
@@ -89,23 +91,23 @@ def env(monkeypatch, tmp_path):
     """bootstrap pointed at a disposable installation; the venv interpreter probe is faked as healthy."""
     root = tmp_path / "ACT C1"
     venv = root / "env" / ".venv"  # v0.9.0 P03-C
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", root)
-    monkeypatch.setattr(bootstrap, "VENV_DIR", venv)
+    monkeypatch.setattr(common, "REPO_ROOT", root)
+    monkeypatch.setattr(common, "VENV_DIR", venv)
     # v0.8.2 Phase 4: the copy's own managed interpreter, which this fake copy does not have (never the real one's).
-    monkeypatch.setattr(bootstrap, "APP_PYTHON", bootstrap.uv_runner.managed_python(root))
-    monkeypatch.setattr(bootstrap, "APP_PYTHON_ROOT", root)
-    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: {"version": (3, 12), "ssl": True, "tk": True})
-    make_interpreter(bootstrap.venv_python(), b"interpreter")
+    monkeypatch.setattr(common, "APP_PYTHON", uv_runner.managed_python(root))
+    monkeypatch.setattr(common, "APP_PYTHON_ROOT", root)
+    monkeypatch.setattr(base_env, "probe_venv", lambda py: {"version": (3, 12), "ssl": True, "tk": True})
+    make_interpreter(common.venv_python(), b"interpreter")
     return SimpleNamespace(root=root, venv=venv)
 
 
 def _own(env) -> None:
     """v0.9.0 P02-B-R2: give the fake copy its own managed Python and record its ``.venv`` as the environment it made
     (only the record makes it this copy's; ``ownership_support``)."""
-    python = bootstrap.APP_PYTHON
+    python = common.APP_PYTHON
     python.parent.mkdir(parents=True, exist_ok=True)
     python.write_bytes(b"this copy's own managed Python")
-    make_interpreter(bootstrap.venv_python(), b"interpreter")
+    make_interpreter(common.venv_python(), b"interpreter")
     record_environment()
 
 
@@ -120,21 +122,21 @@ def test_a_copy_running_on_the_originals_python_is_refused_never_run_or_replaced
     set aside or deleted, and the advice is a fresh installation (MOVED_INSTALLATION_DETAIL)."""
     _own(env)
     make_venv(env.venv, home=_managed_home(tmp_path / "ACT A1"), uv=True)
-    record = json.loads(bootstrap.OWNERSHIP_FILE.read_text(encoding="utf-8"))
+    record = json.loads(ownership.OWNERSHIP_FILE.read_text(encoding="utf-8"))
     record["root"] = str(tmp_path / "ACT A1")  # what robocopy brings along: the original's record
-    bootstrap.OWNERSHIP_FILE.write_text(json.dumps(record), encoding="utf-8")
+    ownership.OWNERSHIP_FILE.write_text(json.dumps(record), encoding="utf-8")
     ran = []
-    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: ran.append(py))
+    monkeypatch.setattr(base_env, "probe_venv", lambda py: ran.append(py))
     before = _tree(env.root)
-    health = bootstrap.assess_venv_health()
+    health = base_env.assess_venv_health()
     assert (health.state, health.reason, health.detail) == (
-        bootstrap.VENV_REPAIRABLE, bootstrap.UNOWNED_ENVIRONMENT, bootstrap.MOVED_INSTALLATION_DETAIL)
+        base_env.VENV_REPAIRABLE, base_env.UNOWNED_ENVIRONMENT, ownership.MOVED_INSTALLATION_DETAIL)
     assert not health.executes and not health.can_launch
-    assert bootstrap._venv_check() == bootstrap.EXIT_VENV_REPAIR_REQUIRED, "the launcher hands it to the repair..."
-    assert bootstrap.replacement_refusal() == bootstrap.MOVED_INSTALLATION_DETAIL, "...which refuses to replace it"
-    assert bootstrap.FRESH_INSTALL_ADVICE in bootstrap.MOVED_INSTALLATION_DETAIL
-    assert bootstrap.in_place_sync_problem()
-    assert bootstrap.execution_problem() and not bootstrap.venv_is_valid()
+    assert launch._venv_check() == common.EXIT_VENV_REPAIR_REQUIRED, "the launcher hands it to the repair..."
+    assert ownership.replacement_refusal() == ownership.MOVED_INSTALLATION_DETAIL, "...which refuses to replace it"
+    assert ownership.FRESH_INSTALL_ADVICE in ownership.MOVED_INSTALLATION_DETAIL
+    assert base_env.in_place_sync_problem()
+    assert ownership.execution_problem() and not base_env.venv_is_valid()
     assert ran == [], "its interpreter is never run to find out whether to trust it"
     assert _tree(env.root) == before
 
@@ -142,8 +144,8 @@ def test_a_copy_running_on_the_originals_python_is_refused_never_run_or_replaced
 def test_a_copy_on_its_own_python_launches(env):
     make_uv_venv(env.venv, env.root)
     _own(env)
-    assert bootstrap.assess_venv_health().state == bootstrap.VENV_HEALTHY
-    assert bootstrap._venv_check() == 0
+    assert base_env.assess_venv_health().state == base_env.VENV_HEALTHY
+    assert launch._venv_check() == 0
 
 
 def test_an_environment_from_an_earlier_version_is_neither_run_nor_replaced(env):
@@ -155,12 +157,12 @@ def test_an_environment_from_an_earlier_version_is_neither_run_nor_replaced(env)
     (historical / "python.exe").write_bytes(b"an earlier version's interpreter")
     make_venv(env.venv, home=historical)
     before = sorted((p.relative_to(env.root), p.read_bytes() if p.is_file() else None) for p in env.root.rglob("*"))
-    health = bootstrap.assess_venv_health()
-    assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, bootstrap.UNOWNED_ENVIRONMENT)
+    health = base_env.assess_venv_health()
+    assert (health.state, health.reason) == (base_env.VENV_REPAIRABLE, base_env.UNOWNED_ENVIRONMENT)
     assert not health.executes and not health.can_launch  # v0.9.0 P02-B: judged before its interpreter is ever run
-    assert bootstrap._venv_check() == bootstrap.EXIT_VENV_REPAIR_REQUIRED
-    assert bootstrap.in_place_sync_problem() == "this copy of the app's record does not show that it made it"
-    assert bootstrap.replacement_refusal() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
+    assert launch._venv_check() == common.EXIT_VENV_REPAIR_REQUIRED
+    assert base_env.in_place_sync_problem() == "this copy of the app's record does not show that it made it"
+    assert ownership.replacement_refusal() == ownership.UNRECORDED_ENVIRONMENT_DETAIL
     after = sorted((p.relative_to(env.root), p.read_bytes() if p.is_file() else None) for p in env.root.rglob("*"))
     assert after == before
 
@@ -171,38 +173,38 @@ def test_a_uv_environment_on_another_interpreter_is_refused_never_run_or_synced(
     trusted, run, synced where it stands or replaced (v0.9.0 P02-B-R2: unrecorded). One this copy did record whose
     ``home`` was changed afterwards is still its own, but its interpreter is never run (``interpreter-ineligible``)."""
     ran = []
-    monkeypatch.setattr(bootstrap, "probe_venv", lambda py: ran.append(py))
+    monkeypatch.setattr(base_env, "probe_venv", lambda py: ran.append(py))
     homes = (env.root / "env" / "python" / "cpython-3.12-windows-x86_64-none",  # v0.9.0 P03-B: env/python
              env.root / "env" / "python" / "cpython-3.12.14-windows-x86_64-none",
              # and the managed install's earlier place, which this version never uses
              env.root / "files" / "runtime-data" / "uv" / "python" / "cpython-3.12.15-windows-x86_64-none")
     for home in homes:
         make_venv(env.venv, home=home, uv=True)
-        health = bootstrap.assess_venv_health()
+        health = base_env.assess_venv_health()
         assert (health.state, health.reason, health.detail) == (
-            bootstrap.VENV_REPAIRABLE, bootstrap.UNOWNED_ENVIRONMENT, bootstrap.UNRECORDED_ENVIRONMENT_DETAIL), home
+            base_env.VENV_REPAIRABLE, base_env.UNOWNED_ENVIRONMENT, ownership.UNRECORDED_ENVIRONMENT_DETAIL), home
         assert not health.executes
-        assert bootstrap.in_place_sync_problem()
-        assert bootstrap.replacement_refusal() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
+        assert base_env.in_place_sync_problem()
+        assert ownership.replacement_refusal() == ownership.UNRECORDED_ENVIRONMENT_DETAIL
     _own(env)
     for home in homes:
         make_venv(env.venv, home=home, uv=True)
-        health = bootstrap.assess_venv_health()
-        assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, "interpreter-ineligible"), home
+        health = base_env.assess_venv_health()
+        assert (health.state, health.reason) == (base_env.VENV_REPAIRABLE, "interpreter-ineligible"), home
         assert not health.executes and not health.can_launch
-        assert bootstrap.in_place_sync_problem() and bootstrap.execution_problem()
+        assert base_env.in_place_sync_problem() and ownership.execution_problem()
     assert ran == []
     make_uv_venv(env.venv, env.root)
-    assert bootstrap.in_place_sync_problem() == ""
-    bootstrap.APP_PYTHON.unlink()
-    assert bootstrap.in_place_sync_problem() == "this copy's own Python is missing or reached through a link"
+    assert base_env.in_place_sync_problem() == ""
+    common.APP_PYTHON.unlink()
+    assert base_env.in_place_sync_problem() == "this copy's own Python is missing or reached through a link"
 
 
-@pytest.mark.skipif(not bootstrap.IS_WINDOWS, reason="the app's own base Python is the Windows layout")
+@pytest.mark.skipif(not common.IS_WINDOWS, reason="the app's own base Python is the Windows layout")
 def test_the_rebuild_happens_on_this_copys_own_python_first():
     """bootstrap.find_suitable_python tries the app's own Python before anything on the computer."""
-    assert bootstrap.APP_PYTHON == bootstrap.uv_runner.managed_python(bootstrap.REPO_ROOT)
-    assert not hasattr(bootstrap, "_candidate_interpreters"), "nothing on the computer is ever a candidate"
+    assert common.APP_PYTHON == uv_runner.managed_python(common.REPO_ROOT)
+    assert not source_probe.bootstrap_defines("_candidate_interpreters"), "nothing on the computer is ever a candidate"
 
 
 def test_the_recorded_ffmpeg_of_another_copy_is_never_this_copys_pin(monkeypatch, tmp_path):
@@ -309,37 +311,37 @@ def test_findings_are_bounded(tmp_path):
 
 
 def test_a_damaged_environment_is_repaired_by_the_launcher(env, healthy_numpy, monkeypatch):
-    monkeypatch.setattr(bootstrap, "VENV_DIR", healthy_numpy)
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", healthy_numpy.parent)
-    monkeypatch.setattr(bootstrap, "APP_PYTHON", bootstrap.uv_runner.managed_python(healthy_numpy.parent))
-    monkeypatch.setattr(bootstrap, "APP_PYTHON_ROOT", healthy_numpy.parent)
+    monkeypatch.setattr(common, "VENV_DIR", healthy_numpy)
+    monkeypatch.setattr(common, "REPO_ROOT", healthy_numpy.parent)
+    monkeypatch.setattr(common, "APP_PYTHON", uv_runner.managed_python(healthy_numpy.parent))
+    monkeypatch.setattr(common, "APP_PYTHON_ROOT", healthy_numpy.parent)
     make_uv_venv(healthy_numpy, healthy_numpy.parent)
     _own(env)
-    assert bootstrap.assess_venv_health().state == bootstrap.VENV_HEALTHY
+    assert base_env.assess_venv_health().state == base_env.VENV_HEALTHY
     (healthy_numpy / "Lib" / "site-packages" / "numpy" / "__init__.py").unlink()
-    health = bootstrap.assess_venv_health()
-    assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, "damaged-packages")
+    health = base_env.assess_venv_health()
+    assert (health.state, health.reason) == (base_env.VENV_REPAIRABLE, "damaged-packages")
     assert "numpy/__init__.py is missing" in health.detail and "files already kept in this folder" in health.detail
-    assert bootstrap._venv_check() == bootstrap.EXIT_VENV_REPAIR_REQUIRED
+    assert launch._venv_check() == common.EXIT_VENV_REPAIR_REQUIRED
 
 
 def test_a_locked_package_that_vanished_is_damage_once_the_environment_was_reconciled(env, monkeypatch):
     site_of(make_uv_venv(env.venv, env.root))
     _own(env)
-    monkeypatch.setattr(bootstrap, "_locked_distributions", lambda version: ("numpy",))
-    health = bootstrap.assess_venv_health()
-    assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, "damaged-packages")
+    monkeypatch.setattr(base_env, "_locked_distributions", lambda version: ("numpy",))
+    health = base_env.assess_venv_health()
+    assert (health.state, health.reason) == (base_env.VENV_REPAIRABLE, "damaged-packages")
     assert "numpy is not installed" in health.detail
 
 
 def test_the_receipt_names_required_packages_only_while_it_is_current(env, monkeypatch):
     """v0.8.2 Phase 4: what must be installed is what the receipt's sync installed -- and only while the receipt
     matches this lock, interpreter and profile (otherwise the launch syncs first)."""
-    monkeypatch.setattr(bootstrap, "read_receipt", lambda: {"distributions": ["tqdm==4.67.3", "numpy==2.4.4"]})
-    monkeypatch.setattr(bootstrap, "requirements_are_current", lambda: False)
-    assert bootstrap._locked_distributions((3, 12)) == (), "not yet reconciled: the drift path installs them"
-    monkeypatch.setattr(bootstrap, "requirements_are_current", lambda: True)
-    assert bootstrap._locked_distributions((3, 12)) == ("tqdm", "numpy")
+    monkeypatch.setattr(base_env, "read_receipt", lambda: {"distributions": ["tqdm==4.67.3", "numpy==2.4.4"]})
+    monkeypatch.setattr(base_env, "requirements_are_current", lambda: False)
+    assert base_env._locked_distributions((3, 12)) == (), "not yet reconciled: the drift path installs them"
+    monkeypatch.setattr(base_env, "requirements_are_current", lambda: True)
+    assert base_env._locked_distributions((3, 12)) == ("tqdm", "numpy")
 
 
 # --------------------------------------------------------------------------- #
@@ -349,9 +351,9 @@ def test_a_requested_repair_makes_the_next_launch_rebuild(env):
     make_uv_venv(env.venv, env.root)
     _own(env)
     assert venv_integrity.request_repair(env.venv, "test")
-    health = bootstrap.assess_venv_health()
-    assert (health.state, health.reason) == (bootstrap.VENV_REPAIRABLE, "repair-requested")
-    assert bootstrap._venv_check() == bootstrap.EXIT_VENV_REPAIR_REQUIRED
+    health = base_env.assess_venv_health()
+    assert (health.state, health.reason) == (base_env.VENV_REPAIRABLE, "repair-requested")
+    assert launch._venv_check() == common.EXIT_VENV_REPAIR_REQUIRED
 
 
 def test_the_request_lives_in_the_environment_it_condemns(tmp_path):
@@ -366,14 +368,14 @@ def test_the_request_lives_in_the_environment_it_condemns(tmp_path):
 def test_a_failed_repair_of_a_still_running_environment_opens_the_app_with_a_notice(monkeypatch):
     """Before: any failed repair ended in a dialog and no app at all. An environment that still runs opens with
     limits, says why, and the repair is tried again next start (the request or the damage is still there)."""
-    monkeypatch.setattr(bootstrap, "repair_venv", lambda log, headless=False: (False, "The files were refused."))
-    monkeypatch.setattr(bootstrap, "assess_venv_health", lambda **kw: bootstrap.VenvHealth(
-        bootstrap.VENV_REPAIRABLE, "damaged-packages", "x", version=(3, 12), ssl=True, tk=True, executes=True))
+    monkeypatch.setattr(repair, "repair_venv", lambda log, headless=False: (False, "The files were refused."))
+    monkeypatch.setattr(base_env, "assess_venv_health", lambda **kw: base_env.VenvHealth(
+        base_env.VENV_REPAIRABLE, "damaged-packages", "x", version=(3, 12), ssl=True, tk=True, executes=True))
     seen = {}
-    monkeypatch.setattr(bootstrap, "_launch_with_kokoro_healthcheck",
+    monkeypatch.setattr(launch, "_launch_with_kokoro_healthcheck",
                         lambda **kw: seen.update(kw) or 0)
-    monkeypatch.setattr(bootstrap, "show_warning_dialog", lambda *a: seen.setdefault("dialog", a))
-    assert bootstrap._repair_and_launch(headless=False) == 0
+    monkeypatch.setattr(dialogs, "show_warning_dialog", lambda *a: seen.setdefault("dialog", a))
+    assert launch._repair_and_launch(headless=False) == 0
     assert seen["allow_repair_handoff"] is False and "dialog" not in seen
     assert "could not be repaired: The files were refused." in seen["notices"][0]
 
@@ -387,13 +389,13 @@ def test_a_refused_repair_advises_waiting_and_only_a_failed_install_advises_the_
     """v0.8.2 Phase 6 (flagged in the Windows rehearsal, corrected in the macOS acceptance): a repair refused because
     another install, repair or voice of this copy holds the environment is retried once that has finished; only a
     package that could not be installed may need a download (which still asks first)."""
-    monkeypatch.setattr(bootstrap, "repair_venv", lambda log, headless=False: (False, message))
-    monkeypatch.setattr(bootstrap, "assess_venv_health", lambda **kw: bootstrap.VenvHealth(
-        bootstrap.VENV_REPAIRABLE, "damaged-packages", "x", version=(3, 12), ssl=True, tk=True, executes=True))
+    monkeypatch.setattr(repair, "repair_venv", lambda log, headless=False: (False, message))
+    monkeypatch.setattr(base_env, "assess_venv_health", lambda **kw: base_env.VenvHealth(
+        base_env.VENV_REPAIRABLE, "damaged-packages", "x", version=(3, 12), ssl=True, tk=True, executes=True))
     seen = {}
-    monkeypatch.setattr(bootstrap, "_launch_with_kokoro_healthcheck", lambda **kw: seen.update(kw) or 0)
-    monkeypatch.setattr(bootstrap, "show_warning_dialog", lambda *a: seen.setdefault("dialog", a))
-    assert bootstrap._repair_and_launch(headless=False) == 0
+    monkeypatch.setattr(launch, "_launch_with_kokoro_healthcheck", lambda **kw: seen.update(kw) or 0)
+    monkeypatch.setattr(dialogs, "show_warning_dialog", lambda *a: seen.setdefault("dialog", a))
+    assert launch._repair_and_launch(headless=False) == 0
     notice = seen["notices"][0]
     assert message in notice
     assert ("connect to the internet" in notice) is internet
@@ -401,13 +403,13 @@ def test_a_refused_repair_advises_waiting_and_only_a_failed_install_advises_the_
 
 
 def test_a_failed_repair_of_an_environment_that_cannot_run_still_says_so(monkeypatch):
-    monkeypatch.setattr(bootstrap, "repair_venv", lambda log, headless=False: (False, "No Python."))
-    monkeypatch.setattr(bootstrap, "assess_venv_health", lambda **kw: bootstrap.VenvHealth(
-        bootstrap.VENV_REPAIRABLE, "interpreter-dead", "x"))
+    monkeypatch.setattr(repair, "repair_venv", lambda log, headless=False: (False, "No Python."))
+    monkeypatch.setattr(base_env, "assess_venv_health", lambda **kw: base_env.VenvHealth(
+        base_env.VENV_REPAIRABLE, "interpreter-dead", "x"))
     shown = []
-    monkeypatch.setattr(bootstrap, "show_warning_dialog", lambda *a: shown.append(a))
-    monkeypatch.setattr(bootstrap, "_launch_with_kokoro_healthcheck", lambda **kw: pytest.fail("must not launch"))
-    assert bootstrap._repair_and_launch(headless=False) == 1 and shown
+    monkeypatch.setattr(dialogs, "show_warning_dialog", lambda *a: shown.append(a))
+    monkeypatch.setattr(launch, "_launch_with_kokoro_healthcheck", lambda **kw: pytest.fail("must not launch"))
+    assert launch._repair_and_launch(headless=False) == 1 and shown
 
 
 def test_kokoro_never_tells_a_user_to_pip_install(monkeypatch):

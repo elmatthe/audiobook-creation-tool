@@ -10,7 +10,7 @@ The rules it encodes:
 
 * **Anything under ``engines/`` is held.** A folder, a file or a link: only an earlier version ever put anything there,
   so nothing here guesses what it is. A folder that cannot be read counts as holding something. The bootstrap never
-  replaces, restores over or deletes an environment that holds something there (``act.runtime.bootstrap.bootstrap``), and Clear
+  replaces, restores over or deletes an environment that holds something there (``act.runtime.bootstrap.repair``), and Clear
   Downloaded Data never removes one (``act.runtime.maintenance.maintenance``).
 * **An environment is identified, never assumed** (:func:`assess_child`). It must be at its own final path, reached
   through no link, not see the system's packages, not be built from another environment's interpreter, still be where

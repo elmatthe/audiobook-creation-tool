@@ -192,7 +192,6 @@ MOVED_NODE_PATHS = {
     "act/runtime/assets/espeak_data.py": "shared/espeak_data.py",
     "act/runtime/assets/nltk_store.py": "shared/nltk_store.py",
     "act/runtime/assets/spacy_store.py": "shared/spacy_store.py",
-    "act/runtime/bootstrap/bootstrap.py": "shared/bootstrap.py",
     "act/runtime/engine_policy.py": "shared/engine_policy.py",
     "act/runtime/engines.py": "tts/engines/registry.py",
     "act/runtime/env/engine_env.py": "shared/engine_env.py",
@@ -238,6 +237,47 @@ MOVED_NODE_PATHS = {
 
 def pre_move_id(relative: str) -> str:
     return MOVED_NODE_PATHS.get(relative, relative)
+
+
+#: v0.9.0 P05-B: the modules the former single ``act/runtime/bootstrap/bootstrap.py`` was split into (relative to
+#: ``src``), in their dependency order. A guard that read that one file reads these.
+BOOTSTRAP_MODULES = tuple(f"act/runtime/bootstrap/{name}.py" for name in (
+    "common", "ownership", "processes", "dialogs", "base_env", "optional_engines", "ffmpeg_repair", "repair", "launch",
+    "first_run", "cli"))
+MOVED_NODE_PATHS.update({relative: "shared/bootstrap.py" for relative in BOOTSTRAP_MODULES})
+
+
+def node_id(relative: str) -> str:
+    """A test id for one source file: its pre-move id (:func:`pre_move_id`), except a bootstrap module, which is named by
+    its own path (P05-B made one file several; one pre-move id cannot name each of them, so pytest would number them)."""
+    return relative if relative in BOOTSTRAP_MODULES else pre_move_id(relative)
+
+
+def bootstrap_source() -> str:
+    """The whole bootstrap's source text: every module of :data:`BOOTSTRAP_MODULES`, in order."""
+    return "\n".join((UNIVERSAL / relative).read_text(encoding="utf-8") for relative in BOOTSTRAP_MODULES)
+
+
+def bootstrap_module_of(name: str) -> str:
+    """The module of :data:`BOOTSTRAP_MODULES` that defines top-level function or class *name* (exactly one does)."""
+    found = [relative for relative in BOOTSTRAP_MODULES
+             if any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == name
+                    for node in module(relative).body)]
+    if len(found) != 1:
+        raise AssertionError(f"the bootstrap defines {name!r} in {found or 'no module'}")
+    return found[0]
+
+
+def bootstrap_modules() -> list:
+    """The bootstrap's modules, imported."""
+    import importlib
+
+    return [importlib.import_module(relative[:-3].replace("/", ".")) for relative in BOOTSTRAP_MODULES]
+
+
+def bootstrap_defines(name: str) -> bool:
+    """Whether any bootstrap module has an attribute *name* (a retired name must be in none of them)."""
+    return any(hasattr(module, name) for module in bootstrap_modules())
 
 
 # --------------------------------------------------------------------------- #
@@ -437,15 +477,19 @@ def code_strings(fn) -> set[str]:
     return string_constants(fn) - docstrings
 
 
-def reaches(relative: str, entry: str, target: str) -> bool:
+def reaches(relative: "str | tuple[str, ...]", entry: str, target: str) -> bool:
     """Whether ``target`` is reachable from ``entry`` in the module's call graph.
 
     A conservative name-based walk: it follows calls to functions defined in the
     same module and matches attribute calls by their final segment, which is what
     lets ``ffmpeg_portable.acquire`` be named as ``acquire``. Conservative in the
     direction that matters — it will not miss an edge that exists.
+
+    *relative* may also be a group of modules read as one call graph (v0.9.0 P05-B: :data:`BOOTSTRAP_MODULES`, the
+    bootstrap, whose modules call each other as ``module.name``).
     """
-    table = functions(relative)
+    table = functions(relative) if isinstance(relative, str) else {
+        name: node for one in relative for name, node in functions(one).items()}
     seen: set[str] = set()
 
     def walk(name: str) -> bool:

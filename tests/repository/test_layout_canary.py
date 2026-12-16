@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 import gate_locator
+import source_probe  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SCRIPTS = REPO_ROOT / "scripts"
@@ -54,7 +55,7 @@ def git_lines(*args: str) -> list[str]:
 # One repository root, however each module derives it
 # --------------------------------------------------------------------------- #
 def derived_roots() -> dict[str, Path]:
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import common
     from act.runtime.maintenance import cleanup_state, cleanup_worker
     from act.media.ffmpeg import health as ffmpeg_health, portable as ffmpeg_portable
     from act.core import paths
@@ -64,7 +65,7 @@ def derived_roots() -> dict[str, Path]:
 
     verify = gate_locator.load_gate("act_verify_canary")
     return {
-        "act.core.paths": paths.REPO_ROOT, "act.runtime.bootstrap.bootstrap": bootstrap.REPO_ROOT,
+        "act.core.paths": paths.REPO_ROOT, "act.runtime.bootstrap.common": common.REPO_ROOT,
         "act.media.ffmpeg.health": ffmpeg_health.REPO_ROOT, "act.media.ffmpeg.portable": ffmpeg_portable.REPO_ROOT,
         "files/dev-tools/release.py": release.REPO_ROOT, "act.runtime.maintenance.cleanup_state": cleanup_state.default_repo_root(),
         "act.runtime.maintenance.cleanup_worker": cleanup_worker.repository_root(), "act.runtime.support": runtime_support.repo_root(),
@@ -96,11 +97,11 @@ def test_the_repository_root_agrees_with_git():
 def test_scripts_is_the_import_root_and_the_packages_import_under_their_plain_names():
     """The former scripts root is now a developer tree; application imports resolve underneath src."""
     from act.core import paths
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import common
     import release  # files/dev-tools/release.py since v0.9.0 P04-E (scripts/shared/ before)
 
     verify = gate_locator.load_gate("act_verify_canary")
-    assert paths.SOURCE_ROOT == bootstrap.SOURCE_ROOT == verify.IMPORT_ROOT == REPO_ROOT / "src"
+    assert paths.SOURCE_ROOT == common.SOURCE_ROOT == verify.IMPORT_ROOT == REPO_ROOT / "src"
     assert release.DEV_TOOLS_DIR == REPO_ROOT / "files" / "dev-tools" and release.SOURCE_ROOT == paths.SOURCE_ROOT
     for package in ("app", "core", "features", "media", "resources", "runtime", "ui"):
         module = importlib.import_module(f"act.{package}")
@@ -221,11 +222,11 @@ def snapshot(root: Path) -> dict[str, tuple[int, int]]:
 def test_the_leftover_folder_notice_is_gone_and_a_launch_neither_reports_nor_touches_the_folder(monkeypatch, tmp_path):
     """v0.9.0 is installed in a fresh folder: nothing looks for a pre-v0.6.7 ``scripts/Universal`` any more. A launch
     with one present hands no notice to the window, writes nothing about it, and never deletes, moves or changes it."""
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import common, ownership, ffmpeg_repair, launch
 
     for retired in ("stale_layout_warning", "stale_layout_notice", "_scan_stale_layout", "STALE_LAYOUT_SCAN_LIMIT",
                     "STARTUP_NOTICE_ENV"):
-        assert not hasattr(bootstrap, retired), retired
+        assert not source_probe.bootstrap_defines(retired), retired
     old = tmp_path / "repo" / "scripts" / "Universal"
     for relative, data in {"launcher.py": b"x = 1\n", "act/core/paths.py": b"y = 2\n", "data.json": b"{}"}.items():
         (old / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -245,18 +246,18 @@ def test_the_leftover_folder_notice_is_gone_and_a_launch_neither_reports_nor_tou
         def poll(self):
             return None
 
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path / "repo")
-    monkeypatch.setattr(bootstrap, "venv_python", lambda windowed=False: interpreter)
-    monkeypatch.setattr(bootstrap, "_launch_target", lambda: target)
-    monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
-    monkeypatch.setattr(bootstrap, "_LAUNCH_GRACE_SECONDS", 0)
-    monkeypatch.setattr(bootstrap, "_ffmpeg_in_bin", lambda: None)
+    monkeypatch.setattr(common, "REPO_ROOT", tmp_path / "repo")
+    monkeypatch.setattr(common, "venv_python", lambda windowed=False: interpreter)
+    monkeypatch.setattr(launch, "_launch_target", lambda: target)
+    monkeypatch.setattr(common, "LOGS_DIR", tmp_path / "logs")
+    monkeypatch.setattr(launch, "_LAUNCH_GRACE_SECONDS", 0)
+    monkeypatch.setattr(ffmpeg_repair, "_ffmpeg_in_bin", lambda: None)
     monkeypatch.delenv("ACT_STARTUP_NOTICE", raising=False)
-    monkeypatch.setattr(bootstrap.subprocess, "Popen", lambda argv, **kwargs: spawned.append((argv, kwargs)) or Running())
+    monkeypatch.setattr(subprocess, "Popen", lambda argv, **kwargs: spawned.append((argv, kwargs)) or Running())
     # v0.9.0 P02-B-R2: the window's process starts only on an environment this copy recorded; this test's subject is
     # the leftover folder, so its stand-in environment is treated as one (nothing is run: Popen is stood in for).
-    monkeypatch.setattr(bootstrap, "execution_problem", lambda: "")
-    assert bootstrap.launch_gui(Log()) is True
+    monkeypatch.setattr(ownership, "execution_problem", lambda: "")
+    assert launch.launch_gui(Log()) is True
     assert "ACT_STARTUP_NOTICE" not in spawned[0][1]["env"]
     assert not any("Universal" in line for line in lines)
     assert snapshot(tmp_path / "repo") == before, "the leftover folder was touched"

@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, optional_engines
 from act.runtime.env import kokoro_env
 
 from engine_test_support import record_engine
@@ -46,12 +46,12 @@ BLOCKED = ("DLL load failed while importing _epoch: An Application Control polic
 def venv(monkeypatch, tmp_path):
     folder = tmp_path / "venv"
     folder.mkdir()
-    monkeypatch.setattr(bootstrap, "VENV_DIR", folder)
+    monkeypatch.setattr(common, "VENV_DIR", folder)
     # v0.8.2 Phase 5C: the proof record lives in the Kokoro environment of this temporary copy.
     copy = tmp_path / "copy"
     kokoro_env.env_dir(copy).mkdir(parents=True)
     record_engine(copy, kokoro_env.KEY)  # v0.9.0 P02-C: the proof is only ever written into this copy's own engine
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", copy)
+    monkeypatch.setattr(common, "REPO_ROOT", copy)
     return folder
 
 
@@ -82,7 +82,7 @@ class Child:
         script = argv[-1]
         if "-m" in argv and "pip" in argv:
             return subprocess.CompletedProcess(argv, 0, "Requirement already satisfied", "")
-        if script == bootstrap._KOKORO_PROOF:
+        if script == optional_engines._KOKORO_PROOF:
             if self.proof == "timeout":
                 raise subprocess.TimeoutExpired(argv, kwargs.get("timeout"))
             if self.proof == "oserror":
@@ -98,7 +98,7 @@ class Child:
 
     def count(self, kind: str) -> int:
         if kind == "proof":
-            return sum(1 for a in self.calls if a[-1] == bootstrap._KOKORO_PROOF)
+            return sum(1 for a in self.calls if a[-1] == optional_engines._KOKORO_PROOF)
         if kind == "pip":
             return sum(1 for a in self.calls if "pip" in a)
         return sum(1 for a in self.calls if "find_spec" in a[-1])
@@ -112,24 +112,24 @@ PY = Path("venv-python")
 # --------------------------------------------------------------------------- #
 def test_a_blocked_srsly_import_is_not_health(venv, monkeypatch):
     child = Child(monkeypatch, proof=BLOCKED)
-    ok, reason = bootstrap.kokoro_is_healthy(PY)
+    ok, reason = optional_engines.kokoro_is_healthy(PY)
     assert ok is False
     assert "Application Control" in reason and "_epoch" in reason, "the native detail must survive for the log"
-    assert bootstrap.current_kokoro_proof()["ok"] is False
+    assert optional_engines.current_kokoro_proof()["ok"] is False
     assert child.count("proof") == 1
 
 
 def test_a_healthy_proof_is_recorded_so_the_next_launch_only_checks_presence(venv, monkeypatch):
     child = Child(monkeypatch)
-    assert bootstrap.kokoro_is_healthy(PY) == (True, "ok")
-    assert bootstrap.kokoro_is_healthy(PY) == (True, "ok")
+    assert optional_engines.kokoro_is_healthy(PY) == (True, "ok")
+    assert optional_engines.kokoro_is_healthy(PY) == (True, "ok")
     assert child.count("proof") == 1
     assert child.count("presence") == 2
 
 
 def test_absence_is_decided_by_presence_alone(venv, monkeypatch):
     child = Child(monkeypatch, present=False)
-    ok, reason = bootstrap.kokoro_is_healthy(PY)
+    ok, reason = optional_engines.kokoro_is_healthy(PY)
     assert (ok, reason) == (False, "MISSING:kokoro")
     assert child.count("proof") == 0
 
@@ -137,54 +137,54 @@ def test_absence_is_decided_by_presence_alone(venv, monkeypatch):
 @pytest.mark.parametrize("change", ["requirements", "interpreter", "age"])
 def test_a_recorded_proof_stops_applying_when_anything_it_vouched_for_changes(venv, monkeypatch, change):
     child = Child(monkeypatch)
-    bootstrap.kokoro_is_healthy(PY)
+    optional_engines.kokoro_is_healthy(PY)
     if change == "requirements":
-        monkeypatch.setattr(bootstrap, "_kokoro_pins", lambda: "a different Kokoro lock")
+        monkeypatch.setattr(optional_engines, "_kokoro_pins", lambda: "a different Kokoro lock")
     elif change == "interpreter":
-        monkeypatch.setattr(bootstrap, "_kokoro_interpreter_identity", lambda: ["another python", 1, 2])
+        monkeypatch.setattr(optional_engines, "_kokoro_interpreter_identity", lambda: ["another python", 1, 2])
     else:
-        record = json.loads(bootstrap.kokoro_proof_path().read_text(encoding="utf-8"))
-        record["proved_at"] = time.time() - bootstrap.KOKORO_PROOF_MAX_AGE_S - 60
-        bootstrap.kokoro_proof_path().write_text(json.dumps(record), encoding="utf-8")
-    bootstrap.kokoro_is_healthy(PY)
+        record = json.loads(optional_engines.kokoro_proof_path().read_text(encoding="utf-8"))
+        record["proved_at"] = time.time() - optional_engines.KOKORO_PROOF_MAX_AGE_S - 60
+        optional_engines.kokoro_proof_path().write_text(json.dumps(record), encoding="utf-8")
+    optional_engines.kokoro_is_healthy(PY)
     assert child.count("proof") == 2
 
 
 def test_a_failed_proof_is_trusted_for_a_day_only(venv, monkeypatch):
     Child(monkeypatch, proof=BLOCKED)
-    bootstrap.kokoro_is_healthy(PY)
-    record = json.loads(bootstrap.kokoro_proof_path().read_text(encoding="utf-8"))
-    record["proved_at"] = time.time() - bootstrap.KOKORO_FAILED_PROOF_MAX_AGE_S - 60
-    bootstrap.kokoro_proof_path().write_text(json.dumps(record), encoding="utf-8")
-    assert bootstrap.current_kokoro_proof() is None
+    optional_engines.kokoro_is_healthy(PY)
+    record = json.loads(optional_engines.kokoro_proof_path().read_text(encoding="utf-8"))
+    record["proved_at"] = time.time() - optional_engines.KOKORO_FAILED_PROOF_MAX_AGE_S - 60
+    optional_engines.kokoro_proof_path().write_text(json.dumps(record), encoding="utf-8")
+    assert optional_engines.current_kokoro_proof() is None
 
 
 @pytest.mark.parametrize("proof", ["timeout", "oserror"])
 def test_a_proof_that_cannot_finish_is_unverified_not_healthy_and_not_broken(venv, monkeypatch, proof):
     """CLR-001: "not proven broken" is not "proven healthy". Three states, and the middle one is ``None``."""
     Child(monkeypatch, proof=proof)
-    ok, reason = bootstrap.kokoro_is_healthy(PY)
+    ok, reason = optional_engines.kokoro_is_healthy(PY)
     assert ok is None, "an unfinished proof is neither health nor a finding"
     assert "could not be verified" in reason
-    assert not bootstrap.kokoro_proof_path().exists(), "nothing proved, so nothing recorded (no success cache)"
+    assert not optional_engines.kokoro_proof_path().exists(), "nothing proved, so nothing recorded (no success cache)"
 
 
 def test_a_later_completed_proof_clears_the_unverified_state(venv, monkeypatch):
     child = Child(monkeypatch, proof="timeout")
-    assert bootstrap.kokoro_is_healthy(PY)[0] is None
+    assert optional_engines.kokoro_is_healthy(PY)[0] is None
     child.proof = "ok"
-    assert bootstrap.kokoro_is_healthy(PY) == (True, "ok")
-    assert bootstrap.current_kokoro_proof()["ok"] is True
+    assert optional_engines.kokoro_is_healthy(PY) == (True, "ok")
+    assert optional_engines.current_kokoro_proof()["ok"] is True
     child.proof = "timeout"
-    assert bootstrap.kokoro_is_healthy(PY) == (True, "ok"), "the recorded success keeps the cheap launch path"
+    assert optional_engines.kokoro_is_healthy(PY) == (True, "ok"), "the recorded success keeps the cheap launch path"
     assert child.count("proof") == 2
 
 
 def test_a_later_completed_proof_can_also_find_the_install_broken(venv, monkeypatch):
     child = Child(monkeypatch, proof="timeout")
-    assert bootstrap.kokoro_is_healthy(PY)[0] is None
+    assert optional_engines.kokoro_is_healthy(PY)[0] is None
     child.proof = BLOCKED
-    ok, reason = bootstrap.kokoro_is_healthy(PY)
+    ok, reason = optional_engines.kokoro_is_healthy(PY)
     assert ok is False and "_epoch" in reason
 
 
@@ -192,7 +192,7 @@ def test_a_later_completed_proof_can_also_find_the_install_broken(venv, monkeypa
 # Truthful messages
 # --------------------------------------------------------------------------- #
 def test_a_blocked_file_is_explained_as_application_control_not_python_version():
-    message = bootstrap.kokoro_failure_message("import: ImportError: " + BLOCKED)
+    message = optional_engines.kokoro_failure_message("import: ImportError: " + BLOCKED)
     assert "Application Control" in message
     assert "3.13" not in message
     assert "reinstall" in message.lower()
@@ -205,7 +205,7 @@ def test_a_blocked_file_is_explained_as_application_control_not_python_version()
     ("pipeline: RuntimeError: espeak exploded", "failed to start"),
 ])
 def test_each_failure_class_gets_its_own_plain_reason(detail, expected):
-    message = bootstrap.kokoro_failure_message(detail)
+    message = optional_engines.kokoro_failure_message(detail)
     assert expected in message
     assert "3.13" not in message
 
@@ -217,13 +217,13 @@ def test_every_repair_goes_through_the_one_package_installer(venv, monkeypatch):
     """v0.7.0: the repair installs what the lock names, never a hand-kept list. v0.8.2 Phase 5C: an offline build of
     the Kokoro engine's own environment, in this copy, reinstalling the Kokoro stack; a launch never downloads."""
     child = Child(monkeypatch)
-    assert bootstrap.ensure_kokoro_installed(PY, lambda line: None) is True
+    assert optional_engines.ensure_kokoro_installed(PY, lambda line: None) is True
     pip = [a for a in child.calls if "pip" in a]
-    assert pip == [["<kokoro_env.build>", "pip", *bootstrap.KOKORO_DISTS]]
-    assert child.builds == [{"root": bootstrap.REPO_ROOT, "downloads": False, "reinstall": bootstrap.KOKORO_DISTS}]
-    source = inspect.getsource(bootstrap.ensure_kokoro_installed)
+    assert pip == [["<kokoro_env.build>", "pip", *optional_engines.KOKORO_DISTS]]
+    assert child.builds == [{"root": common.REPO_ROOT, "downloads": False, "reinstall": optional_engines.KOKORO_DISTS}]
+    source = inspect.getsource(optional_engines.ensure_kokoro_installed)
     assert "KOKORO_PKGS" not in source and '"pip"' not in source, "a hand-kept list would bypass the srsly pin"
-    assert bootstrap.current_kokoro_proof()["ok"] is True
+    assert optional_engines.current_kokoro_proof()["ok"] is True
 
 
 def test_the_kokoro_project_carries_the_qualified_srsly_pin_and_the_kokoro_pins():
@@ -242,17 +242,17 @@ def test_the_kokoro_project_carries_the_qualified_srsly_pin_and_the_kokoro_pins(
     for pin in pins:
         name, version = pin.split("==")
         assert locked[name] == {version}, pin
-    assert set(bootstrap.KOKORO_DISTS) <= set(locked), "a targeted repair names only locked distributions"
-    base = {p["name"] for p in tomllib.loads(bootstrap.UV_LOCK_FILE.read_text(encoding="utf-8"))["package"]}
+    assert set(optional_engines.KOKORO_DISTS) <= set(locked), "a targeted repair names only locked distributions"
+    base = {p["name"] for p in tomllib.loads(common.UV_LOCK_FILE.read_text(encoding="utf-8"))["package"]}
     assert not {"kokoro", "misaki", "spacy", "en-core-web-sm", "srsly"} & base
 
 
 def test_a_repair_whose_proof_still_fails_is_recorded_and_not_rerun_today(venv, monkeypatch):
     child = Child(monkeypatch, proof=BLOCKED)
-    assert bootstrap.ensure_kokoro_installed(PY, lambda line: None) is False
-    assert bootstrap.current_kokoro_proof()["after_repair"] is True
-    assert bootstrap.kokoro_repair_is_worthwhile() is False
-    ok, reason = bootstrap.kokoro_is_healthy(PY)
+    assert optional_engines.ensure_kokoro_installed(PY, lambda line: None) is False
+    assert optional_engines.current_kokoro_proof()["after_repair"] is True
+    assert optional_engines.kokoro_repair_is_worthwhile() is False
+    ok, reason = optional_engines.kokoro_is_healthy(PY)
     assert ok is False and "_epoch" in reason
     assert child.count("proof") == 1, "the blocked file is not loaded again on the next launch"
 
@@ -262,30 +262,30 @@ def test_a_repair_whose_proof_cannot_finish_does_not_claim_success(venv, monkeyp
     """CLR-001: installed and present is not "proved working", and nothing is cached as either outcome."""
     child = Child(monkeypatch, proof=proof)
     lines: list[str] = []
-    assert bootstrap.ensure_kokoro_installed(PY, lines.append) is None
-    assert not bootstrap.kokoro_proof_path().exists(), "neither a success nor a failure was proved"
-    assert bootstrap.kokoro_repair_is_worthwhile() is True, "an inconclusive proof is not a failed repair"
+    assert optional_engines.ensure_kokoro_installed(PY, lines.append) is None
+    assert not optional_engines.kokoro_proof_path().exists(), "neither a success nor a failure was proved"
+    assert optional_engines.kokoro_repair_is_worthwhile() is True, "an inconclusive proof is not a failed repair"
     assert child.count("pip") == 1
     child.proof = "ok"
-    assert bootstrap.kokoro_is_healthy(PY) == (True, "ok"), "a later completed proof recovers to healthy"
+    assert optional_engines.kokoro_is_healthy(PY) == (True, "ok"), "a later completed proof recovers to healthy"
 
 
 def test_a_failure_found_at_launch_still_earns_one_repair(venv, monkeypatch):
     Child(monkeypatch, proof=BLOCKED)
-    bootstrap.kokoro_is_healthy(PY)
-    assert bootstrap.kokoro_repair_is_worthwhile() is True
+    optional_engines.kokoro_is_healthy(PY)
+    assert optional_engines.kokoro_repair_is_worthwhile() is True
 
 
 def test_missing_weights_are_reported_not_downloaded_and_not_a_failure(venv, monkeypatch):
     child = Child(monkeypatch, facts={"english_model": True, "weights": False})
     lines: list[str] = []
-    assert bootstrap.ensure_kokoro_installed(PY, lines.append) is True
+    assert optional_engines.ensure_kokoro_installed(PY, lines.append) is True
     assert any("not installed yet" in line for line in lines)
     assert child.count("pip") == 1
 
 
 def test_the_proof_is_offline_and_builds_no_model():
-    script = bootstrap._KOKORO_PROOF
+    script = optional_engines._KOKORO_PROOF
     assert "os.environ['HF_HUB_OFFLINE'] = '1'" in script
     assert "model=False" in script
     assert "spacy.util.is_package('en_core_web_sm')" in script, "never let misaki download spaCy's model"
@@ -308,7 +308,7 @@ def test_the_real_proof_reports_a_shadowed_blocked_srsly_as_broken(tmp_path, mon
     fake.mkdir(parents=True)
     (fake / "__init__.py").write_text(f"raise ImportError({BLOCKED!r})\n", encoding="utf-8")
     monkeypatch.setenv("PYTHONPATH", str(fake.parent))
-    proved, detail, _ = bootstrap.prove_kokoro_dependencies(_real_venv_python())
+    proved, detail, _ = optional_engines.prove_kokoro_dependencies(_real_venv_python())
     assert proved is False
     assert detail.startswith("import: ImportError") and "4551" in detail
 
@@ -320,7 +320,7 @@ def test_the_real_proof_passes_on_the_qualified_environment():
     py = _real_venv_python()
     if subprocess.run([str(py), "-I", "-B", "-c", "import kokoro"], capture_output=True).returncode != 0:
         pytest.skip("Kokoro is not installed in this checkout's Kokoro environment")
-    proved, detail, facts = bootstrap.prove_kokoro_dependencies(py)
+    proved, detail, facts = optional_engines.prove_kokoro_dependencies(py)
     assert (proved, detail) == (True, "ok")
     assert set(facts) == {"english_model", "weights"}
     # v0.8.2 Phase 6: the weights fact is the app's own verified store's answer (it once read the Hugging Face refs/
@@ -337,7 +337,7 @@ def test_the_real_proof_passes_on_the_qualified_environment():
 def test_a_pipeline_that_cannot_load_forgets_the_recorded_proof(tmp_path, monkeypatch):
     from act.features.tts.engines import kokoro as kokoro_synth
 
-    assert kokoro_synth.KOKORO_PROOF_NAME == bootstrap.KOKORO_PROOF_NAME
+    assert kokoro_synth.KOKORO_PROOF_NAME == optional_engines.KOKORO_PROOF_NAME
     record = tmp_path / kokoro_synth.KOKORO_PROOF_NAME
     record.write_text("{}", encoding="utf-8")
     monkeypatch.setattr(kokoro_synth.sys, "prefix", str(tmp_path))

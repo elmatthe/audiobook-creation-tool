@@ -850,7 +850,9 @@ def test_no_cleanup_coordinator_or_post_exit_behaviour_exists():
     request type it hands off — the exemption is paid for by the stricter
     behavioural check below, which requires the fail-closed handler.
     """
-    for relative in ("act/core/output_paths.py", "act/app/launcher.py", "act/runtime/bootstrap/bootstrap.py"):
+    import source_probe
+
+    for relative in ("act/core/output_paths.py", "act/app/launcher.py", *source_probe.BOOTSTRAP_MODULES):
         source = (REPO_ROOT / "src" / relative).read_text(encoding="utf-8")
         for phase_six_or_seven in ("cleanup_request", "CleanupRequest", "post_exit",
                                    "clear_downloaded_data", "maintenance"):

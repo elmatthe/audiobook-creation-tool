@@ -34,7 +34,9 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import messagebox, ttk  # noqa: E402  (run_with_gui imports this module's functions)
 
-from act.runtime.bootstrap import bootstrap  # noqa: E402
+from act.runtime.bootstrap import (  # noqa: E402
+    common, processes, base_env, optional_engines, ffmpeg_repair, repair, launch, first_run
+)
 from act.ui import setup_panel as optional_setup_panel  # noqa: E402
 from act.runtime.setup import protocol as proto  # noqa: E402
 from act.core import work_area  # noqa: E402
@@ -48,6 +50,7 @@ from test_setup_log_follow import (  # noqa: E402,F401  (fixtures are collected 
     setup_log,
     tk_root,
 )
+import source_probe  # noqa: E402
 
 SOURCE_ROOT = Path(__file__).resolve().parents[2] / "src"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -83,9 +86,9 @@ while True:
 @pytest.fixture(autouse=True)
 def no_leftover_stop():
     """The stop request is the setup process's own; each test starts and ends without one."""
-    bootstrap.clear_setup_stop()
+    processes.clear_setup_stop()
     yield
-    bootstrap.clear_setup_stop()
+    processes.clear_setup_stop()
 
 
 @pytest.fixture
@@ -131,20 +134,20 @@ def test_a_stop_request_ends_the_running_pip_and_everything_it_started_and_nothi
     lines: list[str] = []
     result: dict = {}
     # A daemon, and a bounded join: a stop that fails must fail this test, not hang the suite on a pipe that stays open.
-    worker = threading.Thread(target=lambda: result.setdefault("code", bootstrap._pip(command, dict(os.environ), lines.append)),
+    worker = threading.Thread(target=lambda: result.setdefault("code", processes._pip(command, dict(os.environ), lines.append)),
                               daemon=True)
     worker.start()
     ids = wait_for(barrier)
     try:
         assert state(ids) == work_area.ALIVE and state(ids["grandchild"]) == work_area.ALIVE
         began = time.monotonic()
-        assert bootstrap.request_setup_stop() is True, "a running pip was told to stop"
+        assert processes.request_setup_stop() is True, "a running pip was told to stop"
         worker.join(20)
         assert not worker.is_alive(), "the stop did not end pip's tree"
     finally:
         end_standin(ids)
     assert time.monotonic() - began < 10, "bounded: the job is ended, not waited out"
-    assert result["code"] == bootstrap.PIP_STOPPED
+    assert result["code"] == processes.PIP_STOPPED
     assert state(ids) == work_area.GONE, "the pip process itself"
     assert state(ids["grandchild"]) == work_area.GONE, "and what it started"
     assert sentinel.poll() is None, "an unrelated Python process is untouched"
@@ -181,10 +184,10 @@ def _windows_stop(monkeypatch, registered, taskkill_code):
             registered.returncode = 1  # taskkill /F ended it
         return subprocess.CompletedProcess(command, taskkill_code)
 
-    monkeypatch.setattr(bootstrap, "_contained", lambda: False)
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
-    monkeypatch.setattr(bootstrap, "_run", taskkill)
-    monkeypatch.setattr(bootstrap, "_RUNNING_PIP", registered)
+    monkeypatch.setattr(processes, "_contained", lambda: False)
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
+    monkeypatch.setattr(processes, "_run", taskkill)
+    monkeypatch.setattr(processes, "_RUNNING_PIP", registered)
     return asked
 
 
@@ -195,10 +198,10 @@ def test_a_stop_scoped_to_the_observed_pip_never_ends_one_registered_in_its_plac
     observed, replacement = _StandInPip(9001), _StandInPip(9002)
     asked = _windows_stop(monkeypatch, replacement, 0)
     record: dict = {}
-    assert bootstrap.request_setup_stop(only=observed, record=record) is False
+    assert processes.request_setup_stop(only=observed, record=record) is False
     assert asked == [] and replacement.returncode is None and replacement.killed == 0, "the replacement was never touched"
     assert record == {"registered": True, "same": False, "pid": 9002, "running": None, "end": None}
-    assert bootstrap.setup_stop_requested(), "the stop still stands: no later step starts"
+    assert processes.setup_stop_requested(), "the stop still stands: no later step starts"
 
 
 class _Operation:
@@ -299,7 +302,7 @@ def _owned_stop(monkeypatch, observed, kernel: _Kernel):
     from ctypes import wintypes
 
     asked = _windows_stop(monkeypatch, observed, 0)
-    monkeypatch.setattr(bootstrap, "_kernel32", lambda: (_Ctypes(kernel), wintypes, kernel))
+    monkeypatch.setattr(processes, "_kernel32", lambda: (_Ctypes(kernel), wintypes, kernel))
     return asked
 
 
@@ -313,12 +316,12 @@ def test_a_scoped_stop_terminates_the_held_root_and_the_owned_operation_job_and_
     kernel = _Kernel(listed=[(5555, 9001)])
     asked = _owned_stop(monkeypatch, observed, kernel)
     record: dict = {}
-    assert bootstrap.request_setup_stop(only=observed, record=record) is True
-    assert kernel.calls == [("TerminateProcess", 777, bootstrap.SCOPED_STOP_EXIT_CODE)], "only the held root, by its handle"
+    assert processes.request_setup_stop(only=observed, record=record) is True
+    assert kernel.calls == [("TerminateProcess", 777, processes.SCOPED_STOP_EXIT_CODE)], "only the held root, by its handle"
     assert observed.act_operation.asked == [("holds", 9001), ("terminate",)], "its membership proved before the job is ended"
     assert asked == [], "taskkill is never asked"
     assert record == {"registered": True, "same": True, "pid": 9001, "running": True,
-                      "termination": {"requested": True, "exit_code": bootstrap.SCOPED_STOP_EXIT_CODE, "ok": True, "error": 0},
+                      "termination": {"requested": True, "exit_code": processes.SCOPED_STOP_EXIT_CODE, "ok": True, "error": 0},
                       "operation": {"owned": True, "member": True, "job_terminated": True, "job_error": None},
                       "end": "terminated through the held handle; the operation's own job was terminated"}
 
@@ -339,13 +342,13 @@ def test_a_scoped_stop_whose_ownership_is_unproved_terminates_nothing_and_never_
     kernel = _Kernel(listed=[(5555, 9001)])
     asked = _owned_stop(monkeypatch, observed, kernel)
     record: dict = {}
-    assert bootstrap.request_setup_stop(only=observed, record=record) is False, "nothing was told to stop"
+    assert processes.request_setup_stop(only=observed, record=record) is False, "nothing was told to stop"
     assert kernel.calls == [] and asked == [] and observed.killed == 0 and observed.poll() is None
-    assert record["termination"] == {"requested": False, "exit_code": bootstrap.SCOPED_STOP_EXIT_CODE, "ok": False, "error": None}
+    assert record["termination"] == {"requested": False, "exit_code": processes.SCOPED_STOP_EXIT_CODE, "ok": False, "error": None}
     assert record["operation"]["owned"] is False and why in record["operation"]["why"], record
     assert record["end"].startswith("refused: nothing was terminated"), record
     assert operation is None or ("terminate",) not in operation.asked
-    assert bootstrap.setup_stop_requested()
+    assert processes.setup_stop_requested()
 
 
 @pytest.mark.parametrize("error, end", [
@@ -369,8 +372,8 @@ def test_a_refused_root_termination_is_recorded_and_only_the_owned_job_is_ended(
     kernel.TerminateProcess = terminate
     asked = _owned_stop(monkeypatch, observed, kernel)
     record: dict = {}
-    bootstrap.request_setup_stop(only=observed, record=record)
-    assert record["termination"] == {"requested": True, "exit_code": bootstrap.SCOPED_STOP_EXIT_CODE, "ok": False, "error": error}
+    processes.request_setup_stop(only=observed, record=record)
+    assert record["termination"] == {"requested": True, "exit_code": processes.SCOPED_STOP_EXIT_CODE, "ok": False, "error": error}
     assert record["operation"]["job_terminated"] is True and asked == [] and observed.killed == 0
     assert record["end"] == end
 
@@ -388,7 +391,7 @@ def test_an_exception_while_terminating_is_recorded_never_raised(monkeypatch, wh
 
         kernel.TerminateProcess = broken
     record: dict = {}
-    assert bootstrap.request_setup_stop(only=observed, record=record) is True
+    assert processes.request_setup_stop(only=observed, record=record) is True
     if where == "root":
         assert record["termination"]["ok"] is False and record["termination"]["error"] == -1
         assert "OSError" in record["termination"]["exception"] and record["operation"]["job_terminated"] is True
@@ -401,7 +404,7 @@ def test_a_scoped_stop_of_a_pip_that_already_exited_ends_nothing_and_says_so(mon
     observed = _StandInPip(9001, code=0)
     asked = _windows_stop(monkeypatch, observed, 0)
     record: dict = {}
-    assert bootstrap.request_setup_stop(only=observed, record=record) is False
+    assert processes.request_setup_stop(only=observed, record=record) is False
     assert asked == [] and record["running"] is False and record["end"] is None
 
 
@@ -411,7 +414,7 @@ def test_the_scoped_stop_has_no_process_list_route_left():
     import ast
     import inspect
 
-    source = inspect.getsource(bootstrap)
+    source = source_probe.bootstrap_source()
     for gone in ("CreateToolhelp32Snapshot", "Process32FirstW", "_held_descendants", "_end_held", "_release_handle"):
         assert gone not in source, gone
     scoped = next(node for node in ast.parse(source).body
@@ -426,7 +429,7 @@ def test_the_runner_starts_the_operation_through_the_launcher_it_is_given(monkey
     """The narrow launch seam (``_pip(..., launch=)``): the qualification supplies the launcher that starts its intended sync
     inside an operation-owned Job Object; every other caller is unchanged. A launcher that refuses (it could not establish
     ownership) means the operation never ran: -1, nothing registered."""
-    monkeypatch.setattr(bootstrap, "_contained", lambda: False)
+    monkeypatch.setattr(processes, "_contained", lambda: False)
     started: list = []
 
     class Done:
@@ -439,17 +442,17 @@ def test_the_runner_starts_the_operation_through_the_launcher_it_is_given(monkey
             return 0
 
     lines: list = []
-    assert bootstrap._pip(["uv", "sync"], {}, lines.append, launch=Done) == 0
+    assert processes._pip(["uv", "sync"], {}, lines.append, launch=Done) == 0
     assert started and started[0][0] == ["uv", "sync"] and "env" in started[0][1] and "stdout" in started[0][1]
 
     def refuses(command, **kwargs):
         raise OSError("ownership could not be established")
 
     lines.clear()
-    assert bootstrap._pip(["uv", "sync"], {}, lines.append, launch=refuses) == -1
-    assert bootstrap._RUNNING_PIP is None and any("could not be started" in line for line in lines)
-    monkeypatch.setattr(bootstrap, "_contained", lambda: True)
-    assert bootstrap._pip(["uv", "sync"], {}, lines.append, launch=Done) == -1, "an operation launcher is Windows' only"
+    assert processes._pip(["uv", "sync"], {}, lines.append, launch=refuses) == -1
+    assert processes._RUNNING_PIP is None and any("could not be started" in line for line in lines)
+    monkeypatch.setattr(processes, "_contained", lambda: True)
+    assert processes._pip(["uv", "sync"], {}, lines.append, launch=Done) == -1, "an operation launcher is Windows' only"
     assert len(started) == 1
 
 
@@ -460,7 +463,7 @@ def test_a_scoped_termination_of_an_operation_that_already_ended_is_refused_and_
     Elsewhere a ``Popen`` holds no Windows handle, and the termination is refused without one."""
     proc = subprocess.Popen([sys.executable, "-c", f"raise SystemExit({own_code})"], creationflags=NO_WINDOW)
     proc.wait(30)
-    ok, error = bootstrap._terminate_handle(proc, bootstrap.SCOPED_STOP_EXIT_CODE)
+    ok, error = processes._terminate_handle(proc, processes.SCOPED_STOP_EXIT_CODE)
     assert (ok, error) == ((False, 5) if os.name == "nt" else (False, -1))
     assert proc.returncode == own_code and proc.poll() == own_code
 
@@ -469,20 +472,20 @@ def test_an_unscoped_stop_is_unchanged_for_every_existing_caller(monkeypatch):
     """The window's "Stop setup?" (and every other caller) passes nothing: the registered pip is ended as before."""
     registered = _StandInPip(9003)
     asked = _windows_stop(monkeypatch, registered, None)
-    assert bootstrap.request_setup_stop() is True
+    assert processes.request_setup_stop() is True
     assert asked and asked[0][:3] == ["taskkill", "/PID", "9003"] and registered.killed == 1
-    monkeypatch.setattr(bootstrap, "_RUNNING_PIP", None)
-    assert bootstrap.request_setup_stop() is False
+    monkeypatch.setattr(processes, "_RUNNING_PIP", None)
+    assert processes.request_setup_stop() is False
 
 
 def test_after_a_stop_no_pip_is_started(tmp_path, monkeypatch):
     command, barrier = standin(tmp_path)
     spawned: list = []
-    real_popen = bootstrap.subprocess.Popen
-    monkeypatch.setattr(bootstrap.subprocess, "Popen", lambda *a, **k: spawned.append(a) or real_popen(*a, **k))
-    bootstrap.request_setup_stop()
+    real_popen = subprocess.Popen
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: spawned.append(a) or real_popen(*a, **k))
+    processes.request_setup_stop()
     lines: list[str] = []
-    assert bootstrap._pip(command, dict(os.environ), lines.append) == bootstrap.PIP_STOPPED
+    assert processes._pip(command, dict(os.environ), lines.append) == processes.PIP_STOPPED
     time.sleep(0.5)
     assert spawned == [], "no process was even created"
     assert not barrier.exists(), "nothing was launched"
@@ -491,24 +494,24 @@ def test_after_a_stop_no_pip_is_started(tmp_path, monkeypatch):
 def test_a_stop_during_the_packages_step_starts_no_later_step(monkeypatch, setup_log):
     """run_setup checks between its steps: after a stop, FFmpeg and the sentence data are not even begun."""
     calls: list[str] = []
-    monkeypatch.setattr(bootstrap, "install_path_problem", lambda: None)
-    monkeypatch.setattr(bootstrap, "_take_engine_lease", lambda log, refusal: (None, None))
-    monkeypatch.setattr(bootstrap, "recover_interrupted_replacement", lambda log, require_tk: None)
-    monkeypatch.setattr(bootstrap, "find_suitable_python", lambda log, prefer_tk: ["python"])
-    monkeypatch.setattr(bootstrap, "_interp_version_argv", lambda argv: (3, 12))
-    monkeypatch.setattr(bootstrap, "preflight_report", lambda argv, log: None)
-    monkeypatch.setattr(bootstrap, "_create_validated_venv", lambda argv, log, headless, txn=None: True)
+    monkeypatch.setattr(base_env, "install_path_problem", lambda: None)
+    monkeypatch.setattr(repair, "_take_engine_lease", lambda log, refusal: (None, None))
+    monkeypatch.setattr(repair, "recover_interrupted_replacement", lambda log, require_tk: None)
+    monkeypatch.setattr(base_env, "find_suitable_python", lambda log, prefer_tk: ["python"])
+    monkeypatch.setattr(base_env, "_interp_version_argv", lambda argv: (3, 12))
+    monkeypatch.setattr(base_env, "preflight_report", lambda argv, log: None)
+    monkeypatch.setattr(repair, "_create_validated_venv", lambda argv, log, headless, txn=None: True)
 
     def reconcile(log):
         calls.append("packages")
-        bootstrap.request_setup_stop()      # the person said Yes while pip ran
+        processes.request_setup_stop()      # the person said Yes while pip ran
         return False, "pip"
 
-    monkeypatch.setattr(bootstrap, "reconcile_requirements", reconcile)
-    monkeypatch.setattr(bootstrap, "ensure_ffmpeg", lambda log: calls.append("ffmpeg") or True)
-    monkeypatch.setattr(bootstrap, "fetch_sentence_data", lambda log: calls.append("sentence data") or True)
-    ok, message = bootstrap.run_setup(lambda step, text: None, setup_log)
-    assert (ok, message) == (False, bootstrap.SETUP_STOPPED_MESSAGE)
+    monkeypatch.setattr(base_env, "reconcile_requirements", reconcile)
+    monkeypatch.setattr(ffmpeg_repair, "ensure_ffmpeg", lambda log: calls.append("ffmpeg") or True)
+    monkeypatch.setattr(first_run, "fetch_sentence_data", lambda log: calls.append("sentence data") or True)
+    ok, message = first_run.run_setup(lambda step, text: None, setup_log)
+    assert (ok, message) == (False, first_run.SETUP_STOPPED_MESSAGE)
     assert calls == ["packages"], calls
 
 
@@ -542,13 +545,13 @@ def test_closing_during_the_base_install_asks_and_no_keeps_pip_running_then_yes_
 
     def run_setup(on_progress, log):
         on_progress(2, "Installing packages (largest step — please wait)…")
-        if bootstrap._pip(command, dict(os.environ), log.line) == bootstrap.PIP_STOPPED:
-            return False, bootstrap.SETUP_STOPPED_MESSAGE
+        if processes._pip(command, dict(os.environ), log.line) == processes.PIP_STOPPED:
+            return False, first_run.SETUP_STOPPED_MESSAGE
         return True, "Setup complete."
 
-    monkeypatch.setattr(bootstrap, "run_setup", run_setup)
-    monkeypatch.setattr(bootstrap, "optional_estimates", lambda: {})
-    monkeypatch.setattr(bootstrap, "launch_gui", lambda log: seen.__setitem__("launched", seen["launched"] + 1))
+    monkeypatch.setattr(first_run, "run_setup", run_setup)
+    monkeypatch.setattr(optional_engines, "optional_estimates", lambda: {})
+    monkeypatch.setattr(launch, "launch_gui", lambda log: seen.__setitem__("launched", seen["launched"] + 1))
     monkeypatch.setattr(messagebox, "askyesno",
                         lambda title, text, **kw: seen["questions"].append((title, text)) or seen["answer"])
     monkeypatch.setattr(messagebox, "showerror", lambda *a, **k: seen["errors"].append(a))
@@ -563,12 +566,12 @@ def test_closing_during_the_base_install_asks_and_no_keeps_pip_running_then_yes_
         seen["ids"] = json.loads(barrier.read_text())
         close_window(window)                              # No: setup goes on
         pump_for(window, 1.0)
-        seen["after_no"] = (window.winfo_exists(), state(seen["ids"]), bootstrap.setup_stop_requested())
+        seen["after_no"] = (window.winfo_exists(), state(seen["ids"]), processes.setup_stop_requested())
         seen["answer"] = True
         close_window(window)                              # Yes: setup stops; the window closes when the worker has
 
     run_as_toplevel(monkeypatch, tk_root, script)
-    code = bootstrap.run_with_gui(skip_kokoro_default=True)
+    code = first_run.run_with_gui(skip_kokoro_default=True)
     try:
         assert seen["after_no"] == (True, work_area.ALIVE, False), "No changed nothing: pip still running, no stop asked"
         assert [title for title, _text in seen["questions"]] == ["Stop setup?", "Stop setup?"]
@@ -617,9 +620,9 @@ def test_stop_setup_during_the_optional_voices_check_honours_the_answer(
     GatedPanel.gate = gate
     seen = {"launched": 0, "questions": []}
     monkeypatch.setattr(optional_setup_panel, "OptionalSetupPanel", GatedPanel)
-    monkeypatch.setattr(bootstrap, "run_setup", lambda on_progress, log: (True, "Setup complete."))
-    monkeypatch.setattr(bootstrap, "optional_estimates", lambda: {})
-    monkeypatch.setattr(bootstrap, "launch_gui", lambda log: seen.__setitem__("launched", seen["launched"] + 1))
+    monkeypatch.setattr(first_run, "run_setup", lambda on_progress, log: (True, "Setup complete."))
+    monkeypatch.setattr(optional_engines, "optional_estimates", lambda: {})
+    monkeypatch.setattr(launch, "launch_gui", lambda log: seen.__setitem__("launched", seen["launched"] + 1))
     monkeypatch.setattr(messagebox, "askyesno",
                         lambda title, text, **kw: seen["questions"].append(title) or answer)
 
@@ -647,7 +650,7 @@ def test_stop_setup_during_the_optional_voices_check_honours_the_answer(
             continue_button(window).invoke()
 
     run_as_toplevel(monkeypatch, tk_root, script)
-    code = bootstrap.run_with_gui(skip_kokoro_default=False)
+    code = first_run.run_with_gui(skip_kokoro_default=False)
     assert seen["questions"] == ["Stop setup?"]
     if answer:
         assert seen["after"][1] is True, "Yes stops the check"

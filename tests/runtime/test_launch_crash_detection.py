@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, ownership, ffmpeg_repair, launch as bootstrap_launch, cli
 
 
 class _Log:
@@ -46,20 +46,20 @@ def launch(monkeypatch, tmp_path):
         children.append(child)
         return child
 
-    monkeypatch.setattr(bootstrap, "venv_python", lambda windowed=False: Path(sys.executable))
+    monkeypatch.setattr(common, "venv_python", lambda windowed=False: Path(sys.executable))
     # v0.9.0 P02-B-R2: a stand-in interpreter, not the subject here; launch_gui's ownership gate is tested in
     # test_venv_recovery.py (section P).
-    monkeypatch.setattr(bootstrap, "execution_problem", lambda: "")
-    monkeypatch.setattr(bootstrap, "_launch_target", lambda: target)
-    monkeypatch.setattr(bootstrap, "LOGS_DIR", logs)
-    monkeypatch.setattr(bootstrap, "SOURCE_ROOT", tmp_path)
-    monkeypatch.setattr(bootstrap, "_ffmpeg_in_bin", lambda: None)
-    monkeypatch.setattr(bootstrap.subprocess, "Popen", recording_popen)
+    monkeypatch.setattr(ownership, "execution_problem", lambda: "")
+    monkeypatch.setattr(bootstrap_launch, "_launch_target", lambda: target)
+    monkeypatch.setattr(common, "LOGS_DIR", logs)
+    monkeypatch.setattr(common, "SOURCE_ROOT", tmp_path)
+    monkeypatch.setattr(ffmpeg_repair, "_ffmpeg_in_bin", lambda: None)
+    monkeypatch.setattr(subprocess, "Popen", recording_popen)
     log = _Log()
 
     def start(script: str) -> bool:
         target.write_text(textwrap.dedent(script), encoding="utf-8")
-        return bootstrap.launch_gui(log)
+        return bootstrap_launch.launch_gui(log)
 
     yield start, log, logs, children
     for child in children:
@@ -75,7 +75,7 @@ def _launch_log(logs: Path) -> Path:
 
 
 def test_the_grace_window_is_the_documented_one_and_a_half_seconds():
-    assert bootstrap._LAUNCH_GRACE_SECONDS == 1.5
+    assert bootstrap_launch._LAUNCH_GRACE_SECONDS == 1.5
 
 
 @pytest.mark.parametrize("code", [1, 57], ids=["an-ordinary-error", "another-exit-code"])
@@ -92,7 +92,7 @@ def test_a_window_that_dies_at_once_is_a_failed_launch_that_says_what_the_window
         """)
     took = time.monotonic() - began
     assert started is False, "a launch whose window is already dead must not be reported as started"
-    assert bootstrap._LAUNCH_GRACE_SECONDS <= took < bootstrap._LAUNCH_GRACE_SECONDS + 5
+    assert bootstrap_launch._LAUNCH_GRACE_SECONDS <= took < bootstrap_launch._LAUNCH_GRACE_SECONDS + 5
     child, = children
     assert child.returncode == code
 
@@ -155,7 +155,7 @@ def test_a_log_folder_that_cannot_be_made_is_no_crash_of_the_launch_and_no_missi
     start, log, _logs, children = launch
     blocker = tmp_path / "not-a-folder"
     blocker.write_text("a file where the log folder's parent should be", encoding="utf-8")
-    monkeypatch.setattr(bootstrap, "LOGS_DIR", blocker / "logs")
+    monkeypatch.setattr(common, "LOGS_DIR", blocker / "logs")
     assert start("raise SystemExit(1)") is False
     child, = children
     assert child.returncode == 1, "the window was started all the same"
@@ -168,7 +168,7 @@ def test_a_log_folder_that_cannot_be_made_is_no_crash_of_the_launch_and_no_missi
 def test_a_crash_after_the_grace_is_outside_what_the_launch_can_report(launch, monkeypatch):
     """The grace is a window, not a watch: the launching process has gone by then. What the window said is still in
     the launch log, which is where a later failure is found."""
-    monkeypatch.setattr(bootstrap, "_LAUNCH_GRACE_SECONDS", 0.5)
+    monkeypatch.setattr(bootstrap_launch, "_LAUNCH_GRACE_SECONDS", 0.5)
     start, log, logs, children = launch
     assert start("""
         import sys, time
@@ -204,38 +204,38 @@ def fake_windows(monkeypatch, tmp_path):
     target = tmp_path / "launcher.py"
     target.write_text("#", encoding="utf-8")
     spawned: list = []
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
-    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
+    monkeypatch.setattr(common, "VENV_DIR", tmp_path / ".venv")
     # v0.9.0 P02-B-R2: a stand-in interpreter, not the subject here; launch_gui's ownership gate is tested in
     # test_venv_recovery.py (section P).
-    monkeypatch.setattr(bootstrap, "execution_problem", lambda: "")
-    monkeypatch.setattr(bootstrap, "_launch_target", lambda: target)
-    monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
-    monkeypatch.setattr(bootstrap, "SOURCE_ROOT", tmp_path)
-    monkeypatch.setattr(bootstrap, "_LAUNCH_GRACE_SECONDS", 0)
-    monkeypatch.setattr(bootstrap, "_ffmpeg_in_bin", lambda: None)
+    monkeypatch.setattr(ownership, "execution_problem", lambda: "")
+    monkeypatch.setattr(bootstrap_launch, "_launch_target", lambda: target)
+    monkeypatch.setattr(common, "LOGS_DIR", tmp_path / "logs")
+    monkeypatch.setattr(common, "SOURCE_ROOT", tmp_path)
+    monkeypatch.setattr(bootstrap_launch, "_LAUNCH_GRACE_SECONDS", 0)
+    monkeypatch.setattr(ffmpeg_repair, "_ffmpeg_in_bin", lambda: None)
     monkeypatch.setattr(subprocess, "CREATE_NO_WINDOW", NO_WINDOW, raising=False)
     monkeypatch.setattr(subprocess, "DETACHED_PROCESS", DETACHED, raising=False)
-    monkeypatch.setattr(bootstrap.subprocess, "Popen",
+    monkeypatch.setattr(subprocess, "Popen",
                         lambda argv, **kwargs: spawned.append((argv, kwargs)) or _Alive())
     return spawned, _Log(), scripts
 
 
 def test_on_windows_the_venv_interpreter_is_always_python_exe_even_when_pythonw_is_there(fake_windows):
     _spawned, _log, scripts = fake_windows
-    assert bootstrap.venv_python() == scripts / "python.exe"
-    assert bootstrap.venv_python(windowed=True) == scripts / "python.exe", "the old windowed request no longer means pythonw"
+    assert common.venv_python() == scripts / "python.exe"
+    assert common.venv_python(windowed=True) == scripts / "python.exe", "the old windowed request no longer means pythonw"
 
 
 def test_the_windows_window_starts_on_python_exe_with_no_visible_console_and_no_detached_flag(fake_windows, monkeypatch):
     spawned, log, scripts = fake_windows
-    monkeypatch.setenv(bootstrap.HIDDEN_LAUNCH_ENV, "1")
-    assert bootstrap.launch_gui(log) is True
+    monkeypatch.setenv(bootstrap_launch.HIDDEN_LAUNCH_ENV, "1")
+    assert bootstrap_launch.launch_gui(log) is True
     (argv, kwargs), = spawned
     assert argv[0] == str(scripts / "python.exe") and "pythonw" not in " ".join(argv).lower()
     # DETACHED_PROCESS made the venv launcher's real-interpreter child open a visible console (measured); it is not used.
     assert kwargs["creationflags"] == NO_WINDOW
-    assert bootstrap.HIDDEN_LAUNCH_ENV not in kwargs["env"], "the hand-off marker is not leaked into the window"
+    assert bootstrap_launch.HIDDEN_LAUNCH_ENV not in kwargs["env"], "the hand-off marker is not leaked into the window"
     assert any(line.startswith("Launching launcher.py via python.exe") for line in log.lines), log.lines
 
 
@@ -245,15 +245,15 @@ def test_a_windows_window_that_cannot_be_started_is_a_failed_launch_not_a_silent
     def refuse(argv, **kwargs):
         raise OSError(4551, "An Application Control policy has blocked this file")
 
-    monkeypatch.setattr(bootstrap.subprocess, "Popen", refuse)
-    assert bootstrap.launch_gui(log) is False
+    monkeypatch.setattr(subprocess, "Popen", refuse)
+    assert bootstrap_launch.launch_gui(log) is False
     assert any(line.startswith("  ERROR launching GUI:") and "4551" in line for line in log.lines), log.lines
 
 
 def test_on_windows_a_venv_with_only_pythonw_is_a_failed_launch_not_a_fallback_to_it(fake_windows):
     spawned, log, scripts = fake_windows
     (scripts / "python.exe").unlink()
-    assert bootstrap.launch_gui(log) is False
+    assert bootstrap_launch.launch_gui(log) is False
     assert spawned == [], "pythonw.exe was started in place of the missing interpreter"
     assert any("venv interpreter missing" in line and "python.exe" in line for line in log.lines), log.lines
 
@@ -269,18 +269,18 @@ def test_the_mac_launch_is_unchanged(monkeypatch, tmp_path):
     target = tmp_path / "launcher.py"
     target.write_text("#", encoding="utf-8")
     spawned: list = []
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", False)
-    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / ".venv")
+    monkeypatch.setattr(common, "IS_WINDOWS", False)
+    monkeypatch.setattr(common, "VENV_DIR", tmp_path / ".venv")
     # v0.9.0 P02-B-R2: a stand-in interpreter, not the subject here; launch_gui's ownership gate is tested in
     # test_venv_recovery.py (section P).
-    monkeypatch.setattr(bootstrap, "execution_problem", lambda: "")
-    monkeypatch.setattr(bootstrap, "_launch_target", lambda: target)
-    monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
-    monkeypatch.setattr(bootstrap, "SOURCE_ROOT", tmp_path)
-    monkeypatch.setattr(bootstrap, "_LAUNCH_GRACE_SECONDS", 0)
-    monkeypatch.setattr(bootstrap, "_ffmpeg_in_bin", lambda: None)
-    monkeypatch.setattr(bootstrap.subprocess, "Popen", lambda argv, **kw: spawned.append((argv, kw)) or _Alive())
-    assert bootstrap.launch_gui(_Log()) is True
+    monkeypatch.setattr(ownership, "execution_problem", lambda: "")
+    monkeypatch.setattr(bootstrap_launch, "_launch_target", lambda: target)
+    monkeypatch.setattr(common, "LOGS_DIR", tmp_path / "logs")
+    monkeypatch.setattr(common, "SOURCE_ROOT", tmp_path)
+    monkeypatch.setattr(bootstrap_launch, "_LAUNCH_GRACE_SECONDS", 0)
+    monkeypatch.setattr(ffmpeg_repair, "_ffmpeg_in_bin", lambda: None)
+    monkeypatch.setattr(subprocess, "Popen", lambda argv, **kw: spawned.append((argv, kw)) or _Alive())
+    assert bootstrap_launch.launch_gui(_Log()) is True
     (argv, kwargs), = spawned
     assert argv[0] == str(tmp_path / ".venv" / "bin" / "python")
     assert kwargs["start_new_session"] is True and "creationflags" not in kwargs
@@ -292,20 +292,20 @@ def test_the_mac_launch_is_unchanged(monkeypatch, tmp_path):
 def hand_off(monkeypatch):
     """``hand_off_launch_only`` on a pretend Windows with a console window and a recording ``Popen``."""
     spawned: list = []
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
-    monkeypatch.setattr(bootstrap, "_has_console_window", lambda: True)
-    monkeypatch.delenv(bootstrap.HIDDEN_LAUNCH_ENV, raising=False)
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
+    monkeypatch.setattr(bootstrap_launch, "_has_console_window", lambda: True)
+    monkeypatch.delenv(bootstrap_launch.HIDDEN_LAUNCH_ENV, raising=False)
     monkeypatch.setattr(subprocess, "CREATE_NO_WINDOW", NO_WINDOW, raising=False)
-    monkeypatch.setattr(bootstrap.subprocess, "Popen", lambda argv, **kw: spawned.append((argv, kw)) or _Alive())
+    monkeypatch.setattr(subprocess, "Popen", lambda argv, **kw: spawned.append((argv, kw)) or _Alive())
     return spawned
 
 
 def test_the_launch_is_handed_to_a_hidden_console_process_and_the_batch_file_is_released(hand_off):
-    assert bootstrap.hand_off_launch_only() == 0
+    assert bootstrap_launch.hand_off_launch_only() == 0
     (argv, kwargs), = hand_off
-    assert argv == [sys.executable, str(bootstrap.BOOTSTRAP_ENTRY), "--launch-only"], "same interpreter, same command"
+    assert argv == [sys.executable, str(common.BOOTSTRAP_ENTRY), "--launch-only"], "same interpreter, same command"
     assert kwargs["creationflags"] == NO_WINDOW
-    assert kwargs["env"][bootstrap.HIDDEN_LAUNCH_ENV] == "1"
+    assert kwargs["env"][bootstrap_launch.HIDDEN_LAUNCH_ENV] == "1"
     assert kwargs["stdin"] is subprocess.DEVNULL and kwargs["stdout"] is subprocess.DEVNULL \
         and kwargs["stderr"] is subprocess.DEVNULL, "nothing of the hidden process is tied to the .bat's console"
 
@@ -313,53 +313,53 @@ def test_the_launch_is_handed_to_a_hidden_console_process_and_the_batch_file_is_
 @pytest.mark.parametrize("why", ["already-hidden", "no-console-window", "not-windows"])
 def test_no_hand_off_when_there_is_nothing_to_hand_off(hand_off, monkeypatch, why):
     if why == "already-hidden":
-        monkeypatch.setenv(bootstrap.HIDDEN_LAUNCH_ENV, "1")
+        monkeypatch.setenv(bootstrap_launch.HIDDEN_LAUNCH_ENV, "1")
     elif why == "no-console-window":
-        monkeypatch.setattr(bootstrap, "_has_console_window", lambda: False)
+        monkeypatch.setattr(bootstrap_launch, "_has_console_window", lambda: False)
     else:
-        monkeypatch.setattr(bootstrap, "IS_WINDOWS", False)
-    assert bootstrap.hand_off_launch_only() is None
+        monkeypatch.setattr(common, "IS_WINDOWS", False)
+    assert bootstrap_launch.hand_off_launch_only() is None
     assert hand_off == [], "a second process was started although none was wanted (a fork loop in the making)"
 
 
 def test_a_hand_off_that_cannot_start_says_so_and_fails_instead_of_reporting_a_launch(hand_off, monkeypatch):
     lines: list[str] = []
-    monkeypatch.setattr(bootstrap.LOG, "line", lambda text, *a, **k: lines.append(text))
+    monkeypatch.setattr(common.LOG, "line", lambda text, *a, **k: lines.append(text))
 
     def refuse(argv, **kwargs):
         raise OSError(5, "Access is denied")
 
-    monkeypatch.setattr(bootstrap.subprocess, "Popen", refuse)
-    assert bootstrap.hand_off_launch_only() == 1
+    monkeypatch.setattr(subprocess, "Popen", refuse)
+    assert bootstrap_launch.hand_off_launch_only() == 1
     assert any("could not be started" in line and "Access is denied" in line for line in lines), lines
 
 
 def test_main_launch_only_continues_in_the_hidden_process_and_does_not_launch_twice(monkeypatch):
-    monkeypatch.setattr(bootstrap, "_platform_sane", lambda: True)
-    monkeypatch.setattr(bootstrap, "_configure_hf_cache", lambda: None)
+    monkeypatch.setattr(cli, "_platform_sane", lambda: True)
+    monkeypatch.setattr(cli, "_configure_hf_cache", lambda: None)
     launched: list[str] = []
-    monkeypatch.setattr(bootstrap, "_launch_with_kokoro_healthcheck", lambda *a, **k: launched.append("launch") or 0)
-    monkeypatch.setattr(bootstrap, "hand_off_launch_only", lambda: 0)
-    assert bootstrap.main(["--launch-only"]) == 0 and launched == [], "the handed-off launch is not also run here"
-    monkeypatch.setattr(bootstrap, "hand_off_launch_only", lambda: 1)
-    assert bootstrap.main(["--launch-only"]) == 1 and launched == [], "a failed hand-off is a failed launch"
+    monkeypatch.setattr(bootstrap_launch, "_launch_with_kokoro_healthcheck", lambda *a, **k: launched.append("launch") or 0)
+    monkeypatch.setattr(bootstrap_launch, "hand_off_launch_only", lambda: 0)
+    assert cli.main(["--launch-only"]) == 0 and launched == [], "the handed-off launch is not also run here"
+    monkeypatch.setattr(bootstrap_launch, "hand_off_launch_only", lambda: 1)
+    assert cli.main(["--launch-only"]) == 1 and launched == [], "a failed hand-off is a failed launch"
 
 
 def test_main_launch_only_runs_the_launch_here_when_there_is_no_hand_off(monkeypatch):
     """macOS, or the hidden process itself: unchanged behaviour, including the repair-handoff exit code."""
-    monkeypatch.setattr(bootstrap, "_platform_sane", lambda: True)
-    monkeypatch.setattr(bootstrap, "_configure_hf_cache", lambda: None)
-    monkeypatch.setattr(bootstrap, "hand_off_launch_only", lambda: None)
-    monkeypatch.setattr(bootstrap, "_launch_with_kokoro_healthcheck", lambda *a, **k: bootstrap.EXIT_VENV_REPAIR_REQUIRED)
-    assert bootstrap.main(["--launch-only"]) == bootstrap.EXIT_VENV_REPAIR_REQUIRED
+    monkeypatch.setattr(cli, "_platform_sane", lambda: True)
+    monkeypatch.setattr(cli, "_configure_hf_cache", lambda: None)
+    monkeypatch.setattr(bootstrap_launch, "hand_off_launch_only", lambda: None)
+    monkeypatch.setattr(bootstrap_launch, "_launch_with_kokoro_healthcheck", lambda *a, **k: common.EXIT_VENV_REPAIR_REQUIRED)
+    assert cli.main(["--launch-only"]) == common.EXIT_VENV_REPAIR_REQUIRED
 
 
 def test_a_missing_window_script_or_interpreter_is_a_failed_launch_before_anything_starts(launch, monkeypatch, tmp_path):
     _start, log, logs, children = launch
-    assert bootstrap.launch_gui(log) is False, "no launcher.py was written for this test"
+    assert bootstrap_launch.launch_gui(log) is False, "no launcher.py was written for this test"
     assert any("no GUI to launch" in line for line in log.lines)
     (tmp_path / "launcher.py").write_text("print('never run')", encoding="utf-8")
-    monkeypatch.setattr(bootstrap, "venv_python", lambda windowed=False: tmp_path / "no-such-python.exe")
-    assert bootstrap.launch_gui(log) is False
+    monkeypatch.setattr(common, "venv_python", lambda windowed=False: tmp_path / "no-such-python.exe")
+    assert bootstrap_launch.launch_gui(log) is False
     assert any("venv interpreter missing" in line for line in log.lines)
     assert children == [] and not logs.exists(), "nothing was started and no log was opened"

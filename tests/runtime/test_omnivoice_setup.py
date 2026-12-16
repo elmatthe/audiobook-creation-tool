@@ -392,18 +392,18 @@ def test_exactly_five_components_the_four_earlier_unchanged_and_omnivoice_last_a
     assert proto.OMNIVOICE == ov.COMPONENT == voice_install.component_for("omnivoice", "omnivoice-male-1")
     assert proto.LABELS[OV] == "OmniVoice — Six Cloned Voices"
     assert proto.WIZARD_DEFAULTS == {"kokoro": True, "omnivoice": False}
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import optional_engines
 
-    assert bootstrap.OPTIONAL_CHOICES == bootstrap.optional_choices_for(sys.platform)
-    windows = bootstrap.optional_choices_for("win32")
+    assert optional_engines.OPTIONAL_CHOICES == optional_engines.optional_choices_for(sys.platform)
+    windows = optional_engines.optional_choices_for("win32")
     assert [c for c, *_ in windows] == list(proto.COMPONENTS)
-    assert windows is bootstrap.WINDOWS_OPTIONAL_CHOICES, "Windows' wizard is exactly as released"
+    assert windows is optional_engines.WINDOWS_OPTIONAL_CHOICES, "Windows' wizard is exactly as released"
     choice = windows[-1]
     assert choice[:3] == ("omnivoice", "OmniVoice — Six Cloned Voices", False)
     assert "NVIDIA GPU" in choice[3] and "NON-COMMERCIAL" in choice[3] and "CC-BY-NC" in choice[3]
     # macOS P4C: a Mac offers Kokoro (Windows' own line, checked) and OmniVoice (unchecked, its own Mac line), the same
     # two choices as Windows since v0.9.0 P01-D removed Chatterbox Turbo (test_engine_policy.py pins the Mac wizard)
-    mac = bootstrap.optional_choices_for("darwin")
+    mac = optional_engines.optional_choices_for("darwin")
     assert [row[:3] for row in mac] == [windows[0][:3], windows[-1][:3]] and mac[0] == windows[0]
     assert "Apple Silicon" in mac[-1][3] and "NVIDIA" not in mac[-1][3] and "Windows" not in mac[-1][3]
     assert "NON-COMMERCIAL" in mac[-1][3] and "CC-BY-NC" in mac[-1][3]
@@ -1297,7 +1297,7 @@ def test_every_setup_panel_button_takes_its_approved_outline_role(omni, tk_root,
 
 def test_the_first_run_window_shows_five_choices_omnivoice_last_unchecked_and_fits(
         monkeypatch, tk_root, setup_log, native_theme):
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import optional_engines, first_run
 
     seen: dict = {}
 
@@ -1315,12 +1315,12 @@ def test_the_first_run_window_shows_five_choices_omnivoice_last_unchecked_and_fi
         window.destroy()
 
     run_as_toplevel(monkeypatch, tk_root, script)
-    monkeypatch.setattr(bootstrap, "optional_estimates", lambda: {"omnivoice": "6.9 GB"})
-    monkeypatch.setattr(bootstrap, "run_setup", lambda *a, **k: pytest.fail("Cancel started setup"))
+    monkeypatch.setattr(optional_engines, "optional_estimates", lambda: {"omnivoice": "6.9 GB"})
+    monkeypatch.setattr(first_run, "run_setup", lambda *a, **k: pytest.fail("Cancel started setup"))
     # Windows' window (three choices from v0.9.0 P01-C, two since P01-D; macOS P4C: a Mac's two are pinned in
     # test_engine_policy.py)
-    monkeypatch.setattr(bootstrap, "OPTIONAL_CHOICES", bootstrap.optional_choices_for("win32"))
-    bootstrap.run_with_gui()
+    monkeypatch.setattr(optional_engines, "OPTIONAL_CHOICES", optional_engines.optional_choices_for("win32"))
+    first_run.run_with_gui()
     assert seen["labels"][:1] == ["Kokoro voices"]
     assert seen["labels"][1] == "OmniVoice — Six Cloned Voices (up to 6.9 GB)" and len(seen["labels"]) == 2
     assert seen["values"] == [True, False]

@@ -68,13 +68,13 @@ def problems_with(darwin):
 #  The basis: production refuses a too-deep folder on Windows only; the Windows journey is unchanged
 # --------------------------------------------------------------------------------------------------------------------- #
 def test_production_has_no_installation_path_refusal_off_windows_and_keeps_it_on_windows(monkeypatch, tmp_path):
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import common, base_env
 
     deep = tmp_path / ("x" * 240) / "Audiobook Creation Tool"
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", False)
-    assert bootstrap.install_path_problem(deep, long_paths=False) == "", "a Mac has no refusal to show"
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
-    refusal = bootstrap.install_path_problem(deep, long_paths=False)
+    monkeypatch.setattr(common, "IS_WINDOWS", False)
+    assert base_env.install_path_problem(deep, long_paths=False) == "", "a Mac has no refusal to show"
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
+    refusal = base_env.install_path_problem(deep, long_paths=False)
     assert "too long for Windows" in refusal and "Nothing was installed" in refusal, "Windows still refuses it, word for word"
 
 

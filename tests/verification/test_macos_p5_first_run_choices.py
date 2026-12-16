@@ -81,14 +81,14 @@ def without_the_interpreter_file(problems):
 @pytest.mark.skipif(sys.platform == "win32", reason="the Mac's first-run copy facts follow the host's own layout, which is python.exe here")
 def test_a_real_copy_names_only_itself_and_runs_on_the_apps_own_base_python(world):
     facts = world["facts"]
-    assert Path(facts["repo_root"]) == world["copy"] and Path(facts["bootstrap_module"]) == world["copy"] / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py"
+    assert Path(facts["repo_root"]) == world["copy"] and Path(facts["bootstrap_module"]) == world["copy"] / "src" / "act" / "runtime" / "bootstrap" / "first_run.py"
     assert without_the_interpreter_file(judge(world)) == []
 
 
 def test_a_root_or_setup_code_that_is_not_the_copys_is_refused(world):
     assert any("says its root is" in p for p in judge(world, facts=with_fact(world, repo_root=str(REPO_ROOT))))
-    real_bootstrap = str(REPO_ROOT / "src" / "act" / "runtime" / "bootstrap" / "bootstrap.py")
-    assert any("not the copy's own bootstrap.py" in p for p in judge(world, facts=with_fact(world, bootstrap_module=real_bootstrap)))
+    real_bootstrap = str(REPO_ROOT / "src" / "act" / "runtime" / "bootstrap" / "first_run.py")
+    assert any("not the copy's own bootstrap" in p for p in judge(world, facts=with_fact(world, bootstrap_module=real_bootstrap)))
 
 
 @pytest.mark.parametrize("name", ["virtual_environment", "portable_binaries", "runtime_data", "logs", "app_python"])
@@ -195,9 +195,9 @@ def test_the_approved_mac_roster_passes():
 
 
 def test_the_roster_agrees_with_the_copys_own_code_and_figures(world):
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import optional_engines
 
-    facts = {"choices": [[c, label, d, n] for c, label, d, n in bootstrap.optional_choices_for("darwin")], "offered": ["kokoro", "omnivoice"],
+    facts = {"choices": [[c, label, d, n] for c, label, d, n in optional_engines.optional_choices_for("darwin")], "offered": ["kokoro", "omnivoice"],
              "estimates": {"kokoro": "about 518.1 MB", "omnivoice": "3.5 GB"}}
     assert frj.roster_problems(*shown(), facts=facts) == []
     assert any("estimate" in p for p in frj.roster_problems(*shown(), facts={**facts, "estimates": {"kokoro": "about 518.1 MB", "omnivoice": "6.9 GB"}}))
@@ -372,11 +372,11 @@ def test_production_statuses_that_are_not_distinct_or_not_the_cancel_status_cann
 
 
 def test_a_status_the_real_production_function_gives_is_the_one_the_journey_expects():
-    from act.runtime.bootstrap import bootstrap
+    from act.runtime.bootstrap import common, first_run
 
-    assert bootstrap.setup_exit_code(started=False, done=False, ok=False) == frj.CANCELLED_STATUS == bootstrap.EXIT_SETUP_CANCELLED
-    assert bootstrap.setup_exit_code(started=True, done=True, ok=True) != frj.CANCELLED_STATUS
-    assert bootstrap.setup_exit_code(started=True, done=True, ok=False) != frj.CANCELLED_STATUS
+    assert first_run.setup_exit_code(started=False, done=False, ok=False) == frj.CANCELLED_STATUS == common.EXIT_SETUP_CANCELLED
+    assert first_run.setup_exit_code(started=True, done=True, ok=True) != frj.CANCELLED_STATUS
+    assert first_run.setup_exit_code(started=True, done=True, ok=False) != frj.CANCELLED_STATUS
 
 
 def test_nothing_may_be_left_running():
@@ -392,7 +392,7 @@ def test_nothing_may_be_left_running():
 # --------------------------------------------------------------------------------------------------------------------- #
 #  What changed on disk
 # --------------------------------------------------------------------------------------------------------------------- #
-BEFORE = {"src/act/app/launcher.py": "sha256:1", "src/act/runtime/bootstrap/bootstrap.py": "sha256:2", "config.toml": "sha256:3"}
+BEFORE = {"src/act/app/launcher.py": "sha256:1", "src/act/runtime/bootstrap/first_run.py": "sha256:2", "config.toml": "sha256:3"}
 LOG = "files/runtime-data/logs/setup_2026-11-18.log"
 
 
@@ -615,11 +615,11 @@ def test_the_setup_launchers_tripwires_record_and_refuse_without_a_window(tmp_pa
     guard = ('    _routine_context().refuse_under_routine("adapters/macos/setup_launcher.py", "native-desktop")'
              '  # v0.8.2 Phase 1A-1 R1: wherever it lies\n')
     assert launcher.count(guard) == 1
-    start = "    tk.Tk = ObservedTk\n    code = bootstrap.run_with_gui()\n    note(\"exit\", code=code)\n    return code\n"
+    start = "    tk.Tk = ObservedTk\n    code = first_run.run_with_gui()\n    note(\"exit\", code=code)\n    return code\n"
     assert launcher.count(start) == 1
     attempts = ("    import socket as _s\n    for attempt in (lambda: _s.create_connection(('192.0.2.1', 80), timeout=1),\n"
-                "                    lambda: _s.getaddrinfo('example.invalid', 80), lambda: bootstrap.run_setup(None, None),\n"
-                "                    lambda: bootstrap._open_folder(Path('/tmp')), lambda: bootstrap.launch_gui(None)):\n"
+                "                    lambda: _s.getaddrinfo('example.invalid', 80), lambda: first_run.run_setup(None, None),\n"
+                "                    lambda: first_run._open_folder(Path('/tmp')), lambda: launch.launch_gui(None)):\n"
                 "        try:\n            attempt()\n        except BaseException as exc:\n            print('refused', type(exc).__name__)\n"
                 "    return 0\n")
     tripwired = launcher.replace(start, attempts)

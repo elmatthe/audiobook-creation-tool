@@ -34,7 +34,7 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from act.runtime.bootstrap import bootstrap  # noqa: E402
+from act.runtime.bootstrap import common, dialogs, optional_engines, launch, first_run  # noqa: E402
 
 import tk_gate  # noqa: E402
 
@@ -51,9 +51,9 @@ def tk_root():
 @pytest.fixture
 def setup_log(monkeypatch, tmp_path):
     """A fresh SetupLog writing to a temporary folder, never to files/runtime-data/logs."""
-    monkeypatch.setattr(bootstrap, "LOGS_DIR", tmp_path / "logs")
-    log = bootstrap.SetupLog()
-    monkeypatch.setattr(bootstrap, "LOG", log)
+    monkeypatch.setattr(common, "LOGS_DIR", tmp_path / "logs")
+    log = common.SetupLog()
+    monkeypatch.setattr(common, "LOG", log)
     yield log
     log.set_ui_sink(None)
     log.close()
@@ -240,10 +240,10 @@ def test_the_repair_window_log_follows_holds_a_reader_and_resumes(monkeypatch, t
     run_as_toplevel(monkeypatch, tk_root, script)
 
     def work() -> bool:
-        feed.write_all(bootstrap.LOG.line)
+        feed.write_all(common.LOG.line)
         return True
 
-    assert bootstrap.show_repair_dialog(work, title="Repairing", detail="A test repair.") is True
+    assert dialogs.show_repair_dialog(work, title="Repairing", detail="A test repair.") is True
     assert seen["lines"] == feed.lines(), "the log keeps every line, in order"
     assert seen["inserts"] and set(seen["inserts"]) == {threading.main_thread()}, "only the Tk thread writes the log"
 
@@ -257,9 +257,9 @@ def test_the_first_run_window_log_follows_holds_a_reader_and_resumes(monkeypatch
         feed.write_all(log.line)
         return True, "Setup complete."
 
-    monkeypatch.setattr(bootstrap, "run_setup", run_setup)
-    monkeypatch.setattr(bootstrap, "optional_estimates", lambda: {})
-    monkeypatch.setattr(bootstrap, "launch_gui", lambda log: seen.__setitem__("launched", seen["launched"] + 1))
+    monkeypatch.setattr(first_run, "run_setup", run_setup)
+    monkeypatch.setattr(optional_engines, "optional_estimates", lambda: {})
+    monkeypatch.setattr(launch, "launch_gui", lambda log: seen.__setitem__("launched", seen["launched"] + 1))
 
     def script(window):
         try:
@@ -278,7 +278,7 @@ def test_the_first_run_window_log_follows_holds_a_reader_and_resumes(monkeypatch
             feed.let_go()
 
     run_as_toplevel(monkeypatch, tk_root, script)
-    assert bootstrap.run_with_gui(skip_kokoro_default=True) == 0
+    assert first_run.run_with_gui(skip_kokoro_default=True) == 0
     assert seen["progress"] == 2 and seen["step"] == "Installing the app's packages", "progress is still reported"
     assert seen["lines"] == feed.lines(), "the log keeps every line, in order"
     assert seen["launched"] == 1

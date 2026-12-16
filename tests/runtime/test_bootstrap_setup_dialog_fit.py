@@ -22,10 +22,11 @@ from pathlib import Path
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap  # noqa: E402
+from act.runtime.bootstrap import optional_engines  # noqa: E402
 import tk_gate  # noqa: E402
+import source_probe  # noqa: E402
 
-SRC = Path(bootstrap.__file__).read_text(encoding="utf-8")
+SRC = source_probe.bootstrap_source()
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
@@ -68,9 +69,9 @@ def test_the_dialog_wraps_its_long_labels_responsively():
 def test_every_option_description_lives_on_a_wrapped_label():
     """v0.7.0: four choices, each a short checkbutton plus a wrapped description (never on the checkbutton)."""
     body = _run_with_gui_source()
-    assert "for component, label, _default, note in OPTIONAL_CHOICES" in body
+    assert "for component, label, _default, note in optional_engines.OPTIONAL_CHOICES" in body
     assert "_wrapped.append(_note)" in body
-    assert all(len(label) <= 90 for _c, label, _d, _n in bootstrap.OPTIONAL_CHOICES)
+    assert all(len(label) <= 90 for _c, label, _d, _n in optional_engines.OPTIONAL_CHOICES)
 
 
 def test_the_action_buttons_are_still_present():
@@ -83,8 +84,8 @@ def test_only_kokoro_is_checked_by_default():
     # v0.8.0 Phase 3: OmniVoice is appended last, unchecked; the earlier choices keep their order and defaults
     # (Windows). macOS P4C: a Mac's two choices keep Kokoro checked and OmniVoice unchecked. v0.9.0 P01-C: the two
     # Qwen3 choices were removed with the engine, and P01-D Chatterbox Turbo's.
-    assert [(c, d) for c, _l, d, _n in bootstrap.optional_choices_for("win32")] == [("kokoro", True), ("omnivoice", False)]
-    assert [(c, d) for c, _l, d, _n in bootstrap.optional_choices_for("darwin")] == [("kokoro", True), ("omnivoice", False)]
+    assert [(c, d) for c, _l, d, _n in optional_engines.optional_choices_for("win32")] == [("kokoro", True), ("omnivoice", False)]
+    assert [(c, d) for c, _l, d, _n in optional_engines.optional_choices_for("darwin")] == [("kokoro", True), ("omnivoice", False)]
 
 
 @pytest.mark.parametrize("platform", ["win32", "darwin"])
@@ -93,7 +94,7 @@ def test_no_first_run_choice_names_or_mentions_a_retired_engine(platform):
     choice, label or description names the retired Qwen3 or Chatterbox Turbo components."""
     from act.runtime import engine_policy
 
-    choices = bootstrap.optional_choices_for(platform)
+    choices = optional_engines.optional_choices_for(platform)
     expected = ["kokoro", "omnivoice"]
     assert [c for c, *_rest in choices] == expected
     assert [d for _c, _l, d, _n in choices] == [c == "kokoro" for c in expected]

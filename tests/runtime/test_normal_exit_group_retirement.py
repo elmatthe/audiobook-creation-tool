@@ -37,7 +37,7 @@ from pathlib import Path
 
 import pytest
 
-from act.runtime.bootstrap import bootstrap
+from act.runtime.bootstrap import common, ownership, processes, optional_engines, launch as bootstrap_launch, first_run
 from act.runtime.process import ownership as co
 from act.runtime.setup import client
 from act.runtime.setup import protocol as proto
@@ -172,7 +172,7 @@ def _not_the_checkouts_environment(monkeypatch, tmp_path):
     make it -- so the seven probe tests were refused before anything started. The disposable copy these tests stand for
     has its environment's place in the test's own folder, where nothing was made; the stand-in is then an ordinary
     Python child of setup, as ``-m venv`` on the base interpreter is. Nothing is recorded for the real environment."""
-    monkeypatch.setattr(bootstrap, "VENV_DIR", tmp_path / "no-environment" / "env" / ".venv")
+    monkeypatch.setattr(common, "VENV_DIR", tmp_path / "no-environment" / "env" / ".venv")
 
 
 @pytest.fixture
@@ -357,7 +357,7 @@ def test_a_group_end_that_was_not_confirmed_is_reported_never_a_success(answer, 
 @pytest.mark.parametrize("output", ["devnull", "pipe"])
 def test_a_base_install_probe_that_exits_normally_leaves_no_helper_and_never_waits_on_its_pipe(
         output, scene, sentinel):
-    box = in_thread(lambda: bootstrap._child_run(scene.argv(output), capture_output=True, text=True))
+    box = in_thread(lambda: processes._child_run(scene.argv(output), capture_output=True, text=True))
     scene.started()
     assert scene.alive("helper")
     let_go_and_wait(scene, box)
@@ -368,14 +368,14 @@ def test_a_base_install_probe_that_exits_normally_leaves_no_helper_and_never_wai
     assert "Collecting example==1.0" in lines and lines[-1] == LAST_LINE
     assert ("helper: building" in result.stdout) == (output == "pipe")
     assert scene.gone("helper") and scene.gone("pip")
-    assert all(c.pid != scene.ids["pip"][0] for c in bootstrap._owner().children()), "forgotten once reaped"
+    assert all(c.pid != scene.ids["pip"][0] for c in processes._owner().children()), "forgotten once reaped"
     assert same(sentinel)
 
 
 @POSIX_ONLY
 def test_a_probe_past_its_timeout_is_ended_with_its_whole_group_and_times_out_as_subprocess_run_does(scene, sentinel):
     started = time.monotonic()
-    box = in_thread(lambda: bootstrap._child_run(scene.argv("pipe", 0, "hold"), capture_output=True, text=True,
+    box = in_thread(lambda: processes._child_run(scene.argv("pipe", 0, "hold"), capture_output=True, text=True,
                                                  timeout=3))
     scene.started()
     box["thread"].join(3 + PROMPT_S)
@@ -389,7 +389,7 @@ def test_a_probe_past_its_timeout_is_ended_with_its_whole_group_and_times_out_as
 @POSIX_ONLY
 @pytest.mark.parametrize("code", [3, -int(signal.SIGABRT)], ids=["fails", "crashes"])
 def test_a_failing_or_crashing_probe_keeps_its_status_and_leaves_no_descendant(code, scene, sentinel):
-    box = in_thread(lambda: bootstrap._child_run(scene.argv("pipe", code), capture_output=True, text=True))
+    box = in_thread(lambda: processes._child_run(scene.argv("pipe", code), capture_output=True, text=True))
     scene.started()
     let_go_and_wait(scene, box)
     assert box["value"].returncode == code
@@ -401,13 +401,13 @@ def test_a_failing_or_crashing_probe_keeps_its_status_and_leaves_no_descendant(c
 def test_a_probe_on_an_environment_this_copy_did_not_make_is_refused_before_it_starts(sentinel):
     """The control for the fixture above: at this copy's own environment place, a folder it did not make (its
     interpreter the link to this very Python, unrecorded) is still never run -- nothing is started or owned."""
-    python = bootstrap.venv_python()
+    python = common.venv_python()
     python.parent.mkdir(parents=True)
     os.symlink(sys.executable, python)
-    assert bootstrap.ownership_problem() == bootstrap.UNRECORDED_ENVIRONMENT_DETAIL
-    with pytest.raises(bootstrap.InterpreterRefused):
-        bootstrap._child_run([str(python), "-c", "pass"], capture_output=True)
-    assert bootstrap._owner().children() == [], "refused before anything was started"
+    assert ownership.ownership_problem() == ownership.UNRECORDED_ENVIRONMENT_DETAIL
+    with pytest.raises(ownership.InterpreterRefused):
+        processes._child_run([str(python), "-c", "pass"], capture_output=True)
+    assert processes._owner().children() == [], "refused before anything was started"
     assert same(sentinel)
 
 
@@ -415,40 +415,40 @@ def test_a_probe_on_an_environment_this_copy_did_not_make_is_refused_before_it_s
 def test_run_python_keeps_subprocess_runs_arguments_and_results():
     echo = [sys.executable, "-c", "import sys; data = sys.stdin.read(); print(data.upper(), end=''); "
                                   "print('err', file=sys.stderr, end='')"]
-    text = bootstrap._child_run(echo, input="abc\r\ndef", capture_output=True, text=True)
+    text = processes._child_run(echo, input="abc\r\ndef", capture_output=True, text=True)
     assert (text.returncode, text.stdout, text.stderr) == (0, "ABC\nDEF", "err"), "text mode: universal newlines"
     assert text.args[0] == sys.executable and text.args[1] == str(co.ENTRY), "still started through child_entry"
-    raw = bootstrap._child_run(echo, input=b"abc", capture_output=True)
+    raw = processes._child_run(echo, input=b"abc", capture_output=True)
     assert (raw.stdout, raw.stderr) == (b"ABC", b"err")
-    quiet = bootstrap._child_run([sys.executable, "-c", "print('x')"], stdout=subprocess.DEVNULL)
+    quiet = processes._child_run([sys.executable, "-c", "print('x')"], stdout=subprocess.DEVNULL)
     assert (quiet.returncode, quiet.stdout, quiet.stderr) == (0, None, None)
     both = "import sys; print('a', flush=True); print('b', file=sys.stderr)"
-    merged = bootstrap._child_run([sys.executable, "-c", both], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    merged = processes._child_run([sys.executable, "-c", both], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True)
     assert merged.stdout.split() == ["a", "b"] and merged.stderr is None
     with pytest.raises(subprocess.CalledProcessError) as raised:
-        bootstrap._child_run([sys.executable, "-c", "import sys; print('out'); sys.exit(4)"], capture_output=True,
+        processes._child_run([sys.executable, "-c", "import sys; print('out'); sys.exit(4)"], capture_output=True,
                              text=True, check=True)
     assert (raised.value.returncode, raised.value.output, raised.value.stderr) == (4, "out\n", "")
     with pytest.raises(ValueError):
-        bootstrap._child_run(echo, input="x", stdin=subprocess.DEVNULL)
+        processes._child_run(echo, input="x", stdin=subprocess.DEVNULL)
     with pytest.raises(ValueError):
-        bootstrap._child_run(echo, capture_output=True, stdout=subprocess.PIPE)
-    assert bootstrap._owner().children() == [], "every probe was forgotten once reaped"
+        processes._child_run(echo, capture_output=True, stdout=subprocess.PIPE)
+    assert processes._owner().children() == [], "every probe was forgotten once reaped"
 
 
 @POSIX_ONLY
 def test_a_probe_whose_group_end_was_not_confirmed_is_never_a_success(monkeypatch, scene, sentinel):
     monkeypatch.setattr(co, "end_led_group", unconfirmed(co.GROUP_REMAINING))
-    box = in_thread(lambda: bootstrap._child_run(scene.argv("devnull"), capture_output=True, text=True))
+    box = in_thread(lambda: processes._child_run(scene.argv("devnull"), capture_output=True, text=True))
     scene.started()
     let_go_and_wait(scene, box)
     result = box["value"]
     assert result.returncode == co.UNCONFIRMED_RETURNCODE != 0, "the probe exited 0, but its group was not confirmed"
     assert "could not be confirmed ended" in result.stderr and "had not ended in time" in result.stderr
-    assert any("could not be confirmed ended" in e for e in bootstrap._owner().events), "and setup's log says so"
+    assert any("could not be confirmed ended" in e for e in processes._owner().events), "and setup's log says so"
     with pytest.raises(subprocess.CalledProcessError):
-        bootstrap._child_run([sys.executable, "-c", "pass"], capture_output=True, check=True)
+        processes._child_run([sys.executable, "-c", "pass"], capture_output=True, check=True)
     assert same(sentinel)
 
 
@@ -457,7 +457,7 @@ def test_a_probe_whose_group_end_was_not_confirmed_is_never_a_success(monkeypatc
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def no_stop(monkeypatch):
-    monkeypatch.setattr(bootstrap, "_SETUP_STOP", threading.Event())
+    monkeypatch.setattr(processes, "_SETUP_STOP", threading.Event())
 
 
 @POSIX_ONLY
@@ -465,26 +465,26 @@ def no_stop(monkeypatch):
 def test_the_base_installs_pip_that_exits_normally_leaves_no_helper_and_never_waits_on_its_pipe(
         output, no_stop, scene, sentinel):
     logged: list = []
-    box = in_thread(lambda: bootstrap._pip(scene.argv(output), dict(os.environ), logged.append))
+    box = in_thread(lambda: processes._pip(scene.argv(output), dict(os.environ), logged.append))
     scene.started()
     assert scene.alive("helper")
     let_go_and_wait(scene, box)
     assert box.get("value") == 0, (box.get("error"), logged)
     assert "  Collecting example==1.0" in logged and logged[-1] == "  " + LAST_LINE
     assert scene.gone("helper") and scene.gone("pip")
-    assert bootstrap._RUNNING_PIP is None and bootstrap._owner().children() == []
+    assert processes._RUNNING_PIP is None and processes._owner().children() == []
     assert same(sentinel)
 
 
 @POSIX_ONLY
 def test_stop_setup_ends_a_running_pip_and_its_helper_at_once(no_stop, scene, sentinel):
-    box = in_thread(lambda: bootstrap._pip(scene.argv("pipe", 0, "hold"), dict(os.environ), lambda line: None))
+    box = in_thread(lambda: processes._pip(scene.argv("pipe", 0, "hold"), dict(os.environ), lambda line: None))
     scene.started()
     asked = time.monotonic()
-    assert bootstrap.request_setup_stop() is True
+    assert processes.request_setup_stop() is True
     box["thread"].join(PROMPT_S)
     assert not box["thread"].is_alive() and box["done"] - asked < 2.0
-    assert box["value"] == bootstrap.PIP_STOPPED
+    assert box["value"] == processes.PIP_STOPPED
     assert scene.gone("pip") and scene.gone("helper")
     assert same(sentinel)
 
@@ -493,16 +493,16 @@ def test_stop_setup_ends_a_running_pip_and_its_helper_at_once(no_stop, scene, se
 def test_stop_setup_never_reaps_a_pip_that_has_exited_and_ends_what_it_left(monkeypatch, no_stop, scene, sentinel):
     """A pip that exited but is not yet reaped still names its group: the stop ends the group and leaves the reap to the
     thread that follows pip. Before P5-C the stop's own ``poll()`` reaped it, and its helper could never be ended."""
-    owner = bootstrap._owner()
+    owner = processes._owner()
     proc = owner.popen_python(scene.argv("devnull"), label="pip", stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL)
     start = owner.child(proc).start_time
-    monkeypatch.setattr(bootstrap, "_RUNNING_PIP", proc)
+    monkeypatch.setattr(processes, "_RUNNING_PIP", proc)
     scene.started()
     scene.go()
     assert co.wait_exited(proc, 30, start)
     assert scene.alive("helper")
-    assert bootstrap.request_setup_stop() is False, "pip itself was no longer running"
+    assert processes.request_setup_stop() is False, "pip itself was no longer running"
     assert proc.returncode is None, "the stop did not reap it"
     assert scene.gone("helper")
     assert proc.wait(timeout=5) == 0
@@ -511,14 +511,14 @@ def test_stop_setup_never_reaps_a_pip_that_has_exited_and_ends_what_it_left(monk
 
 @POSIX_ONLY
 def test_the_base_installs_pip_reaped_behind_its_back_fails_and_says_why(monkeypatch, no_stop, scene, sentinel):
-    reap = reaped_behind_its_back(bootstrap._owner(), monkeypatch, scene)
+    reap = reaped_behind_its_back(processes._owner(), monkeypatch, scene)
     logged: list = []
 
     def log(line: str) -> None:
         logged.append(line)
         reap(line)
 
-    box = in_thread(lambda: bootstrap._pip(scene.argv("devnull"), dict(os.environ), log))
+    box = in_thread(lambda: processes._pip(scene.argv("devnull"), dict(os.environ), log))
     scene.started()
     let_go_and_wait(scene, box)
     assert box["value"] == -1, "never 0: nothing could vouch that what pip started has ended"
@@ -751,7 +751,7 @@ def launch(ev: Path, how: str):
 
 def owner_for(window: str):
     """The containment owner each window gives its workers: setup's own (P5-B) or the app window's (launcher.main)."""
-    return bootstrap.own_optional_setup() if window == "first-run" else subprocess_utils.enable_containment()
+    return optional_engines.own_optional_setup() if window == "first-run" else subprocess_utils.enable_containment()
 
 
 @POSIX_ONLY
@@ -777,7 +777,7 @@ def test_an_optional_setup_whose_pip_exits_normally_succeeds_and_leaves_nothing_
         assert after == {"code": 0, "t": after["t"]}
         assert scene.gone("helper") and scene.gone("pip")
         if window == "first-run":
-            assert bootstrap.settle_optional_setup(owner) is True
+            assert optional_engines.settle_optional_setup(owner) is True
         assert same(sentinel)
     finally:
         scene.end_left()
@@ -811,7 +811,7 @@ def test_an_optional_setup_whose_pip_cannot_be_proved_ended_fails_once_and_says_
         # separate identity proof: its own random token in the helper's environment, start time read right before).
         assert scene.gone("helper", bound=10.0), "a descendant of the app's pip outlived the worker that owned it"
         if window == "first-run":
-            assert bootstrap.settle_optional_setup(owner) is True
+            assert optional_engines.settle_optional_setup(owner) is True
         assert same(sentinel)
     finally:
         scene.end_left()
@@ -825,10 +825,10 @@ def test_the_first_run_window_completes_a_check_and_install_whose_pip_leaves_a_h
     runs = Runs(monkeypatch)
     seen = {"launched": 0, "errors": []}
     scenes = {tag: Scene(ev / f"{tag}-pip") for tag in ("plan", "install")}
-    monkeypatch.setattr(bootstrap, "run_setup", lambda on_progress, log: (True, "Setup complete."))
-    monkeypatch.setattr(bootstrap, "optional_estimates", lambda: {})
-    monkeypatch.setattr(bootstrap, "launch_gui", lambda log: seen.__setitem__("launched", seen["launched"] + 1))
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", app_copy)
+    monkeypatch.setattr(first_run, "run_setup", lambda on_progress, log: (True, "Setup complete."))
+    monkeypatch.setattr(optional_engines, "optional_estimates", lambda: {})
+    monkeypatch.setattr(bootstrap_launch, "launch_gui", lambda log: seen.__setitem__("launched", seen["launched"] + 1))
+    monkeypatch.setattr(common, "REPO_ROOT", app_copy)
     monkeypatch.setattr(proto, "worker_launch", launch(ev, "pipe"))
     monkeypatch.setattr(messagebox, "askyesno", lambda title, text, **kw: True)
     monkeypatch.setattr(messagebox, "showerror", lambda *a, **k: seen["errors"].append(a))
@@ -848,7 +848,7 @@ def test_the_first_run_window_completes_a_check_and_install_whose_pip_leaves_a_h
 
     try:
         run_as_toplevel(monkeypatch, tk_root, script)
-        code = bootstrap.run_with_gui(skip_kokoro_default=False)
+        code = first_run.run_with_gui(skip_kokoro_default=False)
         assert code == 0 and seen == {"launched": 1, "errors": []}
         assert [r.request.action for r in runs.made] == [proto.ACTION_PLAN, proto.ACTION_INSTALL]
         assert [outcome_of(r)["state"] for r in runs.made] == [proto.SUCCEEDED] * 2
@@ -902,16 +902,16 @@ def test_windows_run_command_keeps_its_job_object_path(monkeypatch):
 
 
 def test_windows_base_install_keeps_its_released_spawn_paths(monkeypatch):
-    monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
-    monkeypatch.setattr(bootstrap, "_hidden", lambda: {})
-    monkeypatch.setattr(bootstrap, "_SETUP_STOP", threading.Event())
-    monkeypatch.setattr(bootstrap, "_owner", _never)
+    monkeypatch.setattr(common, "IS_WINDOWS", True)
+    monkeypatch.setattr(processes, "_hidden", lambda: {})
+    monkeypatch.setattr(processes, "_SETUP_STOP", threading.Event())
+    monkeypatch.setattr(processes, "_owner", _never)
     monkeypatch.setattr(co, "follow_lines", _never)
     monkeypatch.setattr(co, "communicate_led", _never)
     ran: list = []
-    monkeypatch.setattr(bootstrap.subprocess, "run",
+    monkeypatch.setattr(subprocess, "run",
                         lambda cmd, **kw: ran.append(cmd) or subprocess.CompletedProcess(cmd, 0, "", ""))
-    assert bootstrap._child_run(["python", "-c", "pass"], capture_output=True).returncode == 0
+    assert processes._child_run(["python", "-c", "pass"], capture_output=True).returncode == 0
     assert ran == [["python", "-c", "pass"]]
 
     class Popen:
@@ -931,12 +931,12 @@ def test_windows_base_install_keeps_its_released_spawn_paths(monkeypatch):
         def kill(self):
             self.returncode = -9
 
-    monkeypatch.setattr(bootstrap.subprocess, "Popen", Popen)
+    monkeypatch.setattr(subprocess, "Popen", Popen)
     logged: list = []
-    assert bootstrap._pip(["python", "-m", "pip"], {}, logged.append) == 0
+    assert processes._pip(["python", "-m", "pip"], {}, logged.append) == 0
     assert logged == ["  Collecting example==1.0"]
     proc = Popen(["pip"])
-    monkeypatch.setattr(bootstrap, "_RUNNING_PIP", proc)
+    monkeypatch.setattr(processes, "_RUNNING_PIP", proc)
     killed: list = []
-    monkeypatch.setattr(bootstrap, "_run", lambda cmd, **kw: killed.append(cmd))
-    assert bootstrap.request_setup_stop() is True and killed[0][:2] == ["taskkill", "/PID"], "the stop is taskkill /T"
+    monkeypatch.setattr(processes, "_run", lambda cmd, **kw: killed.append(cmd))
+    assert processes.request_setup_stop() is True and killed[0][:2] == ["taskkill", "/PID"], "the stop is taskkill /T"
