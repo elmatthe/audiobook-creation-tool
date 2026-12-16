@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-16 — v0.9.0 P05-A: one path authority for the app's own places (`act.core.paths`; environments stay with `env_paths`, which gains the one interpreter spelling; Windows' limits with `long_paths`); no path, value, precedence or protection changed; Windows' native-library loader limit measured (250, not 259), so the long-path folder limits are 107 (app) and 106 (OmniVoice), agreeing with setup's live probe (supersedes P03-D's 116/115; 82/79 unchanged)
 - 2026-12-16 — v0.9.0 P05-A start: P04-F28 ACCEPTED; P04-F and P04 ACCEPTED WITH QUALIFICATIONS (P04 100%, overall 50%); the macOS `6da7` PASS and the Windows `e4a3` FAIL (55 of 56 journeys, 0 failed tests, the owner's exact Kokoro exception) and the quick `fa51` FAIL (owner-local deleted-plan links) kept as recorded; the `e7d05d0` archive pair stays tied to its own source; the owner's permanent autonomous assignment-completion directive added to `AGENTS.md` (section 9a); P05-A in progress
 - 2026-12-16 — v0.9.0 P04-F28: P04-F27 ACCEPTED (overall 40%, P04 83.3%); the Windows full gate `e4a3` at `dbe53a7` is FAIL only on the restricted `tts.kokoro-local` journey, which recurred with F11's documented engine-lock refusal exactly, so the owner's P04-F26 exception applies (verdicts kept); 15,545 passed, 0 failed, 55 of 56 journeys, 267 of 267 features; nothing corrected; macOS `6da7` and the `e7d05d0` pair stand
 - 2026-12-15 — v0.9.0 P04-F27: P04-F26 ACCEPTED WITH QUALIFICATIONS (overall 40%, P04 83.3%); the macOS full gate PASSES at `4703452` (`6da7`: 15,717 passed, 475 policy skips, 49 of 49 journeys, 267 of 267 features) after two FAILs (`a8bc`, `c1be`), each one test and each a test-harness defect corrected in tests only; clarification: the owner's seeking-only approval did not accept silent audio loss, an open concern for P06-D
@@ -201,6 +202,64 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-16 — v0.9.0 P05-A one authority for the app's own places; the Windows native-library loader limit measured and the long-path folder limits corrected to 107/106
+
+**Decision.**
+1. **One path authority for the application's own places (Claude Code).** `act.core.paths` spells `files/`,
+   `files/runtime-data` (logs, models, the Hugging Face cache and its hub, the settings file), `files/bin` and
+   `files/config/config.toml` once, as installation-relative names (`*_RELATIVE`), as this copy's absolute paths
+   (`*_DIR`, `*_FILE`) and through root-parameterised helpers (`under`, `runtime_data_dir`, `models_dir`, `hf_cache_dir`,
+   `hf_hub_dir`). Every former re-spelling now takes them from it: the bootstrap, the FFmpeg health and portable modules,
+   the launcher's and Kokoro's Hugging Face redirects, the setup probe environment, the model records, the engine
+   ownership records and locks, the spaCy and NLTK stores, Clear Downloaded Data's catalog and protected list, the
+   maintenance state, the setup exchange and the long-path probe. `act.core.config.CONFIG_RELATIVE` is the authority's;
+   the configuration's Downloads default uses `paths.downloads_dir(home)` instead of its own copy of the rule. No folder,
+   value, precedence, message, default or protection changed.
+2. **The environment authority stays `act.runtime.env.env_paths`,** which gains the one spelling of an environment's
+   console interpreter (`interpreter`): `uv.venv_python`, `venv_layout.interpreter` and the bootstrap's `venv_python` ask
+   it, the last still through its own `IS_WINDOWS`.
+3. **Kept on purpose.** The module attributes tests relocate an installation by (`bootstrap.REPO_ROOT`,
+   `RESOURCES_DIR`, `LOGS_DIR`, `ffmpeg_health.BIN_DIR` ...), the root parameters and seams (`runtime_support.repo_root`,
+   `nltk_store._default_root`, `paths.downloads_dir`, `settings.use_path`), the script-entry prologue in every process
+   entry (it must run before `act` is importable), the domain modules' own subfolders (`kokoro`, `omnivoice`, `locks`,
+   `nltk_data`, `optional-setup`, `maintenance`), logging's own retention floor (it must start when the configuration
+   cannot be imported; a test holds it equal to the configuration's default), the dormant `next_output_dir` and
+   `avoid_input_overwrite` (a test keeps them defined) and the packager's literal closed allowlist
+   (`files/dev-tools/release.py`). Settings were already one authority (`act.core.settings`); output destinations one
+   (`act.core.output_paths` from the configuration snapshot).
+4. **Windows installation depth: a confirmed path-policy defect, corrected (assignment item A2.7).** Measured on HOME-PC
+   (Windows 11, long paths on) with the managed CPython 3.12.15 and with the application's environment: Windows' loader
+   loads a native library by its full path up to 250 characters and refuses 251 ("The filename or extension is too
+   long", 206), for `ctypes.WinDLL` of a copied `_ctypes.pyd` (setup's own probe), with an OpenBLAS-length name, and for
+   Python's extension import; a library found as a dependency through an added DLL folder loaded past 254. The retained
+   P02-B-R2 record (2026-12-05) shows the same boundary: 114 + 136 = 250 passed, 115 + 136 = 251 refused. The rules assumed
+   259, so they admitted base folders up to 116 that the live probe (which loads at the folder + 143) refused from 108,
+   offered the long-path switch where it could not help, and admitted OmniVoice (which has no live probe) in folders up to
+   115, although from 111 its scikit-learn extension (measured 140 below the folder) cannot load (107 to 110 lie inside
+   the measurement but outside the margin the limits have always kept). `act.runtime.long_paths` now holds
+   `WINDOWS_MAX_NATIVE_LIBRARY_PATH = 250` beside `WINDOWS_MAX_PATH = 259`, and `limits_from` is the one calculation:
+   82/107 for the app and 79/106 with OmniVoice (were 82/116 and 79/115). The measured depths (143/177, 144/180) and the
+   live probe are unchanged; the rule and the probe now agree exactly at the boundary. The bootstrap and the OmniVoice
+   runtime no longer keep their own `259`. README's table and note follow.
+
+**Why.** Duplicated spellings of the same folder could drift apart silently, and the duplicated depth arithmetic is how
+the 259 assumption survived in three modules after the probe had shown the real limit. Correcting the limit stops no
+working setup of the app: its probe already refused 108 and deeper. For OmniVoice it restores the margin the limit has
+always carried and refuses the folders (111 to 115) where the engine could not load.
+
+**Consequences.**
+- Two new regression tests pin the loader limit natively on Windows and the rule-probe agreement; a new
+  `tests/core/test_paths_authority.py` holds every former re-spelling to the authority and refuses a new literal one.
+  Renamed parametrized ids follow the new boundaries in `coverage.json`; the Windows-only node is added to the macOS skip
+  rule `windows-filesystem-mechanics` (53 -> 54). Inventory: 270 features, 267 required, 0 problems.
+- macOS: the path-authority change is platform-neutral and the depth rule is Windows-only; the macOS skip rule's new node
+  and the pre-venv imports are to be confirmed at the next consolidated native Mac verification.
+- Not changed: the long-path switch's offer and its fresh-process proof, the measured depths, macOS (no path-length rule),
+  every user-visible folder, settings and configuration behaviour. P05-B (bootstrap decomposition) and P05-C are not
+  started.
+
+Evidence: Handoff, P05-A; `files/dev-work/p05a/`. Signed: Claude Code (agent-run, not independently reviewed).
 
 ## 2026-12-16 — v0.9.0 P05-A start: P04 accepted with qualifications; the autonomous assignment-completion directive
 

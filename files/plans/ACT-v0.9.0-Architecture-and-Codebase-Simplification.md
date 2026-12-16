@@ -823,6 +823,13 @@ A paths, settings, configuration (one authority; remove the duplicates of sectio
 provisioning (decompose `runtime/bootstrap`); C jobs, cancellation and process ownership; D importing, Book workspace and
 output services; E media, metadata, artwork, FFmpeg; F reusable GUI and appearance.
 
+**P05-A DONE 2026-12-16 (Claude Code, HOME-PC, branch `feature/p05-shared-services`; see Handoff and Decisions
+2026-12-16 "v0.9.0 P05-A").** One authority for the app's own places (`act.core.paths`), the environments' interpreter
+spelled once (`env_paths.interpreter`), Windows' limits once (`long_paths`). The depth item below is resolved: Windows'
+loader refuses a native library loaded by a full path of 251 or more characters (measured; the same boundary as
+16.23's probe), so the long-path folder limits are 107 (app) and 106 (OmniVoice), and the rule and the live probe
+agree. P05-B is next; the macOS exit delay below stays with P05-C.
+
 To examine here (recorded by P02-B-R2, 16.21 and 16.23): on macOS a bootstrap process spends about 1.1 s at exit in the
 child-ownership shutdown (P05-C; since `9c727c7`, not R2's), which delays the `.command`'s return, not the window.
 Windows showed no such delay (a whole `--venv-check` process took about 0.32 s). P05-A/B also: the depth rule

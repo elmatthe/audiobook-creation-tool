@@ -115,9 +115,12 @@ fails the layout tests.
 
 **Import root and entries.** Modules import `act.…`, and nothing depends on the current folder. Every process entry
 carries the script-entry prologue (see `src/act/__main__.py`), which finds this copy's `src/` from its own file.
-`python -m act`, run from `src/`, starts the app for a developer. Paths come from `src/act/core/paths.py`; the few
-modules that must run before any environment exists derive the repository root themselves, and
-`tests/repository/test_layout_canary.py` holds them all to one folder.
+`python -m act`, run from `src/`, starts the app for a developer. The app's own places (`files/`, `files/runtime-data`
+with its logs, models, Hugging Face cache and settings file, `files/bin`, `files/config/config.toml`) come from
+`src/act/core/paths.py`, standard library only, so the modules that run before any environment exists use it too; the
+environments, managed Python, uv and caches from `src/act/runtime/env/env_paths.py`; Windows' path limits from
+`src/act/runtime/long_paths.py` (v0.9.0 P05-A: one spelling of each; `tests/core/test_paths_authority.py` refuses a
+second). `tests/repository/test_layout_canary.py` holds them all to one folder.
 
 **Package map** (`src/act/`). `app/` the window; `core/` paths, configuration, settings, logging, jobs, importing,
 workspace, outputs, numbering, temporary work areas; `media/` FFmpeg, metadata, artwork, M4B processing; `runtime/` stage 0,
@@ -251,8 +254,10 @@ its name).
   ignored and never packaged.
 - **FFmpeg** is user-scope (winget or Homebrew) or a pinned portable copy under `files/bin/ffmpeg/<version>`, proved by running it; no PATH fallback.
 - **Path depth.** Windows paths are counted in UTF-16 (`act.runtime.long_paths`): the app folder may be 82 characters or fewer with long paths off
-  (79 with OmniVoice), 116 (115) with the Win32 long-paths switch, measured on real `env/` installs (v0.9.0 P03-D: deepest
-  file 177 / native library 143 for the app, 180 / 144 for OmniVoice); README documents the limits.
+  (79 with OmniVoice), 107 (106) with the Win32 long-paths switch, from the depths measured on real `env/` installs (v0.9.0 P03-D: deepest
+  file 177 / native library 143 for the app, 180 / 144 for OmniVoice) and Windows' own limits, 259 for a file and 250 for a
+  native library loaded by its full path whatever the switch says (measured in v0.9.0 P05-A; 116/115 assumed 259 until
+  then); README documents the limits.
 - **Portability.** A release ZIP holds one commit's files only (README, LICENSE, `files/config/config.toml`, the `env/` projects (`pyproject.toml` and `uv.lock` for the base and each engine), the
   platform launcher and the commit's `src/act/`, which holds the six reference voices), read from Git, never from the working
   tree (v0.8.2 Phase 7); a GitHub source ZIP needs no Git either (no application module runs it); setup self-heals

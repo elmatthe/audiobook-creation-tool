@@ -31,6 +31,24 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P05-A shared paths, settings and configuration (2026-12-16).** Decisions: 2026-12-16 "v0.9.0 P05-A".
+
+**Fixed**
+- Windows: how deep the app's folder may be with Windows long paths switched on is now 107 characters (106 for
+  OmniVoice), not 116 (115). Windows loads a program library by its full path only up to 250 characters, not 259, so
+  in a folder of 108 to 116 characters setup used to offer to switch long paths on and then refused the folder anyway
+  ("a program library could not be loaded"), and OmniVoice could be installed in folders of up to 115 characters,
+  although from 111 one of its libraries cannot load there. Such a folder is now told plainly, before anything is changed or downloaded, to move
+  somewhere shorter. The limit with long paths off (82, OmniVoice 79) is unchanged. README updated.
+
+**Developers**
+- One place spells the app's own folders: `act.core.paths` (`files/`, `files/runtime-data` with its logs, models and
+  Hugging Face cache, `files/bin`, the settings file and `files/config/config.toml`). The bootstrap, the FFmpeg modules,
+  the launcher, Kokoro, the setup probes and records, the engine records and locks, the asset stores, Clear Downloaded
+  Data and the long-path probe take them from it instead of spelling them again; `act.runtime.env.env_paths` stays the
+  one place for the environments and gains the one spelling of an environment's interpreter. Windows' path limits are
+  spelled once, in `act.runtime.long_paths`. No folder moved.
+
 **P04-F1 transitional cleanup (2026-12-14).** Decisions: 2026-12-14 "v0.9.0 P04-F1".
 
 **Changed**

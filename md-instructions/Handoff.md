@@ -7,15 +7,57 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 ## Execution Snapshot
 
 - **v0.9.0 P05-A (shared paths, settings and configuration) — 2026-12-16, Claude Code on HOME-PC, branch `feature/p05-shared-services`.
-  IN PROGRESS. Accepted progress: overall 50%; P04 100% (ACCEPTED WITH QUALIFICATIONS); P05 0%, checkpoint A started.**
+  STOP for independent planning review. Verdict: PASS at its scope. Accepted progress: overall 50%; P04 100% (ACCEPTED WITH QUALIFICATIONS);
+  P05-A done, not yet accepted.** Agent-run, not independently reviewed. Commits: `d3156ac` (directive, P04 acceptance), `fa9d59e` (implementation),
+  and the documents commit after it.
   - **Recorded from planning.** P04-F28 ACCEPTED; P04-F and P04 ACCEPTED WITH QUALIFICATIONS. Kept as recorded: macOS `6da7` PASS (15,717
     passed, 475 skipped, 49 of 49 journeys); Windows `e4a3` FAIL (15,545 passed, 644 skipped, 0 failed tests, 55 of 56 journeys; the owner's
     exact Kokoro exception applies); Windows quick `fa51` FAIL on owner-local deleted-plan links. The `e7d05d0` archive pair (Windows
     `6efbe6c8…1ad5`, macOS `4196d74f…586a`) stays tied to its own source and is not a package of any P05 source.
+  - **Owner directive.** `AGENTS.md` section 9a (autonomous assignment completion) added inside APPLICATION-FIRST; sections 1 to 9 unchanged.
   - **Start.** Branched from the accepted candidate `0cd41c7` (tree `c924824c`); `feature/p04-bc-candidate` stays there. Protected refs on the
     remote unchanged: `0.9.0` `45785a38`, `master` `cf2ab5b0`, `0.8.2` `e5433d08`, `v0.8.1` `6a7be752`, `v0.8.2` `7f7ffc90`.
-  - **Owner directive.** `AGENTS.md` section 9a (autonomous assignment completion) added; see [Decisions](Decisions.md), 2026-12-16 "P05-A start".
-  - **Next action:** implement P05-A (plan section 12, P05) and verify it.
+  - **What changed** ([Decisions](Decisions.md), 2026-12-16 "v0.9.0 P05-A").
+    - `act.core.paths` is the one spelling of the app's own places (`files/`, `files/runtime-data` with logs, models, the HF cache and hub and
+      the settings file, `files/bin`, `files/config/config.toml`): relative names, this copy's paths and root-parameterised helpers. Every
+      former re-spelling (bootstrap, FFmpeg health and portable, launcher and Kokoro HF redirects, setup probe environment, model records,
+      engine records and locks, spaCy and NLTK stores, Clear Downloaded Data, maintenance state, setup exchange, long-path probe) uses it;
+      `config.CONFIG_RELATIVE` and the Downloads default come from it. `env_paths.interpreter` is the one spelling of an environment's
+      interpreter. Every path value is unchanged (22 identities checked); every test seam kept.
+    - Settings were already one authority; output destinations already one (`output_paths` from the configuration snapshot). Logging keeps
+      its own retention floor on purpose (now held equal to the configuration's by a test).
+  - **Windows installation depth (A2.7): confirmed defect, corrected.** Measured natively (managed CPython and the app's environment): Windows'
+    loader loads a native library by its full path up to 250 characters and refuses 251 (WinError 206), for setup's own probe route, a long
+    file name and Python's extension import; a dependency found through an added DLL folder loaded past 254. Same boundary as the retained
+    P02-B-R2 probe record. The rules assumed 259: they admitted folders up to 116 (OmniVoice 115) that the probe refused from 108, offered the
+    long-path switch where it could not help, and admitted OmniVoice where, from 111, its scikit-learn extension cannot load. Now
+    `long_paths.WINDOWS_MAX_NATIVE_LIBRARY_PATH = 250`, one `limits_from`: 82/107 app, 79/106 OmniVoice; rule and probe agree. Measured depths
+    unchanged. README updated. No external workspace was created; the measurement used `files/dev-work/p05a/` only and removed its folders.
+  - **Verification (all on HOME-PC, `env\.venv` CPython 3.12.15, uv 0.13.10).**
+    - Targeted regression (`tests/runtime`, `tests/core`, `tests/app`, `tests/repository`, FFmpeg and hardening media tests, Kokoro, OmniVoice and
+      voice-install tests, five verification guards): 7,778 nodes, 7,069 passed, 539 policy skips. The 111 failures and 52 setup errors were all
+      the packager refusing an uncommitted reference-authority file; rerun on the commit, `test_release_packaging`, `test_env_tooling`,
+      `test_bootstrap_host`: **345 passed**. Seven nodes (`test_close_during_work` 5, `test_root_lifetime` 2) were refused by the routine guard
+      (their `real-app-launch` effect is admitted only in a full gate): NOT RUN here.
+    - `tests/ui`: 704 passed, 18 skipped. Long-path, OmniVoice-layout and installer modules: 215 passed. Verification contract (`test_macos_p1b_gate`,
+      `test_verification_coverage`): 89 passed. `inventory.py check`: 0 problems, 270 features (267 required). Coverage ids against a full
+      collection (16,191 nodes): no dead id from this change.
+    - Mutation controls: the old 259 assumption fails the two limit tests; a re-spelled `files/runtime-data` fails the new authority guard.
+    - Pre-venv: the bootstrap, long-path, maintenance and FFmpeg modules import under the bare managed Python (`-I -S`) with nothing outside the
+      standard library.
+    - **Application (real launcher, `Setup_and_Run-audiobook-creation-tool.bat`):** venv-check healthy, pinned FFmpeg pair verified, Kokoro
+      health ok, window in 1.9 s on the owner's last tool and theme; Preferences showed the default Downloads output location from
+      `config.toml`; Clear Downloaded Data's review listed its four items at their real sizes (opened and cancelled); TTS panel ready; quit
+      clean (25 processes, none abnormal; the one exit code 109 is `conhost.exe`, as in P04-F20). `settings.json` byte-identical afterwards
+      (the last tool was set back); session and launch logs hold no error.
+  - **Owed or qualified.** The full gate is owed at P05's completion (plan 13.1). macOS: the change is platform-neutral and the depth rule
+    Windows-only; the new macOS skip-rule node (`windows-filesystem-mechanics` 53 -> 54) and the pre-venv imports are to be confirmed at the next
+    consolidated native Mac verification. Carried unchanged: P05-C, P06-D, P07, P08 and the pre-release obligations.
+  - **Preservation.** Owner-local files untouched (the modified `.gitignore`, the nine deleted plan and history files, untracked `scripts/`,
+    `files/plans/archived-plans/`, `files/release-history/ACT-v0.8.0-HOME-PC-Cleanup.md`, `files/run-temp/`); environments, models and runtime
+    data unchanged apart from this run's own three log files. No package built.
+  - **Evidence (ignored):** `files/dev-work/p05a/` (measurements, JUnit, launcher events and screenshots).
+  - **Next action:** STOP for independent planning review of P05-A; then P05-B (bootstrap decomposition).
 - **v0.9.0 P04-F28 (final Windows full verification and P04 closeout) — 2026-12-16, Claude Code on HOME-PC, branch `feature/p04-bc-candidate`.
   STOP for independent planning review. Verdict: the Windows full gate `2026-12-16_062841_full_e4a3` is FAIL (exit 1) at `dbe53a7`
   (tree `26cb24d4`) on one check only: the restricted `tts.kokoro-local` journey, whose failure is exactly F11's documented engine-lock refusal, the

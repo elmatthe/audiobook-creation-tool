@@ -93,6 +93,13 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P05-A (2026-12-16):** no feature added or removed (270; 267 required). One path authority for the app's own
+places (`act.core.paths`) and Windows' native-library loader limit measured (250): the Windows long-path folder limits
+of `ACT.SETUP.LONG-PATHS` and `ACT.SETUP.LONG-PATHS.ENABLE` are 107 for the app and 106 for OmniVoice (116/115 before;
+82/79 unchanged). Eleven parametrized boundary ids renamed one for one in `coverage.json`; two tests added to
+`ACT.SETUP.LONG-PATHS` (the loader limit, Windows only, and the rule-probe agreement). `test_paths_authority.py` is new
+and unmapped (a structure guard).
+
 **v0.9.0 P04-B/C:** All 270 features retain their mappings. The production package is `src/act/`, the GUI entry is `src/act/__main__.py`, and both native launchers use `src/act/runtime/bootstrap/__main__.py`. The legacy release and voice sample helpers stay under `scripts/`. The speech quality corpus stays beside the sample helper for tests and developer tools.
 
 **v0.9.0 P04-F1:** no feature added or removed (270). The QA corpus moved to `files/dev-tools/quality_corpus.py` beside the
