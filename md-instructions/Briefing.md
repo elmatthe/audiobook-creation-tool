@@ -175,6 +175,15 @@ its name).
 - An install or repair may need the internet; the app asks first and downloads nothing without that consent.
 - A healthy installation launches offline. Installed local voices (Kokoro, OmniVoice) work offline; Edge needs the internet.
 
+- **Bootstrap modules (v0.9.0 P05-B; `src/act/runtime/bootstrap/`, standard library only, each importing only those
+  before it).** `common` (places tests relocate, platform, Python range, setup log, exit statuses 2 cancelled and 3
+  repair) → `ownership` (the ownership record and every run/replace refusal) → `processes` (setup's children, the uv/pip
+  runner, Stop) → `dialogs` (download question, repair and warning windows) → `base_env` (receipt, import proof, uv
+  sync, health, interpreter, depth rule) → `optional_engines` (wizard choices, setup workers, Kokoro proof and offline
+  heal) and `ffmpeg_repair` → `repair` (`VenvReplacement`, recovery, `repair_venv`) → `launch` (`--venv-check`,
+  `--launch-only` with its hidden hand-off, GUI start, repair route) → `first_run` (`run_setup`, the window) → `cli`
+  (`main`). The launchers run `__main__.py`, which keeps the prologue. Cross-module references are `module.name`, so a
+  test replaces a seam in its one owner (Decisions 2026-12-16 "v0.9.0 P05-B").
 - **Entry.** `Setup_and_Run-audiobook-creation-tool.bat/.command` runs a fast health check (about 150 ms) and launches the GUI; an unhealthy
   environment goes to repair. Windows launches on the venv's `python.exe` with a hidden console; `pythonw.exe` is never started because Smart App
   Control blocks it (Decisions 2026-11-18).
@@ -187,7 +196,7 @@ its name).
   The base environment is `uv sync --locked` of `env/pyproject.toml`/`env/uv.lock` (the repository root until v0.9.0 P03-A; one lock for both platforms, a parity translation of the
   v0.8.1 locks; Kokoro (5C) and Chatterbox Turbo (5D, removed in v0.9.0 P01-D) left it for their own projects, so it holds what the app itself imports: 29
   packages on Windows, 28 on a Mac, about 0.2 GB) through one wrapper, `src/act/runtime/env/uv.py`: exact interpreter,
-  an explicit user or dev profile (`bootstrap.py --profile`, never inferred), one locked sync that reuses the repair cache
+  an explicit user or dev profile (the bootstrap's `--profile`, never inferred), one locked sync that reuses the repair cache
   `env/cache/uv` (v0.9.0 P03-B; `files/runtime-data/uvc` before) and downloads only what it lacks, after the download question (v0.9.0 P02-B retired the mandatory offline
   trial: first-run setup's Begin is the consent, a repair asks before it changes anything and a No changes nothing; a healthy launch
   never syncs or downloads), link mode copy on Windows and clone on macOS, bytecode at install. The receipt `env/.venv/.act-environment.json`
@@ -196,11 +205,11 @@ its name).
   folder is refused instead, since P02-B-R2). **Since
   v0.9.0 P02-A nothing migrates:** a `.venv` uv did not build (pip or `venv`: an earlier version's, or someone else's) is
   `unowned-environment` and one holding anything under `engines/` is never replaced; the repair and first-run setup refuse with
-  nothing changed and say this version is installed in a new, empty folder (`bootstrap.replacement_refusal`). Nothing is carried
+  nothing changed and say this version is installed in a new, empty folder (`ownership.replacement_refusal`). Nothing is carried
   between environments or moved out of a base; an interrupted repair is put back whole only when there is no `.venv`, and left
   exactly as it is when either side holds anything under `engines/`. The v0.8.1 interpreter `files/runtime-data/python` is never
   used, recognised, moved or deleted, and Remove Earlier-Version Files… is gone (owner decision D-90-2). **Since v0.9.0 P02-B
-  ownership is positive evidence only** (`bootstrap.ownership_problem`), judged before any interpreter in it runs. **Since
+  ownership is positive evidence only** (`ownership.ownership_problem`), judged before any interpreter in it runs. **Since
   P02-B-R2 that evidence is one external record**, `files/runtime-data/base-environment.json`: this installation folder,
   `.venv`'s directory identity (file id and birth time), its interpreter file's identity (Windows) and any pending
   create/replace/discard, by identity; written atomically and never through a link, read strictly, fail closed (identity and

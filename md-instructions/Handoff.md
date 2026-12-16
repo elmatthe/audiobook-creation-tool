@@ -6,6 +6,50 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P05-B (bootstrap and runtime provisioning) — 2026-12-16, Claude Code on HOME-PC, branch `feature/p05-shared-services`.
+  STOP for independent planning review. Verdict: PASS at its scope. Accepted progress unchanged (P05-A accepted with qualifications; P05
+  16.7%, overall 50%); P05-B done, not yet accepted.** Agent-run, not independently reviewed. Start `cea0882` (tree `1a5ac16a`);
+  implementation `1ddd301` (tree `11498608`), then the documents commit after it.
+  - **What changed** ([Decisions](Decisions.md), 2026-12-16 "v0.9.0 P05-B"; module map in [Briefing](Briefing.md) §5). The 5,438-line
+    `bootstrap.py` is eleven modules in one dependency direction: `common` (215 lines) → `ownership` → `processes` → `dialogs` →
+    `base_env` (the largest, 1,318: receipts, proofs, sync, health, interpreter, depth rule) → `optional_engines`, `ffmpeg_repair` →
+    `repair` → `launch` → `first_run` → `cli`; `__main__.py` keeps the prologue. Code moved verbatim (AST comparison passes) except two
+    local renames, one of them needed: a local `repair` would have shadowed the `repair` module (`UnboundLocalError` at launch).
+    Consumers `setup.acquire` and `setup.health` import `optional_engines`; no compatibility re-export of the old module.
+  - **Tests and gate adapted, not weakened.** 56 test modules, `source_probe`, `ownership_support`, conftest's guards (they now cover every bootstrap module once the bootstrap
+    is loaded, as before), the gate's first-run helpers and `coverage.json` (18 source blocks split by owner, 16 surface keys re-pathed)
+    follow each name to its owner. Whole-bootstrap source guards read every module (`source_probe.BOOTSTRAP_MODULES`); call-graph
+    checks match `module.name` calls (Name-only matching would have let negative guards pass vacuously); `source_probe.reaches` accepts
+    a module group. Node ids: two per-file ids (`[shared/bootstrap.py]`, `[bootstrap.py]`) became one per module, not required by
+    coverage; every other id unchanged (16,219 collected = P05-A's 16,191 + its own 8 + these 20). 270 features, 267 required.
+  - **Verification (HOME-PC, `env\.venv`, CPython 3.12.15, uv 0.13.10).**
+    - Targeted (62 touched modules): first run 156 failed, every one explained: the packager's committed-source refusal (fixed by the
+      commit), test seams (a step harness restored a stand-in's module; one self-assignment), Name-only call matching, `coverage.json` not
+      yet updated. After the fixes: 766 passed; on the commit packaging, release installer, env tooling and app-copy modules 597 passed.
+    - Broad at `1ddd301` (`tests/runtime`, `core`, `app`, `repository`, `verification`, `media`, `ui`, `features/tts`): **13,186 passed,
+      629 skipped, 0 failed**; 7 NOT RUN, refused by the routine guard (`real-app-launch`, full gate only), the same 7 as P05-A.
+    - `inventory.py check`: 0 problems, 270 features. Quick `2026-12-16_103135_quick_c5e4`: FAIL on `doc-links` only, both targets the
+      owner-local deleted plans (kept as the actual verdict; not restored); every other check PASS, coverage-inventory "every application
+      source file mapped".
+    - Pre-venv: all eleven modules import under the bare managed Python (`-I -S`): nothing outside the standard library, no Tk at import.
+    - Launch cost, in-place A/B on the same interpreter (11 alternating trials of `main(["--venv-check"])`): original median 336 ms,
+      split 304 ms, both exit 0.
+    - **Application (real launcher).** `.\Setup_and_Run-audiobook-creation-tool.bat` from a console: venv-check healthy, the console
+      closed after 0.74 s (exit 0, `--launch-only` handed to the hidden process), pinned FFmpeg verified, Kokoro ok, the window at 1.55 s
+      on the owner's last tool and dark theme; the TTS panel ready (Steffan); quit by its close button, every process gone, session logs
+      without error, `settings.json` byte-identical (last tool set back). A captured run took the in-console route, same checks.
+      `--self-test`: OK, no side effects. No install, repair, download or acquisition ran; no environment, model or owner file changed
+      beyond this session's own log lines.
+  - **Owed or qualified.** The P05 full gates at P05's completion (plan 13.1). Native macOS: the change is platform-neutral; the macOS
+    launcher, pre-venv imports and the new per-module guard ids are to be confirmed at the next consolidated Mac session (not run here).
+    The first-run window and an interrupted install were exercised by their synthetic fixtures only (no real first run, by design).
+    Carried unchanged: P05-C (macOS child-ownership exit delay, the unproved Tk collection observation), P06-D, P07, P08, pre-release.
+  - **Preservation.** Owner-local files untouched (the modified `.gitignore`, the nine deleted plan and history files, untracked
+    `scripts/`, `files/plans/archived-plans/`, `files/release-history/ACT-v0.8.0-HOME-PC-Cleanup.md`, `files/run-temp/`). Protected refs on
+    the remote unchanged; `feature/p04-bc-candidate` at `0cd41c7`; the `e7d05d0` archive pair untouched; no package built.
+  - **Evidence (ignored):** `files/dev-work/p05b/` (split, equivalence and rewrite tools, JUnit `run1`/`run2`/`broad`, collected ids,
+    A/B timings, window captures, the original module for reference).
+  - **Next action:** STOP for independent planning review of P05-B; then P05-C.
 - **v0.9.0 P05-A (shared paths, settings and configuration) — 2026-12-16, Claude Code on HOME-PC, branch `feature/p05-shared-services`.
   STOP for independent planning review. Verdict: PASS at its scope. Accepted progress: overall 50%; P04 100% (ACCEPTED WITH QUALIFICATIONS);
   P05-A done, not yet accepted.** Agent-run, not independently reviewed. Commits: `d3156ac` (directive, P04 acceptance), `fa9d59e` (implementation),

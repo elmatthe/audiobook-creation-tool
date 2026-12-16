@@ -93,6 +93,11 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P05-B (2026-12-16):** no feature added or removed (270; 267 required); no test id that coverage requires
+changed. The bootstrap is eleven modules (`src/act/runtime/bootstrap/`, Briefing §5): the 18 `coverage.json` sources
+that named `bootstrap.py` now name the module defining each symbol, and the 16 static surface keys of the setup windows
+name `first_run.py` or `dialogs.py`. Two per-file guard ids became one per module.
+
 **v0.9.0 P05-A (2026-12-16):** no feature added or removed (270; 267 required). One path authority for the app's own
 places (`act.core.paths`) and Windows' native-library loader limit measured (250): the Windows long-path folder limits
 of `ACT.SETUP.LONG-PATHS` and `ACT.SETUP.LONG-PATHS.ENABLE` are 107 for the app and 106 for OmniVoice (116/115 before;

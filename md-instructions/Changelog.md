@@ -31,6 +31,15 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P05-B bootstrap and runtime provisioning (2026-12-16).** Decisions: 2026-12-16 "v0.9.0 P05-B".
+
+**Changed**
+- Internal only, nothing a person sees: the start-up code (`src/act/runtime/bootstrap/`) is split from one 5,438-line
+  file into eleven focused modules (shared places and log, environment ownership, setup's processes, dialogs, the base
+  environment, optional engines, FFmpeg, repair, launch, first-run setup, the command line). Setup, launch, repair,
+  ownership checks, messages, options and exit codes are unchanged; a healthy launch takes the same fast path (its
+  health check measured no slower).
+
 **P05-A shared paths, settings and configuration (2026-12-16).** Decisions: 2026-12-16 "v0.9.0 P05-A".
 
 **Fixed**

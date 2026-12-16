@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-16 — v0.9.0 P05-B: the bootstrap (`act.runtime.bootstrap`) is eleven modules with one dependency direction (`common`, `ownership`, `processes`, `dialogs`, `base_env`, `optional_engines`, `ffmpeg_repair`, `repair`, `launch`, `first_run`, `cli`); code moved verbatim, cross-module references module-qualified so each name has one owner; `__main__.py` keeps the prologue; no behaviour, CLI, exit status, path, lock, ownership rule or dependency changed
 - 2026-12-16 — v0.9.0 P05-A: one path authority for the app's own places (`act.core.paths`; environments stay with `env_paths`, which gains the one interpreter spelling; Windows' limits with `long_paths`); no path, value, precedence or protection changed; Windows' native-library loader limit measured (250, not 259), so the long-path folder limits are 107 (app) and 106 (OmniVoice), agreeing with setup's live probe (supersedes P03-D's 116/115; 82/79 unchanged)
 - 2026-12-16 — v0.9.0 P05-A start: P04-F28 ACCEPTED; P04-F and P04 ACCEPTED WITH QUALIFICATIONS (P04 100%, overall 50%); the macOS `6da7` PASS and the Windows `e4a3` FAIL (55 of 56 journeys, 0 failed tests, the owner's exact Kokoro exception) and the quick `fa51` FAIL (owner-local deleted-plan links) kept as recorded; the `e7d05d0` archive pair stays tied to its own source; the owner's permanent autonomous assignment-completion directive added to `AGENTS.md` (section 9a); P05-A in progress
 - 2026-12-16 — v0.9.0 P04-F28: P04-F27 ACCEPTED (overall 40%, P04 83.3%); the Windows full gate `e4a3` at `dbe53a7` is FAIL only on the restricted `tts.kokoro-local` journey, which recurred with F11's documented engine-lock refusal exactly, so the owner's P04-F26 exception applies (verdicts kept); 15,545 passed, 0 failed, 55 of 56 journeys, 267 of 267 features; nothing corrected; macOS `6da7` and the `e7d05d0` pair stand
@@ -202,6 +203,42 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-16 — v0.9.0 P05-B the bootstrap split into focused modules; behaviour unchanged
+
+**Decision (Claude Code, under the owner's P05-B assignment).**
+1. **Modules.** The 5,438-line `src/act/runtime/bootstrap/bootstrap.py` is replaced by eleven modules, each importing
+   only those before it: `common` (this copy's places, the platform, the Python range, `SetupLog`/`LOG`, `venv_python`,
+   the exit statuses) → `ownership` (the base environment's ownership record, identities, run and replace refusals and
+   their wording) → `processes` (setup's children: hidden on Windows, contained on POSIX; the uv/pip runner; the
+   first-run window's stop) → `dialogs` (the download question and its policy, the repair and warning windows) →
+   `base_env` (receipts, import proofs, the uv sync, health, the interpreter and capability probes, the Windows
+   install-depth rule) → `optional_engines` (the wizard's engine choices, its setup workers, the Kokoro proof and
+   offline self-heal at launch) and `ffmpeg_repair` (FFmpeg at setup and launch) → `repair` (`VenvReplacement`,
+   interrupted-repair recovery, `repair_venv`) → `launch` (`--venv-check`, `--launch-only` and its hidden-console
+   hand-off, the GUI start and the repair route) → `first_run` (`run_setup` and the first-run window) → `cli` (`main`).
+   `__main__.py` keeps the script-entry prologue and runs `cli.main`; the launchers are unchanged.
+2. **Why these boundaries.** They follow the code's own dependency graph (checked acyclic): ownership is judged without
+   running anything, children are refused on that judgement, the base environment builds on both, repair and launch on
+   the base. Plan §6.4's six candidates became eleven because three shared foundations (`common`, `ownership`,
+   `processes`) and two low-level helpers (`dialogs`, `ffmpeg_repair`) are needed by several candidates; folding them
+   into one would recreate a cycle or a 1,800-line module. `engines.py` became `optional_engines.py` (no clash with
+   `act.runtime.engines`). Existing services kept their responsibilities: the depth rule's arithmetic stays
+   `act.runtime.long_paths.limits_from`, places `act.core.paths`, interpreters `env_paths`.
+3. **One owner per name.** Cross-module references are written `module.name` (never `from … import name`), so a test or
+   the conftest guards replace a seam in exactly one place and every caller sees it; the places tests relocate an
+   installation by are `common`'s. No compatibility re-export of the old module was kept.
+4. **Verbatim move.** An AST comparison of every original statement against its new copy (qualifiers removed) passes,
+   except two local renames needed for correctness: a local `repair` in `_launch_with_kokoro_healthcheck` would have
+   shadowed the new `repair` module (an `UnboundLocalError` at launch), now `outcome`; one refusal message is named
+   (`refused`) before it is logged. No path, message, CLI option, exit status, lock, ownership rule, dependency or
+   security setting changed.
+5. **Tests.** Behavioural assertions are unchanged; each test patches the module that owns the name. Source guards that
+   read the old file read every module (`source_probe.BOOTSTRAP_MODULES`, `bootstrap_source`), and call-graph checks
+   match module-qualified calls (a Name-only match would have let a negative guard pass vacuously across modules). Two
+   per-file parametrized ids, `[shared/bootstrap.py]` and `[bootstrap.py]`, each became one id per module (named by the
+   module's own path; neither was required by coverage); every other node id is unchanged. The modules keep the
+   `shared/bootstrap.py` pre-move identity for the import-layer and cleanup guards.
 
 ## 2026-12-16 — v0.9.0 P05-A one authority for the app's own places; the Windows native-library loader limit measured and the long-path folder limits corrected to 107/106
 
