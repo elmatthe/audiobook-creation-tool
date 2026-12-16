@@ -93,6 +93,13 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P05-D (2026-12-16):** no feature added or removed (270; 267 required). Staging and the preparation hand-off moved
+to `act/core/staging.py` and `act/core/preparation.py`, and their test module to `tests/core/test_staging.py`: five
+test ids and one selection re-pathed, names unchanged. `ACT.MP3.STAGING-PUBLISH` names the shared
+`staging.discard_directory` instead of the MP3 Tool's own removal; `ACT.SHARED.IMPORTING` and
+`ACT.SETUP.CLEAR-DOWNLOADED-DATA.SAFETY` add `act/core/links.py` (`is_link`); `ACT.SHARED.M4B-STAGING`,
+`ACT.MAKER.PREPARATION` and `ACT.METADATA.PREPARATION` follow the move. Every id `coverage.json` names was collected in the broad run.
+
 **v0.9.0 P05-C (2026-12-16):** no feature added or removed (270; 267 required); no test id that coverage requires
 changed. Reporting left `act/core/jobs.py` for `act/core/job_reporting.py`, and `coverage.json` names the module defining
 each symbol. Added: `ACT.SHARED.JOB-CONTROL` (Cancel returns although a collection lands in the start it waits for),

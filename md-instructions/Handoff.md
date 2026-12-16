@@ -6,6 +6,76 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P05-D (importing, Book workspace and output services) — 2026-12-16, Claude Code on HOME-PC, branch
+  `feature/p05-shared-services`. STOP for independent planning review. Verdict: PASS at its scope. Accepted progress: overall 50%,
+  P05 50% (P05-A, P05-B and P05-C ACCEPTED WITH QUALIFICATIONS); P05-D done, not yet accepted.** Agent-run, not independently
+  reviewed. Start `d3554fa` (tree `38fbb5cb`); implementation `ddb81d2` (tree `61bbb245`), then the documents commit after it.
+  - **What changed** ([Decisions](Decisions.md), 2026-12-16 "v0.9.0 P05-D"; [Briefing](Briefing.md) §6).
+    - The plan's open question (§6.3) decided: staging and publication of a staged output are core services. `act/media/m4b/staging.py`
+      and `preparation.py` are `act/core/staging.py` and `act/core/preparation.py`, moved with their API unchanged. The per-output pattern
+      stays the two M4B engines' alone (not generalised). The MP3 Tool's second copy of the bounded staging removal is gone: it proves
+      ownership by its own rule, then calls `staging.discard_directory`, which refuses anything not directly under the stated work root.
+    - One link rule, `act.core.links.is_link`, for the output services, the importer and cleanup. The importer no longer imports
+      `act.runtime` (loading the import contracts loaded 14 modules, 7 of them runtime; now 8, none runtime); `output_paths` and
+      `maintenance` lost their byte-identical copies; TTS uses the public name. The fail-closed rules guarding environments and engine
+      data (`venv_layout`, `runtime.support`) are deliberately separate.
+    - Removed: the dormant `act.core.paths.next_output_dir` and `avoid_input_overwrite` (no caller; a test keeps them gone). Stale
+      docstrings corrected (`numbering`, `book_workspace`, `output_paths`).
+    - Reviewed and left as they are: `importing.py`, `import_coordination.py`, `source_readback.py`, `book_workspace.py`, `numbering.py`,
+      `work_area.py` (the macOS D11b limitation unchanged) and output planning. The destination-hint registry (live Tk variables held by
+      `output_paths`) is left to P05-F.
+  - **Defects.** No behaviour defect found. Two structural ones corrected: the importer's wrong-way dependency on the runtime layer, and a
+    second, unbound deletion routine in the MP3 Tool (now the one bounded removal, reached only after its ownership proof). No path, name,
+    number, ownership rule, cleanup boundary or message a person sees changed; deletion authority is not broadened.
+  - **Verification (HOME-PC, `env\.venv`, CPython 3.12.15, uv 0.13.10).**
+    - Targeted (19 modules with the meta-guards, three rounds): every failure a stale guard or test seam of the move (the coordinator's
+      disposable copy lacked `links.py`, the structural authority's owners, a hard-coded path, two expectations of the new tests); final round
+      370 passed, 5 skipped, 0 failed. Mutation controls: the control green, six mutants each turn a guard red (maintenance's own copy back,
+      the importer from runtime, the MP3 Tool reaching the per-output pattern, the Editor's runner calling it directly, the work-root bound
+      removed, a dormant allocator back).
+    - Pre-venv: `importing`, `staging`, `preparation`, `maintenance` and `venv_layout` import under the bare managed Python (`-I -S`):
+      standard library only, no Tk.
+    - Broad on `ddb81d2` (all of `tests/`): 16,252 collected, 15,598 passed, 647 skipped, 0 failed; 7 NOT RUN, refused by the routine guard
+      (`real-app-launch`, full gate only), the same 7 as P05-A and P05-B. `native-macos-p1a` skips: 55 (allowance 58).
+    - `inventory.py check`: 0 problems, 270 features (267 required); all 3,598 test ids and selections `coverage.json` names were collected
+      exactly (five ids and one selection moved to `tests/core/test_staging.py`).
+    - Quick `2026-12-16_151239_quick_8885` (these documents in place, before their commit): FAIL on `doc-links` only, both targets the
+      owner-local deleted plans (`ACT-v0.8.2-Phase9A-Review.md`, `ACT-v0.8.2-Application-Closeout.md`; kept as the actual verdict, not
+      restored); every other check PASS, coverage-inventory "every application source file mapped".
+    - Qualification `2026-12-16_145930_qualification_98fd` (`close-during-work`, at `ddb81d2`): PASS, 5 runs, 9 checks.
+    - **Application, real work on generated inputs** (the real `launcher.main()`, isolated settings and output base, driven through the
+      panels' own commands, every process in a kill-on-close Job): MP3 Tool, three Books imported, Book navigation, a 4,000-file import
+      cancelled (nothing added), Write ID3 Tags into `MP3-Tool-1` (3 Books of 3 tagged files), Combine into `MP3-Tool-2` (3 combined files
+      with time stamps); M4B Maker, a two-hour build cancelled after 4 s (nothing published, its number given back), then two Books built
+      into `M4B-Maker-1` (30 s with 3 chapters, 20 s with 2, AAC, titled). Presses 0.09 to 1.4 ms, largest Tk gap 156 ms (an import);
+      exit 0, no process and no FFmpeg left (18 seen), no `.work` or temporary file left, sources byte-identical.
+    - **Application (real launcher).** `.\Setup_and_Run-audiobook-creation-tool.bat`: exit 0, venv-check healthy, FFmpeg verified, Kokoro
+      ok, the window at 2.3 s; closed by its close button, the window gone in 0.05 s and every app process in 0.35 s; `settings.json`
+      byte-identical; no error in the logs.
+    - **13-book / 3,282-track MP3** (3 runs x 3 repeats x 2 actions): Write ID3 Tags press median 1.50 ms (worst 13.56), largest gap median
+      29.2 ms (worst 34.9); Combine 1.05 ms (1.36) and 27.0 ms (30.7); adoption 3.1 s; assignment correct; Cancel acknowledged in 0.02 s.
+      Baseline 1.45 / 1.19 ms and 34.5 / 33.3 ms. The first press in a process takes 13 to 16 ms (baseline at most 2.1): an in-place A/B,
+      start against P05-D alternating, three runs each, shows it equally at `d3554fa` (13.8 to 16.0 ms against 15.2 to 16.1), so it
+      predates P05-D; inside the 0.5 s budget, recorded for P05's closeout.
+  - **P05-C on Windows: confirmed.** In the broad run: the `jobs` / `job_reporting` consumers (job control 145, controller 173, events and
+    estimate 293, run results 174, job UI 178, retry 109 and 79, lifecycle races 30, every tool's job modules), Pause, Resume, Retry and
+    Cancel, `test_closed_window_tk_objects` 13 of 13 (Preferences and Clear Downloaded Data closing), Preferences 74 and its maintenance
+    view 63, Clear Downloaded Data 22, process containment 38; `test_child_ownership` 8 passed and 19 skipped as macOS-only, among them
+    the three new P05-C guardian tests (correctly: the guardian is POSIX), the platform-neutral fourth passing. Natively: start-up,
+    processing, Cancel and a clean shutdown above, with Job Object containment (`close-during-work` and the driver's observer).
+  - **Owed or qualified.** P05's full gates on both platforms at its completion. Native macOS: P05-D is platform-neutral; the moved
+    staging's tests and an app check are for the next consolidated Mac session (not run here). The application run drove the panels'
+    commands in-process, not the mouse (desktop control was not available in this session). Quick: FAIL on `doc-links` only (the
+    owner's deleted plans; the link check not weakened). Carried unchanged: the destination-hint registry (P05-F), P06-D, P07, P08,
+    pre-release.
+  - **Preservation.** Owner-local files untouched (the modified `.gitignore`, the 18 deleted plan and history files, untracked `scripts/`,
+    `files/plans/archived-plans/`, `files/release-history/ACT-v0.8.0-HOME-PC-Cleanup.md`, `files/run-temp/`). Protected refs on the remote
+    unchanged; `feature/p04-bc-candidate` at `0cd41c7`; the `e7d05d0` archive pair untouched; no package built. The real launch
+    left the owner's `settings.json` byte-identical and added only its own session log lines; every output of this checkpoint went to its
+    own folder under `files/dev-work/p05d/`. No install, repair, download or acquisition ran.
+  - **Evidence (ignored):** `files/dev-work/p05d/` (the D1 plan, tools, mutation controls, import closure, JUnit `junit-broad.xml`, the
+    application run `a1/facts.json`, the launcher `bat-launch.json`, the MP3 records and A/B logs, `coverage-ids.json`).
+  - **Next action:** STOP for independent planning review of P05-D; P05-E not started.
 - **v0.9.0 P05-C (jobs, cancellation and process ownership) — 2026-12-16, Claude Code on HOME-MacOS, branch `feature/p05-shared-services`.
   STOP for independent planning review. Verdict: PASS at its scope. Accepted progress: overall 50%, P05 33.3% (P05-A and P05-B ACCEPTED WITH
   QUALIFICATIONS); P05-C done, not yet accepted.** Agent-run, not independently reviewed. Start `9833489` (tree `138ba2994c30`);

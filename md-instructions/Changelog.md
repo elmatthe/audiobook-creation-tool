@@ -31,6 +31,18 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P05-D importing, Book workspace and output services (2026-12-16).** Decisions: 2026-12-16 "v0.9.0 P05-D".
+
+**Developers**
+- Internal only, nothing a person sees: the private staging and whole-Book publication the M4B Maker and Metadata Editor
+  use (`act.core.staging`) and their press-to-worker hand-off (`act.core.preparation`) moved from `act.media.m4b` to
+  `act.core`, unchanged. The MP3 Tool now removes its staging folder through the same bounded removal instead of its own
+  copy. One link rule (`act.core.links.is_link`) serves outputs, importing and cleanup, so importing no longer loads the
+  environment layer. Output folders, names, numbering, collision handling and what is removed are unchanged.
+
+**Removed**
+- `act.core.paths.next_output_dir` and `avoid_input_overwrite`, unused since v0.6.0 (outputs use `act.core.output_paths`).
+
 **P05-C jobs, cancellation and process ownership (2026-12-16).** Decisions: 2026-12-16 "v0.9.0 P05-C".
 
 **Fixed**

@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-16 — v0.9.0 P05-D: P05-C ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 50%); staging and publication of a staged output and the preparation hand-off are core services (`act.core.staging`, `act.core.preparation`; the per-output pattern stays the two M4B engines', not generalised; FFmpeg and media naming stay in `act.media`); one link rule for the output services, the importer and cleanup (`act.core.links.is_link`; the environments' fail-closed rules stay separate), so `act.core` imports nothing from `act.runtime`; the MP3 Tool's second staging removal replaced by the one bounded `staging.discard_directory`; the dormant `paths.next_output_dir` and `avoid_input_overwrite` removed; no path, name, number, ownership rule, cleanup boundary or message changed
 - 2026-12-16 — v0.9.0 P05-C: a run (`act.core.jobs`) and what it says (`act.core.job_reporting`) are two modules, one way, moved verbatim; a window class that makes a Tk variable finishes it in `destroy` (`act.ui.tk_objects`), because a worker's collection of one could freeze the window against a waiting Cancel; the guardian's 1 s grace at an orderly end is waited only while somebody is left (`Q settled` and alone in its group), so a macOS bootstrap process and a quit end about 1 s sooner; crash containment unchanged
 - 2026-12-16 — v0.9.0 P05-B: the bootstrap (`act.runtime.bootstrap`) is eleven modules with one dependency direction (`common`, `ownership`, `processes`, `dialogs`, `base_env`, `optional_engines`, `ffmpeg_repair`, `repair`, `launch`, `first_run`, `cli`); code moved verbatim, cross-module references module-qualified so each name has one owner; `__main__.py` keeps the prologue; no behaviour, CLI, exit status, path, lock, ownership rule or dependency changed
 - 2026-12-16 — v0.9.0 P05-A: one path authority for the app's own places (`act.core.paths`; environments stay with `env_paths`, which gains the one interpreter spelling; Windows' limits with `long_paths`); no path, value, precedence or protection changed; Windows' native-library loader limit measured (250, not 259), so the long-path folder limits are 107 (app) and 106 (OmniVoice), agreeing with setup's live probe (supersedes P03-D's 116/115; 82/79 unchanged)
@@ -205,6 +206,49 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
 
+## 2026-12-16 — v0.9.0 P05-D one link rule in core; staging and preparation are core services; the MP3 Tool's second removal and the dormant allocators removed
+
+**Decision (Claude Code, under the owner's P05-D assignment).** Recorded first: planning reviewed P05-C, ACCEPTED WITH QUALIFICATIONS;
+accepted progress overall 50%, P05 50% (P05-A, P05-B, P05-C). P05-D below is done and not yet accepted.
+1. **Staging and publication of a staged output belong in `act.core` (the plan's open question, section 6.3).**
+   `act/media/m4b/staging.py` became `act/core/staging.py`: nothing in it is media; it is filesystem ownership on top of
+   `act.core.output_paths`' publication primitives (`move_without_replacing`, `publish_new`, `temporary_sibling`). Its API
+   and semantics are unchanged (ownership proved first, refusal of a taken name by the move itself, the cross-filesystem
+   temporary-sibling route, links removed as links, the work root pruned only when empty). Its bounded removal is now named,
+   `discard_directory(directory, *, work_root)`, and refuses anything not directly under the stated work root. The MP3
+   Tool's `discard_staging` carried a second copy of that removal (`_is_link`, `_remove_entries`, the discard body); it now
+   proves ownership by its own rule and calls the shared one. **Not generalised:** the per-output pattern
+   (`prepare_staging`, `publish_staged`, `discard_staging`, `require_owned`, `prune_work_root`) is still the two M4B
+   engines' alone (a guard holds it); the MP3 Tool keeps its whole-Book publication with take-back, and the Converter,
+   Cover Image and TTS keep their own publication contracts, because they are different contracts, not copies. FFmpeg
+   processing and media naming stay in `act.media`.
+2. **`act/media/m4b/preparation.py` became `act/core/preparation.py`** for the same reason (a reservation's one owner, a
+   cancel event and a message protocol; no media). Still used by the Maker and the Metadata Editor only; no API change.
+3. **One link rule for the output services, the importer and cleanup: `act.core.links.is_link`.** The importer borrowed it
+   from `act.runtime.maintenance` (the only `act.core` import of `act.runtime`; loading the import contracts loaded the
+   environment layer: 14 modules, 7 of them runtime, before; 8, none runtime, after), and `output_paths` and `maintenance`
+   each had the same function byte for byte. The Plan 3 rule that the importer imports no output service is kept, which is
+   why the rule is its own module rather than `output_paths`'. TTS uses the public name instead of `output_paths._is_link`.
+   **Deliberately not merged:** `act.runtime.env.venv_layout.is_link` and `act.runtime.support.is_link` fail closed (True
+   for an entry they cannot read); they guard environments and engine data and are different rules.
+4. **Removed: `act.core.paths.next_output_dir` and `avoid_input_overwrite`.** Dormant since v0.6.0 (a non-atomic second
+   run-folder allocator and a second collision rule), kept "only so an out-of-tree caller does not break"; v0.9.0's
+   `act.*` package has no such caller. `output_paths` is the one destination authority; a test holds that they stay gone.
+5. **Left as they are, after review:** `importing.py` (one vocabulary: contracts, the scanner and the manager; plan 5.4
+   excludes it from size-only splitting), `import_coordination.py` (its validators differ in error type and wording on
+   purpose), `source_readback.py`, `book_workspace.py` (contracts only, no generic workspace manager), `numbering.py`,
+   `work_area.py` (TTS and Maker work areas, manifests and Windows recovery; macOS D11b limitation unchanged),
+   `output_paths.py`'s planning and materialisation. The destination-hint registry in `output_paths` holds the six panels'
+   live Tk variables, a UI concern in a planning module; moving it touches six panels and is left to P05-F.
+
+**Why.** Each change removes a second authority or a wrong-way dependency; none changes a path, a name, a number, an
+ownership rule, a deletion boundary or a message a person sees (the importer's log detail now names `links.is_link`).
+Deletion authority is not broadened: one removal instead of two, bound to a stated work root, reached by the MP3 Tool
+only after its own ownership proof.
+
+**Evidence.** Import closure of `act.core.importing.importing` under the bare managed Python, before and after; mutation
+controls (control green, six mutants red); broad on `ddb81d2` 15,598 passed, 0 failed; the real application's MP3 Tool and
+Maker runs, the `.bat` launch and `close-during-work` PASS (Handoff, P05-D). Evidence: `files/dev-work/p05d/` (ignored).
 ## 2026-12-16 — v0.9.0 P05-C the run and its reporting are two modules; closed windows finish their own Tk objects; an orderly end waits only for somebody
 
 **Decision (Claude Code, under the owner's P05-C assignment).**

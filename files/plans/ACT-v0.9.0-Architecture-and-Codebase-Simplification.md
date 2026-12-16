@@ -316,6 +316,8 @@ target under `src/act/`. Phase = when it happens.
 | `shared/importing.py`, `import_coordination.py`, `source_readback.py` | M | `core/importing/` (three modules) |
 | `shared/book_workspace.py` | M | `core/book_workspace.py` |
 | `shared/output_paths.py`, `numbering.py`, `work_area.py` | M | `core/output_paths.py`, `core/numbering.py`, `core/work_area.py` |
+| `media/m4b/staging.py`, `preparation.py` (from `m4b/` in P04) | M (P05-D) | `core/staging.py`, `core/preparation.py`: filesystem ownership and a hand-off, no media (§6.3's open question, decided) |
+| the link rule (`output_paths._is_link`, `maintenance._is_link`, the importer's borrowing from `runtime`) | C (P05-D) | `core/links.py` (`is_link`); `act.core` imports nothing from `act.runtime` |
 | `m4b/m4b_numbering.py` (compatibility re-export of `shared/numbering.py`) | X | callers import `core.numbering` (P04) |
 
 ### 6.3 `act/media/` — FFmpeg, metadata, artwork, M4B processing
@@ -326,7 +328,7 @@ target under `src/act/`. Phase = when it happens.
 | `shared/metadata.py`, `image_capabilities.py` | M | `media/metadata.py`, `media/image_capabilities.py` |
 | `artwork/m4b_artwork.py`, `artwork/mp3_artwork.py` | M | `media/artwork/m4b.py`, `media/artwork/mp3.py` |
 | `m4b/m4b_probe.py`, `m4b_commands.py`, `m4b_execution.py`, `m4b_continuous.py`, `m4b_chapters.py`, `m4b_nero.py`, `m4b_naming.py`, `m4b_winaudio.py` | M | `media/m4b/` (shared by Converter, Maker, Editor) |
-| `m4b/m4b_staging.py`, `m4b_preparation.py` | M, I | `media/m4b/staging.py`, `media/m4b/preparation.py`; P05-D decides whether staging belongs with `core` publication |
+| `m4b/m4b_staging.py`, `m4b_preparation.py` | M, I | `media/m4b/staging.py`, `media/m4b/preparation.py` (P04); P05-D decided they belong in `core` (§6.2): `core/staging.py`, `core/preparation.py` |
 | `tts/ffmpeg_watch.py`, `tts/disk_assembly.py`, `tts/audio_tail.py` | R in TTS (Edge/narration-specific) | `features/tts/audio/` |
 
 ### 6.4 `act/runtime/` — bootstrap, provisioning, environments, processes, maintenance
@@ -840,6 +842,15 @@ agree. P05-B is next; the macOS exit delay below stays with P05-C.
 2026-12-16 "v0.9.0 P05-C").** `core/jobs.py` was split once, where it already had a seam: the run and its controller stay,
 reporting is `core/job_reporting.py`. Process ownership kept. The exit delay below was an unnecessary wait, corrected
 (1.36 s to 0.34 s); P04-F27's Tk collection observation was a real defect, corrected. P05-D is next.
+
+**P05-D DONE 2026-12-16 (Claude Code, HOME-PC, branch `feature/p05-shared-services`; see Handoff and Decisions
+2026-12-16 "v0.9.0 P05-D").** Reviewed first: P05-A, P05-B and P05-C ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 50%).
+Staging and publication of a staged output, and the preparation hand-off, are core services (`core/staging.py`,
+`core/preparation.py`); the per-output pattern stays the two M4B engines' and is not generalised; FFmpeg and media naming
+stay in `media`. One link rule (`core/links.py`) for outputs, importing and cleanup, so `act.core` no longer reaches
+`act.runtime`. The MP3 Tool's second staging removal and the dormant `paths.next_output_dir` / `avoid_input_overwrite`
+removed. Importing, the Book workspace, numbering and work areas reviewed and left as they are; the destination-hint
+registry (Tk variables in `output_paths`) is left to P05-F. Behaviour unchanged. P05-E is next (not started).
 
 To examine here (recorded by P02-B-R2, 16.21 and 16.23; resolved by P05-C): on macOS a bootstrap process spends about 1.1 s at exit in the
 child-ownership shutdown (P05-C; since `9c727c7`, not R2's), which delays the `.command`'s return, not the window.

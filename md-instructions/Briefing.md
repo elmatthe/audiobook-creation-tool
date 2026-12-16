@@ -123,7 +123,8 @@ environments, managed Python, uv and caches from `src/act/runtime/env/env_paths.
 second). `tests/repository/test_layout_canary.py` holds them all to one folder.
 
 **Package map** (`src/act/`). `app/` the window; `core/` paths, configuration, settings, logging, jobs, importing,
-workspace, outputs, numbering, temporary work areas; `media/` FFmpeg, metadata, artwork, M4B processing; `runtime/` stage 0,
+workspace, outputs (destinations, the one link rule, staging and publication, the preparation hand-off), numbering,
+temporary work areas; `media/` FFmpeg, metadata, artwork, M4B processing; `runtime/` stage 0,
 bootstrap, environments, processes, optional setup, the engine registry and policy, cleanup; `ui/` theme, job and workspace
 widgets, Preferences, the setup panel; `features/{tts,mp3,m4b_converter,m4b_maker,m4b_metadata,cover_image}/` each tool's
 panel and workflow; `resources/` the bundled voice recordings. Feature to source to test: `Feature-Map.md` and
@@ -284,6 +285,11 @@ its name).
   `act.core.job_reporting` is what it says (events, session-log bridge, Summary and Details, progress, estimate) and depends on it one way;
   `act.ui.job_ui` draws both. Workers stop at `checkpoint()` with `act.core.cancellation.ConversionCancelled`; importing a folder has its own,
   separate cancellation. Each tool's batch runner stays in its feature.
+- **Outputs.** `act.core.output_paths` is the one destination authority (planning, sanitising, the collision rule, lowest free run
+  number, publication primitives). `act.core.staging` owns a staged output and its publication (the Maker and Metadata Editor;
+  its bounded removal also the MP3 Tool's), `act.core.preparation` the press-to-worker hand-off, and `act.core.links.is_link`
+  is the one link rule of outputs, importing and cleanup (environments keep their fail-closed rules). `act.core` imports nothing
+  from `act.runtime`; FFmpeg and media naming stay in `act.media` (Decisions 2026-12-16 "v0.9.0 P05-D").
 - **Configuration.** Three layers, last wins: code defaults, valid values in `files/config/config.toml`, then the output location chosen in the app
   (`settings.json`). Each `config.toml` value is checked on its own and falls back with a report; unknown keys are mentioned once.
   Outputs go to `<base>/<Tool>-Outputs/<Tool>-N`. `developer_mode` and its `[development]` section were removed with Qwen3's
