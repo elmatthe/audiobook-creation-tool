@@ -51,6 +51,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
+from act.core import paths
 from act.runtime import engine_policy
 from act.runtime.env import env_paths
 from act.runtime.env import venv_layout
@@ -754,7 +755,7 @@ def read_message_file(path: Path) -> bytes:
 # --------------------------------------------------------------------------- #
 # Where requests and results may live
 # --------------------------------------------------------------------------- #
-EXCHANGE_DIR: tuple[str, ...] = ("files", "runtime-data", "optional-setup")
+EXCHANGE_DIR: tuple[str, ...] = (*paths.RUNTIME_DATA_PARTS, "optional-setup")
 REQUEST_NAME = "request.json"
 RESULT_NAME = "result.json"
 CANCEL_NAME = "cancel"

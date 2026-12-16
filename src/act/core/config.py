@@ -49,8 +49,9 @@ SOURCE_SETTINGS = "settings.json"
 CONFIG_FILENAME = "config.toml"
 #: Where the shipped defaults live, relative to the app folder (v0.9.0 P04-E moved them from the root into
 #: ``files/config/``). ``project.entry_point`` stays relative to the app folder, not to this file. Nothing migrates
-#: or reads an earlier copy's root ``config.toml``: a copy is installed fresh (v0.9.0).
-CONFIG_RELATIVE = "files/config/" + CONFIG_FILENAME
+#: or reads an earlier copy's root ``config.toml``: a copy is installed fresh (v0.9.0). Spelled once, in
+#: ``act.core.paths`` (v0.9.0 P05-A).
+CONFIG_RELATIVE = paths.CONFIG_RELATIVE
 
 #: The folder created under the user's Downloads directory when no base is set.
 OUTPUT_BASE_FOLDER_NAME = "Audiobook-Creation-Tool-Outputs"
@@ -298,16 +299,12 @@ class EffectiveConfig:
 # --------------------------------------------------------------------------- #
 
 
-def _downloads_dir(home: Path | None) -> Path:
-    if home is None:
-        return paths.downloads_dir()
-    candidate = home / "Downloads"
-    return candidate if candidate.exists() else home
-
-
 def default_output_base(home: Path | None = None) -> Path:
-    """``<Downloads>/Audiobook-Creation-Tool-Outputs`` — computed, not created."""
-    return _downloads_dir(home) / OUTPUT_BASE_FOLDER_NAME
+    """``<Downloads>/Audiobook-Creation-Tool-Outputs`` — computed, not created. The Downloads folder (or the home folder
+    when there is none) is ``act.core.paths.downloads_dir``'s answer for *home* (``None``: the real home, asked with no
+    argument, as the test seam that stands in for it expects)."""
+    downloads = paths.downloads_dir() if home is None else paths.downloads_dir(home)
+    return downloads / OUTPUT_BASE_FOLDER_NAME
 
 
 def _resolve_output_base(raw: str, home: Path | None) -> tuple[Path | None, str]:

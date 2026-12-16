@@ -694,6 +694,9 @@ def test_log_retention_falls_back_when_the_config_module_cannot_be_imported(monk
 
 
 def test_the_code_default_for_retention_is_unchanged():
+    # v0.9.0 P05-A: logging keeps its own floor on purpose (it must start when act.core.config cannot be imported, the
+    # test above), so the two spellings of the one default are held equal here
+    assert logging_setup.DEFAULT_MAX_SESSIONS == config.DEFAULT_MAX_SESSIONS
     assert logging_setup.DEFAULT_MAX_SESSIONS == 30
     assert logging_setup.MAX_SESSIONS == 30
     assert config.DEFAULTS["logging.max_sessions"] == 30

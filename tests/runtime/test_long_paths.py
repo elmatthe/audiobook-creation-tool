@@ -114,16 +114,21 @@ def synthetic_roots_are_never_written():
 
 # --------------------------------------------------------------------------- the limits themselves
 def test_the_tested_limits_are_the_ones_the_installer_enforces_and_one_set_of_numbers():
-    """82/116 for the app and 79/115 with OmniVoice: derived from the depth rules, never typed a second time. (v0.9.0
+    """82/107 for the app and 79/106 with OmniVoice: derived from the depth rules, never typed a second time. (v0.9.0
     P03-C: 87/123 and 83/119 until the environments moved 4 characters deeper, into env/, provisional; v0.9.0 P03-D
     measured two real installs at the new places: the app's deepest native library 139 and file 170 (Kokoro), so
-    143/177 and 82/116; OmniVoice's 140/173, so 144/180 and 79/115 stand.)"""
-    assert (APP.default, APP.long_paths) == (82, 116)
-    assert (OMNI.default, OMNI.long_paths) == (79, 115)
+    143/177 and 82/116; OmniVoice's 140/173, so 144/180 and 79/115 stood. v0.9.0 P05-A measured Windows' loader:
+    a native library loads by its full path up to 250 characters, not 259, so the long-path limits are 250 - 143 and
+    250 - 144: 107 and 106. The limits without long paths, set by the deepest file, are unchanged.)"""
+    assert (APP.default, APP.long_paths) == (82, 107)
+    assert (OMNI.default, OMNI.long_paths) == (79, 106)
     assert (bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS, bootstrap.DEEPEST_FILE_CHARS) == (143, 177)
     assert (ov.DEEPEST_NATIVE_LIBRARY_CHARS, ov.DEEPEST_FILE_CHARS) == (144, 180)
     assert bootstrap.app_path_limits() == APP
-    assert lp.WINDOWS_MAX_PATH == bootstrap.WINDOWS_MAX_PATH == ov.WINDOWS_MAX_PATH == 259
+    # one authority for Windows' own limits (v0.9.0 P05-A): bootstrap reads it; the OmniVoice runtime no longer keeps a copy
+    assert lp.WINDOWS_MAX_PATH == bootstrap.WINDOWS_MAX_PATH == 259
+    assert lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH == bootstrap.WINDOWS_MAX_NATIVE_LIBRARY_PATH == 250
+    assert not hasattr(ov, "WINDOWS_MAX_PATH")
     # this module may not import tts, so the OmniVoice depths are held equal here
     assert lp.OMNIVOICE_DEEPEST_NATIVE_LIBRARY_CHARS == ov.DEEPEST_NATIVE_LIBRARY_CHARS
     assert lp.OMNIVOICE_DEEPEST_FILE_CHARS == ov.DEEPEST_FILE_CHARS
@@ -147,14 +152,14 @@ def test_the_tested_limits_are_the_ones_the_installer_enforces_and_one_set_of_nu
     (80, False, True, False, False, True),     # only OmniVoice is too deep; long paths would be enough for it
     (82, False, True, False, False, True),
     (83, False, False, False, True, False),    # the app itself is too deep; long paths would be enough
-    (115, False, False, False, True, False),
-    (116, False, False, False, True, False),   # ...for the app, though not for OmniVoice
-    (117, False, False, False, False, False),  # too long even with long paths: nothing to offer
+    (106, False, False, False, True, False),
+    (107, False, False, False, True, False),   # ...for the app, though not for OmniVoice
+    (108, False, False, False, False, False),  # too long even with long paths: nothing to offer (116 until P05-A)
     (200, False, False, False, False, False),
     (83, True, True, True, False, False),      # long paths on: nothing is offered, the limits are the long ones
-    (115, True, True, True, False, False),
-    (116, True, True, False, False, False),
-    (117, True, False, False, False, False),
+    (106, True, True, True, False, False),
+    (107, True, True, False, False, False),
+    (108, True, False, False, False, False),
     (83, None, False, False, False, False),    # a setting that cannot be read counts as off and is never changed
 ])
 def test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries(
@@ -196,6 +201,65 @@ def test_the_omnivoice_refusal_names_the_manual_way_only_where_it_would_help(as_
     assert "Or switch on" not in ov.install_depth_problem(synthetic_folder(OMNI.long_paths + 1), long_paths=True)
 
 
+def test_the_depth_rule_and_the_live_probe_agree_at_the_native_library_boundary(as_windows):
+    """v0.9.0 P05-A: the rule admitted folders up to 116 characters with long paths on, while setup's live probe loads a
+    library at the folder + 143 and Windows refuses one at 251 or more, so 108 to 116 passed the rule, were offered the
+    long-path change, and were then refused by the probe (recorded in P02-B-R2 at the old depth: 114 passed, 115 did
+    not). The two now answer the same at the boundary, with a probe stand-in that loads exactly what Windows loads."""
+    asked = []
+
+    def spawn(python, base, file_chars, native_chars, timeout_s):
+        asked.append(native_chars)
+        return {"process_long_paths": True, "file": {"ok": True}, "pip": {"ok": True},
+                "native": {"ok": native_chars <= lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH}}
+
+    for length, works in ((APP.long_paths, True), (APP.long_paths + 1, False)):
+        folder = synthetic_folder(length)
+        proof = lp.verify_runtime(folder, deepest_file=max(bootstrap.DEEPEST_FILE_CHARS, lp.OMNIVOICE_DEEPEST_FILE_CHARS),
+                                  deepest_native=bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS, spawn=spawn, read=lambda: True)
+        assert proof.ok is works, (length, proof.message)
+        assert (bootstrap.install_path_problem(folder, long_paths=True) == "") is works, length
+        assert lp.assess(folder, APP, enabled=True).app_fits is works
+    assert asked == [lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH, lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH + 1]
+    # the setup probe's depth is the rule's own, so neither can drift from the other
+    assert APP.long_paths + bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS == lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH
+    assert OMNI.long_paths + ov.DEEPEST_NATIVE_LIBRARY_CHARS == lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH
+
+
+NATIVE_LOAD = r'''
+import ctypes, os, shutil, sys
+sys.path.insert(0, sys.argv[3])
+from act.runtime import long_paths as lp
+target = lp.path_of_length(sys.argv[1], int(sys.argv[2]), "_ctypes.pyd")
+os.makedirs(os.path.dirname(target), exist_ok=True)
+shutil.copyfile(lp._native_source(), target)
+try:
+    ctypes.WinDLL(target)
+    print("loaded", lp.windows_length(target))
+except OSError as exc:
+    print("refused", lp.windows_length(target), getattr(exc, "winerror", None))
+'''
+
+
+@windows_only
+def test_windows_loads_a_native_library_by_its_full_path_up_to_the_measured_limit_and_no_further(tmp_path):
+    """The measurement behind :data:`long_paths.WINDOWS_MAX_NATIVE_LIBRARY_PATH` (v0.9.0 P05-A, HOME-PC), repeated for
+    real: a fresh process loads a copy of its own ``_ctypes`` extension at exactly 250 characters and is refused at 251
+    ("The filename or extension is too long", 206), the way setup's probe and Python's extension import load one. Both
+    lengths are below 260, so the answer does not depend on the long-path setting. Only the test's own folder is used."""
+    base = str(tmp_path / "n")
+    if lp.windows_length(base) > lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH - 40:
+        pytest.skip(f"this run's temporary folder is too deep to build a {lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH}-character path")
+    seen = {}
+    for total in (lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH, lp.WINDOWS_MAX_NATIVE_LIBRARY_PATH + 1):
+        done = subprocess.run([sys.executable, "-I", "-B", "-c", NATIVE_LOAD, os.path.join(base, str(total)), str(total),
+                               str(REPO / "src")], capture_output=True, text=True, timeout=60,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        assert done.returncode == 0, done.stderr
+        seen[total] = done.stdout.split()
+    assert seen == {250: ["loaded", "250"], 251: ["refused", "251", "206"]}, seen
+
+
 # --------------------------------------------------------------------------- R2: lengths as Windows counts them
 @pytest.fixture
 def as_windows(monkeypatch):
@@ -214,14 +278,14 @@ def test_a_path_is_measured_in_utf16_units_the_unit_of_every_windows_limit():
     assert bootstrap._windows_length is lp.windows_length, "setup counts with the same one helper"
 
 
-LIMITS = [("app", False, 82), ("app", True, 116), ("omnivoice", False, 79), ("omnivoice", True, 115)]
+LIMITS = [("app", False, 82), ("app", True, 107), ("omnivoice", False, 79), ("omnivoice", True, 106)]
 
 
 def depth_rule(engine: str):
     return bootstrap.install_path_problem if engine == "app" else ov.install_depth_problem
 
 
-@pytest.mark.parametrize("engine, enabled, limit", LIMITS, ids=["app-82", "app-116", "omnivoice-79", "omnivoice-115"])
+@pytest.mark.parametrize("engine, enabled, limit", LIMITS, ids=["app-82", "app-107", "omnivoice-79", "omnivoice-106"])
 def test_at_each_of_the_four_limits_a_wide_character_never_buys_extra_length(as_windows, engine, enabled, limit):
     """R2: the four documented limits are unchanged, and are limits in Windows units. ASCII at the boundary passes and
     one past it is refused, as before; a folder whose code points would sit AT the limit while its UTF-16 units are
@@ -249,11 +313,11 @@ def test_at_each_of_the_four_limits_a_wide_character_never_buys_extra_length(as_
 @pytest.mark.parametrize("length, wide, app_offer, omnivoice_offer", [
     (APP.default, 1, False, True),            # 82 units: the app fits; only OmniVoice would need long paths
     (APP.default + 1, 1, True, False),        # len() 82 would have fitted; 83 units needs long paths, and they help
-    (APP.long_paths, 4, True, False),         # 116 units: long paths would still be enough
-    (APP.long_paths + 1, 1, False, False),    # len() 116 would have been offered; 117 units: no change can help
+    (APP.long_paths, 4, True, False),         # 107 units: long paths would still be enough
+    (APP.long_paths + 1, 1, False, False),    # len() 107 would have been offered; 108 units: no change can help
     (OMNI.default + 1, 1, False, True),       # 80 units (len() 79): only OmniVoice, and long paths would help it
-    (OMNI.long_paths + 1, 1, True, False),    # 116 units (len() 115): the app is offered; OmniVoice not even then
-], ids=["82-omnivoice-only", "83-app", "116-app", "117-nothing", "80-omnivoice-only", "116-app-only"])
+    (OMNI.long_paths + 1, 1, True, False),    # 107 units (len() 106): the app is offered; OmniVoice not even then
+], ids=["82-omnivoice-only", "83-app", "107-app", "108-nothing", "80-omnivoice-only", "107-app-only"])
 def test_the_long_path_offer_is_made_only_where_it_could_help_counted_as_windows_counts(
         as_windows, length, wide, app_offer, omnivoice_offer):
     path = synthetic_folder(length, wide)
@@ -1087,10 +1151,10 @@ def test_the_readme_gives_no_command_or_script_that_changes_the_setting_and_the_
 
 
 @pytest.mark.parametrize("length, named", [
-    (112, []),                                  # every engine fits with long paths on
-    (113, []),                                  # (Chatterbox Turbo's limit was 116 until v0.9.0 P01-D)
-    (116, ["OmniVoice"]),                       # OmniVoice's limit is 115 (119 until v0.9.0 P03-C)
-    (115, []),
+    (103, []),                                  # every engine fits with long paths on
+    (104, []),                                  # (Chatterbox Turbo's limit was 116 until v0.9.0 P01-D)
+    (107, ["OmniVoice"]),                       # OmniVoice's limit is 106 (115 until v0.9.0 P05-A, 119 until P03-C)
+    (106, []),
 ])
 def test_the_first_run_page_names_every_engine_that_cannot_fit_even_with_long_paths(length, named):
     """v0.8.2 Phase 6: the note said "Every other voice can" while Chatterbox Turbo could not either. (Since v0.9.0

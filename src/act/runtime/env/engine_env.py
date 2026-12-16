@@ -57,6 +57,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
+from act.core import paths
 from act.runtime.env import env_ownership, env_paths, records as record_access, uv as uv_runner, integrity as venv_integrity, venv_layout
 from act.runtime import engines as registry
 
@@ -141,7 +142,7 @@ LINKED_ENGINE_DETAIL = "{folder} leads through a link ({link}), so it is not use
 
 def ownership_record_path(root, key: str) -> Path:
     definition(key)
-    return Path(root) / "files" / "runtime-data" / key / OWNERSHIP_NAME
+    return paths.runtime_data_dir(root) / key / OWNERSHIP_NAME
 
 
 def _words(root, key: str, detail: str, **extra) -> str:

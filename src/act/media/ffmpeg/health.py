@@ -47,9 +47,9 @@ re-proves the *pinned pair only* on each launch. That is two bounded ``-version`
 calls of a known-good pair, and it is what stops the app presenting itself as
 ready when it is no longer able to decode anything.
 
-Stdlib only, and free of intra-package imports beyond the subprocess wrappers,
-because ``bootstrap.py`` imports this file directly in the fragile pre-venv
-environment where ``shared`` is not an importable package.
+Stdlib only, and free of intra-package imports beyond the subprocess wrappers
+and the standard-library path authority ``act.core.paths``, because
+``bootstrap.py`` imports this file in the fragile pre-venv environment.
 """
 
 from __future__ import annotations
@@ -71,14 +71,9 @@ except ImportError:  # pragma: no cover - bootstrap imports this file directly
     import subprocess_utils as _sp  # type: ignore[no-redef]
 
 # --- Path resolution -------------------------------------------------------
-# Derived from __file__ rather than imported from act.core.paths, for the same
-# reason bootstrap.py does it: this module has to work before the venv exists.
-# (Keep in sync with shared/paths.py.)
-from act.core.paths import REPO_ROOT
-
-FILES_DIR = REPO_ROOT / "files"
-RESOURCES_DIR = FILES_DIR / "runtime-data"
-BIN_DIR = FILES_DIR / "bin"
+# From the one path authority, ``act.core.paths`` (standard library only, so it works before the venv exists; v0.9.0
+# P05-A). Module attributes of their own: tests relocate the state file and the portable folder by replacing them.
+from act.core.paths import BIN_DIR, FILES_DIR, REPO_ROOT, RESOURCES_DIR
 
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"

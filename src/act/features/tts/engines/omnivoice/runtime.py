@@ -61,6 +61,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
+from act.core import paths
 from act.runtime.env import env_paths, venv_layout
 from act.features.tts.engines import clone_references
 from act.runtime import support as runtime_support  # the shared, light helpers: hashing, OS-owned locks, GPU probe, PATH scrub
@@ -148,7 +149,7 @@ def repo_root() -> Path:
 
 def runtime_dir() -> Path:
     """``files/runtime-data/omnivoice/`` -- ignored, app-owned: models, verification record, locks, jobs, prompt cache."""
-    return repo_root() / "files" / "runtime-data" / "omnivoice"
+    return paths.runtime_data_dir(repo_root()) / "omnivoice"
 
 
 def parent_venv_dir() -> Path:
@@ -710,8 +711,10 @@ LINKED_MESSAGE = ("The OmniVoice environment is reached through a link to anothe
 # --------------------------------------------------------------------------- #
 # How deep the app's folder may be for this engine (Windows path limits)
 # --------------------------------------------------------------------------- #
-#: The longest path Windows' loader accepts for a native library, long-path support or not.
-WINDOWS_MAX_PATH = 259
+#: (Windows' limits themselves -- 259 for a file without long paths, 250 for a native library loaded by its full path,
+#: measured in v0.9.0 P05-A -- and the folder limits that follow are ``act.runtime.long_paths``'s: ``limits_from`` of the
+#: two depths below, 79 as Windows comes and 106 with long paths (115 until P05-A, which admitted folders where the
+#: engine's deepest extension, 140 below the app's folder, could not load). Until P05-A this module held its own 259.)
 #: The deepest native library (.dll/.pyd) of the engine's environment, below the app's folder with its separator (135 +
 #: 1: scikit-learn's deepest extension; measured on HOME-PC 2026-11-13 at ``.venv/engines/omnivoice``, whose name is
 #: exactly as long as ``.venv-engines/omnivoice``'s, v0.8.2 Phase 5B), plus a margin. v0.9.0 P03-C: the environment is
@@ -757,14 +760,15 @@ def install_depth_problem(root: Optional[Path] = None, *, long_paths: Optional[b
     # Imported here, not at the top: this module is on the pre-venv planning path, which must stay free of process and
     # thread modules (test_optional_tts_setup), and act.runtime.long_paths brings both. The pre-venv estimate never asks
     # for a depth; whoever does is past that point.
-    from act.runtime.long_paths import windows_length
+    from act.runtime.long_paths import limits_from, windows_length
 
     length = windows_length(str(root))  # UTF-16 units, as Windows counts (independent review R2)
     enabled = windows_long_paths_enabled() if long_paths is None else long_paths
-    limit = WINDOWS_MAX_PATH - (DEEPEST_NATIVE_LIBRARY_CHARS if enabled else DEEPEST_FILE_CHARS)
+    limits = limits_from(DEEPEST_NATIVE_LIBRARY_CHARS, DEEPEST_FILE_CHARS)
+    limit = limits.long_paths if enabled else limits.default
     if length <= limit:
         return ""
-    with_long_paths = WINDOWS_MAX_PATH - DEEPEST_NATIVE_LIBRARY_CHARS
+    with_long_paths = limits.long_paths
     other_way = ""
     if not enabled and length <= with_long_paths:
         # Windows long paths are off (or could not be read) and would be enough here. The first-run window offers the

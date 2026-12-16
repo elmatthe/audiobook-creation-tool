@@ -1,4 +1,4 @@
-"""Single source of truth for project-relative paths.
+"""Single source of truth for project-relative paths. Standard library only.
 
 Every path in the application derives from this module so that no script ever
 depends on the current working directory or hardcodes an absolute path.
@@ -13,25 +13,93 @@ Layout (repo root)::
             bin/                  <- portable ffmpeg, if bundled
             runtime-data/
                 logs/
-                models/           <- HuggingFace (Kokoro) cache
+                models/
+                    huggingface/  <- the Hugging Face (Kokoro) cache, ``HF_HOME``; its ``hub/`` is the hub cache
                 settings.json
+
+**One authority (v0.9.0 P05-A).** The places above are spelled once, here, as installation-relative ``/``-separated
+names (``*_RELATIVE``, the form the Clear Downloaded Data catalog and the release name them in) and, for this copy,
+as absolute paths (``*_DIR``, ``*_FILE``). A module that works on *another* installation (a test's temporary tree, the
+post-exit cleanup helper, an explicit ``root`` argument) asks :func:`under`, :func:`runtime_data_dir`,
+:func:`hf_cache_dir` or :func:`hf_hub_dir` with that root instead of re-spelling ``files/runtime-data``. The
+dependency projects, environments, managed Python, uv and its caches stay with ``act.runtime.env.env_paths``; an
+engine's or an asset's own folder inside the runtime data stays with its domain module, built from
+:func:`runtime_data_dir`.
+
+It imports nothing of the app (the bootstrap uses it before any environment exists, and so do the setup protocol's
+pre-venv planning and the engine workers), and nothing here touches the filesystem except the ``ensure``-style helpers
+whose names say so.
 """
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 ACT_DIR: Path = Path(__file__).resolve().parents[1]
 SOURCE_ROOT: Path = ACT_DIR.parent
 REPO_ROOT: Path = SOURCE_ROOT.parent
 
-FILES_DIR: Path = REPO_ROOT / "files"
-RESOURCES_DIR: Path = FILES_DIR / "runtime-data"
-LOGS_DIR: Path = RESOURCES_DIR / "logs"
-BIN_DIR: Path = FILES_DIR / "bin"
-SETTINGS_FILE: Path = RESOURCES_DIR / "settings.json"
-#: v0.9.0 P04-E: the shipped defaults, at the repository root until then (``act.core.config.CONFIG_RELATIVE``).
-CONFIG_FILE: Path = FILES_DIR / "config" / "config.toml"
+# --------------------------------------------------------------------------- #
+# Installation-relative names (``/``-separated; the one spelling of each place)
+# --------------------------------------------------------------------------- #
+FILES_RELATIVE = "files"
+RUNTIME_DATA_RELATIVE = f"{FILES_RELATIVE}/runtime-data"
+LOGS_RELATIVE = f"{RUNTIME_DATA_RELATIVE}/logs"
+MODELS_NAME = "models"
+MODELS_RELATIVE = f"{RUNTIME_DATA_RELATIVE}/{MODELS_NAME}"
+SETTINGS_RELATIVE = f"{RUNTIME_DATA_RELATIVE}/settings.json"
+BIN_RELATIVE = f"{FILES_RELATIVE}/bin"
+CONFIG_DIR_RELATIVE = f"{FILES_RELATIVE}/config"
+#: v0.9.0 P04-E: the shipped defaults (at the repository root until then). ``act.core.config.CONFIG_RELATIVE`` is this.
+CONFIG_RELATIVE = f"{CONFIG_DIR_RELATIVE}/config.toml"
+
+#: The same places as path parts, for code that validates a folder component by component.
+RUNTIME_DATA_PARTS: tuple[str, ...] = tuple(RUNTIME_DATA_RELATIVE.split("/"))
+#: The Hugging Face cache (``HF_HOME``) inside the runtime-data folder, and its hub cache's name
+#: (``HUGGINGFACE_HUB_CACHE``) inside that.
+HF_CACHE_PARTS: tuple[str, ...] = (MODELS_NAME, "huggingface")
+HF_HUB_NAME = "hub"
+
+
+def under(root: str | os.PathLike[str], relative: str) -> Path:
+    """The installation-relative *relative* (``/``-separated) below *root*."""
+    return Path(root).joinpath(*relative.split("/"))
+
+
+# --------------------------------------------------------------------------- #
+# This copy's places
+# --------------------------------------------------------------------------- #
+FILES_DIR: Path = under(REPO_ROOT, FILES_RELATIVE)
+RESOURCES_DIR: Path = under(REPO_ROOT, RUNTIME_DATA_RELATIVE)
+LOGS_DIR: Path = under(REPO_ROOT, LOGS_RELATIVE)
+BIN_DIR: Path = under(REPO_ROOT, BIN_RELATIVE)
+SETTINGS_FILE: Path = under(REPO_ROOT, SETTINGS_RELATIVE)
+CONFIG_FILE: Path = under(REPO_ROOT, CONFIG_RELATIVE)
+
+
+def runtime_data_dir(root: str | os.PathLike[str] | None = None) -> Path:
+    """``files/runtime-data`` of the installation at *root*; this copy's (:data:`RESOURCES_DIR`, read when called) when
+    *root* is ``None``."""
+    return RESOURCES_DIR if root is None else under(root, RUNTIME_DATA_RELATIVE)
+
+
+def models_dir(root: str | os.PathLike[str] | None = None) -> Path:
+    """``files/runtime-data/models`` of the installation at *root* (default: this copy): the Hugging Face cache, the
+    spaCy store and the verified-model records are inside it (Clear Downloaded Data's "Downloaded voice models")."""
+    return runtime_data_dir(root) / MODELS_NAME
+
+
+def hf_cache_dir(root: str | os.PathLike[str] | None = None) -> Path:
+    """The in-tree Hugging Face cache (``HF_HOME``), ``files/runtime-data/models/huggingface``, of the installation at
+    *root* (default: this copy). The bootstrap, the launcher, Kokoro's synthesis and every Kokoro probe point the cache
+    here, so the model never lands in the user's ``~/.cache/huggingface``."""
+    return runtime_data_dir(root).joinpath(*HF_CACHE_PARTS)
+
+
+def hf_hub_dir(root: str | os.PathLike[str] | None = None) -> Path:
+    """The Hugging Face hub cache (``HUGGINGFACE_HUB_CACHE``) inside :func:`hf_cache_dir`."""
+    return hf_cache_dir(root) / HF_HUB_NAME
 
 
 def ensure_dir(path: Path) -> Path:
@@ -64,12 +132,14 @@ TOOL_SLUGS: dict[str, str] = {
 }
 
 
-def downloads_dir() -> Path:
+def downloads_dir(home: Path | None = None) -> Path:
     """Resolve the current user's Downloads folder cross-platform.
 
-    Falls back to the home directory if Downloads does not exist.
+    Falls back to the home directory if Downloads does not exist. *home* is the
+    injection seam the configuration layer uses (``act.core.config.load(home=)``);
+    ``None`` means the real home folder.
     """
-    home = Path.home()
+    home = Path.home() if home is None else Path(home)
     candidate = home / "Downloads"
     return candidate if candidate.exists() else home
 
@@ -87,8 +157,8 @@ def next_output_dir(tool_name: str, *, create: bool = False) -> Path:
 
        New code must use ``act.core.output_paths.reserve_run_directory()``, which
        reserves ``<base>/<Tool>-Outputs/<Tool>-N`` atomically at validated run
-       start. ``files/tests/test_output_paths.py`` asserts that nothing under
-       ``scripts`` calls this function any more, so a regression
+       start. ``tests/core/test_output_paths.py`` asserts that nothing under
+       ``src`` calls this function any more, so a regression
        would fail the suite. It is kept only so an out-of-tree caller does not
        break; a later plan may delete it outright.
 

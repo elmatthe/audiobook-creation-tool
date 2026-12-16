@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Optional
 
 from act.runtime import engines as _engines
+from act.runtime.env import env_paths  # standard library only; imports nothing of the app
 
 #: The folder inside the app's ``.venv`` where v0.7.0 to v0.8.1 held voice engines. Nothing of this version is ever
 #: put there; anything found there is held (:func:`holds_environments`).
@@ -171,8 +172,8 @@ def holds_environments(parent) -> bool:
 # A child environment's identity
 # --------------------------------------------------------------------------- #
 def interpreter(env) -> Path:
-    sub = ("Scripts", "python.exe") if sys.platform == "win32" else ("bin", "python")
-    return Path(env).joinpath(*sub)
+    """*env*'s console interpreter on this platform (``act.runtime.env.env_paths.interpreter``)."""
+    return env_paths.interpreter(env)
 
 
 def read_pyvenv_cfg(env) -> Optional[dict[str, str]]:

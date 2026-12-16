@@ -316,8 +316,8 @@ def test_every_installer_location_is_inside_the_approved_environment_folders_or_
 def test_the_install_folder_depth_limit_follows_windows_long_path_support(monkeypatch):
     from act.runtime.bootstrap import bootstrap
     monkeypatch.setattr(bootstrap, "IS_WINDOWS", True)
-    with_long = bootstrap.WINDOWS_MAX_PATH - bootstrap.DEEPEST_NATIVE_LIBRARY_CHARS
-    without = bootstrap.WINDOWS_MAX_PATH - bootstrap.DEEPEST_FILE_CHARS
+    with_long, without = bootstrap.app_path_limits().long_paths, bootstrap.app_path_limits().default
+    assert (without, with_long) == (82, 107)  # v0.9.0 P05-A: 116 with long paths until the loader limit was measured
     assert bootstrap.install_path_problem("C:\\" + "a" * (with_long - 3), long_paths=True) == ""
     message = bootstrap.install_path_problem("C:\\" + "a" * (with_long - 2), long_paths=True)
     assert "too long for Windows" in message and "Nothing was installed" in message
@@ -326,7 +326,7 @@ def test_the_install_folder_depth_limit_follows_windows_long_path_support(monkey
     assert bootstrap.install_path_problem(typical, long_paths=False) == ""
     # v0.9.0 P03-C: env/ makes every environment four characters deeper; v0.9.0 P03-D measured real installs there
     # (177/143), so the limit without long paths is 82: a folder extracted twice into Downloads (86 here, within the
-    # 87 before P03-C) now needs Windows long paths, which the first-run window offers; with them it is within 116.
+    # 87 before P03-C) now needs Windows long paths, which the first-run window offers; with them it is within 107.
     twice = typical + "\\AudiobookTool-Windows-v0.7.0"
     assert len(twice) == 86 and "long paths" in bootstrap.install_path_problem(twice, long_paths=False)
     assert bootstrap.install_path_problem(twice, long_paths=True) == ""

@@ -9,9 +9,9 @@ browser last chose, the custom output location
 chosen in Preferences, and the Light/Dark appearance. Nothing else is saved: the
 window always opens at its default size, and the voice, bitrate and other run
 options start from their defaults each session (v0.7.2, ACT72-043: this said
-otherwise). This file holds **mutable user state only** — the committed root
-``config.toml`` holds the project's documented defaults, and nothing here ever
-writes to it.
+otherwise). This file holds **mutable user state only** — the committed
+``files/config/config.toml`` holds the project's documented defaults, and nothing
+here ever writes to it. Where the file is: ``act.core.paths.SETTINGS_FILE``.
 
 The read API is intentionally tiny and forgiving: a missing or corrupt settings
 file never raises and is never rewritten during a load, so a user who

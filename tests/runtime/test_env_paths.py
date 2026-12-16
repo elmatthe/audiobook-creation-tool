@@ -80,7 +80,7 @@ def test_the_authority_imports_nothing_of_the_application():
     tree = ast.parse(AUTHORITY.read_text(encoding="utf-8"))
     imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
     imported |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-    assert imported == {"__future__", "re", "pathlib"}
+    assert imported == {"__future__", "re", "sys", "pathlib"}  # sys: the interpreter rule reads sys.platform (P05-A)
 
 
 # --------------------------------------------------------------------------- #

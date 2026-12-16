@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
+from act.core import paths
 from act.runtime.env import engine_env, env_paths, uv as uv_runner, integrity as venv_integrity
 from act.runtime.assets import spacy_store
 
@@ -67,7 +68,7 @@ class State:
 
 def runtime_dir(root) -> Path:
     """``files/runtime-data/kokoro``: the runtime-use lock and the record of the environment this copy made."""
-    return Path(root) / "files" / "runtime-data" / KEY
+    return paths.runtime_data_dir(root) / KEY
 
 
 def engine_lock_path(root) -> Path:

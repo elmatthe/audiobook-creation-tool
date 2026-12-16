@@ -289,10 +289,16 @@ def test_a_copy_of_the_app_too_deep_for_the_engine_is_refused_for_this_component
     same constants stand as measured."""
     assert len(venv_layout.ENGINE_OMNIVOICE) == len("env/") + len(".venv/engines/omnivoice")
     assert ov.DEEPEST_NATIVE_LIBRARY_CHARS >= 140 and ov.DEEPEST_FILE_CHARS >= 173  # measured at env/ in P03-D
-    limit = ov.WINDOWS_MAX_PATH - ov.DEEPEST_NATIVE_LIBRARY_CHARS
+    # v0.9.0 P05-A: the limits come from act.runtime.long_paths (250 for a native library loaded by its full path, 259 for
+    # a file), the one calculation; this module keeps only the engine's own depths
+    from act.runtime import long_paths as lp
+
+    limits = lp.limits_from(ov.DEEPEST_NATIVE_LIBRARY_CHARS, ov.DEEPEST_FILE_CHARS)
+    assert limits == lp.OMNIVOICE_LIMITS and (limits.default, limits.long_paths) == (79, 106)
+    limit = limits.long_paths
     assert ov.install_depth_problem("C:\\" + "a" * (limit - 3), long_paths=True) == ""
     assert "OmniVoice needs" in ov.install_depth_problem("C:\\" + "a" * (limit - 2), long_paths=True)
-    short = ov.WINDOWS_MAX_PATH - ov.DEEPEST_FILE_CHARS
+    short = limits.default
     assert ov.install_depth_problem("C:\\" + "a" * (short - 3), long_paths=False) == ""
     assert ov.install_depth_problem("C:\\" + "a" * (short - 2), long_paths=False)
     monkeypatch.setattr(ov, "windows_long_paths_enabled", lambda: None)  # it could not be read: treated as off

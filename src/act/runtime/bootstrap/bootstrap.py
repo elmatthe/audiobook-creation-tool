@@ -48,20 +48,15 @@ from pathlib import Path
 from typing import Callable, Optional
 
 # --- Path resolution -------------------------------------------------------
-# This file lives at <repo_root>/src/act/runtime/bootstrap/bootstrap.py. Resolve
-# the project layout from __file__ so the script is location-independent and
-# never relies on the current working directory. We avoid importing act.core.paths
-# so bootstrap stays self-contained in the fragile pre-venv environment.
-from act.core.paths import REPO_ROOT, SOURCE_ROOT
+# The project layout comes from the one path authority, ``act.core.paths`` (standard library only, so it is safe in
+# the fragile pre-venv environment; v0.9.0 P05-A). The names stay module attributes of their own: the rest of this file
+# reads them here, and tests relocate a whole installation by replacing them.
+from act.core import paths  # noqa: E402
+from act.core.paths import ACT_DIR, BIN_DIR, FILES_DIR, LOGS_DIR, REPO_ROOT, RESOURCES_DIR, SOURCE_ROOT  # noqa: E402
 
 BOOTSTRAP_ENTRY = Path(__file__).resolve().with_name("__main__.py")
 
-FILES_DIR = REPO_ROOT / "files"
-RESOURCES_DIR = FILES_DIR / "runtime-data"
-LOGS_DIR = RESOURCES_DIR / "logs"
-BIN_DIR = FILES_DIR / "bin"
-
-LAUNCHER = SOURCE_ROOT / "act" / "__main__.py"
+LAUNCHER = ACT_DIR / "__main__.py"
 
 # v0.9.0 P03-A: where the dependency projects and environments are (standard library only, imports nothing of the app).
 from act.runtime.env import env_paths  # noqa: E402
@@ -252,9 +247,7 @@ def venv_python(windowed: bool = False) -> Path:
     reputation) while the same venv's ``python.exe`` runs. A window-free start is made with process-creation flags
     instead (``launch_gui``, ``hand_off_launch_only``), never by choosing a different executable.
     """
-    if IS_WINDOWS:
-        return VENV_DIR / "Scripts" / "python.exe"
-    return VENV_DIR / "bin" / "python"
+    return env_paths.interpreter(VENV_DIR, "win32" if IS_WINDOWS else "posix")
 
 
 # ===========================================================================
@@ -1759,9 +1752,9 @@ def prove_kokoro_dependencies(venv_py: Path) -> tuple[Optional[bool], str, dict]
     English model and the Kokoro weights are already on this computer; neither being absent is a failure.
     """
     env = os.environ.copy()
-    hf_cache = RESOURCES_DIR / "models" / "huggingface"
+    hf_cache = RESOURCES_DIR.joinpath(*paths.HF_CACHE_PARTS)
     env["HF_HOME"] = env.get("HF_HOME") or str(hf_cache)
-    env.setdefault("HUGGINGFACE_HUB_CACHE", str(hf_cache / "hub"))
+    env.setdefault("HUGGINGFACE_HUB_CACHE", str(hf_cache / paths.HF_HUB_NAME))
     env["HF_HUB_OFFLINE"] = "1"
     try:
         r = _child_run([str(venv_py), "-c", _KOKORO_PROOF], capture_output=True, text=True,
@@ -1989,7 +1982,12 @@ DEEPEST_NATIVE_LIBRARY_CHARS = 143
 #: cache ``env\cache\uv`` reaches 159 (natives 137) and stays outside this budget (only uv touches it, as above).
 #: 170 + 7, the margin the file limits have carried: 177.
 DEEPEST_FILE_CHARS = 177
-WINDOWS_MAX_PATH = 259
+#: Windows' limits, from their one authority (v0.9.0 P05-A): 259 for a file without long paths, and 250 for a native
+#: library loaded by its full path, long paths or not (measured; ``act.runtime.long_paths``). The folder limits that
+#: follow are :func:`app_path_limits`: 82 as Windows comes, 107 with long paths (116 until P05-A, which the live probe
+#: never let a setup reach: it loads a library at the folder + 143 and refused from 108).
+WINDOWS_MAX_PATH = long_paths.WINDOWS_MAX_PATH
+WINDOWS_MAX_NATIVE_LIBRARY_PATH = long_paths.WINDOWS_MAX_NATIVE_LIBRARY_PATH
 
 
 def windows_long_paths_enabled() -> Optional[bool]:
@@ -2022,10 +2020,11 @@ def install_path_problem(root: Optional[Path] = None, *, long_paths: Optional[bo
     root = Path(REPO_ROOT if root is None else root)
     length = _windows_length(str(root))
     enabled = windows_long_paths_enabled() if long_paths is None else long_paths
-    limit = WINDOWS_MAX_PATH - (DEEPEST_NATIVE_LIBRARY_CHARS if enabled else DEEPEST_FILE_CHARS)
+    limits = app_path_limits()
+    limit = limits.long_paths if enabled else limits.default
     if length <= limit:
         return ""
-    with_long_paths = WINDOWS_MAX_PATH - DEEPEST_NATIVE_LIBRARY_CHARS
+    with_long_paths = limits.long_paths
     if enabled:
         other_way = ""
     elif length <= with_long_paths:
@@ -2068,8 +2067,8 @@ def long_path_runtime_problem(log=None, root: Optional[Path] = None) -> str:
     if not IS_WINDOWS:
         return ""
     root = Path(REPO_ROOT if root is None else root)
-    if _windows_length(str(root)) <= WINDOWS_MAX_PATH - DEEPEST_FILE_CHARS:
-        return ""  # nothing here can pass Windows' ordinary limit: long paths are not needed
+    if _windows_length(str(root)) <= app_path_limits().default:
+        return ""  # everything here fits Windows' ordinary limits: long paths are not needed
     result = prove_long_paths(root)
     if log is not None:
         log.line("Windows long paths (this folder needs them): " + ("checked in a new process and working."
@@ -4738,13 +4737,13 @@ def _configure_hf_cache() -> Path:
     so uninstalling the app is just deleting the folder. ``HUGGINGFACE_HUB_CACHE``
     is set too for older kokoro/huggingface_hub versions that still read it.
     """
-    hf_cache = RESOURCES_DIR / "models" / "huggingface"
+    hf_cache = RESOURCES_DIR.joinpath(*paths.HF_CACHE_PARTS)
     try:
         hf_cache.mkdir(parents=True, exist_ok=True)
     except Exception:
         pass
     os.environ["HF_HOME"] = str(hf_cache)
-    os.environ.setdefault("HUGGINGFACE_HUB_CACHE", str(hf_cache / "hub"))
+    os.environ.setdefault("HUGGINGFACE_HUB_CACHE", str(hf_cache / paths.HF_HUB_NAME))
     return hf_cache
 
 

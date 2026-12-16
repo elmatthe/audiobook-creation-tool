@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional
 
+from act.core import paths
 from act.runtime.env import records as record_access, venv_layout
 from act.runtime.assets import spacy_store
 from act.runtime import support as runtime_support
@@ -116,7 +117,7 @@ def spacy_source() -> str:
 # --------------------------------------------------------------------------- #
 def hf_hub_root() -> Path:
     """The in-tree Hugging Face cache the app always points Kokoro at (``bootstrap._configure_hf_cache``)."""
-    return runtime_support.repo_root() / "files" / "runtime-data" / "models" / "huggingface" / "hub"
+    return paths.hf_hub_dir(runtime_support.repo_root())
 
 
 def snapshot_dir(assets: AssetSet) -> Path:
@@ -125,7 +126,7 @@ def snapshot_dir(assets: AssetSet) -> Path:
 
 
 def record_dir() -> Path:
-    return runtime_support.repo_root() / "files" / "runtime-data" / "models" / "verified"
+    return paths.models_dir(runtime_support.repo_root()) / "verified"
 
 
 def spacy_store_dir() -> Path:

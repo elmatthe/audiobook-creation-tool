@@ -18,6 +18,8 @@ import stat
 from pathlib import Path
 from typing import Optional
 
+from act.core import paths  # standard library only, the one path authority (v0.9.0 P05-A)
+
 #: The owner-approved spaCy English model (ruling 2026-10-25): this wheel only, size- and hash-verified before pip sees
 #: it, installed with ``--no-deps`` and hash enforcement into a spaCy ``>=3.8.0,<3.9.0`` that is never upgraded for it.
 SPACY_ENGLISH = "en_core_web_sm"
@@ -32,7 +34,7 @@ SPACY_COMPATIBLE = ((3, 8, 0), (3, 9, 0))  # >= first, < second
 
 def store_dir(root: Path) -> Path:
     """``files/runtime-data/models/spacy`` of the installation at ``root``."""
-    return Path(root) / "files" / "runtime-data" / "models" / "spacy"
+    return paths.models_dir(root) / "spacy"
 
 
 def _is_link(path: Path) -> bool:

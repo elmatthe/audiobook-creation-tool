@@ -202,9 +202,7 @@ base_env = env_paths.base_env
 engine_env = env_paths.engine_env
 
 
-def venv_python(env, platform: Optional[str] = None) -> Path:
-    platform = sys.platform if platform is None else platform
-    return Path(env) / ("Scripts/python.exe" if platform == "win32" else "bin/python")
+venv_python = env_paths.interpreter  # (env, platform=None): the environment's console interpreter
 
 
 def mirror_uri(root) -> str:

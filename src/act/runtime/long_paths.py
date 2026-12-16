@@ -1,11 +1,13 @@
 """long_paths.py -- Windows long-path support and the app's folder: read it, decide, change it only with consent, prove it.
 
-Windows refuses a file path longer than 259 characters unless "Enable Win32 long paths" is switched on, and refuses a
-native library (.dll/.pyd) past 259 characters whatever that setting says. The app's Python environments keep files deep
-below the app's folder, so how long the *folder's own path* may be depends on that setting:
+Windows refuses a file path longer than 259 characters unless "Enable Win32 long paths" is switched on, and its loader
+refuses a native library (.dll/.pyd) loaded by a full path longer than 250 characters whatever that setting says
+(:data:`WINDOWS_MAX_NATIVE_LIBRARY_PATH`, measured in v0.9.0 P05-A; 259 was assumed before). The app's Python
+environments keep files deep below the app's folder, so how long the *folder's own path* may be depends on that setting
+(:func:`limits_from`):
 
-    longest folder, setting off  = 259 - the deepest file the installation writes
-    longest folder, setting on   = 259 - the deepest native library it must load
+    longest folder, setting off  = the smaller of 259 - the deepest file and 250 - the deepest native library
+    longest folder, setting on   = 250 - the deepest native library it must load
 
 This module is the one place that
 
@@ -70,8 +72,18 @@ REGISTRY_KEY = r"SYSTEM\CurrentControlSet\Control\FileSystem"
 REGISTRY_VALUE = "LongPathsEnabled"
 #: Everything the elevated helper is ever given: Windows' own reg.exe sets this one value to 1. Constants only.
 ELEVATED_ARGUMENTS = ("add", "HKLM\\" + REGISTRY_KEY, "/v", REGISTRY_VALUE, "/t", "REG_DWORD", "/d", "1", "/f")
-#: The longest path Windows accepts without long-path support, and for a native library with or without it.
+#: The longest path Windows accepts for a file without long-path support.
 WINDOWS_MAX_PATH = 259
+#: The longest full path at which Windows' loader loads a native library (``.pyd``/``.dll``) by that path, with
+#: long-path support or without it. v0.9.0 P05-A MEASURED on HOME-PC (Windows 11, long paths on), with the managed
+#: CPython 3.12.15 and the application's environment alike: 250 characters load and 251 are refused ("The filename or
+#: extension is too long", WinError 206) for ``ctypes.WinDLL`` of a copied ``_ctypes.pyd`` (the probe below), the same
+#: with an OpenBLAS-length file name, and Python's own extension import; a library found as a *dependency* through an
+#: added DLL folder still loaded at 254 and beyond. The retained P02-B-R2 record (2026-12-05) shows the same boundary:
+#: setup's live probe loaded at 114 + 136 = 250 and refused at 115 + 136 = 251. Until P05-A the depth rules used 259
+#: here, so they admitted folders the probe then refused (and OmniVoice, which has no live probe, folders whose
+#: scikit-learn extension cannot load).
+WINDOWS_MAX_NATIVE_LIBRARY_PATH = 250
 #: The OmniVoice engine's depths below the app's folder (``act.features.tts.engines.omnivoice.runtime.DEEPEST_NATIVE_LIBRARY_CHARS`` and
 #: ``DEEPEST_FILE_CHARS``; this file may not import anything under ``tts``, so a test holds the two pairs equal).
 #: v0.9.0 P03-C: 140/176 became 144/180 for ``env\.venv-engines\omnivoice`` -- provisional, by arithmetic. v0.9.0 P03-D
@@ -147,7 +159,13 @@ class Limits:
 
 
 def limits_from(deepest_native_library: int, deepest_file: int) -> Limits:
-    return Limits(default=WINDOWS_MAX_PATH - deepest_file, long_paths=WINDOWS_MAX_PATH - deepest_native_library)
+    """The folder limits of an installation whose deepest native library and deepest file are that deep below it: the
+    one calculation the app's rule (``act.runtime.bootstrap.bootstrap.install_path_problem``), OmniVoice's
+    (``act.features.tts.engines.omnivoice.runtime.install_depth_problem``) and the first-run window's offer share. As
+    Windows comes, every file must fit :data:`WINDOWS_MAX_PATH` and every native library
+    :data:`WINDOWS_MAX_NATIVE_LIBRARY_PATH`; with long paths on, only the native libraries' limit remains."""
+    native = WINDOWS_MAX_NATIVE_LIBRARY_PATH - deepest_native_library
+    return Limits(default=min(WINDOWS_MAX_PATH - deepest_file, native), long_paths=native)
 
 
 OMNIVOICE_LIMITS = limits_from(OMNIVOICE_DEEPEST_NATIVE_LIBRARY_CHARS, OMNIVOICE_DEEPEST_FILE_CHARS)
@@ -412,7 +430,9 @@ def verify_runtime(root, *, deepest_file: int, deepest_native: int, python: Opti
     spawn = spawn or _spawn_probe
     read = read or read_setting
     root = str(root)
-    base = os.path.join(root, "files", "runtime-data", PROBE_PREFIX + uuid.uuid4().hex[:8])
+    from act.core import paths
+
+    base = os.path.join(root, *paths.RUNTIME_DATA_PARTS, PROBE_PREFIX + uuid.uuid4().hex[:8])
     file_chars, native_chars = windows_length(root) + deepest_file, windows_length(root) + deepest_native
     try:
         facts = spawn(python or sys.executable, base, file_chars, native_chars, timeout_s)

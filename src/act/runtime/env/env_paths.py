@@ -45,6 +45,7 @@ before any Python and spell the tooling places themselves; ``test_env_tooling.py
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 # --------------------------------------------------------------------------- #
@@ -119,6 +120,20 @@ def engine_envs_dir(root) -> Path:
 
 def engine_env(root, name: str) -> Path:
     return engine_envs_dir(root) / _engine_name(name)
+
+
+#: An environment's console interpreter inside its folder: Windows, and every other platform (v0.9.0 P05-A: the one
+#: spelling; ``act.runtime.env.uv.venv_python``, ``act.runtime.env.venv_layout.interpreter`` and the bootstrap's
+#: ``venv_python`` all ask :func:`interpreter`). Always the console interpreter: ``pythonw.exe`` is never used.
+WINDOWS_INTERPRETER = ("Scripts", "python.exe")
+POSIX_INTERPRETER = ("bin", "python")
+
+
+def interpreter(env, platform: str | None = None) -> Path:
+    """The console interpreter of the environment folder *env*. *platform* is a ``sys.platform`` value (default: this
+    one's); anything but ``win32`` is POSIX."""
+    platform = sys.platform if platform is None else platform
+    return Path(env).joinpath(*(WINDOWS_INTERPRETER if platform == "win32" else POSIX_INTERPRETER))
 
 
 # --------------------------------------------------------------------------- #

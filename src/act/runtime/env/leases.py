@@ -43,6 +43,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from act.core import paths
 from act.runtime.env import venv_layout
 
 SETUP_LOCK = "setup.lock"
@@ -89,7 +90,7 @@ def setup_lock_dir(repo_root) -> Path:
     ``files/runtime-data/qwen3/`` until then). The one definition of that place: every holder -- this module's
     :class:`EnvironmentLease`, ``act.runtime.setup.downloads.InstallLock``, ``act.features.tts.engines.omnivoice.setup.InstallLock`` and the setup
     health's busy check, through ``act.runtime.support.setup_lock_path`` -- resolves the same file."""
-    return Path(repo_root) / "files" / "runtime-data" / "locks"
+    return paths.runtime_data_dir(repo_root) / "locks"
 
 
 def setup_lock_path(repo_root) -> Path:
@@ -99,7 +100,7 @@ def setup_lock_path(repo_root) -> Path:
 
 def omnivoice_runtime_dir(repo_root) -> Path:
     """``files/runtime-data/omnivoice/`` of the copy at *repo_root* (``act.features.tts.engines.omnivoice.runtime.runtime_dir``)."""
-    return Path(repo_root) / "files" / "runtime-data" / "omnivoice"
+    return paths.runtime_data_dir(repo_root) / "omnivoice"
 
 
 class FileLock:

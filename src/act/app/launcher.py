@@ -933,13 +933,13 @@ def _configure_hf_cache() -> None:
     tool, well after this).
     """
     import os
-    hf_cache = paths.RESOURCES_DIR / "models" / "huggingface"
+    hf_cache = paths.hf_cache_dir()
     try:
         hf_cache.mkdir(parents=True, exist_ok=True)
     except Exception:
         pass
     os.environ["HF_HOME"] = str(hf_cache)
-    os.environ.setdefault("HUGGINGFACE_HUB_CACHE", str(hf_cache / "hub"))
+    os.environ.setdefault("HUGGINGFACE_HUB_CACHE", str(paths.hf_hub_dir()))
 
 
 #: The application-menu commands the window registers on macOS (``LauncherApp._register_mac_application_commands``).

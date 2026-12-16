@@ -23,13 +23,13 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from act.core import paths as _paths
 from act.core.paths import REPO_ROOT
 
 # Preserve an inherited cache and use this copy for standalone synthesis.
 if "HF_HOME" not in os.environ:
-    _hf = REPO_ROOT / "files" / "runtime-data" / "models" / "huggingface"
-    os.environ["HF_HOME"] = str(_hf)
-    os.environ.setdefault("HUGGINGFACE_HUB_CACHE", str(_hf / "hub"))
+    os.environ["HF_HOME"] = str(_paths.hf_cache_dir(REPO_ROOT))
+    os.environ.setdefault("HUGGINGFACE_HUB_CACHE", str(_paths.hf_hub_dir(REPO_ROOT)))
 
 import sys
 import tempfile

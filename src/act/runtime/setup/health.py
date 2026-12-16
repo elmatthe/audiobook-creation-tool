@@ -28,6 +28,7 @@ import time
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional
 
+from act.core import paths
 from act.runtime import engine_policy
 from act.runtime.setup import protocol as proto
 from act.runtime.env import venv_layout
@@ -123,8 +124,7 @@ def probe_environment(root: Path) -> dict:
     env = {k: v for k, v in os.environ.items()
            if not k.upper().startswith(("PYTHON", "PIP_")) and k.upper() not in ("VIRTUAL_ENV", "CONDA_PREFIX",
                                                                                   "CONDA_DEFAULT_ENV")}
-    hf = Path(root) / "files" / "runtime-data" / "models" / "huggingface"
-    env.update({"HF_HOME": str(hf), "HUGGINGFACE_HUB_CACHE": str(hf / "hub"), "HF_HUB_OFFLINE": "1",
+    env.update({"HF_HOME": str(paths.hf_cache_dir(root)), "HUGGINGFACE_HUB_CACHE": str(paths.hf_hub_dir(root)), "HF_HUB_OFFLINE": "1",
                 "TRANSFORMERS_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1"})
     return env
 

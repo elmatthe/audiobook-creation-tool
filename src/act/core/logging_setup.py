@@ -22,7 +22,9 @@ from pathlib import Path
 
 from . import paths
 
-#: The floor used whenever configuration cannot be consulted.
+#: The floor used whenever configuration cannot be consulted. Deliberately this module's own copy of
+#: ``act.core.config.DEFAULT_MAX_SESSIONS`` (a test holds them equal): logging must come up even when the configuration
+#: module cannot be imported, so it cannot take the value from there.
 DEFAULT_MAX_SESSIONS = 30
 
 #: Kept as the historical public name for the code default. The value actually

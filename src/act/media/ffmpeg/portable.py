@@ -44,13 +44,9 @@ except ImportError:  # pragma: no cover - bootstrap imports this file directly
     import ffmpeg_health  # type: ignore[no-redef]
 
 # --- Path resolution -------------------------------------------------------
-# Derived from __file__ for the same reason as its neighbours: this has to work
-# before the venv exists. (Keep in sync with shared/paths.py.)
-from act.core.paths import REPO_ROOT
-
-FILES_DIR = REPO_ROOT / "files"
-RESOURCES_DIR = FILES_DIR / "runtime-data"
-BIN_DIR = FILES_DIR / "bin"
+# From the one path authority, ``act.core.paths`` (standard library only, so it works before the venv exists; v0.9.0
+# P05-A). Module attributes of their own: tests relocate the download and build folders by replacing them.
+from act.core.paths import BIN_DIR, FILES_DIR, REPO_ROOT, RESOURCES_DIR
 
 # ---------------------------------------------------------------------------
 #  The source pin. One authoritative set, verified against two independent

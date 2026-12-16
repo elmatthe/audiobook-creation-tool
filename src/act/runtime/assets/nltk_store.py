@@ -103,7 +103,9 @@ def _default_root() -> Path:
 
 def data_dir(root: Optional[Path] = None) -> Path:
     """``files/runtime-data/nltk_data`` of the installation at ``root`` (default: this one)."""
-    return Path(_default_root() if root is None else root) / "files" / "runtime-data" / "nltk_data"
+    from act.core import paths
+
+    return paths.runtime_data_dir(_default_root() if root is None else root) / "nltk_data"
 
 
 def english_dir(root: Optional[Path] = None) -> Path:
@@ -170,7 +172,9 @@ def is_ready(root: Optional[Path] = None) -> bool:
 def folder_text(sep: str = os.sep) -> str:
     """The data folder as the person reads it on this system: ``files\\runtime-data\\nltk_data`` on Windows,
     ``files/runtime-data/nltk_data`` on macOS (v0.8.x P2)."""
-    return sep.join(("files", "runtime-data", "nltk_data"))
+    from act.core import paths
+
+    return sep.join((*paths.RUNTIME_DATA_PARTS, "nltk_data"))
 
 
 def missing_message(detail: str) -> str:

@@ -50,6 +50,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Callable, Iterable, Mapping, Sequence
 
+from act.core import paths
 from act.runtime.env import env_paths, venv_layout
 
 # --------------------------------------------------------------------------- #
@@ -134,7 +135,7 @@ CATALOG: tuple[AssetDefinition, ...] = (
     AssetDefinition(
         asset_id="portable_binaries",
         display_name="Portable binaries",
-        relative_target="files/bin",
+        relative_target=paths.BIN_RELATIVE,
         consequence=(
             "Project-owned portable ffmpeg may need to download again. "
             "System-installed ffmpeg is never removed."
@@ -149,7 +150,7 @@ CATALOG: tuple[AssetDefinition, ...] = (
     AssetDefinition(
         asset_id="downloaded_models",
         display_name="Downloaded voice models",
-        relative_target="files/runtime-data/models",
+        relative_target=paths.MODELS_RELATIVE,
         consequence=(
             "Kokoro's voice models must be installed again before a Kokoro voice can be "
             "used: the TTS panel offers Install & Continue. OmniVoice's model is not "
@@ -167,7 +168,7 @@ CATALOG: tuple[AssetDefinition, ...] = (
     AssetDefinition(
         asset_id="application_logs",
         display_name="Application logs",
-        relative_target="files/runtime-data/logs",
+        relative_target=paths.LOGS_RELATIVE,
         consequence="Diagnostic history is permanently removed.",
         effect_line="Application logs: diagnostic history will be permanently removed.",
         #: The current session's log file is open while the app runs, so removal
@@ -208,9 +209,9 @@ PROTECTED_RELATIVE: tuple[str, ...] = (
     "files/tests",
     "files/UI-Current-Screenshots",
     "files/UI-Prototype-Screenshots",
-    "files/runtime-data/settings.json",
+    paths.SETTINGS_RELATIVE,
     # v0.9.0 P04-E: the shipped defaults' folder (``files/config/config.toml``); the root name stays protected too.
-    "files/config",
+    paths.CONFIG_DIR_RELATIVE,
     "config.toml",
     "config-template.toml",
     "README.md",

@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from act.core import paths
 from act.runtime.maintenance import maintenance
 from act.runtime.env import python as _app_python  # v0.8.2 Phase 4: standard library only, like uv_runner below
 from act.runtime.env import uv as _uv_runner
@@ -44,7 +45,7 @@ from act.runtime.env import uv as _uv_runner
 # --------------------------------------------------------------------------- #
 
 #: The one project-owned maintenance-state location, relative to the repo root.
-STATE_DIR_PARTS: tuple[str, ...] = ("files", "runtime-data", "maintenance")
+STATE_DIR_PARTS: tuple[str, ...] = (*paths.RUNTIME_DATA_PARTS, "maintenance")
 
 REQUEST_NAME = "cleanup-request.json"
 CONSUMED_NAME = "cleanup-request.consumed.json"
