@@ -10,8 +10,8 @@ in exactly these places, each named in the journey's evidence:
     records each request. Everything after that point (requests, pacing, assembly, encoding, publication) is the production code. It is
     labelled replayed speech in the evidence, never engine qualification.
   * when a journey asks, a garbage collection is forced onto a worker thread after the window has gone (see ``_force_worker_collection``),
-    with the two module lists that happen to hold the closed root emptied first, so the application's own holder (``launcher._ROOT``) is
-    all that stands between it and the crash. The negative control takes that holder away too.
+    with the closed root put in a reference cycle and the module list that could hold it emptied first, so the application's own holder
+    (``launcher._ROOT``) is all that stands between it and the crash. The negative control takes that holder away too.
   * revealing a folder in Explorer is recorded instead of performed. A finished Converter run reveals its folder, and a journey must not
     leave Explorer windows on the owner's desktop or hand them the foreground. Whether the application asked, and for which folder, is
     what the journey checks.
@@ -342,10 +342,15 @@ def main() -> int:
     exit_code = launcher.main()
     # main() has returned, so nothing on the main thread still holds the closed window.
     if force:
-        # This list happens to hold the closed root as well. Empty it, so what is tested is the application's own holder alone.
-        # (The output displays' registry did too, until v0.9.0 P05-F made each display end with its panel.)
+        # This list can hold the closed root as well. Empty it, so what is tested is the application's own holder alone.
+        # (The output displays' registry could too, until v0.9.0 P05-F made each display end with its panel.)
         from act.ui import appearance
 
+        # Until v0.9.0 P05-F the application also left the closed root in a reference cycle (a closed Cover Image panel went on listening).
+        # Without one, a root nobody holds is freed at once, here on the main thread, and no forced collection can meet it. So make one.
+        closed = roots[0]()
+        closed._reference_cycle = closed
+        del closed
         appearance._listeners.clear()
         if config.get("control_release_root"):
             launcher._ROOT = None  # a negative control: with the application's own holder gone too, the Phase 2 crash must be seen

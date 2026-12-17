@@ -3,14 +3,17 @@
 **The defect.** A closed Tk root freed by a collection on a worker thread deletes the Tcl interpreter on that thread: ``Tcl_AsyncDelete:
 async handler deleted by the wrong thread``, exit ``0x80000003`` (Phase 2 closeout). The real application did not crash only because two
 module lists happened to keep the closed root reachable: ``act.ui.appearance._listeners``, and the output displays' registry, which since
-v0.9.0 P05-F drops each display with its panel and is only checked here. Emptying both and forcing one collection onto a worker crashed real ACT (Phase 3, ``control.act-crash-seen-with-the-root-released``).
+v0.9.0 P05-F drops each display with its panel and is only checked here. Emptying both and forcing one collection onto a worker crashed real
+ACT (Phase 3, ``control.act-crash-seen-with-the-root-released``).
 
 **The fix.** ``launcher.main`` keeps the root in ``launcher._ROOT``, the application's own deliberate holder. The interpreter is then only
 deleted when Python itself shuts down, on the main thread, once it has stopped running daemon workers.
 
 Each arm runs the real ``launcher.main()`` in a bounded child, with its settings in ``tmp_path``, and closes through the real close handler.
-After ``main()`` returns the accidental holders are emptied and a full collection is forced onto a worker, proven by ``gc.callbacks``,
-because where a collection lands otherwise follows allocation history and a clean exit would prove little. The negative control also takes
+After ``main()`` returns the closed root is put in a reference cycle, the accidental holders are emptied and a full collection is forced onto
+a worker, proven by ``gc.callbacks``, because where a collection lands otherwise follows allocation history and a clean exit would prove
+little. (Until v0.9.0 P05-F the application left such a cycle itself: a closed Cover Image panel went on listening for appearance changes. It
+no longer does, but a root only a collection can free is the case the holder is for, so the arms make it.) The negative control also takes
 the application's holder away, and must crash: that shows the forced collection can see this crash, and that the holder is what prevents it.
 """
 
@@ -72,7 +75,12 @@ _CHILD = textwrap.dedent(
     record = {{"main_returned": code, "close_seconds": round(time.monotonic() - began, 3), "holder_set": launcher._ROOT is not None
                if hasattr(launcher, "_ROOT") else "absent"}}
 
-    # What happened to hold the closed root until now, besides the application's own holder.
+    # The application leaves the closed root in no reference cycle (since v0.9.0 P05-F), so without its holders it would be freed here, at
+    # once and on the main thread, and the forced collection would prove nothing. Both arms put it in one.
+    closed = roots[0]()
+    closed._reference_cycle = closed
+    del closed
+    # What could hold the closed root, besides the application's own holder.
     appearance._listeners.clear()
     record["accidental_holders_left"] = len(destination_hints._displays) + len(appearance._listeners)
     if mode == "release-everything":

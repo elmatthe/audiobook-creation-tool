@@ -20,8 +20,9 @@ native-input harness, for the two tools whose work is a long FFmpeg child: the M
 * **Afterwards** the application must exit with status 0, within its bound, with no Tcl or interpreter fatal error, no
   owned process left after a 1.5 s grace (a console host's own short tail is reported, not counted), every FFmpeg it ran
   gone by identity, and nothing published under a final name. The forced arm then makes one full garbage collection run on
-  a worker thread once ``main()`` has returned, with the two module lists that happen to hold the closed root emptied, as
-  the journeys' forced arm did: the root must still be held by the application, and the collection must make no Tk call.
+  a worker thread once ``main()`` has returned, with the closed root in a reference cycle and the module list that could
+  hold it emptied, as the journeys' forced arm does: the root must still be held by the application, and the collection
+  must make no Tk call.
 * **The control** bypasses the application's two stops of a running FFmpeg (the launcher's stop of its media children
   and the supervised step's answer to the close-time Cancel) and must show the observer finding the FFmpeg left behind.
 * **Cleanup is guaranteed:** whatever an assertion says, the job is terminated and its accounting polled to zero within a
@@ -220,8 +221,12 @@ code = launcher.main()
 note(phase="main-returned", code=code)
 record = {"main_returned": code}
 if config["arm"] == "forced":
-    # As the journeys' forced arm: the list that happens to hold the closed root is emptied, so the application's own
-    # holder is all that stands between a collection on a worker and the Tcl_AsyncDelete crash.
+    # As the journeys' forced arm: the closed root is put in a reference cycle, so that only a collection could free it,
+    # and the list that could hold it is emptied, so the application's own holder is all that stands between a
+    # collection on a worker and the Tcl_AsyncDelete crash.
+    closed = roots[0]()
+    closed._reference_cycle = closed
+    del closed
     appearance._listeners.clear()
     passes, unraisable = [], []
 
