@@ -38,6 +38,9 @@ TOOL_MODULES = {
     "cover": "act.features.cover_image.panel",
     "m4b_metadata": "act.features.m4b_metadata.panel",
 }
+#: Where each tool's reservation is made. Every tool's is its panel's, except the Maker's (v0.9.0 P06-C): its preparation worker reserves,
+#: in a module that loads no Tk, and its panel only starts that worker.
+RESERVING_MODULES = {**TOOL_MODULES, "m4b_maker": "act.features.m4b_maker.preparation"}
 EXPECTED_PARENTS = {
     "tts": "TTS-Audiobook-Outputs",
     "m4b_converter": "M4B-Converter-Outputs",
@@ -762,7 +765,7 @@ def test_no_tool_reserves_output_outside_an_operation_start():
         "_prepare",  # v0.8.2: the MP3 Tool's preparation worker, started only by Write ID3 Tags / Combine
         # v0.8.2 Checkpoint 2: the Maker's preparation worker reserves through this, started only by Build (the
         # Editor's is ``_reserve_run``, above, started only by its three actions).
-        "_reserve_destination",
+        "reserve_destination",
         # v0.8.2 Checkpoint 4: the TTS preparation worker's body, started only by _start_frozen (Start, or Install &
         # Continue after its install).
         "prepare_run",
@@ -783,7 +786,7 @@ def test_no_tool_reserves_output_outside_an_operation_start():
                     found.add(node.name)
         return found
 
-    for relative in TOOL_MODULES.values():
+    for relative in RESERVING_MODULES.values():
         path = REPO_ROOT / "src" / (relative.replace(".", "/") + ".py")
         tree_ = ast.parse(path.read_text(encoding="utf-8"))
         names = innermost_reservers(tree_)
@@ -951,7 +954,9 @@ PLAN3_ADOPTERS = ("act.features.cover_image.panel", "act.features.tts.panel",
                   "act.features.m4b_metadata.batch", "act.features.m4b_metadata.panel",
                   # v0.9.0 P06-A: what the Cover Image panel's one file became; the same adoption, in the modules that hold it now.
                   "act.features.cover_image.plan", "act.features.cover_image.processing",
-                  "act.features.cover_image.browser")
+                  "act.features.cover_image.browser",
+                  # v0.9.0 P06-C: the Maker's preparation worker, the same adoption in the module that holds it now.
+                  "act.features.m4b_maker.preparation")
 
 
 def _tool_path(relative: str) -> Path:

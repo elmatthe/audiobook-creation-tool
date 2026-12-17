@@ -766,6 +766,7 @@ def test_the_converter_local_modules_that_adopted_are_exactly_these():
         "act/features/m4b_maker/batch.py",
         "act/ui/artwork_picker.py",
         "act/features/m4b_maker/panel.py",
+        "act/features/m4b_maker/preparation.py",  # v0.9.0 P06-C: the Maker's, from the same pre-move file as its panel
         "act/features/m4b_metadata/workflow.py",
         "act/features/m4b_metadata/plan.py",
         "act/features/m4b_metadata/batch.py",

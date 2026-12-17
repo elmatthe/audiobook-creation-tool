@@ -273,12 +273,17 @@ COVER_SPLITS = {relative: "artwork/cover_resizer.py" for relative in COVER_MODUL
 #: artwork widget. A guard about "the MP3 panel's source" reads all three (:func:`mp3_source`).
 MP3_PANEL_MODULES = tuple(f"act/features/mp3/{name}.py" for name in ("panel", "attempt", "artwork_control"))
 MP3_SPLITS = {relative: "mp3/mp3_tool.py" for relative in MP3_PANEL_MODULES[1:]}
+#: v0.9.0 P06-C: what was ``act/features/m4b_maker/panel.py`` (relative to ``src``): the panel and the preparation worker's side of a Build
+#: (reserving its destination and planning every Book, no Tk). A guard about "the Maker panel's source" reads both (:func:`maker_source`).
+MAKER_PANEL_MODULES = tuple(f"act/features/m4b_maker/{name}.py" for name in ("panel", "preparation"))
+MAKER_SPLITS = {relative: "m4b/maker/m4b_maker.py" for relative in MAKER_PANEL_MODULES[1:]}
 SPLIT_FROM_A_MOVED_MODULE = BOOTSTRAP_MODULES + ("act/core/job_reporting.py", "act/core/links.py", *MEDIA_SPLITS, *UI_SPLITS, *COVER_SPLITS,
-                                                *MP3_SPLITS)
+                                                *MP3_SPLITS, *MAKER_SPLITS)
 MOVED_NODE_PATHS.update(MEDIA_SPLITS)
 MOVED_NODE_PATHS.update(UI_SPLITS)
 MOVED_NODE_PATHS.update(COVER_SPLITS)
 MOVED_NODE_PATHS.update(MP3_SPLITS)
+MOVED_NODE_PATHS.update(MAKER_SPLITS)
 MOVED_NODE_PATHS["act/core/job_reporting.py"] = "shared/job_control.py"
 #: v0.9.0 P05-D: what a link is, out of ``act/core/output_paths.py`` (and the copy in ``maintenance``), one rule.
 MOVED_NODE_PATHS["act/core/links.py"] = "shared/output_paths.py"
@@ -299,6 +304,11 @@ def cover_source(modules: "tuple[str, ...]" = COVER_MODULES) -> str:
 def mp3_source(modules: "tuple[str, ...]" = MP3_PANEL_MODULES) -> str:
     """The source text that was the MP3 panel's one file: every module of :data:`MP3_PANEL_MODULES` (or the *modules*
     named), in order."""
+    return "\n".join((UNIVERSAL / relative).read_text(encoding="utf-8") for relative in modules)
+
+
+def maker_source(modules: "tuple[str, ...]" = MAKER_PANEL_MODULES) -> str:
+    """The source text that was the Maker panel's one file: every module of :data:`MAKER_PANEL_MODULES` (or the *modules* named), in order."""
     return "\n".join((UNIVERSAL / relative).read_text(encoding="utf-8") for relative in modules)
 
 

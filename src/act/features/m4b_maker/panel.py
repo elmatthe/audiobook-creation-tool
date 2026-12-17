@@ -7,7 +7,7 @@ adapter** over the completed Maker layers. No business rule lives in a widget:
 - **Workspace.** The shared Plan 6 multi-Book workspace: ``Import Folder`` scans
   one parent through the shared ``ImportCoordinator`` and projects the committed
   snapshot into **one Book per directory that directly contains MP3s**
-  (``m4b_maker_workflow.import_folder``); ``Add Files`` puts the chosen MP3s
+  (``workflow.import_folder``); ``Add Files`` puts the chosen MP3s
   into the **current** Book (``add_files``). Previous / Next / ``Book X of Y`` /
   the direct selector / Add / Duplicate / Remove are the shared ``BookNavigator``
   with its default action set; every press asks the model and renders the result.
@@ -28,10 +28,12 @@ adapter** over the completed Maker layers. No business rule lives in a widget:
   manual Series Part entry is disabled while Auto-number is on), Fast-first,
   and the explicit custom destination (Decision 10A): a toggle that reveals a
   path row, never persisted, off on every fresh build.
-- **Build.** Validates, reserves **one** standard run (or validates the custom
-  folder and makes an operation-owned work root outside it), freezes one
-  immutable ``RunPlan`` through ``m4b_maker_plan``, and hands it to **one**
-  ``MakerRun`` (Phase 5). The worker body is ``Attempt.run`` on one thread; its
+- **Build.** Validates, freezes what the press needs (``preparation.BuildInputs``)
+  and hands reserving **one** standard run (or validating the custom folder and
+  making an operation-owned work root outside it) and planning every Book to
+  the preparation worker (``preparation.prepare_build``, no Tk); the panel adopts
+  the finished immutable ``RunPlan`` and hands it to **one** ``MakerRun``
+  (``batch``). The worker body is ``Attempt.run`` on one thread; its
   events cross to the panel through a queue the shared ``JobAdapter`` drains on
   the one ``MainThreadPump``. Pause / Resume / Cancel / Retry Failed are the
   shared control bar's, forwarded to the run; locking is the shared
@@ -43,8 +45,8 @@ adapter** over the completed Maker layers. No business rule lives in a widget:
   run to run with a divider per attempt; Clear Log clears the visible text only.
 
 Removed with the single-Book form: the raw file list, the private worker,
-cancel event and log queue, the FFmpeg helpers (now ``m4b_maker_processing``),
-and the panel's own filename logic (now ``m4b_maker_plan``).
+cancel event and log queue, the FFmpeg helpers (now ``processing``), and the
+panel's own filename logic (now ``plan``).
 
 Presentation (v0.6.6 Phase 7): the panel is the dense multi-Book (Family B)
 workflow on the shared compact Light/Dark control language, the same one the
@@ -111,14 +113,11 @@ import queue
 import threading
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass
 
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk, filedialog, messagebox
 
-# Make the scripts/ root importable so `shared.*` resolves whether this tool is
-# run standalone (python m4b/maker/m4b_maker.py) or imported by the launcher.
 from act.ui import (
     appearance,
     artwork_picker as m4b_artwork_ui,
@@ -133,7 +132,6 @@ from act.core import config as shared_config
 from act.core import job_reporting
 from act.core import logging_setup
 from act.core import output_paths
-from act.core import paths
 from act.core import settings
 from act.core.book_workspace import (
     BookDisposition,
@@ -174,9 +172,9 @@ from act.ui.widgets import action_style, style_name
 from act.core import preparation as prep
 from act.features.m4b_maker import batch
 from act.features.m4b_maker import plan as mp
+from act.features.m4b_maker import preparation as mprep
 from act.features.m4b_maker import workflow as wf
 from act.ui.artwork_picker import ArtworkControl
-from act.core import work_area
 
 APP_TITLE = "M4B Maker"
 
@@ -194,9 +192,6 @@ START_PART_LABEL = "Start Part (blank → 1):"
 START_PART_LABEL_SHORT = "Start Part:"
 FAST_LABEL = "Try FAST first (auto-fallback to Safe)"
 FAST_LABEL_SHORT = "Try FAST first"
-
-TOOL_KEY = "m4b_maker"
-SLUG = paths.TOOL_SLUGS[TOOL_KEY]
 
 # settings.json keys. Each only remembers where its dialog opens (v0.8.1: import,
 # artwork and custom-destination histories are separate); the output folder and
@@ -237,56 +232,8 @@ STATUS_PREPARATION_FAILED = "Not started"
 #: How many preparation messages one pump tick handles at most (one per Book plus one ending, normally).
 PREPARATION_DRAIN_LIMIT = 256
 
-#: The Build label every Build message starts with.
-BUILD_LABEL = "Build"
-
 #: Rules a line under the previous run's lines in both log panes.
 DIVIDER_MARK = "────"
-
-#: The staging root a custom build uses, inside its owned work-area entry (v0.7.2, ACT72-031).
-CUSTOM_STAGING_NAME = "staging"
-
-
-def _recover_owned_temporaries(cancel_check) -> list[str]:
-    """What killed runs left in the owned work area, removed only once their owner is provably gone (ACT72-031).
-
-    Called by the run on its worker thread at a custom build's start, bounded by Cancel and by the work area's own
-    limit; never touches a running owner's entries or anything the work area did not make."""
-    return work_area.recover(cancel_check=cancel_check).log_lines()
-
-
-# ---------------------------
-# Preparing a Build off the Tk thread (v0.8.2 Checkpoint 2)
-# ---------------------------
-
-
-@dataclass(frozen=True)
-class _BuildInputs:
-    """What a Build press froze on Tk. The preparation worker reads nothing else.
-
-    Immutable values, plus the panel's ``IdFactory`` (a lock-guarded counter) so the run's snapshot ids come from the
-    same sequence as before. The Plan 6 capture is *derived* from the frozen workspace on the worker, inside
-    ``plan_run``, exactly as v0.8.1 took it there: it is a pure function of immutable values, and taking it on Tk
-    cost one ``RunSnapshot`` per Book there (measured, v0.8.2 Checkpoint 2).
-    """
-
-    workspace: WorkspaceSnapshot
-    options: mp.MakerRunOptions
-    #: The custom folder as typed while the toggle was on, else ``None`` (a standard run).
-    custom: str | None
-    #: The one output configuration of the press: every Book's run snapshot records it and the reservation
-    #: resolves its output base from it.
-    run_config: object
-    id_factory: IdFactory
-    created_at: float
-
-
-@dataclass(frozen=True)
-class _Prepared:
-    """A finished plan and, for a custom build, the owned work-area entry it stages in."""
-
-    plan: mp.RunPlan
-    owned: object | None
 
 
 class _AttemptNotStarted(Exception):
@@ -300,75 +247,6 @@ class _AttemptNotStarted(Exception):
         super().__init__(detail)
         self.detail = detail
 
-
-def _reserve_destination(inputs: _BuildInputs):
-    """Worker: one reserved standard run, or the validated custom folder with its owned work-area entry.
-
-    The same decisions and the same refusal texts as v0.8.1's ``_destination`` on Tk. Custom mode writes straight into
-    the chosen folder: no standard run is reserved, and staging lives elsewhere, never among the user's files -- an
-    entry of the owned work area (``act.core.work_area``, kind "maker"; v0.7.2, ACT72-031), listed with this process as
-    owner before it exists, closed once no Retry Failed can reach it, and recovered by a later run if this one is
-    killed. Never a loose, unowned temporary folder. Returns ``(MakerDestination, owned or None)``.
-    """
-    if inputs.custom is not None:
-        try:
-            folder = output_paths.validate_custom_destination(inputs.custom)
-        except output_paths.OutputPathError as exc:
-            raise prep.Refusal(exc.message, exc.detail) from exc
-        try:
-            owned = work_area.new_folder("maker")
-        except OSError as exc:
-            raise prep.Refusal(f"{BUILD_LABEL}: {exc}", f"{type(exc).__name__}: {exc}") from exc
-        try:
-            return mp.custom_destination(folder, work_root=owned.path / CUSTOM_STAGING_NAME), owned
-        except mp.PlanError as exc:
-            owned.close()
-            raise prep.Refusal(str(exc)) from exc
-        except BaseException:
-            owned.close()
-            raise
-    try:
-        reservation = output_paths.reserve_run_directory(TOOL_KEY, effective=inputs.run_config)
-    except output_paths.OutputPathError as exc:
-        raise prep.Refusal(exc.message, exc.detail) from exc
-    return mp.standard_destination(reservation), None
-
-
-def _release_destination(holding) -> None:
-    """Give back what :func:`_reserve_destination` took while nothing was written into it. Any thread; never raises.
-
-    The standard run folder goes only while still empty (``release_if_empty`` leaves links and contents alone); a
-    custom build's owned work-area entry is closed. The chosen custom folder itself is never touched.
-    """
-    destination, owned = holding
-    if destination.reservation is not None:
-        try:
-            output_paths.release_if_empty(destination.reservation)
-        except Exception:  # noqa: BLE001 - release_if_empty never raises; still, a worker must not
-            pass
-    if owned is not None:
-        try:
-            owned.close()
-        except Exception:  # noqa: BLE001
-            pass
-
-
-def _plan_build(inputs: _BuildInputs, holding, checkpoint, progress) -> _Prepared:
-    """Worker: plan every Book from the frozen inputs into the destination just reserved."""
-    destination, owned = holding
-    plan = mp.plan_run(inputs.workspace, options=inputs.options, destination=destination,
-                       catalog=wf.MAKER_CATALOG, import_options=ImportOptions.for_catalog(wf.MAKER_CATALOG),
-                       effective_config=inputs.run_config, id_factory=inputs.id_factory,
-                       created_at=inputs.created_at, checkpoint=checkpoint, progress=progress)
-    return _Prepared(plan=plan, owned=owned)
-
-
-def _build_refusal(exc: BaseException) -> prep.Refusal | None:
-    """The plan's own refusals, worded exactly as v0.8.1's Build reported them; anything else is a fault."""
-    if isinstance(exc, (wf.MakerValueError, mp.PlanError, output_paths.OutputPathError)):
-        detail = exc.detail if isinstance(exc, output_paths.OutputPathError) else ""
-        return prep.Refusal(f"{BUILD_LABEL}: {exc}", detail)
-    return None
 
 #: The one label of the destructive workspace reset, shared by the three
 #: multi-Book tools (v0.6.4 Phase 12 maintainer amendment).
@@ -428,11 +306,6 @@ TIGHT_STATUS_WRAP = 150
 # ---------------------------
 # Utilities
 # ---------------------------
-
-
-def _remembered_dir(key: str) -> Path:
-    """The saved folder for ``key`` while it is reachable, else the home dir (never erased)."""
-    return settings.remembered_dir(key)
 
 
 def _layout_hints(theme) -> dict:
@@ -629,7 +502,7 @@ class M4BMakerUI(ttk.Frame):
         self._replacing: tuple | None = None
 
         # Where the next standard run will go, shown read-only.
-        self.var_outdir = destination_hints.display(self, TOOL_KEY)
+        self.var_outdir = destination_hints.display(self, mp.TOOL_KEY)
 
         self._build(theme)
         # Registered only once every widget it recolors exists; ``close``
@@ -1434,7 +1307,7 @@ class M4BMakerUI(ttk.Frame):
     def _ask_files(self):
         chosen = tuple(filedialog.askopenfilenames(
             parent=self, title="Select MP3 files",
-            initialdir=str(_remembered_dir(KEY_INPUT_DIR)),
+            initialdir=str(settings.remembered_dir(KEY_INPUT_DIR)),
             filetypes=[("MP3 audio", "*.mp3"), ("All files", "*.*")]) or ())
         # Remembered only once the import commits (_settle_import_dir).
         self._pending_input_dir = settings.selected_dir(chosen, is_file=True)
@@ -1443,7 +1316,7 @@ class M4BMakerUI(ttk.Frame):
     def _ask_folder(self):
         chosen = filedialog.askdirectory(
             parent=self, title="Select a folder of MP3 audiobooks",
-            initialdir=str(_remembered_dir(KEY_INPUT_DIR)), mustexist=True)
+            initialdir=str(settings.remembered_dir(KEY_INPUT_DIR)), mustexist=True)
         self._pending_input_dir = settings.selected_dir(chosen, is_file=False)
         if not chosen:
             return ()
@@ -1460,7 +1333,7 @@ class M4BMakerUI(ttk.Frame):
 
     def _ask_artwork(self) -> str:
         return m4b_artwork_ui.ask_artwork(
-            self, initialdir=_remembered_dir(KEY_COVER_DIR), title="Select Book Artwork")
+            self, initialdir=settings.remembered_dir(KEY_COVER_DIR), title="Select Book Artwork")
 
     def _remember_cover_dir(self, chosen: str) -> None:
         """Shared and Book artwork share this tool's one artwork history, written only for accepted artwork."""
@@ -1470,7 +1343,7 @@ class M4BMakerUI(ttk.Frame):
 
     def _ask_destination(self) -> str:
         chosen = filedialog.askdirectory(parent=self, title="Choose the destination folder",
-                                         initialdir=str(_remembered_dir(KEY_DEST_DIR)),
+                                         initialdir=str(settings.remembered_dir(KEY_DEST_DIR)),
                                          mustexist=True)
         return str(chosen or "")
 
@@ -2046,7 +1919,7 @@ class M4BMakerUI(ttk.Frame):
         self.last_plan = None
         self.run = None
         self._attempt = None
-        self.var_outdir.set(output_paths.destination_hint(TOOL_KEY))
+        self.var_outdir.set(output_paths.destination_hint(mp.TOOL_KEY))
         if meaningful or had_run:
             self.log.divider(f"{DIVIDER_MARK} {CLEAR_IMPORTS_LABEL}")
         self.render()
@@ -2205,12 +2078,12 @@ class M4BMakerUI(ttk.Frame):
         # the moment of the press and ONE output configuration -- the one in force at this press -- that both every
         # Book's run snapshot records and the reservation resolves its output base from, even if Preferences change
         # while the worker prepares. The run's Plan 6 capture is derived from these on the worker.
-        inputs = _BuildInputs(workspace=space, options=options, custom=self.custom_destination(),
+        inputs = mprep.BuildInputs(workspace=space, options=options, custom=self.custom_destination(),
                               run_config=shared_config.get_effective(), id_factory=self._ids,
                               created_at=self._clock())
         attempted = [book for book in space.books if not book.files.is_empty]
         self._preparations += 1
-        preparation = prep.Preparation(label=BUILD_LABEL, inputs=inputs, number=self._preparations)
+        preparation = prep.Preparation(label=mprep.BUILD_LABEL, inputs=inputs, number=self._preparations)
         self._preparing = preparation
         self._show_preparing(preparation, books=len(attempted),
                              tracks=sum(book.file_count for book in attempted))
@@ -2228,7 +2101,7 @@ class M4BMakerUI(ttk.Frame):
             if self._preparing is preparation:
                 self._preparing = None
                 preparation.withdraw()
-                text = f"{BUILD_LABEL}: the job could not be prepared, and nothing was started."
+                text = f"{mprep.BUILD_LABEL}: the job could not be prepared, and nothing was started."
                 self._end_preparation(STATUS_PREPARATION_FAILED, text, f"{type(exc).__name__}: {exc}")
                 messagebox.showerror(APP_TITLE, text, parent=self)
             return False
@@ -2240,15 +2113,9 @@ class M4BMakerUI(ttk.Frame):
         """The preparation worker's whole body: reserve or validate the destination, then plan. Never raises.
 
         Reads only the frozen *preparation* and writes only the preparation queue -- no widget, no Tk variable, no
-        panel state. Everything it does is in module-level functions that are handed what they need.
+        panel state. Everything it does is in ``act.features.m4b_maker.preparation``, which is handed what it needs.
         """
-        inputs = preparation.inputs
-        prep.prepare(
-            preparation, self._prep_q.put,
-            reserve=lambda: _reserve_destination(inputs),
-            build=lambda holding, progress: _plan_build(inputs, holding, preparation.checkpoint, progress),
-            release=_release_destination,
-            refusal=_build_refusal)
+        mprep.prepare_build(preparation, self._prep_q.put)
 
     # -- the preparation: Tk side --------------------------------------------- #
 
@@ -2347,7 +2214,7 @@ class M4BMakerUI(ttk.Frame):
         self._say(line, detail)
         self.render()
 
-    def _adopt(self, preparation: prep.Preparation, prepared: "_Prepared") -> None:
+    def _adopt(self, preparation: prep.Preparation, prepared: mprep.Prepared) -> None:
         """The prepared plan becomes the run. Main thread only; never raises.
 
         The one ``MakerRun`` is made, and only once the new attempt's job area is up does the new run replace the old
@@ -2364,7 +2231,7 @@ class M4BMakerUI(ttk.Frame):
             run = self._run_factory(plan, id_factory=self._ids, clock=self._clock,
                                     publish=self._publish, staging_lock=threading.Lock(),
                                     on_staging_released=None if owned is None else owned.close,
-                                    recover_temporaries=None if owned is None else _recover_owned_temporaries)
+                                    recover_temporaries=None if owned is None else mprep.recover_owned_temporaries)
         except Exception as exc:  # noqa: BLE001 - nothing changed hands
             self._release_unadopted(prepared)
             self._end_preparation(STATUS_PREPARATION_FAILED, text, f"{type(exc).__name__}: {exc}")
@@ -2377,7 +2244,7 @@ class M4BMakerUI(ttk.Frame):
             self._end_preparation(STATUS_PREPARATION_FAILED, text, exc.detail)
             messagebox.showerror(APP_TITLE, text, parent=self)
 
-    def _release_unadopted(self, prepared: "_Prepared") -> None:
+    def _release_unadopted(self, prepared: mprep.Prepared) -> None:
         """Release what a plan nobody will run reserved, **off the Tk thread**. Main thread; returns at once.
 
         A plan offered and then withdrawn (Cancel, Close, a stale ending) or one whose run could not be set up hands
@@ -2389,11 +2256,10 @@ class M4BMakerUI(ttk.Frame):
         recovers) and named in the log rather than making Tk wait on the filesystem.
         """
         self._releases += 1
-        holding = (prepared.plan.destination, prepared.owned)
 
         def release() -> None:
             try:
-                _release_destination(holding)
+                mprep.release_unadopted(prepared)
             except Exception as exc:  # noqa: BLE001 - a worker must not raise
                 logging_setup.get_logger().warning("M4B Maker: an unused destination could not be released: %s (%s)",
                                                    prepared.plan.root, exc)
@@ -2539,8 +2405,6 @@ class M4BMakerUI(ttk.Frame):
 
     @staticmethod
     def _default_thread(target, name: str):
-        import threading
-
         return threading.Thread(target=target, name=name, daemon=True)
 
     def _context(self, stage: str | None, item_id: str | None) -> str:

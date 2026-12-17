@@ -928,10 +928,9 @@ def test_the_panel_composes_the_four_layers_and_defines_no_business_rule():
 
 
 def test_the_public_surface_the_launcher_expects_is_intact(tk_root):
-    from act.core import paths
-
+    # v0.9.0 P06-C: the tool's key has one definition, in the plan; the panel's unused ``SLUG`` is gone.
     assert callable(m4b_maker.build_ui) and callable(m4b_maker.main)
-    assert m4b_maker.TOOL_KEY == "m4b_maker" and m4b_maker.SLUG == paths.TOOL_SLUGS["m4b_maker"]
+    assert mp.TOOL_KEY == "m4b_maker"
     ui = m4b_maker.build_ui(ttk.Frame(tk_root))
     try:
         assert isinstance(ui, m4b_maker.M4BMakerUI)

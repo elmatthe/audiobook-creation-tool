@@ -13658,7 +13658,6 @@
             "M4BMakerUI.cancel_import",
             "M4BMakerUI._confirm_broad_root",
             "M4BMakerUI._confirm_large_result",
-            "_remembered_dir",
             "M4BMakerUI._settle_import_dir"
           ]
         },
@@ -14485,9 +14484,14 @@
         {
           "path": "src/act/features/m4b_maker/panel.py",
           "symbols": [
-            "_reserve_destination",
             "M4BMakerUI._fit_output_hint",
             "M4BMakerUI.output_hint_text"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_maker/preparation.py",
+          "symbols": [
+            "reserve_destination"
           ]
         },
         {
@@ -14495,7 +14499,8 @@
           "symbols": [
             "standard_destination",
             "MakerDestination",
-            "plan_run"
+            "plan_run",
+            "TOOL_KEY"
           ]
         },
         {
@@ -14514,7 +14519,8 @@
       "selection": [
         "tests/features/m4b_maker/test_m4b_maker_plan.py",
         "tests/features/m4b_maker/test_m4b_maker_ui.py",
-        "tests/features/m4b_maker/test_m4b_maker_appearance.py"
+        "tests/features/m4b_maker/test_m4b_maker_appearance.py",
+        "tests/features/m4b_maker/test_maker_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -14562,9 +14568,14 @@
             "M4BMakerUI.choose_custom_dest",
             "M4BMakerUI.custom_destination",
             "M4BMakerUI._ask_destination",
-            "_reserve_destination",
-            "CUSTOM_STAGING_NAME",
             "KEY_DEST_DIR"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_maker/preparation.py",
+          "symbols": [
+            "reserve_destination",
+            "CUSTOM_STAGING_NAME"
           ]
         },
         {
@@ -14588,7 +14599,8 @@
         "tests/features/m4b_maker/test_maker_custom_destination.py",
         "tests/features/m4b_maker/test_m4b_maker_ui.py",
         "tests/features/m4b_maker/test_m4b_maker_plan.py",
-        "tests/features/m4b_maker/test_maker_panel_branches.py"
+        "tests/features/m4b_maker/test_maker_panel_branches.py",
+        "tests/features/m4b_maker/test_maker_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -14814,13 +14826,7 @@
         {
           "path": "src/act/features/m4b_maker/panel.py",
           "symbols": [
-            "_BuildInputs",
-            "_Prepared",
             "_AttemptNotStarted",
-            "_reserve_destination",
-            "_release_destination",
-            "_plan_build",
-            "_build_refusal",
             "M4BMakerUI.build",
             "M4BMakerUI._prepare",
             "M4BMakerUI._show_preparing",
@@ -14836,6 +14842,19 @@
             "M4BMakerUI._fail_unstarted",
             "M4BMakerUI.is_preparing",
             "M4BMakerUI.flush_pending_editor_state"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_maker/preparation.py",
+          "symbols": [
+            "BuildInputs",
+            "Prepared",
+            "reserve_destination",
+            "release_destination",
+            "plan_build",
+            "build_refusal",
+            "release_unadopted",
+            "prepare_build"
           ]
         },
         {
@@ -14880,7 +14899,8 @@
         "tests/features/m4b_maker/test_m4b_preparation.py",
         "tests/features/m4b_maker/test_m4b_maker_ui.py",
         "tests/features/m4b_maker/test_maker_panel_branches.py",
-        "tests/features/m4b_maker/test_maker_custom_destination.py"
+        "tests/features/m4b_maker/test_maker_custom_destination.py",
+        "tests/features/m4b_maker/test_maker_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -14980,6 +15000,10 @@
           {
             "kind": "behavior",
             "test": "tests/features/m4b_maker/test_m4b_preparation.py::test_offer_adopt_and_withdraw_are_one_decision_each"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_maker/test_maker_package.py::test_the_worker_side_loads_with_no_window_code"
           }
         ]
       },
@@ -15169,8 +15193,13 @@
         {
           "path": "src/act/features/m4b_maker/panel.py",
           "symbols": [
-            "M4BMakerUI._abandon_run",
-            "_recover_owned_temporaries"
+            "M4BMakerUI._abandon_run"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_maker/preparation.py",
+          "symbols": [
+            "recover_owned_temporaries"
           ]
         },
         {
@@ -15194,7 +15223,8 @@
         "tests/features/m4b_maker/test_m4b_maker_processing.py",
         "tests/core/test_staging.py",
         "tests/features/m4b_maker/test_m4b_maker_batch.py",
-        "tests/features/m4b_maker/test_maker_staging_release.py"
+        "tests/features/m4b_maker/test_maker_staging_release.py",
+        "tests/features/m4b_maker/test_maker_package.py"
       ],
       "journeys": [
         "maker.unreadable-track"

@@ -119,7 +119,9 @@ AUTHORITIES = {
 }
 
 MAKER_FAMILY = ("act/features/m4b_maker/workflow.py", "act/features/m4b_maker/plan.py",
-                "act/features/m4b_maker/processing.py", "act/features/m4b_maker/batch.py")
+                "act/features/m4b_maker/processing.py", "act/features/m4b_maker/batch.py",
+                # v0.9.0 P06-C: the preparation worker's side of a Build, no Tk; the same business family as the modules beside it.
+                "act/features/m4b_maker/preparation.py")
 EDITOR_FAMILY = ("act/features/m4b_metadata/workflow.py", "act/features/m4b_metadata/plan.py",
                  "act/features/m4b_metadata/processing.py", "act/features/m4b_metadata/batch.py")
 PANELS = ("act/features/m4b_maker/panel.py", "act/features/m4b_metadata/panel.py")
@@ -195,8 +197,10 @@ def test_the_success_allocator_is_constructed_only_by_the_two_runners():
 def test_reservations_are_taken_only_by_tool_panels_through_the_shared_service():
     reservers = {module for module, tree in TREES.items()
                  if module != "act/core/output_paths.py" and "reserve_run_directory" in call_names(tree)}
+    # v0.9.0 P06-C: every tool's reservation is made by its panel, except the Maker's: its panel starts the preparation worker, and that
+    # worker (``preparation.py``, which loads no Tk) reserves through the same shared service.
     assert reservers == {"act/features/cover_image/panel.py", "act/features/m4b_converter/panel.py",
-                         "act/features/m4b_maker/panel.py", "act/features/m4b_metadata/panel.py",
+                         "act/features/m4b_maker/preparation.py", "act/features/m4b_metadata/panel.py",
                          "act/features/mp3/panel.py", "act/features/tts/panel.py"}
 
 

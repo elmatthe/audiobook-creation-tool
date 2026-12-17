@@ -19,6 +19,7 @@ from __future__ import annotations
 import ast
 import gc
 import importlib
+import re
 import sys
 import weakref
 from pathlib import Path
@@ -369,7 +370,8 @@ def test_opening_preferences_twice_still_yields_one_dialog(tk_root):
 @pytest.mark.parametrize("key", TOOL_KEYS)
 def test_every_panel_registers_its_display(key):
     source = PANEL_SOURCES[key].read_text(encoding="utf-8")
-    assert source.count("self.var_outdir = destination_hints.display(self, TOOL_KEY)") == 1, key
+    # The tool's key, as a name (``TOOL_KEY``) or, for the Maker, as the one definition its plan keeps (``mp.TOOL_KEY``, v0.9.0 P06-C).
+    assert len(re.findall(r"self\.var_outdir = destination_hints\.display\(self, (?:\w+\.)?TOOL_KEY\)", source)) == 1, key
     assert source.count("self.var_outdir = ") == 1, "one variable, never replaced by one nothing refreshes"
 
 

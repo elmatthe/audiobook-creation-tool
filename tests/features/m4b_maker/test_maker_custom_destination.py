@@ -21,10 +21,12 @@ from tkinter import ttk  # noqa: E402
 
 from act.features.m4b_maker import panel as mk  # noqa: E402
 from act.features.m4b_maker import plan as mp  # noqa: E402
+from act.features.m4b_maker import preparation as mprep  # noqa: E402
 from act.features.m4b_maker import processing as proc  # noqa: E402
 from act.core import config, output_paths as op  # noqa: E402
 from act.core import settings as app_settings  # noqa: E402
 import tk_gate  # noqa: E402
+import source_probe  # noqa: E402
 from test_m4b_maker_ui import wait_until_prepared  # noqa: E402 - v0.8.2: the preparation helper
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -334,9 +336,9 @@ def test_custom_mode_stages_outside_the_users_directory(tmp_path):
         mp.custom_destination(chosen, work_root=chosen / "staging")
     elsewhere = mp.custom_destination(chosen, work_root=tmp_path / "op-work")
     assert elsewhere.work_root.parent == tmp_path
-    source = Path(mk.__file__).read_text(encoding="utf-8")
-    assert 'work_area.new_folder("maker")' in source
-    assert "mkdtemp" not in source, "no loose, unowned staging root"
+    # v0.9.0 P06-C: the owned entry is made by the preparation worker, not the panel; neither makes a loose folder.
+    assert 'work_area.new_folder("maker")' in Path(mprep.__file__).read_text(encoding="utf-8")
+    assert "mkdtemp" not in source_probe.maker_source(), "no loose, unowned staging root"
 
 
 # test_cancellation_never_removes_the_chosen_directory looked for an except clause in the panel's source that had moved to

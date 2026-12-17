@@ -84,7 +84,7 @@ from act.core.job_reporting import JobReporter
 from act.core.jobs import FailureLog, FailureRecord, JobController, JobState, RunResult
 from act.core.numbering import SuccessNumbers
 from act.features.m4b_maker import processing as proc
-from act.features.m4b_maker.plan import BookPlan, RunPlan
+from act.features.m4b_maker.plan import TOOL_KEY, BookPlan, RunPlan
 
 __all__ = [
     "BatchError",
@@ -596,7 +596,7 @@ class MakerRun:
         if not keep:
             # v0.8.2 application closeout (C): a standard run that published nothing gives its empty numbered folder
             # back once no Retry Failed can use it (a custom output folder is never this shape, so never touched).
-            output_paths.release_run_directory_if_empty(self.plan.root, "m4b_maker")
+            output_paths.release_run_directory_if_empty(self.plan.root, TOOL_KEY)
             # v0.9.0 P05-E: from here the number may be another run's, which stages Books under the same names there.
             self._let_go = not problems
         return tuple(problems)

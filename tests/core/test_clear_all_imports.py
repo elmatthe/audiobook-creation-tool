@@ -32,7 +32,7 @@ from act.core.jobs import JobState  # noqa: E402
 from act.features.m4b_maker import panel as m4b_maker
 from act.features.m4b_metadata import panel as editor
 from act.features.mp3 import panel as mp3_tool  # noqa: E402
-from act.features.m4b_maker import workflow as maker_wf  # noqa: E402
+from act.features.m4b_maker import plan as maker_plan, workflow as maker_wf  # noqa: E402
 from act.features.m4b_metadata import workflow as editor_wf  # noqa: E402
 from act.features.mp3 import workflow as mp3_workflow  # noqa: E402
 
@@ -169,7 +169,7 @@ def test_maker_clear_all_imports_returns_the_pristine_startup_state(make_maker, 
     assert hashes(root) == before and hashes(plan.root) == outputs
     assert tuple(panel.log.summary)[:len(summary_before)] == summary_before, "log kept"
     assert any(LABEL in line for line in panel.log.summary)
-    assert panel.var_outdir.get() == output_paths.destination_hint(m4b_maker.TOOL_KEY)
+    assert panel.var_outdir.get() == output_paths.destination_hint(maker_plan.TOOL_KEY)
 
 
 def test_editor_clear_all_imports_returns_the_pristine_startup_state(make_editor, container,

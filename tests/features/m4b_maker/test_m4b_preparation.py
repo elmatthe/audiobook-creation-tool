@@ -44,12 +44,13 @@ from act.core import config as shared_config  # noqa: E402
 from act.core.importing import importing as imp  # noqa: E402
 from act.ui import job_ui
 from act.core import output_paths  # noqa: E402
+from act.core import work_area  # noqa: E402
 from act.core.book_workspace import SharedMetadata, select_book, set_shared_metadata  # noqa: E402
 from act.core.cancellation import ConversionCancelled  # noqa: E402
 from act.core.jobs import JobAction, JobState  # noqa: E402
 
 from act.core import preparation as prep  # noqa: E402
-from act.features.m4b_maker import panel as m4b_maker, plan as mkp, workflow as mkw  # noqa: E402
+from act.features.m4b_maker import panel as m4b_maker, plan as mkp, preparation as mprep, workflow as mkw  # noqa: E402
 from act.features.m4b_metadata import panel as editor  # noqa: E402
 from act.features.m4b_metadata import plan as edp, workflow as edw  # noqa: E402
 
@@ -435,15 +436,20 @@ def test_the_hand_off_and_the_worker_side_name_no_tk_and_no_panel_state():
     imported = {alias.name for node in ast.walk(shared) if isinstance(node, ast.Import) for alias in node.names}
     imported |= {node.module or "" for node in ast.walk(shared) if isinstance(node, ast.ImportFrom)}
     assert not any("tkinter" in name or "job_ui" in name for name in imported), imported
-    for relative, workers in (("act/features/m4b_maker/panel.py",
-                               ("_reserve_destination", "_release_destination", "_plan_build", "_build_refusal")),
-                              ("act/features/m4b_metadata/panel.py",
-                               ("_reserve_run", "_release_run", "_plan_action", "_action_refusal"))):
+    # v0.9.0 P06-C: the Maker's worker functions are ``preparation``'s (every function of that module is one, so none can be added
+    # unchecked); the Editor's are still its panel's. Each tool's panel starts them and reaches only its preparation queue.
+    for relative, workers, panel_relative in (("act/features/m4b_maker/preparation.py", None, "act/features/m4b_maker/panel.py"),
+                                              ("act/features/m4b_metadata/panel.py",
+                                               ("_reserve_run", "_release_run", "_plan_action", "_action_refusal"),
+                                               "act/features/m4b_metadata/panel.py")):
         tree = ast.parse((SRC / relative).read_text(encoding="utf-8"))
         functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
-        for name in workers:
+        for name in (workers if workers is not None else tuple(functions)):
             names = {node.id for node in ast.walk(functions[name]) if isinstance(node, ast.Name)}
             assert not names & {"self", "tk", "ttk", "messagebox"}, (relative, name, names)
+        if workers is None:
+            assert {"reserve_destination", "release_destination", "plan_build", "build_refusal"} <= set(functions), sorted(functions)
+        tree = ast.parse((SRC / panel_relative).read_text(encoding="utf-8"))
         panel = next(node for node in tree.body
                      if isinstance(node, ast.ClassDef) and node.name in ("M4BMakerUI", "M4BMetadataEditorUI"))
         body = next(node for node in panel.body if isinstance(node, ast.FunctionDef) and node.name == "_prepare")
@@ -761,14 +767,14 @@ def test_cancel_during_preparation_starts_nothing_and_keeps_the_workspace(
     gate = PrepareGate(monkeypatch, tool)
     owned: list = []
     if tool.custom:
-        real_new_folder = m4b_maker.work_area.new_folder
+        real_new_folder = work_area.new_folder
 
         def recording_new_folder(kind):
             folder = real_new_folder(kind)
             owned.append(folder.path)
             return folder
 
-        monkeypatch.setattr(m4b_maker.work_area, "new_folder", recording_new_folder)
+        monkeypatch.setattr(work_area, "new_folder", recording_new_folder)
     panel = panels(tool, thread_factory=RealThreads())
     load(tool, panel, tmp_path, 35)
     before, numbers = panel.workspace, dict(panel.book_numbers)
@@ -841,7 +847,7 @@ def test_a_slow_release_never_makes_cancel_or_close_wait(panels, tmp_path, monke
     tool = Tool(tool_name)
     engine = Engine(monkeypatch, tool)
     slow: list = []
-    real_release, real_close = output_paths.release_if_empty, m4b_maker.work_area.OwnedFolder.close
+    real_release, real_close = output_paths.release_if_empty, work_area.OwnedFolder.close
 
     def slow_release(reservation):
         slow.append(threading.current_thread())
@@ -854,7 +860,7 @@ def test_a_slow_release_never_makes_cancel_or_close_wait(panels, tmp_path, monke
         return real_close(folder)
 
     monkeypatch.setattr(output_paths, "release_if_empty", slow_release)
-    monkeypatch.setattr(m4b_maker.work_area.OwnedFolder, "close", slow_close)
+    monkeypatch.setattr(work_area.OwnedFolder, "close", slow_close)
     take_the_suites_thread_start_collection()
     callbacks = {}
     for ending in ("cancel", "close"):
@@ -1263,14 +1269,14 @@ def test_the_custom_build_never_stages_in_the_chosen_folder_or_an_unowned_tempor
     tool = Tool("maker-custom")
     engine = Engine(monkeypatch, tool)
     owned: list = []
-    real_new_folder = m4b_maker.work_area.new_folder
+    real_new_folder = work_area.new_folder
 
     def recording_new_folder(kind):
         folder = real_new_folder(kind)
         owned.append(folder)
         return folder
 
-    monkeypatch.setattr(m4b_maker.work_area, "new_folder", recording_new_folder)
+    monkeypatch.setattr(work_area, "new_folder", recording_new_folder)
     panel = panels(tool, thread_factory=RealThreads())
     load(tool, panel, tmp_path, 14)
     assert tool.press(panel) is True
@@ -1278,7 +1284,7 @@ def test_the_custom_build_never_stages_in_the_chosen_folder_or_an_unowned_tempor
     join_all(panel)
     plan = panel.last_plan
     assert plan.mode is mkp.DestinationMode.CUSTOM and plan.root == tmp_path / "Chosen"
-    assert len(owned) == 1 and plan.work_root == owned[0].path / m4b_maker.CUSTOM_STAGING_NAME
+    assert len(owned) == 1 and plan.work_root == owned[0].path / mprep.CUSTOM_STAGING_NAME
     assert all(book.staging_dir.parent == plan.work_root for book in engine.books)
     assert list((tmp_path / "Chosen").iterdir()) == [], "nothing staged among the user's files"
     assert runs_left(output_base) == [], "no standard run was reserved"

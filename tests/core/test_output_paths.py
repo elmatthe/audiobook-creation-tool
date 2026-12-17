@@ -1052,9 +1052,10 @@ def test_every_tool_panel_consumes_the_shared_service():
     """The guard flipped with the phase boundary: Phase 4 migrated all six."""
     tool_modules = [
         "act/features/cover_image/panel.py", "act/features/m4b_converter/panel.py",
-        "act/features/m4b_maker/panel.py", "act/features/m4b_metadata/panel.py",
+        "act/features/m4b_maker/preparation.py", "act/features/m4b_metadata/panel.py",
         "act/features/mp3/panel.py", "act/features/tts/panel.py",
     ]
+    # v0.9.0 P06-C: the Maker's reservation is made by its preparation worker, which the panel starts and which loads no Tk.
     for relative in tool_modules:
         source = (REPO_ROOT / "src" / relative).read_text(encoding="utf-8")
         assert "output_paths" in source, relative
@@ -1067,8 +1068,10 @@ def test_every_tool_panel_consumes_the_shared_service():
                  and isinstance(node.func, ast.Attribute)
                  and node.func.attr == "reserve_run_directory"]
         assert calls, relative
+        # The tool's own key, spelled as a name (``TOOL_KEY``) or as the one definition the Maker keeps in its plan (``mp.TOOL_KEY``).
         assert any(
-            any(isinstance(a, ast.Name) and a.id == "TOOL_KEY" for a in call.args)
+            any((isinstance(a, ast.Name) and a.id == "TOOL_KEY")
+                or (isinstance(a, ast.Attribute) and a.attr == "TOOL_KEY") for a in call.args)
             for call in calls), relative
 
 

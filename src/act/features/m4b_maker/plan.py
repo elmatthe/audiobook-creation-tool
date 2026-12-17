@@ -96,6 +96,7 @@ __all__ = [
     "MakerRunOptions",
     "BookPlan",
     "RunPlan",
+    "TOOL_KEY",
     "WORK_DIRNAME",
     "M4B_SUFFIX",
     "standard_destination",
@@ -114,6 +115,10 @@ class DestinationMode(Enum):
     STANDARD = "standard"
     CUSTOM = "custom"
 
+
+#: The key a standard Build reserves its numbered run folder under (``<output base>/M4B-Maker-Outputs/M4B-Maker-N``) and a
+#: settled run gives it back under: one spelling for the reservation, the release and the panel's output hint.
+TOOL_KEY = "m4b_maker"
 
 #: The private, unpublished work area under a standard run. Dot-prefixed so it
 #: is visibly internal beside the published M4Bs, and reserved with the planner
