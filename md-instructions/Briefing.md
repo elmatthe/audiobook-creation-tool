@@ -124,7 +124,8 @@ second). `tests/repository/test_layout_canary.py` holds them all to one folder.
 
 **Package map** (`src/act/`). `app/` the window; `core/` paths, configuration, settings, logging, jobs, importing,
 workspace, outputs (destinations, the one link rule, staging and publication, the preparation hand-off), numbering,
-temporary work areas; `media/` FFmpeg, metadata, artwork, M4B processing; `runtime/` stage 0,
+temporary work areas; `media/` FFmpeg (proof, acquisition, use), metadata values, images and their two cover writers, what an M4B
+holds (probe, tags, chapter titles) and the FFmpeg child that can be stopped; `runtime/` stage 0,
 bootstrap, environments, processes, optional setup, the engine registry and policy, cleanup; `ui/` theme, job and workspace
 widgets, Preferences, the setup panel; `features/{tts,mp3,m4b_converter,m4b_maker,m4b_metadata,cover_image}/` each tool's
 panel and workflow; `resources/` the bundled voice recordings. Feature to source to test: `Feature-Map.md` and
@@ -290,6 +291,13 @@ its name).
   its bounded removal also the MP3 Tool's), `act.core.preparation` the press-to-worker hand-off, and `act.core.links.is_link`
   is the one link rule of outputs, importing and cleanup (environments keep their fail-closed rules). `act.core` imports nothing
   from `act.runtime`; FFmpeg and media naming stay in `act.media` (Decisions 2026-12-16 "v0.9.0 P05-D").
+- **Media.** `act.media` imports `act.core` and `act.runtime`, never a tool. FFmpeg: `health` proves and pins the one pair, `portable`
+  acquires one, `utils` is the only way to run one (the first two load in the bare interpreter before there is an environment).
+  `act.media.metadata` is values only; an M4B's tags are `act.media.m4b.tags`, its chapter titles and their structural read-back
+  `act.media.m4b.chapter_titles`, what a source says about itself `act.media.m4b.probe` and `source`. `act.media.artwork.images` loads a
+  picked image; `artwork.mp3` (`APIC`) and `artwork.m4b` (`covr`) write it. Each tool's engine is its feature's `processing.py`, the
+  Converter's one-segment transaction included. A media read that the run's Cancel stopped raises `ConversionCancelled`: it is never an
+  answer about the file, and never remembered as one (Decisions 2026-12-16 "v0.9.0 P05-E").
 - **Configuration.** Three layers, last wins: code defaults, valid values in `files/config/config.toml`, then the output location chosen in the app
   (`settings.json`). Each `config.toml` value is checked on its own and falls back with a report; unknown keys are mentioned once.
   Outputs go to `<base>/<Tool>-Outputs/<Tool>-N`. `developer_mode` and its `[development]` section were removed with Qwen3's

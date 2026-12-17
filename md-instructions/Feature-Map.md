@@ -93,6 +93,14 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P05-E (2026-12-16):** no feature added or removed (270; 267 required), no required test id changed. `coverage.json` names
+the module that defines each symbol after the split of `act/media/metadata.py`, `act/media/m4b/execution.py`,
+`act/media/artwork/mp3.py` and the Converter's `metadata.py` (18 source blocks re-pathed). Added: a read that a Cancel stopped is a
+Cancel (`ACT.CONVERTER.CANCEL`, `ACT.METADATA.CANCEL`, `ACT.MAKER.CANCEL`), a run that gave its folder back never touches it again (the
+last two), only FFmpeg's own answer about its decoders is remembered (`ACT.CONVERTER.DECODE-COMPAT`), one way to measure a decoded
+length (`ACT.SHARED.FFMPEG`), the command line's cover goes through the one M4B cover writer (`ACT.TTS.CLI`), and no shared layer
+imports a tool (`ACT.LAUNCHER.PROCESS-ENTRY`).
+
 **v0.9.0 P05-D (2026-12-16):** no feature added or removed (270; 267 required). Staging and the preparation hand-off moved
 to `act/core/staging.py` and `act/core/preparation.py`, and their test module to `tests/core/test_staging.py`: five
 test ids and one selection re-pathed, names unchanged. `ACT.MP3.STAGING-PUBLISH` names the shared

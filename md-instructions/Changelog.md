@@ -31,6 +31,27 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P05-E media, metadata, artwork and FFmpeg (2026-12-16).** Decisions: 2026-12-16 "v0.9.0 P05-E".
+
+**Fixed**
+- macOS: pressing Cancel while the M4B Converter was still examining its last (or only) book reported that book as
+  unreadable and the run as finished with failures. It is now a cancelled run.
+- macOS: pressing Cancel while the M4B Metadata Editor or the M4B Maker was checking a finished file could report that book as
+  failed and offer Retry Failed for it. It is now Not attempted, like any other cancelled book.
+- macOS: pressing Cancel at the moment the Converter asked whether an xHE-AAC book can be decoded made it refuse every xHE-AAC
+  book until the app was restarted. The question is now asked again.
+- M4B Maker and M4B Metadata Editor: starting a new run right after cancelling one could fail one of its books. The cancelled
+  run's clean-up could remove the new run's working folder, because both had the same number. Finished books and source files
+  were never touched.
+- Command line only (`epub2tts-edge --format m4b --cover`): a PNG cover was stored labelled as JPEG. It now goes through the
+  same cover writer as the app, and a picture that cannot be used is named with the reason.
+
+**Developers**
+- Shared media code no longer imports a tool. Reading and editing an M4B's tags (`act.media.m4b.tags`) and its chapter titles
+  (`act.media.m4b.chapter_titles`) left `act.media.metadata`, loading a cover image is `act.media.artwork.images` for both
+  containers, and the Converter's work on one output is `act.features.m4b_converter.processing`. FFmpeg commands, outputs,
+  quality, speed, readiness checks and the pinned FFmpeg are unchanged.
+
 **P05-D importing, Book workspace and output services (2026-12-16).** Decisions: 2026-12-16 "v0.9.0 P05-D".
 
 **Developers**

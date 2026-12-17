@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-16 — v0.9.0 P05-E: P05-D ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 66.7%); shared media imports no tool (`act.media` uses `act.core` and `act.runtime` only; a guard holds it): the Converter's segment transaction is `act.features.m4b_converter.processing`, what a source says about itself is `act.media.m4b.source`; an M4B's tags (`act.media.m4b.tags`) and chapter titles (`.chapter_titles`) are out of `act.media.metadata`, which is now values only; image loading is `act.media.artwork.images` under the two container writers, which stay separate; FFmpeg's health, acquisition and consumption keep their three modules; a media read that a Cancel stopped is a Cancel, never an answer about the file (macOS); one way to ask how long a file decodes; a Maker or Editor run that gave its empty numbered folder back never touches that name again (all platforms: Cancel, then a new run could fail a Book); no command line, output, readiness rule or pinned binary changed
 - 2026-12-16 — v0.9.0 P05-D: P05-C ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 50%); staging and publication of a staged output and the preparation hand-off are core services (`act.core.staging`, `act.core.preparation`; the per-output pattern stays the two M4B engines', not generalised; FFmpeg and media naming stay in `act.media`); one link rule for the output services, the importer and cleanup (`act.core.links.is_link`; the environments' fail-closed rules stay separate), so `act.core` imports nothing from `act.runtime`; the MP3 Tool's second staging removal replaced by the one bounded `staging.discard_directory`; the dormant `paths.next_output_dir` and `avoid_input_overwrite` removed; no path, name, number, ownership rule, cleanup boundary or message changed
 - 2026-12-16 — v0.9.0 P05-C: a run (`act.core.jobs`) and what it says (`act.core.job_reporting`) are two modules, one way, moved verbatim; a window class that makes a Tk variable finishes it in `destroy` (`act.ui.tk_objects`), because a worker's collection of one could freeze the window against a waiting Cancel; the guardian's 1 s grace at an orderly end is waited only while somebody is left (`Q settled` and alone in its group), so a macOS bootstrap process and a quit end about 1 s sooner; crash containment unchanged
 - 2026-12-16 — v0.9.0 P05-B: the bootstrap (`act.runtime.bootstrap`) is eleven modules with one dependency direction (`common`, `ownership`, `processes`, `dialogs`, `base_env`, `optional_engines`, `ffmpeg_repair`, `repair`, `launch`, `first_run`, `cli`); code moved verbatim, cross-module references module-qualified so each name has one owner; `__main__.py` keeps the prologue; no behaviour, CLI, exit status, path, lock, ownership rule or dependency changed
@@ -205,6 +206,49 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-16 — v0.9.0 P05-E shared media imports no tool; tags, chapter titles and image loading each have one module; a read a Cancel stopped is a Cancel
+
+**Decision (Claude Code, under the owner's P05-E assignment).** Recorded first: planning reviewed P05-D, ACCEPTED WITH QUALIFICATIONS;
+accepted progress overall 50%, P05 66.7% (P05-A to P05-D). P05-E below is done and not yet accepted.
+1. **`act.media` no longer imports a feature.** It did twice. The probe took the *types* a source report is made of from the
+   Converter's metadata module: those facts (`SourceTags`, `AttachedPicture`, `BOOK_FIELDS`, choosing the one attached picture) are now
+   `act.media.m4b.source`, and the Converter's metadata module keeps its rules (modes, what a fragment inherits, the FFmpeg arguments).
+   The executor *applied* the Converter's rules: the whole segment transaction (`SegmentWork`, the passes, the 3 % length guard, the commit
+   gate, publication, taking a Book's outputs back) is now `act.features.m4b_converter.processing`, named like the MP3 Tool's, the Maker's
+   and the Editor's engine. `act.media.m4b.execution` keeps what is not the Converter's: one FFmpeg child whose diagnostics never block it
+   and how it is stopped. A guard holds the direction for `act.core` and `act.media`.
+2. **`act.media.metadata` was three things; it is the first of them.** Values and their FFmpeg spelling (pure, no file, no process). An
+   M4B's tags through mutagen are `act.media.m4b.tags`; its chapter titles, their structural read-back and the stream-copy remux are
+   `act.media.m4b.chapter_titles`. The Maker, the Editor and the Edge command line share those two; the Converter uses neither.
+3. **One image loader, two writers.** `act.media.artwork.images` decides whether a picked file may be used, its bytes and the preview;
+   `act.media.artwork.mp3` writes `APIC`, `act.media.artwork.m4b` writes `covr`. The M4B writer used to reach the loader through the MP3
+   writer. The writers are **not merged**: a frame type and an atom format are different contracts.
+4. **A media read that a Cancel stopped is a Cancel, never an answer.** On macOS a short ffprobe or ffmpeg read is a contained child that
+   Cancel stops (v0.8.x P5-I-R3), and three readers turned that stop into an answer (defects below). `ConversionCancelled` now passes
+   through every shared reader, and only an answer FFmpeg gave about its decoders is remembered.
+5. **One way to ask how long a file decodes** (`ffmpeg_utils.decoded_length_argv`, `decoded_length_us`), out of the MP3 Tool's and the
+   Maker's copies. How strict the decode is, who supervises it and what a failure means stay with each caller, because they differ.
+6. **Left as they are, after review.** FFmpeg's three modules are three responsibilities with one direction: `health` proves and pins a
+   pair, `portable` acquires one, `utils` is the only way to run one. Dead import fallbacks for running them as loose files went (the
+   bootstrap imports the package since P05-B; standard library only, proved under the bare managed Python). `commands`, `chapters`,
+   `nero`, `naming`, `continuous`, `winaudio` and `image_capabilities` are coherent. Several are used by the Converter alone; whether they
+   move into the feature is P06-D's question, with the 3 % guard and the damaged-input concern. **No generic media framework** was added.
+
+**Defects corrected.** (a) macOS: Cancel while the Converter examined its last or only book reported the book as unreadable and the run as
+completed with failures. (b) macOS: Cancel during the Editor's read-back (after staging, of a kept candidate, after numbering) or the
+Maker's chapter read-back reported that Book as failed. (c) macOS: Cancel during the question "can this FFmpeg decode xHE-AAC" was
+remembered as *no* until the app was restarted, so the next run refused a book it can convert. (d) Command line only (`epub2tts-edge
+--format m4b --cover`): a PNG cover was labelled JPEG. (e) All platforms, since v0.8.2's closeout, found by P05-D's Mac confirmation in the
+real application: a cancelled Maker or Editor run gives its empty numbered folder back, the next run takes the number, and a release
+worker then let the first run go a *second* time beside the new one, emptying and removing the folder the new run was staging in. Its
+Book failed ("Invalid argument" or "No such file"). Only private staging and an empty folder were ever removed, never an output or a
+source. A run that has let everything go now owns nothing under that name (`batch._let_go`), and a run whose number the new one took
+(its folder deleted by hand) is not cleaned up over it. The MP3 Tool does the same in sequence on one worker and is not affected; the
+Converter, Cover Image and TTS already compare the folders. Each defect was reproduced before it was corrected.
+
+**Why.** A shared layer that imports a tool cannot be read, tested or changed without that tool, and the P06 refactorings need the
+direction settled. What moved, moved verbatim (86 of 99 definitions identical by syntax tree; the others are the changes named here).
 
 ## 2026-12-16 — v0.9.0 P05-D one link rule in core; staging and preparation are core services; the MP3 Tool's second removal and the dormant allocators removed
 

@@ -6,6 +6,67 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P05-E (media, metadata, artwork and FFmpeg) — 2026-12-16, Claude Code on HOME-MacOS, branch `feature/p05-shared-services`.
+  STOP for independent planning review. Verdict: PASS at its scope. Accepted progress: overall 50%, P05 66.7% (P05-A to P05-D ACCEPTED WITH
+  QUALIFICATIONS); P05-E done, not yet accepted.** Agent-run, not independently reviewed. Start `1ae7c9a` (tree `fea9f937`);
+  implementation `1c8c113` (tree `6fd31576`) and `263aae5` (tree `6662fa1c`), then the documents commit after them.
+  - **What changed** ([Decisions](Decisions.md), 2026-12-16 "v0.9.0 P05-E"; [Briefing](Briefing.md) §6).
+    - `act.media` imports no tool (it imported the Converter twice; a guard holds it now). What a source says about itself is
+      `act/media/m4b/source.py`; the Converter's one-segment transaction is `act/features/m4b_converter/processing.py`, and
+      `act/media/m4b/execution.py` keeps the FFmpeg child that can be stopped.
+    - `act/media/metadata.py` is values only. An M4B's tags are `act/media/m4b/tags.py`, its chapter titles, read-back and remux
+      `act/media/m4b/chapter_titles.py`. Image loading is `act/media/artwork/images.py`; the `APIC` and `covr` writers stay separate.
+    - FFmpeg: `health`, `portable` and `utils` keep their three responsibilities. One decoded-length command for the MP3 Tool and the Maker;
+      dead import fallbacks, a second SHA-256 helper, `describe_series_atoms` and `m4b_probe.probe_sources` removed. No command line,
+      readiness rule, pinned version, digest or proof changed.
+    - Moved code is verbatim: 86 of 99 definitions identical by syntax tree, the other 13 named in `files/dev-work/p05e/`.
+  - **Defects, each reproduced before it was corrected.** macOS: Cancel while the Converter examined its last book reported it unreadable;
+    Cancel during the Editor's or Maker's read-back reported a failed Book; Cancel during the xHE-AAC decoder question was remembered as "no"
+    until a restart. Command line: a PNG cover was labelled JPEG. **All platforms (since v0.8.2's closeout, not P05's): a new Maker or Editor
+    run started after a cancelled one could fail a Book, because the first run was let go a second time over the folder number the new one had
+    taken.** Found when a repeat of the application journey failed once in five; 500 real Cancel-then-run cycles: 7 failed runs and 11 refused
+    folders before, 0 and 0 after.
+  - **Verification (HOME-MacOS, `env/.venv`, CPython 3.12.15, uv 0.13.10).**
+    - Baseline on the untouched start source (media, the five media tools, core, repository): 6,740 passed, 81 skipped, 0 failed.
+    - Broad (16,006 tests, all of `tests/` but the packaging module): 15,496 passed, 488 skipped, 1 failed (a too strict assertion of this
+      checkpoint's own, corrected), 14 failed and 21 errors all the routine guard refusing a real window or application: the same 35 as P05-C.
+      After it two files changed (that assertion, an unused import): `tests/media`, the Converter's, the source-boundary and coverage modules
+      1,770 passed, 35 skipped, 0 failed. Packaging module on `1c8c113` and again on `263aae5`: 288 passed.
+    - After the folder correction (Maker, Editor, core, UI, boundary, coverage and cleanup modules): 4,534 passed, 52 skipped, 0 failed.
+    - Twenty layout guards followed the code they guard, and about as many that still passed but had stopped covering moved code were
+      re-pointed; none weakened. Mutation controls: 7 of 7 caught; the folder correction's tests failed 6 of 6 before it.
+    - `inventory.py check`: 0 problems, 270 features (267 required); all 3,347 test ids coverage requires (33 added, none removed) were
+      collected exactly.
+    - Qualification `macos-close-during-work`: PASS at `263aae5`, 11 checks, 7 runs (`2026-12-16_182527_qualification_1239`).
+    - Quick `2026-12-16_182847_quick_47d1` (these documents in place, before their commit): PASS, `doc-links` included (the plans deleted on
+      this Mac are not linked).
+    - **Application, real work on generated inputs** (the real window and main loop, driven through the panels' own commands, not the mouse):
+      35 outputs of the MP3 Tool, Maker, Editor, Converter (seeking route: whole, split, preserve, replace, strip), Cover Image and Kokoro,
+      fingerprinted on the start source and after: audio, packets, tags, chapters, covers and ID3 version identical in 34, three runs of three on `263aae5`; the 35th is the
+      Kokoro narration, whose samples differ between runs of one source (nine runs, nine results, same length). Four Cancels settled in 0.09 to
+      0.13 s with nothing published and no process left. Times equal or shorter (Editor actions about 0.1 s less: one ffprobe fewer);
+      presses at most 4 ms, largest gap 29 ms.
+    - **Application (root `.command`, opened as Finder does):** the window's process within a second, the launcher returned in 2.3 s, macOS
+      Quit ended the app in 0.16 s, nothing left; `settings.json` byte-identical.
+    - Pre-venv: `health`, `portable`, `macho` and the bootstrap import under the bare managed Python (`-I -S`), standard library only; the old
+      and new codec question give the same 102 answers over the pinned FFmpeg's real listings.
+  - **P05-D on the Mac: confirmed.** `tests/core/test_staging.py` 18 of 18, output paths 168, import traversal 87 (10 Windows-only skipped),
+    importing 103, the MP3 Tool's publication and staging modules, macOS file-system and publication-cancel modules 10 and 8. In the
+    application: a folder import with a linked folder and a linked track inside (neither followed, nothing behind them touched), numbered run
+    folders, MP3 Write ID3 and Combine, Maker builds, Cancel and staging release, and a new run taking the freed number. The folder defect
+    above is the one thing it found. Cross-process work-area recovery on macOS is unchanged (D11b, 34 tests skipped as Windows-only).
+  - **Owed or qualified.** P05's full gates on both platforms at its completion. Windows: everything here is shared code; confirm the split
+    modules, the Converter's continuous and Windows-decoder routes, the folder correction and the `.bat` at the next Windows checkpoint. The
+    xHE-AAC answer was proved with a stand-in ffprobe answer and the real FFmpeg (no local xHE-AAC file). Edge was not narrated (online);
+    OmniVoice was not run. Observed, not caused here: macOS rarely prints "The process has forked and you cannot use this CoreFoundation
+    functionality safely" when a child starts (about twice in several thousand starts, every child worked; process code unchanged). Carried
+    unchanged: the destination-hint registry (P05-F), P06-D (the 3 % guard, the damaged-input concern, which media modules move into the
+    Converter), P07, P08, pre-release; macOS conversion stays seeking-only (D11c).
+  - **Preservation.** Owner-local files untouched (nine deleted plan and history files, untracked `scripts/`, `files/plans/archived-plans/`,
+    `files/release-history/ACT-v0.8.0-HOME-PC-Cleanup.md`, `files/run-temp/`). FFmpeg 9.0.1's pair, its proof and `settings.json`
+    byte-identical. Protected refs unchanged; the `e7d05d0` archives untouched; no package built. No install, repair, download or agent memory.
+  - **Evidence (ignored):** `files/dev-work/p05e/` (split and equivalence tools, JUnit, `native/` before and after, `cancel/`, `einval/`).
+  - **Next action:** STOP for independent planning review of P05-E; P05-F not started.
 - **v0.9.0 P05-D (importing, Book workspace and output services) — 2026-12-16, Claude Code on HOME-PC, branch
   `feature/p05-shared-services`. STOP for independent planning review. Verdict: PASS at its scope. Accepted progress: overall 50%,
   P05 50% (P05-A, P05-B and P05-C ACCEPTED WITH QUALIFICATIONS); P05-D done, not yet accepted.** Agent-run, not independently

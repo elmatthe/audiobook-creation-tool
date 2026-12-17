@@ -325,9 +325,9 @@ target under `src/act/`. Phase = when it happens.
 | Source | Action | Target |
 |---|---|---|
 | `shared/ffmpeg_health.py`, `ffmpeg_portable.py`, `ffmpeg_utils.py`, `macho.py` | M; P05-A removes their private root derivation | `media/ffmpeg/` (`health.py`, `portable.py`, `utils.py`, `macho.py`) |
-| `shared/metadata.py`, `image_capabilities.py` | M | `media/metadata.py`, `media/image_capabilities.py` |
-| `artwork/m4b_artwork.py`, `artwork/mp3_artwork.py` | M | `media/artwork/m4b.py`, `media/artwork/mp3.py` |
-| `m4b/m4b_probe.py`, `m4b_commands.py`, `m4b_execution.py`, `m4b_continuous.py`, `m4b_chapters.py`, `m4b_nero.py`, `m4b_naming.py`, `m4b_winaudio.py` | M | `media/m4b/` (shared by Converter, Maker, Editor) |
+| `shared/metadata.py`, `image_capabilities.py` | M, D (P05-E) | `media/metadata.py` (values and their FFmpeg spelling), `media/m4b/tags.py`, `media/m4b/chapter_titles.py`; `media/image_capabilities.py` |
+| `artwork/m4b_artwork.py`, `artwork/mp3_artwork.py` | M, D (P05-E) | `media/artwork/images.py` (loading, shared), `media/artwork/m4b.py` and `media/artwork/mp3.py` (one writer per container) |
+| `m4b/m4b_probe.py`, `m4b_commands.py`, `m4b_execution.py`, `m4b_continuous.py`, `m4b_chapters.py`, `m4b_nero.py`, `m4b_naming.py`, `m4b_winaudio.py` | M, D (P05-E) | `media/m4b/`; `media` imports no feature: the facts a probe reports are `media/m4b/source.py`, the Converter's segment transaction `features/m4b_converter/processing.py` (from `execution.py`, which keeps the FFmpeg child). After P05-E only the Converter uses the probe, commands, chapters, Nero, naming, continuous and Windows-decoder modules; P06-D decides whether they move into it |
 | `m4b/m4b_staging.py`, `m4b_preparation.py` | M, I | `media/m4b/staging.py`, `media/m4b/preparation.py` (P04); P05-D decided they belong in `core` (§6.2): `core/staging.py`, `core/preparation.py` |
 | `tts/ffmpeg_watch.py`, `tts/disk_assembly.py`, `tts/audio_tail.py` | R in TTS (Edge/narration-specific) | `features/tts/audio/` |
 
@@ -852,6 +852,13 @@ stay in `media`. One link rule (`core/links.py`) for outputs, importing and clea
 removed. Importing, the Book workspace, numbering and work areas reviewed and left as they are; the destination-hint
 registry (Tk variables in `output_paths`) is left to P05-F. Behaviour unchanged. P05-E is next (not started).
 
+**P05-E DONE 2026-12-16 (Claude Code, HOME-MacOS, branch `feature/p05-shared-services`; see Handoff and Decisions
+2026-12-16 "v0.9.0 P05-E").** Reviewed first: P05-D ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 66.7%). `act.media`
+imports no feature; `metadata.py` is three modules, artwork loading one module under two container writers, the Converter's
+segment transaction is its feature's `processing.py`. FFmpeg health, acquisition and use keep their three modules. A media
+read stopped by Cancel is a Cancel (three macOS defects corrected). No FFmpeg command, output, readiness rule or pinned
+binary changed. P05-F is next (not started).
+
 To examine here (recorded by P02-B-R2, 16.21 and 16.23; resolved by P05-C): on macOS a bootstrap process spends about 1.1 s at exit in the
 child-ownership shutdown (P05-C; since `9c727c7`, not R2's), which delays the `.command`'s return, not the window.
 Windows showed no such delay (a whole `--venv-check` process took about 0.32 s). P05-A/B also: the depth rule
@@ -863,7 +870,7 @@ above (16.23).
 A Cover Image (pilot: establishes the feature package pattern and its tests' layout); B MP3 Tool; C M4B Maker; D M4B
 Converter; E M4B Metadata Editor; F TTS Audiobook (panel vs. queue/dispatch; engines). Each: remove proven dead code and
 unjustified abstractions inside the feature, keep algorithms that work, run the feature's tests and exercise it in the app.
-P06-D also reviews the Converter's 3 % output-length drift guard (`m4b_execution.DRIFT_TOLERANCE`, 0.03): a proportional
+P06-D also reviews the Converter's 3 % output-length drift guard (`m4b_converter/processing.py`'s `DRIFT_TOLERANCE`, 0.03): a proportional
 allowance of the shape FIX-MP3-01 replaced in the MP3 Tool (16.15), there for a different job (arbitrary input codecs).
 Recorded for P06 by P02-B-R2 (16.19); unchanged until then.
 
