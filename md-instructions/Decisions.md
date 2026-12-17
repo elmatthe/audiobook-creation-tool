@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-17 — v0.9.0 P06-A: P05 ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 0%); 9A-03's force-quit part closed; Cover Image is five modules with one direction (`plan` <- `processing`, `browser_model` <- `browser`, `panel` over them), the first three without Tk; only `browser.py` beside a panel may use `act.ui`; Cover's preparation hand-off is the shared one; P06-A awaits review
 - 2026-12-17 — v0.9.0 P05 macOS closeout: P05-F ACCEPTED WITH QUALIFICATIONS (P05's checkpoints 6 of 6; overall 50%; P05 itself awaits planning); planning accepts the Windows closeout narrowly: `1ec2` and its `tts.kokoro-local` journey stay FAIL, no waiver, P08 decides for release; the macOS full gate PASSES at `b6f56eb` (`1b32`: 15,847 passed, 476 policy skips, 49 of 49 journeys, 267 of 267 features) with no application, test or gate change; what blocks P05 (nothing but the review) and what is carried to P06-D, P07, P08 and release
 - 2026-12-16 — v0.9.0 P05-F: P05-E ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 83.3%); the output-folder lines are `act.ui.destination_hints`' and end with their panel (`act.core.output_paths` keeps no Tk variable); the shared window adapters are `act.ui.main_thread`, `import_ui` and `job_ui` over `act.ui.widgets`, one direction, held by a guard; `act.ui.theme` is the launcher's shell only and the unused Windows `ACT.*` control catalogue is gone (`act.ui.appearance` is how every control looks); no `app/startup.py`; Cover Image stops listening for the toggle when it closes; the first MP3 press's 13 to 16 ms is one interpreter collection, left alone; no path, look, control or run behaviour changed
 - 2026-12-16 — v0.9.0 P05-E: P05-D ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 66.7%); shared media imports no tool (`act.media` uses `act.core` and `act.runtime` only; a guard holds it): the Converter's segment transaction is `act.features.m4b_converter.processing`, what a source says about itself is `act.media.m4b.source`; an M4B's tags (`act.media.m4b.tags`) and chapter titles (`.chapter_titles`) are out of `act.media.metadata`, which is now values only; image loading is `act.media.artwork.images` under the two container writers, which stay separate; FFmpeg's health, acquisition and consumption keep their three modules; a media read that a Cancel stopped is a Cancel, never an answer about the file (macOS); one way to ask how long a file decodes; a Maker or Editor run that gave its empty numbered folder back never touches that name again (all platforms: Cancel, then a new run could fail a Book); no command line, output, readiness rule or pinned binary changed
@@ -208,6 +209,29 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-17 — v0.9.0 P06-A Cover Image is a five-module feature package; its private preparation copy is the shared one
+
+**Recorded from planning (the owner's P06-A assignment).** P05 is ACCEPTED WITH QUALIFICATIONS as a whole: overall 60%, P05 100%, P06 0%,
+P06-A authorized. The native first-run force-quit part of finding 9A-03 is closed, on the macOS full gates `6da7` and `1b32`; the deferred
+continuous-route proofs are unchanged. No historic verdict is rewritten: `1ec2` stays FAIL and its Kokoro journey's release disposition
+is P08's.
+
+**Decision (Claude Code, P06-A; awaiting review).**
+1. `features/cover_image/` is split by responsibility: `plan.py` 260, `processing.py` 407, `browser_model.py` 381, `browser.py` 874 and `panel.py` 2,137 lines (one `panel.py` of 4,037 before). `plan` holds what a run may write and where; `processing` the resize and the
+   publication; `browser_model` what the browser knows and decodes; `browser` its widgets; `panel` the window and the process entry.
+2. One direction: `processing` imports `plan`; `browser` imports `browser_model`; `panel` imports `plan`, `processing`, `browser`. Siblings are
+   imported as modules and nothing is re-exported, so each name has one owner. `plan`, `processing` and `browser_model` load no Tk.
+3. `browser.py` is the one module beside a panel allowed to reach `act.ui`, named in the guard. A second needs review.
+4. The reservation stays in the panel (only a tool's panel reserves). Cover's copy of the preparation hand-off is replaced by the unchanged
+   `act.core.preparation`; the dialog titles, texts and 0.25 s progress interval are Cover's as before.
+5. Removed: `next_version_path` (no production caller), `SLUG` (unused), `_remembered_dir` (the shared call inlined) and the duplicate
+   preparation classes. Kept: `resize_worker` as a two-line panel seam, and the optional plain-batch parameters that tests drive.
+6. For P06-B to P06-F the precedent is the direction and the guards (`tests/features/cover_image/test_cover_package.py`), not these five
+   file names: split where a tool shows a clear seam, and share nothing new merely to match.
+
+**Why.** The panel mixed rules, image work, decoding, widgets and window in one file; each now has one owner that can be tested without the
+others, with the behaviour, pictures and widget tree identical to the start source.
 
 ## 2026-12-17 — v0.9.0 P05 final macOS closeout: what planning accepted, what blocks P05 and what is carried
 

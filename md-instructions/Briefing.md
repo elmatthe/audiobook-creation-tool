@@ -34,7 +34,7 @@ co-author trailer (Decisions, 2026-07-07).
 | M4B Converter | `src/act/features/m4b_converter/` | M4B to MP3, whole book or split by chapter on the complete timeline; metadata Preserve, Replace or write none over a five-field allowlist |
 | MP3 Tool | `src/act/features/mp3/` | Multi-Book workspace: Write ID3 Tags, Combine MP3s into one MP3 (fast or safe route), artwork, numbering |
 | M4B Maker | `src/act/features/m4b_maker/` | MP3s to a chaptered M4B with series tags and an optional custom destination |
-| Cover Image Converter | `src/act/features/cover_image/panel.py` | Pad or crop artwork to a square (JPG, PNG, HEIC); numbered copies by default, replace-originals only by toggle, radio and per-run confirmation |
+| Cover Image Converter | `src/act/features/cover_image/` (`panel.py` and four modules) | Pad or crop artwork to a square (JPG, PNG, HEIC); numbered copies by default, replace-originals only by toggle, radio and per-run confirmation |
 | M4B Metadata Editor | `src/act/features/m4b_metadata/` | Edit `.m4b/.m4a/.mp4` tags without re-encoding; Save Tags, Clear All Tags, Remove Series Numbering |
 
 MP3 Tool, M4B Maker and Metadata Editor share the multi-Book workspace (`src/act/core/book_workspace.py`, `src/act/ui/book_workspace_ui.py`): blank means blank on the first two and
@@ -407,7 +407,7 @@ installation phase (QUALIFIED PASS / ACCEPTED, with all of P02); P03-A, 2026-12-
 and its configuration to `files/config/`, and retired `scripts/`: ACCEPTED WITH QUALIFICATIONS (P04 100%, overall 50%). P05-A to P05-F,
 2026-12-16, gave each shared service one owner, behaviour unchanged (paths and settings; the bootstrap; jobs and process ownership; importing
 and outputs; media; window code): 6 of 6 ACCEPTED WITH QUALIFICATIONS. P05 itself awaits its final planning review after the macOS closeout of
-2026-12-17; P06 is not started).** The active plan is
+2026-12-17, ACCEPTED WITH QUALIFICATIONS (overall 60%). P06-A (2026-12-17) made Cover Image a package of five modules (`plan`, `processing`, `browser_model`, `browser`, `panel`; the first three without Tk) and awaits review; P06 0% accepted).** The active plan is
 `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (Decisions, 2026-12-02 "v0.9.0 approved direction"). A
 structural refactor and simplification, not a feature release: Chatterbox Turbo and Qwen3-TTS removed (both platforms then offer Edge,
 Kokoro and OmniVoice, 20 voices); the six tools and the v0.8.2 user experience kept; **fresh installation only** (no migration from

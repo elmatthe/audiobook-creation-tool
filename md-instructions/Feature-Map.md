@@ -93,6 +93,11 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P06-A (2026-12-17):** no feature added or removed (270; 267 required), no required test id removed. `coverage.json` names each
+Cover Image symbol under the module that owns it (`plan.py`, `processing.py`, `browser_model.py`, `browser.py`, `panel.py`), indexes the
+browser's seven static surfaces under `browser.py`, and adds one contract and test to `ACT.COVER.RUN` (no window code is needed to plan,
+resize or preview).
+
 **v0.9.0 P05-F (2026-12-16):** no feature added or removed (270; 267 required), no required test id removed. `coverage.json` names the
 module that defines each symbol after the split of `act/ui/job_ui.py` and `act/ui/theme.py` (50 symbols, 37 static surface keys). Added,
 15 test ids: an output-folder line follows Preferences in each of the six real panels and ends with its panel

@@ -31,6 +31,12 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P06-A Cover Image refactor (2026-12-17).** Decisions: 2026-12-17 "v0.9.0 P06-A".
+
+**Developers**
+- Cover Image's one 4,037-line panel file is five modules (`plan`, `processing`, `browser_model`, `browser`, `panel`); the tool looks and
+  behaves as before. Its private preparation hand-off is the shared `act.core.preparation`; `next_version_path`, which nothing called, is gone.
+
 **P05 closeout on macOS (2026-12-17).** Decisions: 2026-12-17 "v0.9.0 P05 final macOS closeout".
 
 **Developers**

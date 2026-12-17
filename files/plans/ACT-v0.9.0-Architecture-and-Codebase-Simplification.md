@@ -19,6 +19,9 @@ owner chose Option A in principle, approving no specific removal; its replacemen
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
 nothing retired; not yet reviewed.**
 
+**Latest status, 2026-12-17 (P06-A): P05 ACCEPTED WITH QUALIFICATIONS; overall 60%, P05 100%, P06 0%. P06-A is done and awaits
+independent review (section 12, P06); P06-B is not authorized. The paragraph below is the status before that.**
+
 **Status on 2026-12-17 (the paragraph above is the record up to D-90-1-R1): P04 ACCEPTED WITH QUALIFICATIONS (100%), overall
 50%; P05's six checkpoints 6 of 6 ACCEPTED WITH QUALIFICATIONS, and P05 itself awaits its final planning review after the
 native macOS closeout (section 12, P05). Next: that review; P06 is not started and not authorized.**
@@ -897,6 +900,11 @@ unjustified abstractions inside the feature, keep algorithms that work, run the 
 P06-D also reviews the Converter's 3 % output-length drift guard (`m4b_converter/processing.py`'s `DRIFT_TOLERANCE`, 0.03): a proportional
 allowance of the shape FIX-MP3-01 replaced in the MP3 Tool (16.15), there for a different job (arbitrary input codecs).
 Recorded for P06 by P02-B-R2 (16.19); unchanged until then.
+
+**P06-A DONE 2026-12-17 (Claude Code, HOME-PC, branch `feature/p06-feature-refactoring`; awaiting review).** Cover Image is five modules:
+`plan.py` 260, `processing.py` 407, `browser_model.py` 381, `browser.py` 874 and `panel.py` 2,137 lines (one `panel.py` of 4,037 before). `plan`, `processing` and `browser_model` load no Tk; `browser.py` is the one named module beside a panel that uses `act.ui`; Cover's
+preparation copy is the shared service. Behaviour, pictures and widget tree identical; `cover` and `shared` regressions and the four Cover
+journeys PASS; no full gate, no macOS run. For P06-B to P06-F: keep the direction and the package guards, split only at clear seams.
 
 ### P07 — Developer experience consolidation
 

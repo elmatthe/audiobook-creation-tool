@@ -6,6 +6,26 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P06-A (Cover Image pilot refactor) — 2026-12-17, Claude Code on HOME-PC, branch `feature/p06-feature-refactoring`. STOP for
+  independent planning review; not self-accepted. Verdict: PASS at its scope (no full gate; no macOS run).** Start `2d84ad9` (tree
+  `1237932f`); implementation `88c2f32` (tree `e0cfff92`), then this documents commit. Agent-run, not independently reviewed.
+  - **Recorded from planning.** P05 ACCEPTED WITH QUALIFICATIONS in its entirety. Overall accepted progress **60%**; P00 to P05 accepted
+    (qualifications kept); P05 100%; P06 0% with P06-A awaiting review. The native first-run force-quit part of finding 9A-03 is closed
+    (`6da7`, `1b32`). Historic gate verdicts are unchanged; the Windows Kokoro journey's release disposition stays with P08.
+  - **What changed** ([Decisions](Decisions.md), 2026-12-17 "v0.9.0 P06-A"). Cover Image is five modules: `plan.py` 260, `processing.py` 407, `browser_model.py` 381, `browser.py` 874 and `panel.py` 2,137 lines (one `panel.py` of 4,037 before). Behaviour unchanged.
+  - **Evidence on the final source.** Component regressions `cover` and `shared`: PASS (`2026-12-17_093312_regression_58df`: 4,778
+    passed, 169 skipped within policy; the Cover folder 490 passed, 1 skipped). Coverage inventory 0 problems, 270 features, 267 required.
+    Images: 162 resize cases and 28 previews from 27 generated files identical to the start source. Widget tree: 960 widgets in 12 views
+    and 4 dialog snapshots identical. Real application, driven through its widgets: 71 of 71 checks and 1 of 1 close check, three times
+    each on the start and the final source, every finished output identical. Real mouse and keyboard: the four `cover.*` journeys PASS
+    (97 checks). Root `.bat`: window in 2.4 s, gone 0.38 s after close, nothing left, `settings.json` unchanged. Timings overlap the
+    start source's in every measure.
+  - **Verification limits.** No full gate; the shutdown, inventory and launcher journeys the change plan suggests were not run. Four
+    native-desktop test nodes are withheld from routine runs. A test and a widget-driven drive are not a person looking at the screen.
+    **macOS follow-up:** nothing here ran on macOS; `tests/app/test_macos_p1b_platform.py` now reads `browser.py` (checked as text only),
+    and `coverage.json`'s macOS standing keeps its earlier census. A later macOS phase runs the Cover tests and journeys.
+  - **Evidence (ignored):** `files/dev-work/p06a/` (tools, matrix, drive, tree, journeys, mutation controls, interruption recovery record).
+  - **Next action:** STOP for independent planning review of P06-A. P06-B (MP3 Tool) is not authorized and not started.
 - **v0.9.0 P05 final native macOS closeout — 2026-12-17, Claude Code on HOME-MacOS, branch `feature/p05-shared-services`. STOP for
   independent planning review of P05 as a whole. Verdict: PASS. The macOS full gate passes on the candidate, and no application, test or gate
   file needed a change. Accepted progress: overall 50%; P05's six checkpoints 6 of 6 ACCEPTED WITH QUALIFICATIONS; P05 itself is not accepted
@@ -6213,6 +6233,9 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 - **Superseded: after merge (separate authorization; done 2026-12-02 above)** One canonical HOME-PC repository, `%USERPROFILE%\Desktop\Apps\Coding\Repository_Workspaces\MyProjects\Home-PC\Audiobook-Creation-Tool` (permanent rules in Briefing §9). A separate assignment first verifies that the canonical repository is on the merged `master` and works. It then inventories every HOME-PC drive by contents, ownership, Git metadata and history, never by name alone (`C:\ACT-Dev`, `C:\t` and other short paths, clones, worktrees, environments, caches, media and FFmpeg copies, extracted candidates, ACT OS temp), and removes only what is demonstrably redundant. Owner data, models, audiobooks, recordings, archives and important evidence are kept. [Scope](../files/plans/ACT-v0.8.2-Phase9A-Review.md#mandatory-post-merge-cleanup-separate-assignment-nothing-authorized-now)
 
 ## In Progress
+
+**9A-03, updated 2026-12-17:** planning has closed its native first-run force-quit part (`6da7`, `1b32`). The paragraph below is the record
+before that; the deferred continuous-route proofs it names keep their disposition.
 
 **Finding 9A-03 remains OPEN** for the native first-run force-quit test (owed in the admitted macOS full run; it has since passed in two,
 `6da7` on 2026-12-15 and `1b32` on 2026-12-17, so only planning's closing of the finding is left). Of its 17 M4B
