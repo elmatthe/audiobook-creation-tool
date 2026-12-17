@@ -25,6 +25,8 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
     close-during-work; none is MP3), and the MP3 layout's visual approval stays the owner's. In the drive, choosing shared artwork took 89 to 95 ms against 74 to 86 ms on the start source
     (two runs each) while its longest Tk gap was lower (89 to 96 against 106 to 118 ms): recorded, not explained. A test and a
     widget-driven drive are not a person looking at the screen.
+    `quick` on this computer fails `doc-links` only: two linked v0.8.2 plan files are deleted, uncommitted, in the owner's working
+    tree; both are in the commit.
     **macOS follow-up:** nothing here ran on macOS, and `test_mp3_tool_layout.py`'s 12 aqua tests skip on Windows. No behaviour is
     platform-specific in this change. P06-A's macOS follow-up is still owed.
   - **Evidence (ignored):** `files/dev-work/p06b/` (tools, drive, tree, journeys, mutation controls, test reports).
