@@ -411,13 +411,13 @@ def test_maker_has_no_output_base_bypass():
 
 def test_cover_source_side_toggle_is_off_on_a_fresh_build(fresh_root, output_base):
     """Phase 5 replaced the disabled placeholder with a real, safe-by-default toggle."""
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import panel as cover_resizer, plan as cover_plan
 
     ui = cover_resizer.build_ui(ttk.Frame(fresh_root))
     assert ui.chk_source_side.cget("text") == cover_resizer.SOURCE_SIDE_LABEL
     assert ui.var_source_side.get() is False
-    assert ui.var_source_action.get() == cover_resizer.ACTION_NUMBERED
-    assert ui.effective_mode() == cover_resizer.MODE_STANDARD
+    assert ui.var_source_action.get() == cover_plan.ACTION_NUMBERED
+    assert ui.effective_mode() == cover_plan.MODE_STANDARD
 
 
 def test_cover_choices_are_disabled_until_the_mode_is_enabled(fresh_root, output_base):
@@ -434,39 +434,39 @@ def test_cover_choices_are_disabled_until_the_mode_is_enabled(fresh_root, output
 
 
 def test_cover_turning_the_mode_off_discards_a_replace_selection(fresh_root, output_base):
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import panel as cover_resizer, plan as cover_plan
 
     ui = cover_resizer.build_ui(ttk.Frame(fresh_root))
     ui.var_source_side.set(True)
     ui._on_source_side_change()
-    ui.var_source_action.set(cover_resizer.ACTION_REPLACE)
-    assert ui.effective_mode() == cover_resizer.ACTION_REPLACE
+    ui.var_source_action.set(cover_plan.ACTION_REPLACE)
+    assert ui.effective_mode() == cover_plan.ACTION_REPLACE
 
     ui.var_source_side.set(False)
     ui._on_source_side_change()
-    assert ui.var_source_action.get() == cover_resizer.ACTION_NUMBERED
-    assert ui.effective_mode() == cover_resizer.MODE_STANDARD
+    assert ui.var_source_action.get() == cover_plan.ACTION_NUMBERED
+    assert ui.effective_mode() == cover_plan.MODE_STANDARD
 
 
 def test_cover_rebuilding_the_panel_never_restores_replacement(fresh_root, output_base):
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import panel as cover_resizer, plan as cover_plan
 
     first = cover_resizer.build_ui(ttk.Frame(fresh_root))
     first.var_source_side.set(True)
-    first.var_source_action.set(cover_resizer.ACTION_REPLACE)
+    first.var_source_action.set(cover_plan.ACTION_REPLACE)
 
     second = cover_resizer.build_ui(ttk.Frame(fresh_root))
     assert second.var_source_side.get() is False
-    assert second.var_source_action.get() == cover_resizer.ACTION_NUMBERED
-    assert second.effective_mode() == cover_resizer.MODE_STANDARD
+    assert second.var_source_action.get() == cover_plan.ACTION_NUMBERED
+    assert second.effective_mode() == cover_plan.MODE_STANDARD
 
 
 def test_cover_replacement_is_not_persisted_as_a_preference(fresh_root, output_base):
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import panel as cover_resizer, plan as cover_plan
 
     ui = cover_resizer.build_ui(ttk.Frame(fresh_root))
     ui.var_source_side.set(True)
-    ui.var_source_action.set(cover_resizer.ACTION_REPLACE)
+    ui.var_source_action.set(cover_plan.ACTION_REPLACE)
     stored = app_settings.all_settings()
     assert not any("replace" in str(k).lower() or "replace" in str(v).lower()
                    for k, v in stored.items())
@@ -500,7 +500,9 @@ def test_cover_leaves_imported_originals_untouched(output_base, tmp_path):
     for path, payload in before.items():
         assert path.read_bytes() == payload
     assert sorted(p.name for p in (tmp_path / "src").iterdir()) == ["a.jpg", "b.jpg"]
-    assert cover_resizer.next_version_path  # dormant legacy helper still importable
+    # v0.9.0 P06-A: the dormant legacy numbering helper left with the panel's split. Nothing called it; every name
+    # Cover Image writes comes from the shared planners above.
+    assert not hasattr(cover_resizer, "next_version_path")
 
 
 def _import_into_cover(ui, *paths):
@@ -519,7 +521,7 @@ def _import_into_cover(ui, *paths):
 
 def test_cover_replacement_requires_all_three_gates(fresh_root, output_base, tmp_path):
     """The Phase 4 "unreachable" guard becomes the Phase 5 three-gate guard."""
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import panel as cover_resizer, plan as cover_plan
 
     Image = pytest.importorskip("PIL.Image")
     src = tmp_path / "src" / "cover.jpg"
@@ -530,22 +532,22 @@ def test_cover_replacement_requires_all_three_gates(fresh_root, output_base, tmp
     _import_into_cover(ui, src)
 
     # Gate 1 closed: the radio alone is inert.
-    ui.var_source_action.set(cover_resizer.ACTION_REPLACE)
-    assert ui.effective_mode() == cover_resizer.MODE_STANDARD
+    ui.var_source_action.set(cover_plan.ACTION_REPLACE)
+    assert ui.effective_mode() == cover_plan.MODE_STANDARD
 
     # Gate 2 closed: the toggle alone yields numbered copies.
     ui.var_source_side.set(True)
-    ui.var_source_action.set(cover_resizer.ACTION_NUMBERED)
-    assert ui.effective_mode() == cover_resizer.ACTION_NUMBERED
+    ui.var_source_action.set(cover_plan.ACTION_NUMBERED)
+    assert ui.effective_mode() == cover_plan.ACTION_NUMBERED
 
     # Both open: still only *reaches* the confirmation, which gate 3 owns.
-    ui.var_source_action.set(cover_resizer.ACTION_REPLACE)
-    assert ui.effective_mode() == cover_resizer.ACTION_REPLACE
+    ui.var_source_action.set(cover_plan.ACTION_REPLACE)
+    assert ui.effective_mode() == cover_plan.ACTION_REPLACE
 
 
 def test_cover_declining_confirmation_starts_nothing(fresh_root, output_base, tmp_path,
                                                      monkeypatch):
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import panel as cover_resizer, plan as cover_plan
 
     Image = pytest.importorskip("PIL.Image")
     src = tmp_path / "src" / "cover.jpg"
@@ -556,7 +558,7 @@ def test_cover_declining_confirmation_starts_nothing(fresh_root, output_base, tm
     ui = cover_resizer.build_ui(ttk.Frame(fresh_root))
     _import_into_cover(ui, src)
     ui.var_source_side.set(True)
-    ui.var_source_action.set(cover_resizer.ACTION_REPLACE)
+    ui.var_source_action.set(cover_plan.ACTION_REPLACE)
     monkeypatch.setattr(ui, "confirm_replacement", lambda count: False)
 
     ui.start_resize()
@@ -946,7 +948,10 @@ PLAN3_ADOPTERS = ("act.features.cover_image.panel", "act.features.tts.panel",
                   "act.features.m4b_maker.plan", "act.features.m4b_maker.batch",
                   "act.ui.artwork_picker", "act.features.m4b_maker.panel",
                   "act.features.m4b_metadata.workflow", "act.features.m4b_metadata.plan",
-                  "act.features.m4b_metadata.batch", "act.features.m4b_metadata.panel")
+                  "act.features.m4b_metadata.batch", "act.features.m4b_metadata.panel",
+                  # v0.9.0 P06-A: what the Cover Image panel's one file became; the same adoption, in the modules that hold it now.
+                  "act.features.cover_image.plan", "act.features.cover_image.processing",
+                  "act.features.cover_image.browser")
 
 
 def _tool_path(relative: str) -> Path:
@@ -1209,7 +1214,7 @@ def test_the_time_edit_worker_writes_copies_into_its_run():
 
 @needs_ffmpeg
 def test_the_cover_worker_writes_only_into_its_run(output_base, tmp_path):
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import panel as cover_resizer, plan as cover_plan
 
     Image = pytest.importorskip("PIL.Image")
     src = tmp_path / "shoot"
@@ -1224,7 +1229,7 @@ def test_the_cover_worker_writes_only_into_its_run(output_base, tmp_path):
     reservation = op.reserve_run_directory("cover")
     host = _Q()
     cover_resizer.CoverResizerUI.resize_worker(host, {
-        "size": 64, "letterbox": True, "mode": cover_resizer.MODE_STANDARD,
+        "size": 64, "letterbox": True, "mode": cover_plan.MODE_STANDARD,
         "files": [a, b], "run_dir": reservation.run_directory,
         "planner": reservation.planner(), "source_planner": None,
     })

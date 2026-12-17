@@ -7,7 +7,7 @@ import pytest
 
 Image = pytest.importorskip("PIL.Image")
 
-from act.features.cover_image.panel import next_version_path, resize_for_audiobook
+from act.features.cover_image.processing import resize_for_audiobook
 
 
 @pytest.fixture()
@@ -43,12 +43,3 @@ def test_unknown_extension_falls_back_to_jpg(tall_cover, tmp_path):
     out = tmp_path / "cover.webp"
     resize_for_audiobook(tall_cover, out, size=64, letterbox=True)
     assert (tmp_path / "cover.jpg").exists()
-
-
-def test_next_version_path_skips_existing(tmp_path):
-    p = tmp_path / "art.png"
-    p.write_bytes(b"x")
-    first = next_version_path(p)
-    assert first.name == "art-1.png"
-    first.write_bytes(b"x")
-    assert next_version_path(p).name == "art-2.png"

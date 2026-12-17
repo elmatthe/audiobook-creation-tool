@@ -157,7 +157,11 @@ ADOPTED = ("act/features/cover_image/panel.py", "act/features/tts/panel.py",
             "act/features/m4b_maker/plan.py", "act/features/m4b_maker/batch.py",
             "act/ui/artwork_picker.py", "act/features/m4b_maker/panel.py",
             "act/features/m4b_metadata/workflow.py", "act/features/m4b_metadata/plan.py",
-            "act/features/m4b_metadata/batch.py", "act/features/m4b_metadata/panel.py")
+            "act/features/m4b_metadata/batch.py", "act/features/m4b_metadata/panel.py",
+            "act/features/cover_image/plan.py", "act/features/cover_image/processing.py",
+            "act/features/cover_image/browser.py")
+#: The adopters that are result-side engines: they settle a run from the foundation's own records and build no controller.
+RESULT_SIDE = ("act/features/mp3/processing.py", "act/features/cover_image/processing.py")
 
 
 def relative_name(path: Path) -> str:
@@ -739,7 +743,7 @@ def test_reporting_depends_on_the_run_and_never_the_other_way_round():
 # --------------------------------------------------------------------------- #
 
 
-def test_exactly_these_twenty_production_modules_are_authorized_to_adopt():
+def test_exactly_these_twenty_three_production_modules_are_authorized_to_adopt():
     """``ADOPTED`` is the whole authorization, stated once and pinned here.
 
     Phase 11 stated it as its own assertion rather than leaving it implicit in a
@@ -912,7 +916,17 @@ def test_exactly_these_twenty_production_modules_are_authorized_to_adopt():
     test_m4b_metadata_editor_ui.py`` holds it to that. **No panel is left
     unadopted and unchecked: ``UNADOPTED_PANELS`` is now the launcher alone.**
 
-    The name says "these twenty" rather than "nineteen" because the count is
+    v0.9.0 P06-A adds the **twenty-first to twenty-third**, and adopts nothing new: the first adopter, the Cover
+    Image panel, was one file and is five modules. What it used of the foundation is used where it now lives:
+    ``features/cover_image/plan.py`` builds the tool's ``SupportedTypeCatalog`` and plans destinations through
+    ``planning_groups``; ``features/cover_image/processing.py`` is the resize worker's body and settles each run
+    from ``FailureRecord`` / ``FailureLog`` / ``RunResult`` (a result-side engine, held to that composition below
+    like the MP3 one: it is handed its controller and builds none); ``features/cover_image/browser.py`` is the
+    browser's widgets, which follow the panel's ``ImportedFileManager`` and build none. The fifth module,
+    ``browser_model.py``, reads images and names nothing of the foundation, so it is not here and stays checked.
+    ``tests/features/cover_image/test_cover_package.py`` holds the five to their direction.
+
+    The name says "these twenty-three" rather than "twenty" because the count is
     part of what is pinned: a widening that did not have to rename this test
     would be a widening nobody had to think about.
     """
@@ -934,7 +948,10 @@ def test_exactly_these_twenty_production_modules_are_authorized_to_adopt():
                        "act/features/m4b_metadata/workflow.py",
                        "act/features/m4b_metadata/plan.py",
                        "act/features/m4b_metadata/batch.py",
-                       "act/features/m4b_metadata/panel.py")
+                       "act/features/m4b_metadata/panel.py",
+                       "act/features/cover_image/plan.py",
+                       "act/features/cover_image/processing.py",
+                       "act/features/cover_image/browser.py")
     assert set(UNADOPTED_PANELS) == {
         "act/app/launcher.py",
     }
@@ -989,7 +1006,7 @@ def test_exactly_these_production_modules_have_adopted_the_foundation():
         if path not in FOUNDATION and imports_the_plan3_foundation(parse(path))
     }
     assert importers == set(ADOPTED), importers
-    assert len(importers) == 20, importers
+    assert len(importers) == 23, importers
 
 
 def test_the_adopting_panel_composes_the_foundation_and_reimplements_none_of_it():
@@ -1038,7 +1055,7 @@ def test_the_adopting_panel_composes_the_foundation_and_reimplements_none_of_it(
         assert not (defined & forbidden), (relative, defined & forbidden)
         modules = imported_names(tree)
         ui_side = "act.ui.main_thread" in modules and "act.core.importing.importing" not in modules
-        result_side = (relative == "act/features/mp3/processing.py")
+        result_side = relative in RESULT_SIDE
         if ui_side:
             # A UI-side adopter composes the UI foundation. Asked positively, so
             # this branch cannot become an escape hatch for adopting nothing.

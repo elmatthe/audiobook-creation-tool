@@ -395,24 +395,38 @@ def test_the_capability_module_imports_no_optional_dependency_at_module_level():
 
 
 def test_importing_the_cover_panel_works_without_heic_support(monkeypatch):
-    """The panel's module must import even when the optional plugin explodes."""
+    """The panel's module must import even when the optional plugin explodes.
+
+    v0.9.0 P06-A: the tool is five modules, and the two that ask the probe as they are imported (``processing`` and
+    ``browser_model``) are no longer the panel's own file. Every one is executed again with the plugin refusing, in the
+    order they import each other, so each runs against freshly executed siblings; reloading the panel alone would
+    leave them as they were first imported and prove nothing about them.
+    """
     import builtins
     import importlib
 
     real_import = builtins.__import__
+    refused = []
 
     def refuse_pillow_heif(name, *args, **kwargs):
         if name == "pillow_heif":
+            refused.append(name)
             raise ImportError("simulated: no pillow_heif on this machine")
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", refuse_pillow_heif)
-    caps.reset_cache()
-    module = importlib.import_module("act.features.cover_image.panel")
-    importlib.reload(module)
-    assert module.REPLACEABLE_SUFFIXES == frozenset(
+    reloaded = {}
+    for name in ("plan", "processing", "browser_model", "browser", "panel"):
+        caps.reset_cache()   # so this module's own import-time question reaches the refusing import
+        asked = len(refused)
+        reloaded[name] = importlib.reload(importlib.import_module(f"act.features.cover_image.{name}"))
+        if name in ("processing", "browser_model"):
+            assert len(refused) > asked, f"{name} did not ask the probe as it was imported"
+    assert reloaded["plan"].REPLACEABLE_SUFFIXES == frozenset(
         {".jpg", ".jpeg", ".png", ".heic", ".heif"}
     )
+    assert reloaded["panel"].cover_plan is reloaded["plan"] and reloaded["panel"].cover_processing is reloaded["processing"]
+    assert [item.type_id for item in reloaded["plan"].build_catalog().types] == ["jpg", "png"], "and offers no HEIC"
 
 
 # --------------------------------------------------------------------------- #
@@ -421,74 +435,82 @@ def test_importing_the_cover_panel_works_without_heic_support(monkeypatch):
 
 
 def test_the_cover_panel_no_longer_owns_a_bare_optional_import():
-    """The centralization itself, checked structurally by AST."""
+    """The centralization itself, checked structurally by AST.
+
+    v0.9.0 P06-A: over each of the tool's five modules. The three that need to know what this computer can read name
+    the shared seam; the two window modules ask nothing themselves (they are told through ``plan`` and the model).
+    """
     import ast
     from pathlib import Path
 
     repo_root = Path(__file__).resolve().parent.parent.parent
-    panel = repo_root / "src" / "act" / "features" / "cover_image" / "panel.py"
-    source = panel.read_text(encoding="utf-8")
-    tree = ast.parse(source)
+    folder = repo_root / "src" / "act" / "features" / "cover_image"
+    names_the_seam = set()
+    for name in ("plan", "processing", "browser_model", "browser", "panel"):
+        source = (folder / f"{name}.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
 
-    imported = {
-        alias.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Import)
-        for alias in node.names
-    }
-    assert "pillow_heif" not in imported, "the optional import belongs to the shared probe"
-    assert "register_heif_opener" not in source
-    # And it does name the shared seam.
-    shared_imports = {
-        alias.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module == "act.media"
-        for alias in node.names
-    }
-    assert "image_capabilities" in shared_imports
+        imported = {
+            alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Import)
+            for alias in node.names
+        } | {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+        assert "pillow_heif" not in imported, f"{name}: the optional import belongs to the shared probe"
+        assert "register_heif_opener" not in source, name
+        # And it does name the shared seam.
+        shared_imports = {
+            alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom) and node.module == "act.media"
+            for alias in node.names
+        }
+        if "image_capabilities" in shared_imports:
+            names_the_seam.add(name)
+    assert names_the_seam == {"plan", "processing", "browser_model"}
 
 
 def test_the_replaceable_suffix_contract_is_unchanged():
     """§4.2 depends on this set and Phase 1 must not touch it."""
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import plan as cover_plan
 
-    assert cover_resizer.REPLACEABLE_SUFFIXES == frozenset(
+    assert cover_plan.REPLACEABLE_SUFFIXES == frozenset(
         {".jpg", ".jpeg", ".png", ".heic", ".heif"}
     )
 
 
 def test_written_suffix_behaviour_is_unchanged():
     """Static format knowledge, not runtime capability. Same answers as before."""
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import plan as cover_plan
 
     for suffix in (".jpg", ".jpeg", ".png", ".heic", ".heif"):
-        assert cover_resizer.written_suffix(suffix) == suffix
-        assert cover_resizer.written_suffix(suffix.upper()) == suffix
+        assert cover_plan.written_suffix(suffix) == suffix
+        assert cover_plan.written_suffix(suffix.upper()) == suffix
     for suffix in (".webp", ".gif", ".bmp", "", ".tiff"):
-        assert cover_resizer.written_suffix(suffix) == ".jpg"
+        assert cover_plan.written_suffix(suffix) == ".jpg"
 
 
 def test_the_import_dialog_offers_exactly_what_the_probe_allows(monkeypatch):
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import plan as cover_plan
 
     _pin(monkeypatch, decode=True, encode=True)
-    assert cover_resizer._image_filetypes() == [
+    assert cover_plan.image_filetypes() == [
         ("Images", "*.jpg *.jpeg *.png *.heic *.heif"),
         ("All files", "*.*"),
     ]
 
     _pin(monkeypatch, decode=False, encode=False)
-    assert cover_resizer._image_filetypes() == [
+    assert cover_plan.image_filetypes() == [
         ("Images", "*.jpg *.jpeg *.png"),
         ("All files", "*.*"),
     ]
 
 
 def test_a_decode_only_machine_still_offers_heic_for_import(monkeypatch):
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import plan as cover_plan
 
     _pin(monkeypatch, decode=True, encode=False)
-    assert "*.heic" in cover_resizer._image_filetypes()[0][1]
+    assert "*.heic" in cover_plan.image_filetypes()[0][1]
 
 
 # --------------------------------------------------------------------------- #
@@ -510,12 +532,12 @@ def test_a_heic_destination_fails_truthfully_when_encoding_is_unavailable(
     monkeypatch, tall_cover, tmp_path
 ):
     """Decision 3A, at the one place a substitution could happen."""
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import processing as cover_processing
 
     _pin(monkeypatch, decode=True, encode=False)
     destination = tmp_path / "out.heic"
     with pytest.raises(caps.UnsupportedImageFormat):
-        cover_resizer.resize_for_audiobook(tall_cover, destination, size=64, letterbox=True)
+        cover_processing.resize_for_audiobook(tall_cover, destination, size=64, letterbox=True)
     assert not destination.exists()
     # The decisive assertion: no JPEG appeared under any name.
     assert not (tmp_path / "out.jpg").exists()
@@ -525,13 +547,13 @@ def test_a_heic_destination_fails_truthfully_when_encoding_is_unavailable(
 def test_no_silent_jpeg_substitution_for_either_heif_suffix(
     monkeypatch, tall_cover, tmp_path
 ):
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import processing as cover_processing
 
     _pin(monkeypatch, decode=True, encode=False)
     for suffix in (".heic", ".heif"):
         destination = tmp_path / f"art{suffix}"
         with pytest.raises(caps.UnsupportedImageFormat):
-            cover_resizer.resize_for_audiobook(
+            cover_processing.resize_for_audiobook(
                 tall_cover, destination, size=64, letterbox=True
             )
         assert not destination.with_suffix(".jpg").exists()
@@ -543,10 +565,10 @@ def test_an_unknown_extension_still_falls_back_to_jpg(monkeypatch, tall_cover, t
     Distinct from the HEIF case: ``.webp`` was never advertised as preserved, so
     falling back is not a broken promise. HEIC was, which is why it refuses.
     """
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import processing as cover_processing
 
     _pin(monkeypatch, decode=False, encode=False)
-    cover_resizer.resize_for_audiobook(
+    cover_processing.resize_for_audiobook(
         tall_cover, tmp_path / "cover.webp", size=64, letterbox=True
     )
     assert (tmp_path / "cover.jpg").exists()
@@ -556,12 +578,12 @@ def test_jpg_and_png_output_is_unaffected_by_the_heif_capability(
     monkeypatch, tall_cover, tmp_path
 ):
     """No behaviour change for the formats Pillow always provides."""
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import processing as cover_processing
 
     for decode, encode in ((True, True), (False, False)):
         _pin(monkeypatch, decode=decode, encode=encode)
         for name in ("out.jpg", "out.png"):
-            written = cover_resizer.resize_for_audiobook(
+            written = cover_processing.resize_for_audiobook(
                 tall_cover, tmp_path / name, size=64, letterbox=True
             )
             with Image.open(written) as image:

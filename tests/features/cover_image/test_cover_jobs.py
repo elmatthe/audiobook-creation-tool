@@ -54,19 +54,18 @@ from act.core import output_paths as op  # noqa: E402
 from act.core import settings as app_settings  # noqa: E402
 from act.core.importing.importing import planning_groups  # noqa: E402
 
-from act.features.cover_image import panel as cr  # noqa: E402
+from act.features.cover_image import browser as cover_browser, panel as cr, plan as cover_plan, processing as cover_processing  # noqa: E402
 
 from test_import_coordination import RecordingThreads  # noqa: E402
+import source_probe  # noqa: E402
 import tk_gate  # noqa: E402
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "cover_image" / "panel.py"
 
 #: Every wait here is bounded so a deadlock fails rather than hangs.
 WAIT = 5.0
 
 #: The genuine resize function, captured before any test can patch over it.
-REAL_RESIZE = cr.resize_for_audiobook
+REAL_RESIZE = cover_processing.resize_for_audiobook
 
 
 # --------------------------------------------------------------------------- #
@@ -306,17 +305,26 @@ def written_under(root: Path) -> list[str]:
     return sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
 
 
+def tool_source() -> str:
+    """The whole tool's source: the five modules the one panel file became in v0.9.0 P06-A (``plan``, ``processing``,
+    ``browser_model``, ``browser``, ``panel``). A guard that read "the panel's source" reads all of it, so what moved
+    out of the panel is still inside every check that says a thing appears once, or never."""
+    return source_probe.cover_source()
+
+
 def panel_tree() -> ast.Module:
-    return ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"), filename=str(PANEL_SOURCE))
+    """That whole source as one syntax tree."""
+    return ast.parse(tool_source())
 
 
 def method_named(name: str, *, owner: str = "CoverResizerUI") -> ast.AST:
-    for node in panel_tree().body:
-        if isinstance(node, ast.ClassDef) and node.name == owner:
-            for member in node.body:
-                if isinstance(member, ast.FunctionDef) and member.name == name:
-                    return member
-    raise AssertionError(f"{owner}.{name} is not defined in cover_resizer.py")
+    return source_probe.cover_definition(name, owner)
+
+
+def batch_body() -> ast.FunctionDef:
+    """The resize worker's whole body, ``processing.run_batch`` (v0.9.0 P06-A). The panel's ``resize_worker`` only hands
+    it the panel's cancel event and its queue's ``put``."""
+    return source_probe.cover_definition("run_batch")
 
 
 def summary_text(panel) -> str:
@@ -336,14 +344,14 @@ def fail_named(monkeypatch, *names: str) -> None:
             raise OSError(f"refused {Path(in_path).name}")
         return REAL_RESIZE(in_path, out_path, size=size, letterbox=letterbox)
 
-    monkeypatch.setattr(cr, "resize_for_audiobook", selective)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", selective)
 
 
 def arm_replacement(panel, *, answer: bool = True) -> list[int]:
     """Open the first three gates and record every confirmation asked for."""
     panel.var_source_side.set(True)
     panel._on_source_side_change()
-    panel.var_source_action.set(cr.ACTION_REPLACE)
+    panel.var_source_action.set(cover_plan.ACTION_REPLACE)
     asked: list[int] = []
 
     def confirm(count: int) -> bool:
@@ -393,7 +401,7 @@ def test_every_output_affecting_setting_is_frozen_onto_the_run(make_panel, tmp_p
     options = panel.run_snapshot.tool_options
     assert options["size"] == 512
     assert options["letterbox"] is False
-    assert options["mode"] == cr.MODE_STANDARD
+    assert options["mode"] == cover_plan.MODE_STANDARD
     assert jc.is_frozen_options(options), "the run's options must be a frozen mapping"
 
 
@@ -495,7 +503,7 @@ def test_a_typed_size_outside_256_to_4096_or_not_a_whole_number_starts_nothing(
     panel = make_panel()
     import_files(panel, make_image(tmp_path / "art" / "a.png"))
     resized: list = []
-    monkeypatch.setattr(cr, "resize_for_audiobook", lambda *a, **k: resized.append(a))
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", lambda *a, **k: resized.append(a))
     errors = capture_dialog(monkeypatch, "showerror")
     panel.entry_size.delete(0, "end")
     panel.entry_size.insert(0, typed)
@@ -647,7 +655,7 @@ def test_plan_destinations_covers_every_occurrence_of_the_shared_grouping(
 
     snapshot = panel.manager.snapshot()
     groups = planning_groups(snapshot)
-    mapping = cr.plan_destinations(snapshot, tmp_path / "run")
+    mapping = cover_plan.plan_destinations(snapshot, tmp_path / "run")
 
     assert set(mapping) == set(snapshot.occurrence_ids)
     assert len(groups.direct) == 1 and len(groups.grouped) == 1
@@ -657,9 +665,9 @@ def test_plan_destinations_covers_every_occurrence_of_the_shared_grouping(
 
 def test_a_destination_is_planned_under_the_name_it_will_be_written_as():
     """``resize_for_audiobook`` writes ``.jpg`` for anything it cannot encode."""
-    assert cr.written_name(Path("/x/art.webp")) == "art.jpg"
-    assert cr.written_name(Path("/x/art.PNG")) == "art.png"
-    assert cr.written_name(Path("/x/art.heic")) == "art.heic"
+    assert cover_plan.written_name(Path("/x/art.webp")) == "art.jpg"
+    assert cover_plan.written_name(Path("/x/art.PNG")) == "art.png"
+    assert cover_plan.written_name(Path("/x/art.heic")) == "art.heic"
 
 
 def test_a_planned_destination_never_collides_with_an_input(
@@ -706,22 +714,22 @@ def test_a_heic_input_is_planned_as_a_heic_output_never_a_jpg(
 def test_source_side_mode_is_off_and_numbered_copies_are_preselected(make_panel):
     panel = make_panel()
     assert panel.var_source_side.get() is False
-    assert panel.var_source_action.get() == cr.ACTION_NUMBERED
-    assert panel.effective_mode() == cr.MODE_STANDARD
+    assert panel.var_source_action.get() == cover_plan.ACTION_NUMBERED
+    assert panel.effective_mode() == cover_plan.MODE_STANDARD
 
 
 def test_turning_source_side_off_resets_the_action_to_numbered_copies(make_panel):
     panel = make_panel()
     panel.var_source_side.set(True)
     panel._on_source_side_change()
-    panel.var_source_action.set(cr.ACTION_REPLACE)
-    assert panel.effective_mode() == cr.ACTION_REPLACE
+    panel.var_source_action.set(cover_plan.ACTION_REPLACE)
+    assert panel.effective_mode() == cover_plan.ACTION_REPLACE
 
     panel.var_source_side.set(False)
     panel._on_source_side_change()
 
-    assert panel.var_source_action.get() == cr.ACTION_NUMBERED
-    assert panel.effective_mode() == cr.MODE_STANDARD
+    assert panel.var_source_action.get() == cover_plan.ACTION_NUMBERED
+    assert panel.effective_mode() == cover_plan.MODE_STANDARD
 
 
 def test_numbered_copies_write_beside_the_source_and_never_its_own_name(
@@ -758,7 +766,7 @@ def test_numbered_mode_uses_the_shared_source_side_planner():
     """The one place a source-side plan is made, and it is Plan 2's."""
     body = ast.unparse(method_named("_launch"))
     assert "output_paths.SourceSidePlanner()" in body
-    assert PANEL_SOURCE.read_text(encoding="utf-8").count("SourceSidePlanner(") == 1
+    assert tool_source().count("SourceSidePlanner(") == 1
 
 
 def test_two_duplicate_occurrences_get_two_numbered_copies(make_panel, tmp_path):
@@ -862,21 +870,24 @@ def test_a_format_written_as_jpg_can_never_be_replaced_under_its_own_name(
     panel = make_panel()
 
     with pytest.raises(op.UnsafePathError) as excinfo:
-        panel._validated_replacement_sources([source])
+        cover_plan.validated_replacement_sources([source])
 
     assert "numbered copies" in excinfo.value.message
 
 
 def test_the_replacement_gate_is_reached_from_exactly_one_place():
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = tool_source()
     assert source.count("self.confirm_replacement(") == 1, (
         "one gate, called from one helper that both a run and a retry go through")
-    assert source.count("_validated_replacement_sources(") == 2, (
-        "defined once, called once, from that same helper")
+    assert source.count("validated_replacement_sources(") == 2, (
+        "defined once (``plan``), called once, from that same helper")
+    gate = ast.unparse(method_named("_gate_replacement"))
+    assert gate.index("cover_plan.validated_replacement_sources(") < gate.index("self.confirm_replacement("), (
+        "every source is proved replaceable before the question is asked")
 
 
 def test_replacement_writes_a_validated_temporary_before_one_atomic_install():
-    worker = ast.unparse(method_named("resize_worker"))
+    worker = ast.unparse(batch_body())
     assert worker.index("temporary_sibling") < worker.index("atomic_replace")
     for banned in ("unlink", "os.remove", "shutil.move", "rename("):
         assert banned not in worker, banned
@@ -933,7 +944,7 @@ def test_a_truncated_write_never_reaches_the_original(make_panel, tmp_path, monk
         Path(out_path).write_bytes(b"truncated")
         return Path(out_path)
 
-    monkeypatch.setattr(cr, "resize_for_audiobook", half_written)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", half_written)
     start(panel)
 
     assert sha(source) == before
@@ -944,7 +955,7 @@ def test_a_truncated_write_never_reaches_the_original(make_panel, tmp_path, monk
 
 
 def test_no_suppression_path_was_introduced_around_the_confirmation():
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = tool_source()
     names = set()
     for node in ast.walk(panel_tree()):
         if isinstance(node, ast.Name):
@@ -1067,7 +1078,7 @@ def test_a_retry_cannot_overwrite_an_earlier_success(
             raise OSError("refused the second")
         return REAL_RESIZE(in_path, out_path, size=size, letterbox=letterbox)
 
-    monkeypatch.setattr(cr, "resize_for_audiobook", second_fails)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", second_fails)
     start(panel)
     run_dir = run_dir_of(output_base)
     survivor = sha(run_dir / "cover.jpg")
@@ -1114,7 +1125,7 @@ def test_a_retried_numbered_copy_keeps_its_source_side_provenance(
     drain(panel)
 
     assert sorted(p.name for p in source.parent.iterdir()) == ["cover-1.jpg", "cover.jpg"]
-    assert panel.run_snapshot.tool_options["mode"] == cr.ACTION_NUMBERED
+    assert panel.run_snapshot.tool_options["mode"] == cover_plan.ACTION_NUMBERED
 
 
 def test_a_retried_replacement_revalidates_and_asks_again(
@@ -1150,7 +1161,7 @@ def test_a_declined_retry_confirmation_creates_no_artifact(
     asked: list[int] = []
     panel.var_source_side.set(True)
     panel._on_source_side_change()
-    panel.var_source_action.set(cr.ACTION_REPLACE)
+    panel.var_source_action.set(cover_plan.ACTION_REPLACE)
 
     def confirm(count: int) -> bool:
         asked.append(count)
@@ -1175,7 +1186,7 @@ def test_a_declined_retry_confirmation_creates_no_artifact(
 def test_the_retry_is_built_only_from_the_shared_run_result():
     body = ast.unparse(method_named("retry_failed"))
     assert ".retry(" in body, "the retry comes from RunResult.retry and nothing else"
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = tool_source()
     for invented in ("_failed_list", "failed_paths", "_retry_queue", "RetryRequest("):
         assert invented not in source, invented
 
@@ -1224,7 +1235,7 @@ def test_pause_takes_effect_only_at_the_boundary_between_images(
                  make_image(tmp_path / "art" / "a.jpg"),
                  make_image(tmp_path / "art" / "b.jpg"))
     gate = Gate()
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
 
     start(panel)
     gate.wait_for_entry(1)
@@ -1257,7 +1268,7 @@ def test_a_paused_run_holds_no_half_written_output(
                  make_image(tmp_path / "art" / "a.jpg"),
                  make_image(tmp_path / "art" / "b.jpg"))
     gate = Gate()
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
 
     start(panel)
     gate.wait_for_entry(1)
@@ -1283,7 +1294,7 @@ def test_resume_continues_without_redoing_completed_work(
                  make_image(tmp_path / "art" / "a.jpg"),
                  make_image(tmp_path / "art" / "b.jpg"))
     gate = Gate()
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
 
     start(panel)
     gate.wait_for_entry(1)
@@ -1305,7 +1316,7 @@ def test_cancel_wakes_a_paused_worker(make_panel, output_base, tmp_path, monkeyp
                  make_image(tmp_path / "art" / "a.jpg"),
                  make_image(tmp_path / "art" / "b.jpg"))
     gate = Gate()
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
 
     start(panel)
     gate.wait_for_entry(1)
@@ -1333,7 +1344,7 @@ def test_cancel_after_a_completed_replacement_leaves_it_replaced_and_says_so(
     import_files(panel, first, second)
     arm_replacement(panel)
     gate = Gate()
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
 
     start(panel)
     # The first image is allowed to finish and be installed; Cancel is pressed while
@@ -1388,7 +1399,7 @@ def test_import_cancellation_and_processing_cancellation_stay_independent(make_p
 
 def test_the_checkpoint_is_reached_only_between_images():
     """The cooperative boundary sits at the top of the per-image loop."""
-    worker = method_named("resize_worker")
+    worker = batch_body()
     loops = [node for node in ast.walk(worker) if isinstance(node, ast.For)]
     assert len(loops) == 1, "one loop, one boundary"
     checkpoints = [node for node in ast.walk(worker)
@@ -1449,18 +1460,18 @@ def test_the_closing_line_follows_the_runs_own_lines_and_the_run_ends_once(make_
     panel = make_panel()
     import_files(panel, make_image(tmp_path / "art" / "a.png"), make_image(tmp_path / "art" / "b.png"))
     if cancel:
-        real = cr.resize_for_audiobook
+        real = cover_processing.resize_for_audiobook
 
         def cancel_after_first(*args, **kwargs):
             outcome = real(*args, **kwargs)
             panel.job_controller.request_cancel()
             return outcome
 
-        cr.resize_for_audiobook = cancel_after_first
+        cover_processing.resize_for_audiobook = cancel_after_first
         try:
             start(panel)
         finally:
-            cr.resize_for_audiobook = real
+            cover_processing.resize_for_audiobook = real
     else:
         start(panel)
     shown = list(panel.log.summary)
@@ -1481,7 +1492,7 @@ def test_the_summary_never_carries_a_traceback_or_a_command(
         raise OSError(
             "C:\\tools\\ffmpeg.exe -i secret --flag\nTraceback (most recent call last)")
 
-    monkeypatch.setattr(cr, "resize_for_audiobook", explode)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", explode)
     start(panel)
 
     summary = summary_text(panel)
@@ -1496,7 +1507,7 @@ def test_details_keeps_the_diagnostic_the_summary_refused(
     panel = make_panel()
     import_files(panel, make_image(tmp_path / "art" / "a.jpg"))
     monkeypatch.setattr(
-        cr, "resize_for_audiobook",
+        cover_processing, "resize_for_audiobook",
         lambda *a, **k: (_ for _ in ()).throw(OSError("device lost")))
 
     start(panel)
@@ -1513,7 +1524,7 @@ def test_progress_is_never_rounded_up_to_a_false_success(
                  make_image(tmp_path / "art" / "a.jpg"),
                  make_image(tmp_path / "art" / "b.jpg"))
     gate = Gate()
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
 
     start(panel)
     gate.wait_for_entry(1)
@@ -1630,7 +1641,7 @@ def timings_on(panel) -> list:
         except queue.Empty:
             break
         held.append(message)
-        if message[0] == cr.TIMING_MESSAGE:
+        if message[0] == cover_processing.TIMING_MESSAGE:
             found.append(message[1])
     for message in held:
         panel._log_q.put(message)
@@ -1648,7 +1659,9 @@ def test_the_worker_is_never_given_the_estimator(make_panel, tmp_path):
     assert "estimator" not in runner.calls[0]
     assert not any(isinstance(value, job_reporting.EtaEstimator)
                    for value in runner.calls[0].values())
-    worker = method_named("resize_worker")
+    # The whole module the worker's body lives in (v0.9.0 P06-A), not that body alone: nothing there can name one.
+    worker = source_probe.module("act/features/cover_image/processing.py")
+    assert batch_body() in worker.body
     names = {node.id for node in ast.walk(worker) if isinstance(node, ast.Name)}
     attributes = {node.attr for node in ast.walk(worker)
                   if isinstance(node, ast.Attribute)}
@@ -1680,7 +1693,7 @@ def test_the_worker_sends_timing_as_plain_immutable_data(
     assert isinstance(sample.run_id, str) and isinstance(sample.attempt, int)
     assert isinstance(sample.category, str) and isinstance(sample.duration, float)
     assert sample.run_id == panel.run_snapshot.snapshot_id
-    assert sample.category == cr.ETA_CATEGORY
+    assert sample.category == cover_processing.ETA_CATEGORY
 
 
 def test_the_measured_duration_is_the_image_and_not_the_queue(
@@ -1691,7 +1704,7 @@ def test_the_measured_duration_is_the_image_and_not_the_queue(
     runner = InlineRunner(defer=True)
     panel = make_panel(clock=clock, job_runner=runner)
     import_files(panel, make_image(tmp_path / "art" / "a.jpg"))
-    monkeypatch.setattr(cr, "resize_for_audiobook", resize_taking(clock, 7.0))
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", resize_taking(clock, 7.0))
     start(panel)
     runner.release()
 
@@ -1724,7 +1737,7 @@ def test_three_successful_images_produce_a_truthful_estimate(
     panel = make_panel(clock=clock, job_runner=runner)
     import_files(panel, *(make_image(tmp_path / "art" / f"{i}.jpg") for i in range(4)))
     gate = Gate(clock=clock, seconds=5.0)
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
 
     start(panel)
     gate.let_through(3)
@@ -1733,7 +1746,7 @@ def test_three_successful_images_produce_a_truthful_estimate(
 
     estimator = panel.job_estimator
     assert estimator.sample_count == 3
-    assert estimator.category == cr.ETA_CATEGORY
+    assert estimator.category == cover_processing.ETA_CATEGORY
     assert estimator.samples == pytest.approx((5.0, 5.0, 5.0))
     assert estimator.estimate(3) == pytest.approx(15.0)
     assert estimator.display(3) == "15s"
@@ -1753,7 +1766,7 @@ def test_fewer_than_three_samples_still_says_calculating(
     import_files(panel,
                  make_image(tmp_path / "art" / "a.jpg"),
                  make_image(tmp_path / "art" / "b.jpg"))
-    monkeypatch.setattr(cr, "resize_for_audiobook", resize_taking(clock, 5.0))
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", resize_taking(clock, 5.0))
 
     start(panel)
 
@@ -1798,7 +1811,7 @@ def test_a_cancelled_image_contributes_no_timing_sample(
                  make_image(tmp_path / "art" / "a.jpg"),
                  make_image(tmp_path / "art" / "b.jpg"))
     gate = Gate()
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
 
     start(panel)
     gate.wait_for_entry(1)
@@ -1821,7 +1834,7 @@ def test_a_finished_run_shows_no_estimate_however_many_samples_it_has(
     clock = ManualClock()
     panel = make_panel(clock=clock)
     import_files(panel, *(make_image(tmp_path / "art" / f"{i}.jpg") for i in range(3)))
-    monkeypatch.setattr(cr, "resize_for_audiobook", resize_taking(clock, 5.0))
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", resize_taking(clock, 5.0))
 
     start(panel)
 
@@ -1838,7 +1851,7 @@ def test_a_paused_run_shows_no_estimate_until_it_resumes(
     panel = make_panel(clock=clock, job_runner=runner)
     import_files(panel, *(make_image(tmp_path / "art" / f"{i}.jpg") for i in range(4)))
     gate = Gate()
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
 
     start(panel)
     for _ in range(3):
@@ -1869,7 +1882,7 @@ def test_every_estimator_call_happens_on_the_main_thread(
                  make_image(tmp_path / "art" / "a.jpg"),
                  make_image(tmp_path / "art" / "b.jpg"))
     gate = Gate()
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
 
     start(panel)
     gate.let_through(2)
@@ -1897,7 +1910,7 @@ def test_interleaved_timing_progress_and_state_messages_cannot_raise(
     runner = InlineRunner(defer=True)
     panel = make_panel(clock=clock, job_runner=runner)
     import_files(panel, *(make_image(tmp_path / "art" / f"{i}.jpg") for i in range(4)))
-    monkeypatch.setattr(cr, "resize_for_audiobook", resize_taking(clock, 3.0))
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", resize_taking(clock, 3.0))
     start(panel)
     runner.release()
 
@@ -1930,8 +1943,8 @@ def test_a_timing_message_from_a_retired_run_is_inert(
     assert current is not first
     before = current.sample_count
 
-    panel._log_q.put((cr.TIMING_MESSAGE, cr.TimingSample(
-        run_id=stale_run, attempt=1, category=cr.ETA_CATEGORY, duration=99.0)))
+    panel._log_q.put((cover_processing.TIMING_MESSAGE, cr.TimingSample(
+        run_id=stale_run, attempt=1, category=cover_processing.ETA_CATEGORY, duration=99.0)))
     drain(panel)
 
     assert current.sample_count == before
@@ -1957,8 +1970,8 @@ def test_a_timing_message_from_an_earlier_attempt_of_the_same_run_is_inert(
     current = panel.job_estimator
     before = current.sample_count
 
-    panel._log_q.put((cr.TIMING_MESSAGE, cr.TimingSample(
-        run_id=run_id, attempt=1, category=cr.ETA_CATEGORY, duration=99.0)))
+    panel._log_q.put((cover_processing.TIMING_MESSAGE, cr.TimingSample(
+        run_id=run_id, attempt=1, category=cover_processing.ETA_CATEGORY, duration=99.0)))
     drain(panel)
 
     assert current.sample_count == before, "the first attempt's sample stayed out"
@@ -1973,14 +1986,14 @@ def test_a_retry_gets_a_fresh_estimator_with_no_inherited_history(
     import_files(panel,
                  make_image(tmp_path / "art" / "a.jpg"),
                  make_image(tmp_path / "art" / "b.jpg"))
-    monkeypatch.setattr(cr, "resize_for_audiobook", resize_taking(clock, 5.0))
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", resize_taking(clock, 5.0))
     fail_named(monkeypatch, "b.jpg")
     start(panel)
     original = panel.job_estimator
     assert original.sample_count == 1
 
     monkeypatch.undo()
-    monkeypatch.setattr(cr, "resize_for_audiobook", resize_taking(clock, 9.0))
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", resize_taking(clock, 9.0))
     panel.retry_failed()
     drain(panel)
 
@@ -2001,8 +2014,8 @@ def test_closing_the_panel_makes_a_late_timing_message_inert(
     run_id = panel.run_snapshot.snapshot_id
 
     panel.close()
-    panel._log_q.put((cr.TIMING_MESSAGE, cr.TimingSample(
-        run_id=run_id, attempt=panel._attempt, category=cr.ETA_CATEGORY,
+    panel._log_q.put((cover_processing.TIMING_MESSAGE, cr.TimingSample(
+        run_id=run_id, attempt=panel._attempt, category=cover_processing.ETA_CATEGORY,
         duration=42.0)))
     panel._drain_worker_queue()
 
@@ -2017,19 +2030,21 @@ def test_the_timing_message_rides_the_existing_worker_queue(make_panel):
     assert len(registered) == 3, registered
     drain_body = ast.unparse(method_named("_drain_worker_queue"))
     assert "TIMING_MESSAGE" in drain_body
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = tool_source()
     assert ast.unparse(method_named("__init__")).count("add_drain(") == 1, (
         "the panel registers one drain of its own; the browser and the job "
         "adapter register theirs, and nothing added a fourth")
-    assert "self._log_q.put((TIMING_MESSAGE" in source, (
-        "timing rides the queue that already existed")
+    worker = ast.unparse(batch_body())
+    assert "post((TIMING_MESSAGE" in worker and "post=self._log_q.put" in ast.unparse(method_named("resize_worker")), (
+        "timing rides the queue that already existed: the batch is handed that queue's put and nothing else to say it with")
     assert "self.after(" not in source and "after_idle" not in source
-    worker = ast.unparse(method_named("resize_worker"))
     assert "Queue(" not in worker, "the worker creates no queue of its own"
+    assert "queue" not in {root.split(".")[0] for node in ast.walk(source_probe.module("act/features/cover_image/processing.py"))
+                           for root in source_probe.imported_modules(node)}, "nor could it: its module imports none"
 
 
 def test_recording_a_sample_is_reached_from_exactly_one_main_thread_place():
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = tool_source()
     assert source.count(".record(") == 1
     body = ast.unparse(method_named("_record_timing"))
     assert "_closed" in body and "run_id" in body and "attempt" in body
@@ -2062,7 +2077,7 @@ def test_the_panel_registers_its_controls_under_the_shared_kinds(make_panel):
 
 
 def test_no_panel_specific_lock_table_was_written():
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = tool_source()
     for invented in ("LOCK_STATES", "LOCKED_WIDGETS", "INPUT_LOCKED", "LOCK_MATRIX"):
         assert invented not in source, invented
 
@@ -2074,8 +2089,8 @@ def test_the_view_switch_stays_available_while_selection_locks(make_panel, tmp_p
     start(panel)
 
     assert panel.browser.locked is True
-    assert panel.browser.set_view(cr.VIEW_LIST) == cr.VIEW_LIST
-    assert panel.browser.view == cr.VIEW_LIST
+    assert panel.browser.set_view(cover_browser.VIEW_LIST) == cover_browser.VIEW_LIST
+    assert panel.browser.view == cover_browser.VIEW_LIST
 
 
 def test_everything_unlocks_when_the_run_ends(make_panel, output_base, tmp_path):
@@ -2142,7 +2157,7 @@ def test_the_stream_refuses_an_event_from_another_run(make_panel, output_base, t
 def test_exactly_one_pump_owns_every_scheduled_callback(make_panel):
     panel = make_panel()
     assert panel._pump.running is True
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = tool_source()
     assert "self.after(" not in source, "the panel's own after-chain is retired"
     assert source.count("MainThreadPump(") == 1
     assert "after_idle" not in source
@@ -2203,7 +2218,7 @@ def test_closing_a_paused_run_cannot_deadlock(
                  make_image(tmp_path / "art" / "a.jpg"),
                  make_image(tmp_path / "art" / "b.jpg"))
     gate = Gate()
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
 
     start(panel)
     gate.wait_for_entry(1)
@@ -2225,7 +2240,7 @@ def test_closing_leaves_no_worker_thread_behind(
     panel = make_panel(job_runner=runner)
     import_files(panel, make_image(tmp_path / "art" / "a.jpg"))
     gate = Gate()
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
 
     start(panel)
     gate.let_through()
@@ -2268,7 +2283,7 @@ def test_destroying_the_panel_finishes_its_own_teardown(tk_root, output_base):
     assert "gc.collect()" in body, (
         "the collection is deliberate; do not suppress the warning instead")
     assert body.index("super().destroy()") < body.index("gc.collect()")
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = tool_source()
     for suppression in ("filterwarnings", "simplefilter", "PytestUnraisable"):
         assert suppression not in source, suppression
 
@@ -2282,23 +2297,30 @@ def test_destroying_the_panel_finishes_its_own_teardown(tk_root, output_base):
 
 
 def test_the_worker_touches_no_tk_object_and_no_panel_widget():
-    """The Phase 4 crash class this project already paid for once."""
-    worker = method_named("resize_worker")
+    """The Phase 4 crash class this project already paid for once.
+
+    v0.9.0 P06-A: the worker's body is ``processing.run_batch``, in a module that imports no Tk and no window code
+    (``test_cover_package``). It is handed two things of the panel and no panel: the cancel event and the queue's
+    ``put``. Both halves are measured: what the panel hands over, and that the body has no panel to reach.
+    """
+    hand_over = method_named("resize_worker")
     reached = {
-        node.attr for node in ast.walk(worker)
+        node.attr for node in ast.walk(hand_over)
         if isinstance(node, ast.Attribute)
         and isinstance(node.value, ast.Name) and node.value.id == "self"
     }
     assert reached == {"_log_q", "_cancel_event"}, reached
+    worker = batch_body()
+    assert [argument.arg for argument in worker.args.args + worker.args.kwonlyargs] == ["params", "cancel_event", "post"]
     names = {node.id for node in ast.walk(worker) if isinstance(node, ast.Name)}
-    assert "tk" not in names and "ttk" not in names
+    assert not names & {"self", "tk", "ttk", "panel"}, names & {"self", "tk", "ttk", "panel"}
 
 
 def test_no_arbitrary_sleep_exists_in_this_file_or_the_panel():
     # Assembled rather than written out, so this guard cannot match itself.
     forbidden = ".".join(("time", "sleep"))
     assert forbidden not in Path(__file__).read_text(encoding="utf-8")
-    assert forbidden not in PANEL_SOURCE.read_text(encoding="utf-8")
+    assert forbidden not in tool_source()
 
 
 # --------------------------------------------------------------------------- #
@@ -2311,7 +2333,7 @@ def test_the_manager_is_still_the_single_imported_file_source(make_panel, tmp_pa
     panel = make_panel()
     import_files(panel, source)
     assert panel.imported_files() == [source]
-    text = PANEL_SOURCE.read_text(encoding="utf-8")
+    text = tool_source()
     assert "self.files" not in text and "self.listbox" not in text
 
 
@@ -2319,8 +2341,8 @@ def test_the_three_browser_views_are_untouched(make_panel, tmp_path):
     source = make_image(tmp_path / "art" / "a.jpg")
     panel = make_panel()
     import_files(panel, source)
-    assert panel.browser.view == cr.DEFAULT_VIEW == cr.VIEW_DETAILS
-    for view in cr.VIEW_IDS:
+    assert panel.browser.view == cover_browser.DEFAULT_VIEW == cover_browser.VIEW_DETAILS
+    for view in cover_browser.VIEW_IDS:
         assert panel.browser.set_view(view) == view
     assert panel.browser.order == panel.manager.snapshot().occurrence_ids
 
@@ -2344,10 +2366,10 @@ def test_the_catalog_still_follows_the_capability_probe(make_panel):
 
 
 def test_the_replaceable_suffixes_and_written_suffix_are_unchanged():
-    assert cr.REPLACEABLE_SUFFIXES == frozenset(
+    assert cover_plan.REPLACEABLE_SUFFIXES == frozenset(
         {".jpg", ".jpeg", ".png", ".heic", ".heif"})
-    assert cr.written_suffix(".webp") == ".jpg"
-    assert cr.written_suffix(".HEIC") == ".heic"
+    assert cover_plan.written_suffix(".webp") == ".jpg"
+    assert cover_plan.written_suffix(".HEIC") == ".heic"
 
 
 def test_the_legacy_worker_contract_still_runs_without_job_control(tmp_path):
@@ -2361,7 +2383,7 @@ def test_the_legacy_worker_contract_still_runs_without_job_control(tmp_path):
     source = make_image(tmp_path / "art" / "cover.jpg")
     host = Host()
     cr.CoverResizerUI.resize_worker(host, {
-        "size": 64, "letterbox": True, "mode": cr.ACTION_NUMBERED,
+        "size": 64, "letterbox": True, "mode": cover_plan.ACTION_NUMBERED,
         "files": [source], "run_dir": None, "planner": None,
         "source_planner": op.SourceSidePlanner(),
     })

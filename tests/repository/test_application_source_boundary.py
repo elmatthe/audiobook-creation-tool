@@ -371,13 +371,27 @@ def test_a_shared_layer_imports_no_tool_and_no_window(layer):
         assert package_imports(real + "\n" + upward) - LAYERS["media"], upward
 
 
+#: v0.9.0 P06-A: the one tool module beside a panel that may use the window layer, by name. It is Cover Image's file
+#: browser as widgets and nothing else: what the browser knows and decodes is ``browser_model.py``, which stays closed
+#: with the tool's plan and its processing (``tests/features/cover_image/test_cover_package.py`` holds all three to no
+#: Tk at all). A second entry is a review, never a convenience: a module that decides or writes does not belong here.
+PRESENTATION_BESIDE_A_PANEL = {"act/features/cover_image/browser.py"}
+
+
 def test_only_a_tools_panel_reaches_the_window_layer():
     """v0.9.0 P05-F. Each tool's models, plans and runners ban ``act.ui.job_ui`` by name in their own tests; the modules it
-    became, and any later one, are closed to them here: what a tool decides and runs never needs a window."""
+    became, and any later one, are closed to them here: what a tool decides and runs never needs a window. P06-A names one
+    presentational module beside its panel (:data:`PRESENTATION_BESIDE_A_PANEL`), which reads no image and no media."""
     modules = {path.relative_to(source_probe.SRC).as_posix(): path.read_text(encoding="utf-8") for path in source_probe.package_python_files()}
     features = {name: source for name, source in modules.items() if name.startswith("act/features/")}
     reach = {name for name, source in features.items() if "ui" in package_imports(source)}
-    assert reach == {f"act/features/{tool}/panel.py" for tool in ("cover_image", "m4b_converter", "m4b_maker", "m4b_metadata", "mp3", "tts")}
+    panels = {f"act/features/{tool}/panel.py" for tool in ("cover_image", "m4b_converter", "m4b_maker", "m4b_metadata", "mp3", "tts")}
+    assert reach == panels | PRESENTATION_BESIDE_A_PANEL
+    for relative in PRESENTATION_BESIDE_A_PANEL:
+        tree = ast.parse(features[relative])
+        imported = set().union(*(source_probe.imported_modules(node) for node in ast.walk(tree)))
+        assert not {name for name in imported if name.split(".")[0] in ("PIL", "pillow_heif") or name.startswith(("act.media", "act.app"))}, relative
+        assert f"{relative.rsplit('/', 1)[0]}/panel.py" in panels, f"{relative} stands beside no panel"
     assert len(features) > 40, sorted(features)
     for spelling in ("from act.ui import widgets\n", "from act.ui.main_thread import MainThreadGuard\n", "import act.ui.import_ui\n"):
         assert "ui" in package_imports(features["act/features/mp3/plan.py"] + "\n" + spelling), spelling

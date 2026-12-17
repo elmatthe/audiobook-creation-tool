@@ -36,11 +36,14 @@ tk = pytest.importorskip("tkinter")
 
 from act.core import config  # noqa: E402
 from act.core import jobs as jc  # noqa: E402
+from act.core import preparation as prep  # noqa: E402
+from act.core.cancellation import ConversionCancelled  # noqa: E402
 from act.ui import job_ui  # noqa: E402
 from act.core import output_paths as op  # noqa: E402
 
-from act.features.cover_image import panel as cr  # noqa: E402
+from act.features.cover_image import panel as cr, plan as cover_plan, processing as cover_processing  # noqa: E402
 
+import source_probe  # noqa: E402
 from test_import_coordination import RealThreads, RecordingThreads  # noqa: E402
 from test_cover_jobs import (  # noqa: E402,F401 - fixtures are found by name
     InlineRunner,
@@ -62,7 +65,11 @@ from test_cover_jobs import (  # noqa: E402,F401 - fixtures are found by name
 #: Every wait is bounded, so a deadlock fails instead of hanging the suite.
 WAIT = 30.0
 
-SOURCE = Path(cr.__file__)
+
+def a_preparation(snapshot, run_config=None, *, number: int = 1) -> prep.Preparation:
+    """One press's preparation as the panel makes it (v0.9.0 P06-A): the shared hand-off, carrying Cover's frozen inputs."""
+    return prep.Preparation(label=cr.PREPARATION_LABEL,
+                            inputs=cr.PreparationInputs(snapshot=snapshot, run_config=run_config), number=number)
 
 
 # --------------------------------------------------------------------------- #
@@ -170,7 +177,7 @@ class TkCallsFromWorkers:
 
 def synchronous_plan(panel, run_directory: Path) -> dict:
     """What the fee286f press planned for the panel's current queue: the same function, on this thread."""
-    return cr.plan_destinations(panel.manager.snapshot(), run_directory,
+    return cover_plan.plan_destinations(panel.manager.snapshot(), run_directory,
                                 planner=op.DestinationPlanner(run_directory))
 
 
@@ -236,7 +243,7 @@ def test_progress_updates_the_stage_line_and_keeps_preparing(make_panel, output_
     import_files(panel, make_image(tmp_path / "a.jpg"), make_image(tmp_path / "b.jpg"))
     press(panel)
     preparation = panel._preparing
-    panel._post_preparation(cr._PreparationMessage(preparation, "progress", done=1, total=2))
+    panel._post_preparation(prep.PreparationMessage(preparation, "progress", done=1, total=2))
     drain(panel)
     assert panel._preparing is preparation, "progress never ends a preparation"
     assert panel.jobs.status.var_stage.get() == "Preparing 2 image(s): planning output names (50%)"
@@ -253,11 +260,15 @@ def test_repeated_presses_start_one_preparation(make_panel, output_base, tmp_pat
 
 
 def test_the_worker_side_names_no_tk_and_no_panel_state():
-    tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
-    bodies = [node for node in tree.body
-              if (isinstance(node, ast.FunctionDef) and node.name in ("prepare_run", "plan_destinations"))
-              or (isinstance(node, ast.ClassDef) and node.name in ("_Preparation", "_PreparationMessage"))]
-    assert len(bodies) == 4
+    """v0.9.0 P06-A: the worker side is the panel module's ``prepare_run`` and what it hands over, ``plan``'s
+    ``plan_destinations``, and the shared hand-off that replaced Cover's own copy of it (``act.core.preparation``)."""
+    shared = source_probe.module("act/core/preparation.py")
+    bodies = [source_probe.cover_definition(name) for name in ("prepare_run", "plan_destinations", "PreparationInputs", "PreparedRun")]
+    bodies += [node for node in shared.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+               and node.name in ("Preparation", "PreparationMessage", "prepare")]
+    assert len(bodies) == 7
+    for retired in ("_Preparation", "_PreparationMessage", "PREPARATION_PAINT_WAIT"):
+        assert not hasattr(cr, retired), f"{retired}: Cover keeps no second copy of the shared hand-off"
     for body in bodies:
         names = {n.id for n in ast.walk(body) if isinstance(n, ast.Name)}
         attrs = {n.attr for n in ast.walk(body) if isinstance(n, ast.Attribute)}
@@ -358,8 +369,8 @@ def test_the_planning_checkpoint_changes_no_name_and_sees_each_source_once(make_
     _shape(panel, tmp_path, "mixed")
     snapshot = panel.manager.snapshot()
     seen = []
-    with_checkpoint = cr.plan_destinations(snapshot, tmp_path / "run", checkpoint=lambda: seen.append(1))
-    without = cr.plan_destinations(snapshot, tmp_path / "run")
+    with_checkpoint = cover_plan.plan_destinations(snapshot, tmp_path / "run", checkpoint=lambda: seen.append(1))
+    without = cover_plan.plan_destinations(snapshot, tmp_path / "run")
     assert with_checkpoint == without
     assert len(seen) == len(snapshot.files)
 
@@ -373,7 +384,7 @@ def test_the_offer_adopt_withdraw_protocol_hands_each_plan_to_exactly_one_side(t
     """The lock-held decisions on their own: one offer per press; nothing is adopted once Cancel was asked, even if a
     plan is waiting; withdraw hands an offered plan back exactly once; the checkpoint stops a cancelled worker."""
     def fresh():
-        return cr._Preparation(snapshot=type("S", (), {"item_ids": ("a",)})(), run_config=None, number=1)
+        return a_preparation(type("S", (), {"item_ids": ("a",)})())
 
     plan = cr.PreparedRun(reservation=None, destinations={})
     preparation = fresh()
@@ -382,7 +393,7 @@ def test_the_offer_adopt_withdraw_protocol_hands_each_plan_to_exactly_one_side(t
     preparation.cancel_requested.set()  # asked, not yet withdrawn
     assert preparation.adopt() is None, "never adopted once Cancel was asked"
     assert preparation.withdraw() is plan and preparation.withdraw() is None, "handed back exactly once"
-    with pytest.raises(cr.ConversionCancelled):
+    with pytest.raises(ConversionCancelled):
         preparation.checkpoint()
 
     preparation = fresh()
@@ -417,7 +428,7 @@ def test_cancel_while_planning_stops_at_the_next_image_and_releases_the_run(make
     panel = make_panel(thread_factory=threads, job_runner=runner)
     import_files(panel, *[make_image(tmp_path / f"d{i}" / "cover.jpg") for i in range(8)])
     named = []
-    real = cr.written_name
+    real = cover_plan.written_name
 
     def naming(source):
         named.append(source)
@@ -425,7 +436,7 @@ def test_cancel_while_planning_stops_at_the_next_image_and_releases_the_run(make
             panel.cancel()
         return real(source)
 
-    monkeypatch.setattr(cr, "written_name", naming)
+    monkeypatch.setattr(cover_plan, "written_name", naming)
     press(panel)
     threads.run()
     drain(panel)
@@ -506,11 +517,11 @@ def test_a_stale_ending_of_an_earlier_press_is_ignored_and_its_plan_released(mak
     snapshot = jc.capture_run(snapshot_id="cover-old", files=panel.manager, catalog=panel.import_catalog,
                               import_options=panel.importer.options.options(),
                               effective_config=panel._effective_config,
-                              tool_options=cr.freeze_cover_options(256, False, cr.MODE_STANDARD), created_at=0.0)
-    old = cr._Preparation(snapshot=snapshot, run_config=config.get_effective(), number=99)
+                              tool_options=cover_plan.freeze_cover_options(256, False, cover_plan.MODE_STANDARD), created_at=0.0)
+    old = a_preparation(snapshot, config.get_effective(), number=99)
     reservation = op.reserve_run_directory(cr.TOOL_KEY)
     assert old.offer(cr.PreparedRun(reservation=reservation, destinations={}))
-    panel._post_preparation(cr._PreparationMessage(old, "prepared"))
+    panel._post_preparation(prep.PreparationMessage(old, "prepared"))
     drain(panel)
     assert runner.calls == [] and run_folders(output_base) == []
     assert idle_and_usable(panel)
@@ -535,11 +546,11 @@ def test_a_failed_preparation_keeps_the_previous_result_and_a_following_start_wo
         elif failure == "plan-refused":
             def refuse(*args, **kwargs):
                 raise op.OutputPathError("A destination could not be planned.", "refused for this test")
-            patch.setattr(cr, "plan_destinations", refuse)
+            patch.setattr(cover_plan, "plan_destinations", refuse)
         else:
             def broken(*args, **kwargs):
                 raise RuntimeError("planner broke for this test")
-            patch.setattr(cr, "plan_destinations", broken)
+            patch.setattr(cover_plan, "plan_destinations", broken)
         press(panel)
         drain(panel)
     expected = {"reserve-refused": ("showerror", "Output folder", "The output folder cannot be created."),
@@ -737,7 +748,7 @@ def test_the_resize_worker_normalises_each_input_once(make_panel, output_base, t
     if mode == "numbered":
         panel.var_source_side.set(True)
         panel._on_source_side_change()
-    monkeypatch.setattr(cr, "resize_for_audiobook",
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook",
                         lambda src, out, size, letterbox: (Path(out).write_bytes(b"x"), Path(out))[1])
     keys = []
     real = op._input_key
@@ -758,7 +769,7 @@ def test_an_output_that_is_an_input_is_still_refused_per_image(make_panel, tmp_p
     before = sha(a)
     target = a if spelling == "exact" else a.with_name("A.JPG")
     out = tmp_path / "run" / "b.jpg"
-    panel.resize_worker({"size": 256, "letterbox": False, "mode": cr.MODE_STANDARD, "files": [b, a],
+    panel.resize_worker({"size": 256, "letterbox": False, "mode": cover_plan.MODE_STANDARD, "files": [b, a],
                          "planner": None, "source_planner": None, "item_ids": ("ib", "ia"),
                          "destinations": {"ib": out, "ia": target}})
     lines = []

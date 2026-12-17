@@ -41,7 +41,7 @@ from tkinter import ttk  # noqa: E402
 
 from act.ui import appearance  # noqa: E402
 
-from act.features.cover_image import panel as cr  # noqa: E402
+from act.features.cover_image import browser as cover_browser, panel as cr, plan as cover_plan, processing as cover_processing  # noqa: E402
 
 from test_cover_jobs import InlineRunner, output_base  # noqa: E402,F401
 from test_import_coordination import RecordingThreads  # noqa: E402
@@ -213,7 +213,7 @@ def test_selected_tiles_paint_from_the_theme_not_a_literal(make_panel, dark_bund
     panel.importer.add_files()
     panel._pump.tick()
     browser = panel.browser
-    browser.set_view(cr.VIEW_THUMBNAILS)
+    browser.set_view(cover_browser.VIEW_THUMBNAILS)
     occurrence_id = browser.order[0]
     panel._manager.select((occurrence_id,))
     browser.refresh()
@@ -269,13 +269,13 @@ def test_a_live_toggle_preserves_every_piece_of_panel_state(make_panel, tk_root,
     panel.importer.add_files()
     panel._pump.tick()
     order = panel.browser.order
-    panel.browser.set_view(cr.VIEW_LIST)
+    panel.browser.set_view(cover_browser.VIEW_LIST)
     panel.browser.click(order[1])
     panel.var_size.set(1400)
     panel.var_letterbox.set(False)
     panel.var_source_side.set(True)
     panel._on_source_side_change()
-    panel.var_source_action.set(cr.ACTION_REPLACE)
+    panel.var_source_action.set(cover_plan.ACTION_REPLACE)
     panel.log.append("kept across the toggle")
     widgets = (panel.browser.canvas, panel.entry_size, panel.log.summary_text,
                panel.importer.list.listbox, panel.btn_convert)
@@ -285,11 +285,11 @@ def test_a_live_toggle_preserves_every_piece_of_panel_state(make_panel, tk_root,
 
     assert panel.browser.order == order
     assert panel.manager.selection == (order[1],)
-    assert panel.browser.view == cr.VIEW_LIST
+    assert panel.browser.view == cover_browser.VIEW_LIST
     assert panel.var_size.get() == 1400
     assert panel.var_letterbox.get() is False
     assert panel.var_source_side.get() is True
-    assert panel.var_source_action.get() == cr.ACTION_REPLACE
+    assert panel.var_source_action.get() == cover_plan.ACTION_REPLACE
     assert "kept across the toggle" in panel.log.summary
     assert all(widget.winfo_exists() for widget in widgets)
     assert (panel.browser.canvas, panel.entry_size, panel.log.summary_text,
@@ -315,7 +315,7 @@ def test_toggling_mid_run_leaves_the_running_resize_alone(make_panel, tk_root, o
     hashes = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in sources}
     import_files(panel, *sources)
     gate = Gate()
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
     try:
         start(panel)
         gate.wait_for_entry(1)

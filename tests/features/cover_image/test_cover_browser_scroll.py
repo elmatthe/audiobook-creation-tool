@@ -33,7 +33,7 @@ from tkinter import ttk
 
 import pytest
 
-from act.features.cover_image import panel as cover_resizer
+from act.features.cover_image import browser as cover_browser, browser_model, panel as cover_resizer
 from act.ui import widgets as ui_widgets
 
 from test_cover_browser import (  # noqa: F401 - fixtures are used by name
@@ -122,7 +122,7 @@ def _hydrated_images(panel) -> int:
 # --------------------------------------------------------------------------- #
 def test_details_hydrates_rows_that_scroll_into_view(make_panel, tmp_path):
     panel, viewport, _runner = _loaded(make_panel, tmp_path)
-    panel.browser.set_view(cover_resizer.VIEW_DETAILS)
+    panel.browser.set_view(cover_browser.VIEW_DETAILS)
     first_pass = _hydrated_facts(panel)
     assert 0 < first_pass < 34, "fixture must not fit on one screen"
 
@@ -134,7 +134,7 @@ def test_details_hydrates_rows_that_scroll_into_view(make_panel, tmp_path):
 
 def test_scrolling_to_the_bottom_leaves_no_stuck_placeholder(make_panel, tmp_path):
     panel, viewport, _runner = _loaded(make_panel, tmp_path)
-    panel.browser.set_view(cover_resizer.VIEW_DETAILS)
+    panel.browser.set_view(cover_browser.VIEW_DETAILS)
     for offset in range(0, 34, 5):
         viewport.scroll_to(offset)
         panel.browser.notify_scrolled()
@@ -149,7 +149,7 @@ def test_a_row_never_clicked_still_shows_real_metadata(make_panel, tmp_path):
     demanding otherwise would turn a 3,000-image import into 3,000 decodes.
     """
     panel, viewport, _runner = _loaded(make_panel, tmp_path)
-    panel.browser.set_view(cover_resizer.VIEW_DETAILS)
+    panel.browser.set_view(cover_browser.VIEW_DETAILS)
     viewport.scroll_to(24)
     panel.browser.notify_scrolled()
 
@@ -159,9 +159,9 @@ def test_a_row_never_clicked_still_shows_real_metadata(make_panel, tmp_path):
     tree = panel.browser.details
     stuck = [tree.item(iid, "values")[0] for iid in tree.get_children("")
              if iid in visible_ids
-             and any(v == cover_resizer.PENDING_TEXT
+             and any(v == browser_model.PENDING_TEXT
                      for v in tree.item(iid, "values"))]
-    assert not stuck, f"visible rows still showing {cover_resizer.PENDING_TEXT}: {stuck}"
+    assert not stuck, f"visible rows still showing {browser_model.PENDING_TEXT}: {stuck}"
     assert panel.manager.selection == (), "nothing was selected to achieve this"
 
 
@@ -175,7 +175,7 @@ def test_an_unreadable_file_stays_truthful_rather_than_fabricated(
     bad = make_broken(tmp_path / "broken.png")
     import_into(panel, *good, bad)
     panel.browser.refresh()
-    panel.browser.set_view(cover_resizer.VIEW_DETAILS)
+    panel.browser.set_view(cover_browser.VIEW_DETAILS)
     viewport.scroll_to(12)
     panel.browser.notify_scrolled()
 
@@ -183,7 +183,7 @@ def test_an_unreadable_file_stays_truthful_rather_than_fabricated(
     values = {v[0]: v for v in
               (tree.item(i, "values") for i in tree.get_children(""))}
     assert "broken.png" in values
-    assert cover_resizer.UNAVAILABLE_TEXT in values["broken.png"]
+    assert browser_model.UNAVAILABLE_TEXT in values["broken.png"]
 
 
 # --------------------------------------------------------------------------- #
@@ -191,7 +191,7 @@ def test_an_unreadable_file_stays_truthful_rather_than_fabricated(
 # --------------------------------------------------------------------------- #
 def test_thumbnails_hydrate_tiles_that_scroll_into_view(make_panel, tmp_path):
     panel, viewport, _runner = _loaded(make_panel, tmp_path)
-    panel.browser.set_view(cover_resizer.VIEW_THUMBNAILS)
+    panel.browser.set_view(cover_browser.VIEW_THUMBNAILS)
     first_pass = _hydrated_images(panel)
     assert 0 < first_pass < 34
 
@@ -204,7 +204,7 @@ def test_thumbnails_hydrate_tiles_that_scroll_into_view(make_panel, tmp_path):
 def test_scrolled_tiles_are_actually_drawn_not_just_decoded(make_panel, tmp_path):
     """`_render_tiles` drew only the initial span while sizing scrollregion for all."""
     panel, viewport, _runner = _loaded(make_panel, tmp_path)
-    panel.browser.set_view(cover_resizer.VIEW_THUMBNAILS)
+    panel.browser.set_view(cover_browser.VIEW_THUMBNAILS)
     viewport.scroll_to(24)
     panel.browser.notify_scrolled()
     assert panel.browser._order[-1] in panel.browser._tiles, (
@@ -214,7 +214,7 @@ def test_scrolled_tiles_are_actually_drawn_not_just_decoded(make_panel, tmp_path
 def test_clicking_is_not_required_to_render_a_visible_thumbnail(
         make_panel, tmp_path):
     panel, viewport, _runner = _loaded(make_panel, tmp_path)
-    panel.browser.set_view(cover_resizer.VIEW_THUMBNAILS)
+    panel.browser.set_view(cover_browser.VIEW_THUMBNAILS)
     viewport.scroll_to(24)
     panel.browser.notify_scrolled()
     for occurrence_id in panel.browser._tiles:
@@ -224,10 +224,10 @@ def test_clicking_is_not_required_to_render_a_visible_thumbnail(
 
 def test_thumbnails_already_decoded_survive_a_view_round_trip(make_panel, tmp_path):
     panel, viewport, _runner = _loaded(make_panel, tmp_path)
-    panel.browser.set_view(cover_resizer.VIEW_THUMBNAILS)
+    panel.browser.set_view(cover_browser.VIEW_THUMBNAILS)
     before = _hydrated_images(panel)
-    panel.browser.set_view(cover_resizer.VIEW_LIST)
-    panel.browser.set_view(cover_resizer.VIEW_THUMBNAILS)
+    panel.browser.set_view(cover_browser.VIEW_LIST)
+    panel.browser.set_view(cover_browser.VIEW_THUMBNAILS)
     assert _hydrated_images(panel) >= before
 
 
@@ -235,7 +235,7 @@ def test_scrolling_does_not_re_request_what_is_already_hydrated(
         make_panel, tmp_path):
     """Hydration stays lazy — a scroll must not restart finished work."""
     panel, viewport, runner = _loaded(make_panel, tmp_path)
-    panel.browser.set_view(cover_resizer.VIEW_DETAILS)
+    panel.browser.set_view(cover_browser.VIEW_DETAILS)
     panel.browser.notify_scrolled()
     panel.browser.notify_scrolled()
     ids = list(runner.requested)
@@ -260,7 +260,7 @@ def test_the_treeviews_keep_their_built_in_wheel_behaviour(make_panel, tmp_path)
 def test_a_wheel_event_over_the_canvas_scrolls_it(
         make_panel, tmp_path, hidden_root_again):
     panel, _viewport, _runner = _loaded(make_panel, tmp_path)
-    panel.browser.set_view(cover_resizer.VIEW_THUMBNAILS)
+    panel.browser.set_view(cover_browser.VIEW_THUMBNAILS)
     canvas = _sized_canvas(panel, hidden_root_again)
     before = canvas.yview()
     canvas.event_generate("<MouseWheel>", delta=-120, x=5, y=5)
@@ -271,7 +271,7 @@ def test_a_wheel_event_over_the_canvas_scrolls_it(
 def test_wheel_scrolling_up_and_down_are_opposite(
         make_panel, tmp_path, hidden_root_again):
     panel, _viewport, _runner = _loaded(make_panel, tmp_path)
-    panel.browser.set_view(cover_resizer.VIEW_THUMBNAILS)
+    panel.browser.set_view(cover_browser.VIEW_THUMBNAILS)
     canvas = _sized_canvas(panel, hidden_root_again)
     canvas.event_generate("<MouseWheel>", delta=-120, x=5, y=5)
     canvas.update_idletasks()
@@ -313,7 +313,7 @@ def test_the_browser_binds_the_wheel_locally_and_claims_nothing_global(
     assert _global_wheel_owner(tk_root) == baseline, (
         "building the browser took the shared global wheel slot")
 
-    panel.browser.set_view(cover_resizer.VIEW_THUMBNAILS)
+    panel.browser.set_view(cover_browser.VIEW_THUMBNAILS)
     viewport.scroll_to(24)
     panel.browser.notify_scrolled()
     assert _global_wheel_owner(tk_root) == baseline, (
@@ -345,7 +345,7 @@ def test_a_hovered_options_form_does_not_break_the_browsers_locality(
 
     try:
         panel, _viewport, _runner = _loaded(make_panel, tmp_path)
-        panel.browser.set_view(cover_resizer.VIEW_THUMBNAILS)
+        panel.browser.set_view(cover_browser.VIEW_THUMBNAILS)
         panel.browser.notify_scrolled()
         assert "<MouseWheel>" in panel.browser.canvas.bind()
         assert _global_wheel_owner(tk_root) == hovered_owner, (
@@ -366,7 +366,11 @@ def test_the_browser_module_contains_no_bind_all_path_at_all(make_panel, tmp_pat
     bind_all is refused, and a raw substring search would flag that prose."""
     import ast
 
-    tree = ast.parse(Path(cover_resizer.__file__).read_text(encoding="utf-8"))
+    import source_probe
+
+    # The whole tool (v0.9.0 P06-A): the browser is two modules now, and the panel that hosts it is read as well.
+    assert "class CoverBrowser" in source_probe.cover_source(("act/features/cover_image/browser.py",))
+    tree = ast.parse(source_probe.cover_source())
     for node in ast.walk(tree):
         if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef,
                              ast.ClassDef)) and ast.get_docstring(node):
@@ -378,7 +382,7 @@ def test_a_wheel_event_over_the_canvas_hydrates_newly_visible_tiles(
         make_panel, tmp_path, hidden_root_again):
     """The wheel must reach the same hydration path the scrollbar does."""
     panel, viewport, _runner = _loaded(make_panel, tmp_path)
-    panel.browser.set_view(cover_resizer.VIEW_THUMBNAILS)
+    panel.browser.set_view(cover_browser.VIEW_THUMBNAILS)
     before = _hydrated_images(panel)
     viewport.scroll_to(24)
     canvas = _sized_canvas(panel, hidden_root_again)
@@ -397,8 +401,8 @@ def test_selection_and_order_survive_the_new_scroll_path(make_panel, tmp_path):
     panel.browser.click(order[9], "extend")
     chosen = panel.manager.selection
 
-    for view in (cover_resizer.VIEW_LIST, cover_resizer.VIEW_THUMBNAILS,
-                 cover_resizer.VIEW_DETAILS):
+    for view in (cover_browser.VIEW_LIST, cover_browser.VIEW_THUMBNAILS,
+                 cover_browser.VIEW_DETAILS):
         panel.browser.set_view(view)
         viewport.scroll_to(20)
         panel.browser.notify_scrolled()

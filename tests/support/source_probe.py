@@ -262,9 +262,17 @@ UI_SPLITS = {
     "act/ui/main_thread.py": "shared/job_ui.py",
     "act/ui/widgets.py": "shared/ui_theme.py",
 }
-SPLIT_FROM_A_MOVED_MODULE = BOOTSTRAP_MODULES + ("act/core/job_reporting.py", "act/core/links.py", *MEDIA_SPLITS, *UI_SPLITS)
+#: v0.9.0 P06-A: the modules the former single ``act/features/cover_image/panel.py`` became (relative to ``src``), in their
+#: dependency order: a run's rules, the work on the images, what the browser shows and decides, its three views, the panel.
+#: A guard that read that one file reads these (:func:`cover_source`, :func:`cover_definition`). The first three build no
+#: window (:data:`COVER_WINDOWLESS`); every one but the panel came out of the same pre-move file.
+COVER_MODULES = tuple(f"act/features/cover_image/{name}.py" for name in ("plan", "processing", "browser_model", "browser", "panel"))
+COVER_WINDOWLESS = COVER_MODULES[:3]
+COVER_SPLITS = {relative: "artwork/cover_resizer.py" for relative in COVER_MODULES[:-1]}
+SPLIT_FROM_A_MOVED_MODULE = BOOTSTRAP_MODULES + ("act/core/job_reporting.py", "act/core/links.py", *MEDIA_SPLITS, *UI_SPLITS, *COVER_SPLITS)
 MOVED_NODE_PATHS.update(MEDIA_SPLITS)
 MOVED_NODE_PATHS.update(UI_SPLITS)
+MOVED_NODE_PATHS.update(COVER_SPLITS)
 MOVED_NODE_PATHS["act/core/job_reporting.py"] = "shared/job_control.py"
 #: v0.9.0 P05-D: what a link is, out of ``act/core/output_paths.py`` (and the copy in ``maintenance``), one rule.
 MOVED_NODE_PATHS["act/core/links.py"] = "shared/output_paths.py"
@@ -275,6 +283,26 @@ def node_id(relative: str) -> str:
     is named by its own path (P05-B made one file several, P05-C, P05-E and P05-F others; one pre-move id cannot name each
     of them, so pytest would number them)."""
     return relative if relative in SPLIT_FROM_A_MOVED_MODULE else pre_move_id(relative)
+
+
+def cover_source(modules: "tuple[str, ...]" = COVER_MODULES) -> str:
+    """The Cover Image tool's source text: every module of :data:`COVER_MODULES` (or the *modules* named), in order."""
+    return "\n".join((UNIVERSAL / relative).read_text(encoding="utf-8") for relative in modules)
+
+
+def cover_definition(name: str, owner: "str | None" = None) -> ast.AST:
+    """The one function or class *name* of the Cover Image tool (with *owner*, that class's method), wherever
+    :data:`COVER_MODULES` defines it. Exactly one module does, or this fails: a guard never reads the wrong copy."""
+    found = []
+    for relative in COVER_MODULES:
+        for node in module(relative).body:
+            if owner is None and isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name == name:
+                found.append(node)
+            elif owner is not None and isinstance(node, ast.ClassDef) and node.name == owner:
+                found.extend(member for member in node.body if isinstance(member, ast.FunctionDef) and member.name == name)
+    if len(found) != 1:
+        raise AssertionError(f"Cover Image defines {(owner + '.' if owner else '') + name} {len(found)} times")
+    return found[0]
 
 
 def bootstrap_source() -> str:

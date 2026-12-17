@@ -148,14 +148,14 @@ def test_a_text_inside_the_region_is_scrolled_once_by_its_own_class_binding(root
 
 @native
 def test_the_cover_browser_canvas_answers_the_trackpad(root):
-    from act.features.cover_image import panel as cover_resizer
+    from act.features.cover_image import browser as cover_browser
 
-    source = (PACKAGE / "features" / "cover_image" / "panel.py").read_text(encoding="utf-8")
+    source = (PACKAGE / "features" / "cover_image" / "browser.py").read_text(encoding="utf-8")   # the browser's widgets (P06-A)
     assert "canvas.bind(ui_widgets.TOUCHPAD_SCROLL, self._touchpad_handler(canvas), add=\"+\")" in source
     canvas = tk.Canvas(root, height=100, scrollregion=(0, 0, 100, 5000))
     canvas.pack()
     root.update()
-    canvas.bind(ui_widgets.TOUCHPAD_SCROLL, cover_resizer.CoverBrowser._touchpad_handler(canvas))
+    canvas.bind(ui_widgets.TOUCHPAD_SCROLL, cover_browser.CoverBrowser._touchpad_handler(canvas))
     _touchpad(canvas, 0, -200)
     assert canvas.yview()[0] > 0
 

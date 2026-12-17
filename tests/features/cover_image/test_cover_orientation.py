@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageOps
 
-from act.features.cover_image import panel as cr
+from act.features.cover_image import browser_model, panel as cr, processing as cover_processing
 
 ORIENTATION = 0x0112
 RED = (255, 0, 0)
@@ -61,7 +61,7 @@ def _layout(image: Image.Image) -> str:
 def test_the_output_is_the_photo_as_the_user_sees_it(tmp_path, orientation, letterbox):
     source = _photo(tmp_path / "phone.jpg", orientation)
     expected_red = _layout(_upright(source))
-    out = cr.resize_for_audiobook(source, tmp_path / "out.jpg", 300, letterbox)
+    out = cover_processing.resize_for_audiobook(source, tmp_path / "out.jpg", 300, letterbox)
     with Image.open(out) as written:
         assert written.size == (300, 300)
         assert written.getexif().get(ORIENTATION) in (None, 1)
@@ -70,14 +70,14 @@ def test_the_output_is_the_photo_as_the_user_sees_it(tmp_path, orientation, lett
 
 def test_a_photo_without_a_tag_is_unchanged(tmp_path):
     source = _photo(tmp_path / "plain.jpg", None)
-    out = cr.resize_for_audiobook(source, tmp_path / "out.jpg", 300, True)
+    out = cover_processing.resize_for_audiobook(source, tmp_path / "out.jpg", 300, True)
     with Image.open(out) as written:
         assert _layout(written.convert("RGB")) == "left"
 
 
 def test_the_preview_is_upright(tmp_path):
     source = _photo(tmp_path / "phone.jpg", 6)
-    data = cr.encode_thumbnail(source, 128)
+    data = browser_model.encode_thumbnail(source, 128)
     with Image.open(io.BytesIO(data)) as preview:
         assert preview.size[1] > preview.size[0]
         assert _layout(preview.convert("RGB")) == _layout(_upright(source))
@@ -86,7 +86,7 @@ def test_the_preview_is_upright(tmp_path):
 @pytest.mark.parametrize("orientation,shown", ((1, "400 × 200"), (3, "400 × 200"),
                                                (6, "200 × 400"), (8, "200 × 400")))
 def test_details_report_the_dimensions_the_user_sees(tmp_path, orientation, shown):
-    facts = cr.read_image_facts(_photo(tmp_path / "phone.jpg", orientation))
+    facts = browser_model.read_image_facts(_photo(tmp_path / "phone.jpg", orientation))
     assert facts.dimensions == shown
 
 
@@ -102,6 +102,6 @@ def test_a_heic_is_not_turned_twice(tmp_path):
     source = tmp_path / "phone.heic"
     stored.save(source, format="HEIF", exif=exif.tobytes())
     expected_red = _layout(_upright(source))
-    out = cr.resize_for_audiobook(source, tmp_path / "out.heic", 300, True)
+    out = cover_processing.resize_for_audiobook(source, tmp_path / "out.heic", 300, True)
     with Image.open(out) as written:
         assert _layout(written.convert("RGB")) == expected_red == "top"

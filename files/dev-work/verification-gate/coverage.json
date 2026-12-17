@@ -18459,7 +18459,12 @@
           "symbols": [
             "build_ui",
             "main",
-            "CoverResizerUI.__init__",
+            "CoverResizerUI.__init__"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/plan.py",
+          "symbols": [
             "build_catalog"
           ]
         },
@@ -18478,7 +18483,8 @@
         "tests/features/cover_image/test_cover_browser.py",
         "tests/features/cover_image/test_cover_importing.py",
         "tests/media/test_image_capabilities.py",
-        "tests/features/cover_image/test_cover_layout.py"
+        "tests/features/cover_image/test_cover_layout.py",
+        "tests/features/cover_image/test_cover_package.py"
       ],
       "journeys": [
         "launcher.six-tools-at-three-sizes",
@@ -18532,14 +18538,19 @@
         {
           "path": "src/act/features/cover_image/panel.py",
           "symbols": [
-            "build_catalog",
-            "_image_filetypes",
             "CoverResizerUI._choose_files",
             "CoverResizerUI._choose_folder",
             "CoverResizerUI._confirm_broad_root",
             "CoverResizerUI._confirm_large_result",
             "CoverResizerUI.imported_files",
             "CoverResizerUI._arrange_import_controls"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/plan.py",
+          "symbols": [
+            "build_catalog",
+            "image_filetypes"
           ]
         }
       ],
@@ -18614,9 +18625,25 @@
           "path": "src/act/features/cover_image/panel.py",
           "symbols": [
             "CoverResizerUI.imported_files",
-            "plan_destinations",
-            "CoverBrowser.click",
             "CoverResizerUI.resize_worker"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/plan.py",
+          "symbols": [
+            "plan_destinations"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "run_batch"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/browser.py",
+          "symbols": [
+            "CoverBrowser.click"
           ]
         }
       ],
@@ -18665,12 +18692,17 @@
       },
       "source": [
         {
-          "path": "src/act/features/cover_image/panel.py",
+          "path": "src/act/features/cover_image/plan.py",
           "symbols": [
             "build_catalog",
-            "_image_filetypes",
-            "resize_for_audiobook",
+            "image_filetypes",
             "written_suffix"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "resize_for_audiobook"
           ]
         },
         {
@@ -18732,7 +18764,15 @@
       },
       "source": [
         {
-          "path": "src/act/features/cover_image/panel.py",
+          "path": "src/act/features/cover_image/browser_model.py",
+          "symbols": [
+            "ImageFacts",
+            "path_facts",
+            "format_file_size"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/browser.py",
           "symbols": [
             "CoverBrowser",
             "CoverBrowser.__init__",
@@ -18741,10 +18781,7 @@
             "CoverBrowser._raise_view",
             "CoverBrowser.refresh",
             "CoverBrowser._render_rows",
-            "CoverBrowser._sync_if_stale",
-            "ImageFacts",
-            "path_facts",
-            "format_file_size"
+            "CoverBrowser._sync_if_stale"
           ]
         }
       ],
@@ -18759,7 +18796,8 @@
         "tests/features/cover_image/test_cover_browser.py",
         "tests/features/cover_image/test_cover_layout.py",
         "tests/features/cover_image/test_cover_jobs.py",
-        "tests/app/test_macos_p1b_visual_remediation.py"
+        "tests/app/test_macos_p1b_visual_remediation.py",
+        "tests/features/cover_image/test_cover_package.py"
       ],
       "journeys": [
         "cover.letterbox-numbered-run"
@@ -18808,16 +18846,26 @@
         {
           "path": "src/act/features/cover_image/panel.py",
           "symbols": [
+            "CoverResizerUI._on_browser_selection"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/browser_model.py",
+          "symbols": [
             "resolve_selection",
-            "resolve_key",
+            "resolve_key"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/browser.py",
+          "symbols": [
             "CoverBrowser._bind_surface",
             "CoverBrowser._click_handler",
             "CoverBrowser._key_handler",
             "CoverBrowser.click",
             "CoverBrowser.key",
             "CoverBrowser._commit_selection",
-            "CoverBrowser.set_locked",
-            "CoverResizerUI._on_browser_selection"
+            "CoverBrowser.set_locked"
           ]
         }
       ],
@@ -18870,14 +18918,20 @@
       },
       "source": [
         {
-          "path": "src/act/features/cover_image/panel.py",
+          "path": "src/act/features/cover_image/browser_model.py",
           "symbols": [
             "read_image_facts",
             "encode_thumbnail",
+            "placeholder_png",
             "decode_previews",
             "run_previews_in_thread",
             "visible_span",
-            "ThumbnailCache",
+            "ThumbnailCache"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/browser.py",
+          "symbols": [
             "CoverBrowser._tile_canvas",
             "CoverBrowser._wheel_handler",
             "CoverBrowser._scroll_reporter",
@@ -18897,7 +18951,8 @@
       ],
       "selection": [
         "tests/features/cover_image/test_cover_browser.py",
-        "tests/features/cover_image/test_cover_browser_scroll.py"
+        "tests/features/cover_image/test_cover_browser_scroll.py",
+        "tests/features/cover_image/test_cover_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -18945,12 +19000,22 @@
           "path": "src/act/features/cover_image/panel.py",
           "symbols": [
             "CoverResizerUI.__init__",
-            "CoverResizerUI.start_resize",
+            "CoverResizerUI.start_resize"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/plan.py",
+          "symbols": [
             "freeze_cover_options",
-            "resize_for_audiobook",
             "target_size_problem",
             "MIN_SIZE",
             "MAX_SIZE"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "resize_for_audiobook"
           ]
         }
       ],
@@ -19070,9 +19135,19 @@
         {
           "path": "src/act/features/cover_image/panel.py",
           "symbols": [
-            "resize_for_audiobook",
-            "CoverResizerUI.start_resize",
+            "CoverResizerUI.start_resize"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/plan.py",
+          "symbols": [
             "freeze_cover_options"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "resize_for_audiobook"
           ]
         }
       ],
@@ -19124,9 +19199,19 @@
         {
           "path": "src/act/features/cover_image/panel.py",
           "symbols": [
-            "resize_for_audiobook",
-            "CoverResizerUI.start_resize",
+            "CoverResizerUI.start_resize"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/plan.py",
+          "symbols": [
             "freeze_cover_options"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "resize_for_audiobook"
           ]
         }
       ],
@@ -19180,11 +19265,16 @@
       },
       "source": [
         {
-          "path": "src/act/features/cover_image/panel.py",
+          "path": "src/act/features/cover_image/plan.py",
           "symbols": [
-            "resize_for_audiobook",
             "written_suffix",
             "written_name"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "resize_for_audiobook"
           ]
         }
       ],
@@ -19235,9 +19325,14 @@
       },
       "source": [
         {
-          "path": "src/act/features/cover_image/panel.py",
+          "path": "src/act/features/cover_image/processing.py",
           "symbols": [
-            "resize_for_audiobook",
+            "resize_for_audiobook"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/browser_model.py",
+          "symbols": [
             "read_image_facts",
             "encode_thumbnail"
           ]
@@ -19289,11 +19384,22 @@
           "path": "src/act/features/cover_image/panel.py",
           "symbols": [
             "CoverResizerUI.start_resize",
-            "plan_destinations",
-            "_identity_buckets",
-            "_pair",
             "CoverResizerUI.destinations",
             "CoverResizerUI.resize_worker"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/plan.py",
+          "symbols": [
+            "plan_destinations",
+            "_identity_buckets",
+            "_pair"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "run_batch"
           ]
         },
         {
@@ -19326,7 +19432,8 @@
         "tests/core/test_tool_output_integration.py",
         "tests/core/test_output_location_refresh.py",
         "tests/features/cover_image/test_cover_panel_branches.py",
-        "tests/features/cover_image/test_cover_cancel_publication.py"
+        "tests/features/cover_image/test_cover_cancel_publication.py",
+        "tests/features/cover_image/test_cover_package.py"
       ],
       "journeys": [
         "cover.letterbox-numbered-run"
@@ -19465,6 +19572,12 @@
           ]
         },
         {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "run_batch"
+          ]
+        },
+        {
           "path": "src/act/core/output_paths.py",
           "symbols": [
             "SourceSidePlanner",
@@ -19540,11 +19653,22 @@
         {
           "path": "src/act/features/cover_image/panel.py",
           "symbols": [
-            "REPLACEABLE_SUFFIXES",
-            "CoverResizerUI._validated_replacement_sources",
             "CoverResizerUI._gate_replacement",
             "CoverResizerUI._launch",
             "CoverResizerUI.resize_worker"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/plan.py",
+          "symbols": [
+            "REPLACEABLE_SUFFIXES",
+            "validated_replacement_sources"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "run_batch"
           ]
         },
         {
@@ -19714,8 +19838,24 @@
         {
           "path": "src/act/features/cover_image/panel.py",
           "symbols": [
-            "CoverResizerUI.resize_worker",
-            "plan_destinations",
+            "CoverResizerUI.resize_worker"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/plan.py",
+          "symbols": [
+            "plan_destinations"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "run_batch"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/browser_model.py",
+          "symbols": [
             "read_image_facts"
           ]
         },
@@ -19812,17 +19952,25 @@
             "CoverResizerUI.set_locked",
             "CoverResizerUI._finish_idle"
           ]
+        },
+        {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "run_batch"
+          ]
         }
       ],
       "contracts": [
         "With an empty list Resize Covers shows 'No files' ('Please import images first.') and starts nothing.",
         "The list, size, letterbox and mode are frozen when the run starts; later edits or imports cannot reach it.",
         "Only one run at a time: pressing Resize Covers again during a run does nothing.",
-        "During a run the list, import options and resize options are disabled; everything unlocks when it ends."
+        "During a run the list, import options and resize options are disabled; everything unlocks when it ends.",
+        "Planning, the resize batch and the browser's reading of images need no window: they run in an interpreter that loads no Tk, no window layer and neither of the tool's window modules (v0.9.0 P06-A)."
       ],
       "selection": [
         "tests/features/cover_image/test_cover_jobs.py",
-        "tests/features/cover_image/test_cover_importing.py"
+        "tests/features/cover_image/test_cover_importing.py",
+        "tests/features/cover_image/test_cover_package.py"
       ],
       "journeys": [
         "cover.letterbox-numbered-run"
@@ -19850,6 +19998,10 @@
             "test": "tests/features/cover_image/test_cover_jobs.py::test_everything_unlocks_when_the_run_ends"
           },
           {
+            "kind": "behavior",
+            "test": "tests/features/cover_image/test_cover_package.py::test_a_run_and_a_preview_happen_with_no_window_code_loaded"
+          },
+          {
             "kind": "native",
             "scenario": "cover.letterbox-numbered-run"
           }
@@ -19872,17 +20024,11 @@
           "path": "src/act/features/cover_image/panel.py",
           "symbols": [
             "PreparedRun",
-            "_Preparation",
-            "_Preparation.checkpoint",
-            "_Preparation.offer",
-            "_Preparation.adopt",
-            "_Preparation.withdraw",
-            "_Preparation.wait_until_painted",
-            "_PreparationMessage",
+            "PreparationInputs",
             "prepare_run",
+            "_output_refusal",
             "_AttemptNotStarted",
             "_daemon_thread",
-            "plan_destinations",
             "CoverResizerUI.start_resize",
             "CoverResizerUI._start_preparation",
             "CoverResizerUI._show_preparing",
@@ -19903,6 +20049,32 @@
             "CoverResizerUI.close",
             "CoverResizerUI.retry_failed",
             "CoverResizerUI.resize_worker"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/plan.py",
+          "symbols": [
+            "plan_destinations"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "run_batch"
+          ]
+        },
+        {
+          "path": "src/act/core/preparation.py",
+          "symbols": [
+            "Refusal",
+            "Preparation",
+            "Preparation.checkpoint",
+            "Preparation.offer",
+            "Preparation.adopt",
+            "Preparation.withdraw",
+            "Preparation.wait_until_painted",
+            "PreparationMessage",
+            "prepare"
           ]
         },
         {
@@ -20040,7 +20212,18 @@
           "path": "src/act/features/cover_image/panel.py",
           "symbols": [
             "CoverResizerUI.start_resize",
-            "CoverResizerUI.resize_worker",
+            "CoverResizerUI.resize_worker"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "run_batch"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/browser_model.py",
+          "symbols": [
             "read_image_facts",
             "encode_thumbnail"
           ]
@@ -20103,6 +20286,12 @@
             "CoverResizerUI.resume",
             "CoverResizerUI.resize_worker"
           ]
+        },
+        {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "run_batch"
+          ]
         }
       ],
       "contracts": [
@@ -20148,6 +20337,12 @@
           "symbols": [
             "CoverResizerUI.cancel",
             "CoverResizerUI.resize_worker"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/processing.py",
+          "symbols": [
+            "run_batch"
           ]
         }
       ],
@@ -20399,8 +20594,13 @@
           "symbols": [
             "CoverResizerUI.close",
             "CoverResizerUI.destroy",
-            "CoverBrowser.close",
             "main"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/browser.py",
+          "symbols": [
+            "CoverBrowser.close"
           ]
         }
       ],
@@ -20558,8 +20758,13 @@
           "path": "src/act/features/cover_image/panel.py",
           "symbols": [
             "CoverResizerUI._on_appearance_changed",
-            "CoverBrowser.apply_appearance",
             "build_replacement_dialog"
+          ]
+        },
+        {
+          "path": "src/act/features/cover_image/browser.py",
+          "symbols": [
+            "CoverBrowser.apply_appearance"
           ]
         }
       ],
@@ -20608,10 +20813,15 @@
         {
           "path": "src/act/features/cover_image/panel.py",
           "symbols": [
-            "_remembered_dir",
             "CoverResizerUI._choose_files",
             "CoverResizerUI._choose_folder",
             "CoverResizerUI._settle_import_dir"
+          ]
+        },
+        {
+          "path": "src/act/core/settings.py",
+          "symbols": [
+            "remembered_dir"
           ]
         }
       ],
@@ -23021,7 +23231,7 @@
           ]
         },
         {
-          "path": "src/act/features/cover_image/panel.py",
+          "path": "src/act/features/cover_image/browser.py",
           "symbols": [
             "CoverBrowser._paint_selection"
           ]
@@ -31197,11 +31407,11 @@
   ],
   "surfaces": {
     "static": {
-      "binding:src/act/features/cover_image/panel.py::CoverBrowser._bind_surface::bind:sequence": "ACT.COVER.BROWSER.SELECTION",
-      "binding:src/act/features/cover_image/panel.py::CoverBrowser._bind_surface::bind:sequence#2": "ACT.COVER.BROWSER.SELECTION",
-      "binding:src/act/features/cover_image/panel.py::CoverBrowser._tile_canvas::bind:<MouseWheel>": "ACT.COVER.BROWSER.PREVIEWS",
-      "binding:src/act/features/cover_image/panel.py::CoverBrowser._tile_canvas::bind:button": "ACT.COVER.BROWSER.PREVIEWS",
-      "binding:src/act/features/cover_image/panel.py::CoverBrowser._tile_canvas::bind:ui_widgets.TOUCHPAD_SCROLL": "ACT.COVER.BROWSER.PREVIEWS",
+      "binding:src/act/features/cover_image/browser.py::CoverBrowser._bind_surface::bind:sequence": "ACT.COVER.BROWSER.SELECTION",
+      "binding:src/act/features/cover_image/browser.py::CoverBrowser._bind_surface::bind:sequence#2": "ACT.COVER.BROWSER.SELECTION",
+      "binding:src/act/features/cover_image/browser.py::CoverBrowser._tile_canvas::bind:<MouseWheel>": "ACT.COVER.BROWSER.PREVIEWS",
+      "binding:src/act/features/cover_image/browser.py::CoverBrowser._tile_canvas::bind:button": "ACT.COVER.BROWSER.PREVIEWS",
+      "binding:src/act/features/cover_image/browser.py::CoverBrowser._tile_canvas::bind:ui_widgets.TOUCHPAD_SCROLL": "ACT.COVER.BROWSER.PREVIEWS",
       "binding:src/act/features/cover_image/panel.py::CoverResizerUI.__init__::bind:<Configure>": "ACT.COVER.LAYOUT",
       "binding:src/act/features/cover_image/panel.py::build_replacement_dialog::bind:<Escape>": "ACT.COVER.REPLACE.CONFIRM",
       "binding:src/act/features/cover_image/panel.py::build_replacement_dialog::bind:<KP_Enter>": "ACT.COVER.REPLACE.CONFIRM",
@@ -31368,8 +31578,8 @@
       "tool:m4b_metadata": "ACT.LAUNCHER.OPEN-TOOLS",
       "tool:mp3_tool": "ACT.LAUNCHER.OPEN-TOOLS",
       "tool:tts": "ACT.LAUNCHER.OPEN-TOOLS",
-      "widget:src/act/features/cover_image/panel.py::CoverBrowser.__init__::Radiobutton:text=label": "ACT.COVER.BROWSER",
-      "widget:src/act/features/cover_image/panel.py::CoverBrowser._treeview::Treeview:@tree": "ACT.COVER.BROWSER",
+      "widget:src/act/features/cover_image/browser.py::CoverBrowser.__init__::Radiobutton:text=label": "ACT.COVER.BROWSER",
+      "widget:src/act/features/cover_image/browser.py::CoverBrowser._treeview::Treeview:@tree": "ACT.COVER.BROWSER",
       "widget:src/act/features/cover_image/panel.py::CoverResizerUI.__init__::Button:Clear Log": "ACT.COVER.RUN-REPORT",
       "widget:src/act/features/cover_image/panel.py::CoverResizerUI.__init__::Button:Resize Covers": "ACT.COVER.RUN",
       "widget:src/act/features/cover_image/panel.py::CoverResizerUI.__init__::Checkbutton:Keep full image (letterbox into square, no crop~": "ACT.COVER.LETTERBOX",

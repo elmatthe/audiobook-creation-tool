@@ -44,7 +44,7 @@ from test_cover_browser import (  # noqa: F401 - fixtures are used by name
 )
 import tk_gate  # noqa: E402,F401
 
-from act.features.cover_image import panel as cr  # noqa: E402
+from act.features.cover_image import browser as cover_browser, panel as cr  # noqa: E402
 
 #: The launcher's default size, its Windows minimum, and a large window.
 MINIMUM = "{}x{}".format(*ui_theme.MIN_SIZE)
@@ -298,7 +298,7 @@ def test_the_arrangement_keeps_activity_right_and_the_browser_usable(make_panel)
                 "wide", "split", "columns", "stacked")
 
 
-@pytest.mark.parametrize("view", cr.VIEW_IDS)
+@pytest.mark.parametrize("view", cover_browser.VIEW_IDS)
 def test_every_browser_view_is_selectable_and_shows_the_list(make_panel, tmp_path, view):
     from test_cover_browser import loaded
 

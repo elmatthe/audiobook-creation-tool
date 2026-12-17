@@ -32,7 +32,7 @@ pytest.importorskip("tkinter")
 from act.core import jobs as jc  # noqa: E402
 from act.core import output_paths as op  # noqa: E402
 
-from act.features.cover_image import panel as cr  # noqa: E402
+from act.features.cover_image import panel as cr, plan as cover_plan, processing as cover_processing  # noqa: E402
 
 # The shared fixtures and helpers of the Cover job tests: the panel factory, the inline runner, the replacement arming.
 from test_cover_jobs import (  # noqa: E402,F401  (fixtures are used by name)
@@ -76,11 +76,11 @@ def run_with_hook(panel, *, before_resize=None, after_resize=None):
             after_resize(len(seen), Path(in_path), Path(written))
         return written
 
-    cr.resize_for_audiobook = hooked
+    cover_processing.resize_for_audiobook = hooked
     try:
         start(panel, size=SIZE)
     finally:
-        cr.resize_for_audiobook = REAL_RESIZE
+        cover_processing.resize_for_audiobook = REAL_RESIZE
     return seen
 
 
@@ -363,7 +363,7 @@ def test_numbered_copies_are_named_beside_the_source_and_never_overwrite_it(make
     import_files(panel, src)
     panel.var_source_side.set(True)
     panel._on_source_side_change()
-    panel.var_source_action.set(cr.ACTION_NUMBERED)
+    panel.var_source_action.set(cover_plan.ACTION_NUMBERED)
 
     run_with_hook(panel)
 
@@ -383,7 +383,7 @@ def test_cancel_before_a_numbered_copy_is_published_leaves_only_the_source(make_
     import_files(panel, src)
     panel.var_source_side.set(True)
     panel._on_source_side_change()
-    panel.var_source_action.set(cr.ACTION_NUMBERED)
+    panel.var_source_action.set(cover_plan.ACTION_NUMBERED)
 
     run_with_hook(panel, after_resize=lambda n, *_: panel.cancel() if n == 1 else None)
 
@@ -399,7 +399,7 @@ def test_a_numbered_name_taken_meanwhile_is_not_overwritten(make_panel, tmp_path
     import_files(panel, src)
     panel.var_source_side.set(True)
     panel._on_source_side_change()
-    panel.var_source_action.set(cr.ACTION_NUMBERED)
+    panel.var_source_action.set(cover_plan.ACTION_NUMBERED)
     planned: list[Path] = []
     real_plan = op.SourceSidePlanner.plan_beside
 
@@ -429,7 +429,7 @@ def test_a_pause_pressed_mid_image_still_publishes_that_image_then_waits(make_pa
     runner = ThreadRunner()
     panel, files, hashes, _asked = replace_panel(make_panel, tmp_path, job_runner=runner)
     gate = Gate()
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
 
     start(panel, size=SIZE)
     gate.wait_for_entry(1)
@@ -456,7 +456,7 @@ def test_cancel_while_paused_wakes_the_worker_and_publishes_nothing_more(make_pa
     runner = ThreadRunner()
     panel, files, hashes, _asked = replace_panel(make_panel, tmp_path, job_runner=runner)
     gate = Gate()
-    monkeypatch.setattr(cr, "resize_for_audiobook", gate)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", gate)
 
     start(panel, size=SIZE)
     gate.wait_for_entry(1)
@@ -532,7 +532,7 @@ def failing_resize_after_cancel(panel, number=1):
     return resize, seen
 
 
-@pytest.mark.parametrize("mode", [cr.ACTION_REPLACE, cr.ACTION_NUMBERED, cr.MODE_STANDARD])
+@pytest.mark.parametrize("mode", [cover_plan.ACTION_REPLACE, cover_plan.ACTION_NUMBERED, cover_plan.MODE_STANDARD])
 def test_a_cancel_latched_when_the_last_image_fails_settles_cancelled_not_completed(make_panel, output_base, tmp_path, mode):
     """The review's blocker: Cancel latches during the decode, the decode raises, and the run used to fall out of the loop
     uncancelled and settle COMPLETED_WITH_FAILURES with 'All done.'."""
@@ -540,18 +540,18 @@ def test_a_cancel_latched_when_the_last_image_fails_settles_cancelled_not_comple
     before = sha(src)
     panel = make_panel()
     import_files(panel, src)
-    if mode != cr.MODE_STANDARD:
+    if mode != cover_plan.MODE_STANDARD:
         panel.var_source_side.set(True)
         panel._on_source_side_change()
         panel.var_source_action.set(mode)
-        if mode == cr.ACTION_REPLACE:
+        if mode == cover_plan.ACTION_REPLACE:
             panel.confirm_replacement = lambda count: True
     resize, seen = failing_resize_after_cancel(panel)
-    cr.resize_for_audiobook = resize
+    cover_processing.resize_for_audiobook = resize
     try:
         start(panel, size=SIZE)
     finally:
-        cr.resize_for_audiobook = REAL_RESIZE
+        cover_processing.resize_for_audiobook = REAL_RESIZE
     drain(panel)
 
     assert seen == ["a.jpg"]
@@ -559,7 +559,7 @@ def test_a_cancel_latched_when_the_last_image_fails_settles_cancelled_not_comple
     assert panel.run_result.cancelled is True
     assert sha(src) == before
     assert strays(tmp_path) == [] and strays(output_base) == []
-    assert written_under(output_base) == [] if mode == cr.MODE_STANDARD else True
+    assert written_under(output_base) == [] if mode == cover_plan.MODE_STANDARD else True
     assert "All done" not in details_text(panel)
 
 
@@ -569,17 +569,17 @@ def test_a_failure_without_a_cancel_still_settles_completed_with_failures(make_p
     import_files(panel, src)
     panel.var_source_side.set(True)
     panel._on_source_side_change()
-    panel.var_source_action.set(cr.ACTION_REPLACE)
+    panel.var_source_action.set(cover_plan.ACTION_REPLACE)
     panel.confirm_replacement = lambda count: True
 
     def boom(*_a, **_k):
         raise OSError("image file is truncated")
 
-    cr.resize_for_audiobook = boom
+    cover_processing.resize_for_audiobook = boom
     try:
         start(panel, size=SIZE)
     finally:
-        cr.resize_for_audiobook = REAL_RESIZE
+        cover_processing.resize_for_audiobook = REAL_RESIZE
     assert state_of(panel) is jc.JobState.COMPLETED_WITH_FAILURES
     assert panel.run_result.cancelled is False and panel.run_result.failed_count == 1
 
@@ -587,11 +587,11 @@ def test_a_failure_without_a_cancel_still_settles_completed_with_failures(make_p
 def test_a_cancel_latched_during_a_failure_with_more_images_ahead_stops_the_run(make_panel, tmp_path):
     panel, files, hashes, _asked = replace_panel(make_panel, tmp_path, count=3)
     resize, seen = failing_resize_after_cancel(panel, number=2)
-    cr.resize_for_audiobook = resize
+    cover_processing.resize_for_audiobook = resize
     try:
         start(panel, size=SIZE)
     finally:
-        cr.resize_for_audiobook = REAL_RESIZE
+        cover_processing.resize_for_audiobook = REAL_RESIZE
     assert seen == ["a.jpg", "b.jpg"], "the third image never starts"
     assert state_of(panel) is jc.JobState.CANCELLED
     with Image.open(files[0]) as img:
@@ -599,7 +599,7 @@ def test_a_cancel_latched_during_a_failure_with_more_images_ahead_stops_the_run(
     assert [sha(f) for f in files[1:]] == hashes[1:]
 
 
-@pytest.mark.parametrize("mode", [cr.MODE_STANDARD, cr.ACTION_NUMBERED, cr.ACTION_REPLACE])
+@pytest.mark.parametrize("mode", [cover_plan.MODE_STANDARD, cover_plan.ACTION_NUMBERED, cover_plan.ACTION_REPLACE])
 def test_a_valid_240_character_file_name_is_still_processed_in_every_mode(make_panel, output_base, tmp_path, mode):
     """Review finding 2: the staging file's name used to carry the source's stem plus 20 bytes, so a name that fits the
     filesystem's 255-byte limit failed before the resize. The staging name is now short and fixed."""
@@ -607,21 +607,21 @@ def test_a_valid_240_character_file_name_is_still_processed_in_every_mode(make_p
     src = make_image(tmp_path / "art" / name)
     panel = make_panel()
     import_files(panel, src)
-    if mode != cr.MODE_STANDARD:
+    if mode != cover_plan.MODE_STANDARD:
         panel.var_source_side.set(True)
         panel._on_source_side_change()
         panel.var_source_action.set(mode)
-        if mode == cr.ACTION_REPLACE:
+        if mode == cover_plan.ACTION_REPLACE:
             panel.confirm_replacement = lambda count: True
     start(panel, size=SIZE)
     drain(panel)
 
     assert state_of(panel) is jc.JobState.SUCCEEDED, details_text(panel)
     assert strays(tmp_path) == [] and strays(output_base) == []
-    if mode == cr.ACTION_REPLACE:
+    if mode == cover_plan.ACTION_REPLACE:
         with Image.open(src) as img:
             assert img.size == (SIZE, SIZE)
-    elif mode == cr.MODE_STANDARD:
+    elif mode == cover_plan.MODE_STANDARD:
         assert written_under(run_dir_of(output_base)) == [name]
 
 

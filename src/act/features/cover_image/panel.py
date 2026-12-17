@@ -47,6 +47,14 @@ output is planned before the worker starts, through ``planning_groups`` and the
 three Plan 2 planners, so every occurrence has one collision-free destination
 that a later retry re-uses rather than re-invents. The two source-side modes and
 their four-gate destructive contract are unchanged.
+
+v0.9.0 P06-A made this module the panel alone: the window, its layout, what a
+press does and the panel's lifecycle. What the tool decides and does without a
+window lives beside it, one direction, none of it importing this module or Tk:
+``plan`` (what a run is and where it writes), ``processing`` (one resize, one
+batch) and ``browser_model`` (what the source browser shows and decides);
+``browser`` draws that model's three views. The standard run is prepared
+through the shared ``act.core.preparation`` hand-off the M4B tools use.
 """
 
 # --- ACT script-entry prologue (v0.9.0 P04-A): keep identical in every process entry ---
@@ -75,167 +83,44 @@ if Path(act.__file__).resolve() != _SRC / "act" / "__init__.py":
     raise SystemExit(f"ACT cannot start: act was imported from {act.__file__}, not from {_SRC / 'act'}.")
 # --- end of the ACT script-entry prologue ---
 
-import contextlib
 import gc
-import io
-import math
 import queue
 import threading
 import time
-from collections import OrderedDict
 from dataclasses import dataclass
 
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter import font as tkfont
 
-# Make the scripts/ root importable so `shared.*` resolves whether this tool is
-# run standalone or imported by the launcher.
 from act.ui import appearance, destination_hints, import_ui, job_ui, main_thread, widgets as ui_widgets
 from act.core import config as shared_config
-from act.media import image_capabilities
 from act.core import job_reporting, jobs as job_control
 from act.core import output_paths
-from act.core import paths
+from act.core import preparation as prep
 from act.core import settings
 from act.runtime.process import subprocess_utils as sp
-from act.core.cancellation import ConversionCancelled
 from act.core.importing.import_coordination import ImportCoordinator
-from act.core.importing.importing import (
-    ImportedFileManager,
-    SupportedType,
-    SupportedTypeCatalog,
-    planning_groups,
-)
+from act.core.importing.importing import ImportedFileManager
 from act.core.job_reporting import ProgressMode, ProgressView, TimingSample
 from act.core.jobs import FailureLog, FailureRecord, JobAction, JobState, RunResult, capture_run
-from act.core.output_paths import plan_flat, plan_mirrored, plan_multi_root
-
-from PIL import Image, ImageOps  # needs: pip install pillow
-
-# HEIC/HEIF is optional and is now *probed*, not assumed (Decision 54A). The
-# shared seam imports pillow-heif once, registers its Pillow plugin once, and
-# reports decode and encode capability separately (Decision 3A). It never
-# raises, so a machine without the codec still builds this panel and still
-# handles JPG/JPEG/PNG exactly as before. Called here rather than lazily so the
-# registration still happens at import, as it did when this was a bare
-# try/except.
-image_capabilities.heif_capability()
+from act.features.cover_image import browser as cover_browser
+from act.features.cover_image import plan as cover_plan
+from act.features.cover_image import processing as cover_processing
 
 APP_TITLE = "Audiobook Cover Resizer v1.1"
-TARGET_SIZE = 1024  # default square size for covers
-#: The square sizes Cover Image makes: the size box's own range. A typed size outside it, or anything that is not a whole
-#: number, is refused at Start before anything is reserved or allocated (v0.7.2, ACT72-025): a typed 0 used to become
-#: 1024 and 100000 reached Pillow as a 100000 x 100000 canvas.
-MIN_SIZE = 256
-MAX_SIZE = 4096
 
-
-def target_size_problem(text: str) -> tuple[int | None, str]:
-    """The square size *text* asks for, or ``(None, why it cannot be used)``. Accepts only a whole number of pixels from
-    :data:`MIN_SIZE` to :data:`MAX_SIZE`, as typed: no fractions, signs, exponents, ``nan`` or ``inf``."""
-    raw = str(text).strip()
-    if not raw.isdigit() or not raw.isascii():
-        return None, f"Target size must be a whole number of pixels from {MIN_SIZE} to {MAX_SIZE}; {raw or 'nothing'!r} is not."
-    size = int(raw)
-    if not MIN_SIZE <= size <= MAX_SIZE:
-        return None, f"Target size must be from {MIN_SIZE} to {MAX_SIZE} pixels; {size} is outside that range."
-    return size, ""
-
-# settings.json keys (Phase 5)
-SOURCE_SIDE_LABEL = "Save beside source images"
-MODE_STANDARD = "standard"
-ACTION_NUMBERED = "numbered"
-ACTION_REPLACE = "replace"
-
-#: Extensions the writer can round-trip in place. Anything else is written as
-#: .jpg, so it cannot be replaced under its own name and is refused before the
-#: confirmation dialog rather than surprising the user mid-run.
-REPLACEABLE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".heic", ".heif"})
-
+#: This tool's key in the shared output tables: its run folders are reserved, settled and shown under it.
 TOOL_KEY = "cover"
-SLUG = paths.TOOL_SLUGS[TOOL_KEY]
 
+SOURCE_SIDE_LABEL = "Save beside source images"
+
+#: The settings.json key of the folder the import dialogs open in (Phase 5).
 KEY_INPUT_DIR = "cover_resizer.input_dir"
 
-
-# ---------- helpers ----------
-
-
-def _remembered_dir(key: str) -> Path:
-    """The saved folder for ``key`` while it is reachable, else the home dir (never erased)."""
-    return settings.remembered_dir(key)
-
-
-def build_catalog() -> SupportedTypeCatalog:
-    """The image types this machine can actually import.
-
-    JPG/JPEG and PNG are always offered — Pillow provides them unconditionally
-    and no probe can take them away. HEIC/HEIF is offered only when the
-    centralized capability seam says this machine can *decode* it.
-
-    **Decode is the right question here, and only decode.** A build that reads
-    HEIC but cannot write it may still import one; the output side refuses
-    separately at write time rather than silently substituting a JPEG
-    (Decision 3A). Collapsing the two would either hide importable files or
-    promise an output this machine cannot produce.
-
-    Decision 16A supplies the rest: one control per type, every offered type
-    selected by default — which is what ``ImportOptions.for_catalog`` does with
-    ``default_selection()``.
-    """
-    offered = set(image_capabilities.decodable_suffixes())
-    types = [
-        SupportedType("jpg", "JPEG image", (".jpg", ".jpeg")),
-        SupportedType("png", "PNG image", (".png",)),
-    ]
-    heif = tuple(s for s in image_capabilities.HEIF_SUFFIXES if s in offered)
-    if heif:
-        types.append(SupportedType("heic", "HEIC / HEIF image", heif))
-    return SupportedTypeCatalog(tuple(types))
-
-
-def _image_filetypes() -> list[tuple[str, str]]:
-    """The import dialog's filter, following the probe rather than a fixed list.
-
-    Offering ``*.heic`` on a machine that cannot decode HEIC is exactly the
-    untruthfulness the centralized probe removes: the user picks a file the
-    tool then fails to open. JPG/JPEG/PNG are always present.
-    """
-    patterns = " ".join(f"*{s}" for s in image_capabilities.decodable_suffixes())
-    return [("Images", patterns), ("All files", "*.*")]
-
-
-def written_suffix(suffix: str) -> str:
-    """The extension :func:`resize_for_audiobook` will actually write.
-
-    It falls back to ``.jpg`` for anything it cannot encode, so a caller that
-    plans a destination has to plan the *written* name, not the source's.
-    """
-    lowered = (suffix or "").lower()
-    return lowered if lowered in REPLACEABLE_SUFFIXES else ".jpg"
-
-
-def next_version_path(p: Path) -> Path:
-    """Return first available Name-1.ext, Name-2.ext, ... in same folder.
-
-    .. deprecated:: v0.6.0 Drop 2 Phase 5
-
-       Superseded by ``output_paths.SourceSidePlanner``, which tracks planned
-       names as well as existing ones and keeps separate sequences per source
-       directory. Retained only because the standalone entry point and older
-       tests still import it; no production path calls it.
-    """
-    stem = p.stem
-    suffix = p.suffix
-    parent = p.parent
-    n = 1
-    while True:
-        candidate = parent / f"{stem}-{n}{suffix}"
-        if not candidate.exists():
-            return candidate
-        n += 1
-
+#: The run id the controls carry before anything has been started. Every real run
+#: uses its own frozen snapshot id instead.
+IDLE_RUN_ID = "cover-idle"
 
 #: Title of the per-run replacement confirmation.
 REPLACEMENT_TITLE = "Confirm replacement of original images"
@@ -366,1485 +251,6 @@ def _ask_replacement(parent, title: str, message: str, confirm_label: str,
     return bool(win.result["ok"])
 
 
-# ---------- Cancel ordered against publication (v0.8.0 macOS Revision 1) ----------
-
-
-def _stop_if_cancelled(cancel_event, controller) -> None:
-    """Stop this image now if a Cancel was pressed. Raises :class:`ConversionCancelled`.
-
-    The panel's cancel event is set before the controller is told, so a Cancel that has
-    been pressed but not yet latched is latched here, by the worker, and acknowledged
-    (``checkpoint`` records it). Only a Cancel does this: a Pause is honoured between
-    images, never inside one. Saves work only; the authority is
-    :func:`_authorized_publication`.
-    """
-    if not cancel_event.is_set():
-        return
-    if controller is not None:
-        controller.request_cancel()
-        controller.checkpoint()          # raises ConversionCancelled, and records the acknowledgement
-    raise ConversionCancelled("Cancelled.")
-
-
-def _acknowledge_pending_cancel(cancel_event, controller) -> bool:
-    """True when a Cancel has been pressed or latched, after acknowledging it; False when there is none.
-
-    For a run that failed on an image with a Cancel already in: the failure path used to fall out of the loop
-    uncancelled, so a last image that failed while Cancel was latched settled ``COMPLETED_WITH_FAILURES`` and said
-    "All done". The Cancel is acknowledged here (``checkpoint`` records it), never skipped, so the run can settle
-    ``CANCELLED``. Does not wait and does not take the controller's lock over any work.
-    """
-    if controller is None:
-        return cancel_event.is_set()
-    if cancel_event.is_set():
-        controller.request_cancel()
-    if not controller.snapshot().cancel_requested:
-        return False
-    try:
-        controller.checkpoint()
-    except ConversionCancelled:
-        pass
-    return True
-
-
-@contextlib.contextmanager
-def _authorized_publication(cancel_event, controller):
-    """One attempt to make an image final, ordered against Cancel.
-
-    With a controller, ``authorize_commit`` decides under the lock the Cancel latch is
-    taken under: Cancel or this publication, exactly one. A grant is recorded, the body
-    runs with no lock held, and ``commit_finished`` gives it back however the body
-    ends. A refusal acknowledges the Cancel and raises :class:`ConversionCancelled`
-    without running the body. Without a controller (a plain, unreported batch) there is
-    no latch to be ordered against, so this is a last look at the panel's event.
-    """
-    if controller is None:
-        if cancel_event.is_set():
-            raise ConversionCancelled("Cancelled.")
-        yield
-        return
-    if cancel_event.is_set():
-        controller.request_cancel()      # pressed, not yet latched: latch it before asking
-    if not controller.authorize_commit():
-        controller.checkpoint()          # acknowledges the Cancel (raises ConversionCancelled)
-        raise ConversionCancelled("Cancelled.")
-    try:
-        yield
-    finally:
-        controller.commit_finished()
-
-
-# ---------- image logic ----------
-
-
-def resize_for_audiobook(in_path: Path, out_path: Path, size: int, letterbox: bool):
-    """
-    Always keep full image visible when letterbox=True:
-      - Scale so the LONG side == size
-      - Paste on a square canvas with bars if needed.
-    """
-    # Upright first (v0.6.6 Phase 10): a phone photo is stored sideways with an
-    # EXIF Orientation tag that every viewer honours, and the save below drops
-    # the tag, so the raw pixels came out turned from the photo the user chose.
-    # HEIC is already upright here (pillow-heif rotates on decode, tag reset).
-    with Image.open(in_path) as opened:
-        img = ImageOps.exif_transpose(opened).convert("RGB")
-    w, h = img.size
-
-    if letterbox:
-        scale = size / max(w, h)
-        new_w, new_h = int(round(w * scale)), int(round(h * scale))
-        img = img.resize((new_w, new_h), Image.LANCZOS)
-
-        canvas = Image.new("RGB", (size, size), color=(0, 0, 0))
-        offset_x = (size - new_w) // 2
-        offset_y = (size - new_h) // 2
-        canvas.paste(img, (offset_x, offset_y))
-        img = canvas
-    else:
-        scale = size / min(w, h)
-        new_w, new_h = int(round(w * scale)), int(round(h * scale))
-        img = img.resize((new_w, new_h), Image.LANCZOS)
-        left = (new_w - size) // 2
-        upper = (new_h - size) // 2
-        right = left + size
-        lower = upper + size
-        img = img.crop((left, upper, right, lower))
-
-    ext = out_path.suffix.lower()
-    save_kwargs = {}
-
-    if ext in [".jpg", ".jpeg"]:
-        save_kwargs = {"format": "JPEG", "quality": 95}
-    elif ext == ".png":
-        save_kwargs = {"format": "PNG", "compress_level": 6}
-    elif ext in image_capabilities.HEIF_SUFFIXES:
-        # Decision 3A: HEIC/HEIF in, HEIC/HEIF out. If this machine cannot
-        # encode HEIF the item fails here with a truthful message; it is never
-        # quietly written as a .jpg. Under source-side replacement that
-        # substitution would silently change an original's format, so the
-        # refusal has to happen before anything is written.
-        image_capabilities.require_encoder(ext)
-        save_kwargs = {"format": "HEIF", "quality": 95}
-    else:
-        out_path = out_path.with_suffix(".jpg")
-        save_kwargs = {"format": "JPEG", "quality": 95}
-
-    img.save(out_path, **save_kwargs)
-    return out_path
-
-
-# ---------- the imported-image browser (Decision 17A) ----------
-#
-# Three ways to look at one list. Details is the default because Decision 17A
-# made thumbnails opt-in: decoding a large import is slow, so the view that
-# costs nothing is the one a user lands on.
-#
-# Everything below is *presentation*. The ImportedFileManager that Phase 2 made
-# the single source of truth stays the single source of truth: every view reads
-# its snapshot, every row and tile is keyed by occurrence id, and no view sorts,
-# filters or caches a rival copy of the list.
-
-
-VIEW_DETAILS = "details"
-VIEW_LIST = "list"
-VIEW_THUMBNAILS = "thumbnails"
-
-#: (view id, button label), in the order the switch offers them. Details first.
-BROWSER_VIEWS = (
-    (VIEW_DETAILS, "Details"),
-    (VIEW_LIST, "List"),
-    (VIEW_THUMBNAILS, "Medium Thumbnails"),
-)
-VIEW_IDS = tuple(view for view, _label in BROWSER_VIEWS)
-DEFAULT_VIEW = VIEW_DETAILS
-
-#: (column key, heading, width). The five fields Decision 17A names, in order.
-DETAILS_COLUMNS = (
-    ("filename", "Filename", 160),
-    ("dimensions", "Dimensions", 85),
-    ("format", "Format", 60),
-    ("size", "File size", 70),
-    ("folder", "Folder", 160),
-)
-
-#: "Medium", in pixels: the long side of a preview tile's image.
-THUMBNAIL_SIZE = 128
-#: Space around a tile's image, and room under it for the filename.
-THUMBNAIL_PADDING = 10
-THUMBNAIL_LABEL_HEIGHT = 18
-
-#: The cache's explicit, finite bound — the number of decoded previews held at
-#: once, not a byte budget, because eviction has to be deterministic and a byte
-#: budget would depend on the images a user happened to import. At 128px RGB
-#: that is a few megabytes, and it is deliberately larger than one screenful so
-#: scrolling back up does not re-decode.
-THUMBNAIL_CACHE_LIMIT = 96
-
-#: The hard cap on how many items one refresh may ask the decoder for. It is
-#: what makes "visible only" true rather than merely intended: an unmapped or
-#: freshly built widget honestly answers "all of it" for its own scroll extent,
-#: and without this cap a 5,000-image import would decode 5,000 previews.
-MAX_VISIBLE_ITEMS = 60
-
-#: How long :meth:`CoverBrowser.close` waits for one decoder batch to finish.
-#: Bounded rather than indefinite, and bounded rather than abandoned: a thread
-#: left running past teardown outlives the widgets it was decoding for.
-WORKER_JOIN_TIMEOUT = 5.0
-
-PENDING_TEXT = "…"
-UNAVAILABLE_TEXT = "Unavailable"
-
-FACTS_PENDING = "pending"
-FACTS_READY = "ready"
-FACTS_UNAVAILABLE = "unavailable"
-
-#: Selection modifiers. ``toggle`` is Ctrl on Windows and Linux and Command on
-#: macOS; ``extend`` is Shift.
-SELECT_REPLACE = "replace"
-SELECT_TOGGLE = "toggle"
-SELECT_EXTEND = "extend"
-
-#: Keyboard actions, and the sequences that raise them in every view.
-KEY_BINDINGS = (
-    ("<Up>", "up"),
-    ("<Down>", "down"),
-    ("<Left>", "up"),
-    ("<Right>", "down"),
-    ("<Shift-Up>", "extend_up"),
-    ("<Shift-Down>", "extend_down"),
-    ("<Shift-Left>", "extend_up"),
-    ("<Shift-Right>", "extend_down"),
-    ("<Home>", "home"),
-    ("<End>", "end"),
-    ("<Control-a>", "select_all"),
-    ("<Command-a>", "select_all"),
-)
-
-#: Click sequences, and the modifier each one means.
-CLICK_BINDINGS = (
-    ("<Button-1>", SELECT_REPLACE),
-    ("<Control-Button-1>", SELECT_TOGGLE),
-    ("<Command-Button-1>", SELECT_TOGGLE),
-    ("<Shift-Button-1>", SELECT_EXTEND),
-)
-
-
-def format_file_size(size: object) -> str:
-    """A human file size, or a truthful ``Unavailable`` for anything unusable."""
-    try:
-        value = int(size)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return UNAVAILABLE_TEXT
-    if value < 0:
-        return UNAVAILABLE_TEXT
-    if value < 1024:
-        return f"{value} B"
-    scaled = float(value)
-    for unit in ("KB", "MB", "GB", "TB"):
-        scaled /= 1024.0
-        if scaled < 1024.0 or unit == "TB":
-            return f"{scaled:.1f} {unit}"
-    return UNAVAILABLE_TEXT  # pragma: no cover - the loop always returns
-
-
-@dataclass(frozen=True)
-class ImageFacts:
-    """The five Details fields for one occurrence, and how much of it is real.
-
-    ``filename`` and ``folder`` come from the path and are therefore always
-    truthful, even for a file that cannot be opened. The other three are read
-    from disk, so they carry a state: pending until the decoder answers, then
-    either ready or unavailable. Nothing here ever guesses.
-    """
-
-    filename: str
-    folder: str
-    dimensions: str = PENDING_TEXT
-    image_format: str = PENDING_TEXT
-    size: str = PENDING_TEXT
-    state: str = FACTS_PENDING
-    detail: str = ""
-
-    @property
-    def columns(self) -> tuple[str, str, str, str, str]:
-        """The Details row, in :data:`DETAILS_COLUMNS` order."""
-        return (self.filename, self.dimensions, self.image_format,
-                self.size, self.folder)
-
-
-def path_facts(path: Path) -> ImageFacts:
-    """What a path alone knows: the name and the folder. The rest is pending."""
-    resolved = Path(path)
-    return ImageFacts(filename=resolved.name, folder=str(resolved.parent))
-
-
-#: The EXIF Orientation tag, and the values of it that turn a photo a quarter.
-_EXIF_ORIENTATION = 0x0112
-_QUARTER_TURNS = (5, 6, 7, 8)
-
-
-def read_image_facts(path: Path) -> ImageFacts:
-    """Read one image's Details fields. Never raises, and never writes.
-
-    Runs on the decoder thread, so it touches no Tk object. A file that has
-    been deleted, replaced by a directory, truncated or was never an image at
-    all comes back marked unavailable with the reason kept for the log — it is
-    never dropped from the list and never repaired.
-    """
-    resolved = Path(path)
-    filename, folder = resolved.name, str(resolved.parent)
-    try:
-        size_text = format_file_size(resolved.stat().st_size)
-    except OSError as exc:
-        return ImageFacts(filename, folder, UNAVAILABLE_TEXT, UNAVAILABLE_TEXT,
-                          UNAVAILABLE_TEXT, FACTS_UNAVAILABLE, str(exc))
-    try:
-        with Image.open(resolved) as img:
-            width, height = img.size
-            fmt = (img.format or "").upper() or UNAVAILABLE_TEXT
-            # The size the user sees: EXIF orientations 5-8 turn the photo a
-            # quarter, as the output from resize_for_audiobook does.
-            if img.getexif().get(_EXIF_ORIENTATION) in _QUARTER_TURNS:
-                width, height = height, width
-    except Exception as exc:  # noqa: BLE001 - any decoder failure is the same answer
-        return ImageFacts(filename, folder, UNAVAILABLE_TEXT, UNAVAILABLE_TEXT,
-                          size_text, FACTS_UNAVAILABLE, str(exc))
-    return ImageFacts(filename, folder, f"{width} × {height}", fmt, size_text,
-                      FACTS_READY)
-
-
-def encode_thumbnail(path: Path, size: int) -> bytes | None:
-    """A medium preview as PNG bytes, or ``None`` if the image cannot be read.
-
-    PNG bytes rather than a Tk image on purpose: this runs on a worker thread,
-    and plain bytes are the only thing allowed to cross the queue. ``draft``
-    lets the JPEG decoder skip most of the work for a preview this small.
-    """
-    try:
-        with Image.open(path) as img:
-            img.draft("RGB", (size, size))
-            preview = ImageOps.exif_transpose(img).convert("RGB")
-            preview.thumbnail((size, size), Image.LANCZOS)
-            buffer = io.BytesIO()
-            preview.save(buffer, format="PNG")
-            return buffer.getvalue()
-    except Exception:  # noqa: BLE001 - an unreadable image is a placeholder, not a crash
-        return None
-
-
-@dataclass(frozen=True)
-class PreviewRequest:
-    """One item's metadata, and optionally its preview, asked for at a revision."""
-
-    occurrence_id: str
-    path: Path
-    revision: int
-    want_image: bool
-    size: int = THUMBNAIL_SIZE
-
-
-@dataclass(frozen=True)
-class PreviewResult:
-    """What the decoder answers. Plain data only — no widget, no Tk image."""
-
-    occurrence_id: str
-    revision: int
-    facts: ImageFacts
-    image_data: bytes | None = None
-
-
-def decode_previews(requests, publish) -> None:
-    """The decoder body. Reads images, publishes plain data, creates no Tk object.
-
-    Kept a module-level function rather than a method so the thing that runs off
-    the main thread cannot reach a widget even by accident: it is handed the
-    requests and a publisher and has no other collaborator.
-    """
-    for request in requests:
-        facts = read_image_facts(request.path)
-        data = None
-        if request.want_image and facts.state == FACTS_READY:
-            data = encode_thumbnail(request.path, request.size)
-        publish(PreviewResult(request.occurrence_id, request.revision, facts, data))
-
-
-def run_previews_in_thread(requests, publish) -> threading.Thread:
-    """The production runner: one short-lived daemon thread per batch.
-
-    Batches are already capped at :data:`MAX_VISIBLE_ITEMS`, so this cannot
-    accumulate threads the way a per-item thread would, and each one ends when
-    its batch does.
-    """
-    thread = threading.Thread(
-        target=decode_previews, args=(tuple(requests), publish),
-        name="cover-previews", daemon=True)
-    thread.start()
-    return thread
-
-
-def resolve_selection(order, selected, anchor, target, modifier):
-    """Compute a new selection and anchor. Pure, and ordered by *order*.
-
-    The whole point of doing this here rather than leaving it to each widget is
-    that all three views then behave identically, and that ranges and anchors
-    follow **manager order** rather than whatever order a widget happens to hold
-    its rows in. A target that is no longer in the list changes nothing.
-    """
-    positions = {occurrence: index for index, occurrence in enumerate(order)}
-    current = set(selected)
-    if target not in positions:
-        return tuple(o for o in order if o in current), anchor
-
-    if modifier == SELECT_TOGGLE:
-        if target in current:
-            current.discard(target)
-        else:
-            current.add(target)
-        new_anchor = target
-    elif modifier == SELECT_EXTEND:
-        start = positions[anchor] if anchor in positions else positions[target]
-        stop = positions[target]
-        low, high = (start, stop) if start <= stop else (stop, start)
-        current = set(order[low:high + 1])
-        new_anchor = anchor if anchor in positions else target
-    else:
-        current = {target}
-        new_anchor = target
-    return tuple(o for o in order if o in current), new_anchor
-
-
-def resolve_key(order, selected, anchor, cursor, action):
-    """Keyboard navigation over *order*. Returns (selection, anchor, cursor).
-
-    The cursor is the item the keyboard is standing on; plain arrows move it and
-    replace the selection, Shift-arrows move it and extend from the anchor, and
-    nothing wraps at either end.
-    """
-    if not order:
-        return (), anchor, cursor
-    positions = {occurrence: index for index, occurrence in enumerate(order)}
-    if action == "select_all":
-        return (tuple(order),
-                anchor if anchor in positions else order[0],
-                cursor if cursor in positions else order[-1])
-
-    index = positions.get(cursor)
-    if index is None:
-        index = positions.get(selected[-1], 0) if selected else 0
-    if action in ("up", "extend_up"):
-        index = max(0, index - 1)
-    elif action in ("down", "extend_down"):
-        index = min(len(order) - 1, index + 1)
-    elif action == "home":
-        index = 0
-    elif action == "end":
-        index = len(order) - 1
-    else:
-        raise ValueError(f"unknown key action {action!r}")
-
-    target = order[index]
-    modifier = (SELECT_EXTEND if action in ("extend_up", "extend_down")
-                else SELECT_REPLACE)
-    selection, new_anchor = resolve_selection(order, selected, anchor, target, modifier)
-    return selection, new_anchor, target
-
-
-def visible_span(first, last, count, *, maximum=MAX_VISIBLE_ITEMS):
-    """Turn a pair of Tk scroll fractions into an index range, hard-capped.
-
-    The cap is the load-bearing part. A widget that has not been mapped reports
-    that all of its content is visible, which is true of its own extent and
-    useless as a decoding budget, so the range is clamped to *maximum* items no
-    matter what the widget says.
-    """
-    if count <= 0:
-        return (0, 0)
-    start = max(0, min(count - 1, int(math.floor(float(first) * count))))
-    stop = max(start + 1, min(count, int(math.ceil(float(last) * count))))
-    return (start, min(stop, start + max(1, int(maximum))))
-
-
-class ThumbnailCache:
-    """A bounded, least-recently-used cache of Tk images, keyed by occurrence id.
-
-    It is the **only** owner of a decoded preview. Nothing else keeps a
-    reference, so dropping an entry here is what releases the underlying Tk
-    image — which is why eviction, :meth:`retain` and :meth:`clear` are the
-    whole lifetime story and there is no second place to look.
-    """
-
-    __slots__ = ("_limit", "_items", "_evicted")
-
-    def __init__(self, *, limit: int = THUMBNAIL_CACHE_LIMIT) -> None:
-        bound = int(limit)
-        if bound < 1:
-            raise ValueError(f"a thumbnail cache needs a positive bound, got {limit!r}")
-        self._limit = bound
-        self._items: "OrderedDict[str, object]" = OrderedDict()
-        self._evicted = 0
-
-    @property
-    def limit(self) -> int:
-        return self._limit
-
-    @property
-    def size(self) -> int:
-        return len(self._items)
-
-    @property
-    def evicted(self) -> int:
-        """How many entries have been dropped to stay inside the bound."""
-        return self._evicted
-
-    @property
-    def keys(self) -> tuple[str, ...]:
-        """Least recently used first, so eviction order is inspectable."""
-        return tuple(self._items)
-
-    def peek(self, occurrence_id: str):
-        """Read without promoting — for rendering, which must not reorder use."""
-        return self._items.get(occurrence_id)
-
-    def get(self, occurrence_id: str):
-        image = self._items.get(occurrence_id)
-        if image is not None:
-            self._items.move_to_end(occurrence_id)
-        return image
-
-    def put(self, occurrence_id: str, image: object) -> tuple[str, ...]:
-        """Store *image*, returning whatever had to be evicted to make room."""
-        self._items.pop(occurrence_id, None)
-        self._items[occurrence_id] = image
-        evicted = []
-        while len(self._items) > self._limit:
-            key, _dropped = self._items.popitem(last=False)
-            evicted.append(key)
-            self._evicted += 1
-        return tuple(evicted)
-
-    def discard(self, occurrence_id: str) -> bool:
-        return self._items.pop(occurrence_id, None) is not None
-
-    def retain(self, occurrence_ids) -> tuple[str, ...]:
-        """Drop every entry that is not in *occurrence_ids*. Returns what went."""
-        keep = set(occurrence_ids)
-        dropped = tuple(key for key in self._items if key not in keep)
-        for key in dropped:
-            self._items.pop(key, None)
-        return dropped
-
-    def clear(self) -> None:
-        self._items.clear()
-
-    def __repr__(self) -> str:  # pragma: no cover - debugging aid
-        return f"ThumbnailCache(size={len(self._items)}, limit={self._limit})"
-
-
-class CoverBrowser:
-    """Decision 17A's three views of the imported list.
-
-    Details is the default and shows filename, dimensions, format, file size and
-    folder. List is the same occurrences as plain paths. Medium Thumbnails draws
-    them as tiles. Switching between them is presentation and nothing else: it
-    reads the manager again, so order and selection survive by construction
-    rather than by being copied across.
-
-    Three rules hold everywhere:
-
-    * **the manager decides.** Rows and tiles are keyed by occurrence id, the
-      snapshot supplies the order, and a click ends up in ``manager.select``.
-      Two deliberate duplicates of one path are two independently selectable
-      rows because they are two occurrence ids.
-    * **decoding is lazy and bounded.** Only the visible span is asked for, that
-      span is capped, previews are decoded off the main thread, and the images
-      live in one bounded cache that is their only owner.
-    * **nothing schedules itself.** :meth:`drain` is registered on the panel's
-      existing pump. There is no second ``after`` chain here.
-    """
-
-    def __init__(
-        self,
-        parent: tk.Misc,
-        manager: ImportedFileManager,
-        *,
-        pump: main_thread.MainThreadPump,
-        thread_id: int | None = None,
-        runner=None,
-        viewport=None,
-        thumbnail_size: int = THUMBNAIL_SIZE,
-        cache_limit: int | None = None,
-        max_visible: int = MAX_VISIBLE_ITEMS,
-        height: int = 8,
-        on_selection_change=None,
-        theme: dict | None = None,
-    ) -> None:
-        self._guard = main_thread.MainThreadGuard(thread_id)
-        self._manager = manager
-        self._pump = pump
-        self._theme = theme
-        self._colors = (theme or {}).get("colors") or {}
-        self._runner = run_previews_in_thread if runner is None else runner
-        self._viewport = viewport
-        self._thumbnail_size = int(thumbnail_size)
-        self._max_visible = max(1, int(max_visible))
-        self._on_selection_change = on_selection_change
-
-        self._closed = False
-        self._locked = False
-        self._view = DEFAULT_VIEW
-        self._order: tuple[str, ...] = ()
-        self._sources: dict[str, Path] = {}
-        self._facts: dict[str, ImageFacts] = {}
-        self._inflight: set[str] = set()
-        self._results: queue.Queue = queue.Queue()
-        self._rendered_revision = -1
-        self._rendered_selection: tuple[str, ...] = ()
-        #: Last span hydrated, so repeated scroll callbacks are near-free.
-        self._rendered_span: tuple[int, int] | None = None
-        #: Re-entrancy guard: repainting tiles re-fires ``yscrollcommand``.
-        self._scrolling = False
-        self._anchor: str | None = None
-        self._cursor: str | None = None
-        self._tiles: tuple[str, ...] = ()
-        self._tile_selection: tuple[str, ...] = ()
-        self._workers: list[threading.Thread] = []
-
-        self.cache = ThumbnailCache(
-            limit=THUMBNAIL_CACHE_LIMIT if cache_limit is None else cache_limit)
-
-        # --- widgets ------------------------------------------------------- #
-        # A plain frame, not a bordered box of its own: since v0.6.6 the browser
-        # lives inside the panel's "1. Sources" section, and TTS -- the visual
-        # reference -- never nests one bordered section inside another.
-        self.frame = ttk.Frame(parent, style=ui_widgets.style_name(theme, "surface"))
-
-        switch = ttk.Frame(self.frame, style=ui_widgets.style_name(theme, "surface"))
-        switch.pack(side=tk.TOP, fill=tk.X, pady=(0, 4))
-        # The three labelled choices name themselves; a separate "View:"
-        # caption would only make this row -- and so Sources -- wider.
-        self.var_view = tk.StringVar(value=DEFAULT_VIEW)
-        self.view_buttons: dict[str, ttk.Radiobutton] = {}
-        for index, (view_id, label) in enumerate(BROWSER_VIEWS):
-            button = ttk.Radiobutton(
-                switch, text=label, value=view_id, variable=self.var_view,
-                command=lambda chosen=view_id: self.set_view(chosen),
-                style=ui_widgets.style_name(theme, "radiobutton"))
-            button.pack(side=tk.LEFT, padx=(0 if index == 0 else 10, 0))
-            self.view_buttons[view_id] = button
-
-        self.body = ttk.Frame(self.frame, style=ui_widgets.style_name(theme, "surface"))
-        self.body.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
-        self.body.rowconfigure(0, weight=1)
-        self.body.columnconfigure(0, weight=1)
-
-        self._pages: dict[str, ttk.Frame] = {}
-        self.details = self._treeview(
-            VIEW_DETAILS,
-            [key for key, _heading, _width in DETAILS_COLUMNS], height)
-        for key, heading, width in DETAILS_COLUMNS:
-            self.details.heading(key, text=heading)
-            self.details.column(key, width=width, stretch=(key == "folder"))
-        self.details_xbar = None
-        if ui_widgets.is_aqua(self.frame):
-            # v0.8.x P1B remediation (ACT72-078): at the Aqua 1120x800 minimum
-            # the Sources column shows Filename, Dimensions and a sliver of
-            # Format; File size and Folder could not be reached at all. The
-            # five columns now scroll sideways there. Windows is unchanged.
-            self.details_xbar = ttk.Scrollbar(
-                self.details.master, orient="horizontal", command=self.details.xview,
-                style=ui_widgets.style_name(theme, "hscrollbar"))
-            self.details_xbar.grid(row=1, column=0, sticky="ew")
-            self.details.configure(xscrollcommand=self.details_xbar.set)
-
-        self.simple = self._treeview(VIEW_LIST, ["path"], height)
-        self.simple.heading("path", text="File")
-        self.simple.column("path", width=300, stretch=True)
-
-        self.canvas = self._tile_canvas(VIEW_THUMBNAILS)
-
-        for widget in (self.details, self.simple, self.canvas):
-            self._bind_surface(widget)
-
-        #: Each view's own Tab behaviour, restored whenever it is the one shown.
-        self._takefocus = {view_id: self.surface(view_id).cget("takefocus")
-                           for view_id in VIEW_IDS}
-        self._raise_view(DEFAULT_VIEW)
-        self._pump.add_drain(self.drain)
-        self.placeholder = self._build_placeholder()
-        self.refresh()
-
-    # -- construction helpers ---------------------------------------------- #
-
-    def _page(self, view_id: str) -> ttk.Frame:
-        page = ttk.Frame(self.body, style=ui_widgets.style_name(self._theme, "surface"))
-        page.grid(row=0, column=0, sticky="nsew")
-        page.rowconfigure(0, weight=1)
-        page.columnconfigure(0, weight=1)
-        self._pages[view_id] = page
-        return page
-
-    def _treeview(self, view_id: str, columns, height: int) -> ttk.Treeview:
-        """A row view. ``selectmode="none"`` because selection is decided here.
-
-        Letting Tk own it would give three views three sets of rules and would
-        anchor ranges on widget order; one engine gives all three the same
-        behaviour, anchored on the manager.
-        """
-        page = self._page(view_id)
-        tree = ttk.Treeview(page, columns=list(columns), show="headings",
-                            selectmode="none", height=height,
-                            style=ui_widgets.style_name(self._theme, "treeview"))
-        tree.grid(row=0, column=0, sticky="nsew")
-        bar = ttk.Scrollbar(page, orient="vertical", command=tree.yview,
-                            style=ui_widgets.style_name(self._theme, "vscrollbar"))
-        bar.grid(row=0, column=1, sticky="ns")
-        tree.configure(yscrollcommand=self._scroll_reporter(bar))
-        return tree
-
-    def _tile_canvas(self, view_id: str) -> tk.Canvas:
-        page = self._page(view_id)
-        canvas = tk.Canvas(page, highlightthickness=0, takefocus=True)
-        appearance.style_tk_widget(canvas, self._theme, "field")
-        canvas.grid(row=0, column=0, sticky="nsew")
-        bar = ttk.Scrollbar(page, orient="vertical", command=canvas.yview,
-                            style=ui_widgets.style_name(self._theme, "vscrollbar"))
-        bar.grid(row=0, column=1, sticky="ns")
-        canvas.configure(yscrollcommand=self._scroll_reporter(bar))
-        # ``ttk.Treeview`` gets <MouseWheel> from its Tk *class* bindings, which is
-        # why Details and List always scrolled. ``tk.Canvas`` has no such class
-        # binding, so without this the wheel did nothing over the thumbnail
-        # viewport while the scrollbar worked — exactly the Block 1 report. Bound
-        # on the canvas itself, never with ``bind_all``: a global binding would
-        # steal the wheel from every other panel in the launcher. The tiles are
-        # canvas *items*, not child widgets, so this one binding covers the whole
-        # viewport including the images and their labels.
-        canvas.bind("<MouseWheel>", self._wheel_handler(canvas), add="+")
-        for button, direction in (("<Button-4>", -1), ("<Button-5>", 1)):
-            canvas.bind(button, self._wheel_handler(canvas, units=direction),
-                        add="+")
-        # Tk 9 (macOS) sends a two-finger trackpad scroll as <TouchpadScroll>,
-        # never as <MouseWheel>; Tk 8.6 has no such event (v0.8.x P1B).
-        if ui_widgets.touchpad_scroll_supported():
-            canvas.bind(ui_widgets.TOUCHPAD_SCROLL, self._touchpad_handler(canvas), add="+")
-        return canvas
-
-    @staticmethod
-    def _touchpad_handler(canvas):
-        def handle(event):
-            ui_widgets.scroll_by_touchpad(canvas, event)
-            return "break"
-        return handle
-
-    def _scroll_reporter(self, bar):
-        """Keep the scrollbar in step, and tell the browser the viewport moved.
-
-        Hooking ``yscrollcommand`` catches **every** way a view can scroll — the
-        wheel, dragging the scrollbar, keyboard navigation, a programmatic
-        ``yview`` — from one place per view, instead of chasing each input.
-        """
-        def report(first, last):
-            bar.set(first, last)
-            self.notify_scrolled()
-        return report
-
-    def _wheel_handler(self, canvas, units: int | None = None):
-        def handle(event):
-            if units is not None:
-                step = units
-            else:
-                # Windows reports multiples of 120; macOS reports small integers.
-                delta = int(event.delta)
-                step = -(delta // 120) if abs(delta) >= 120 else -delta
-            if step:
-                canvas.yview_scroll(step, "units")
-            return "break"
-        return handle
-
-    def _build_placeholder(self) -> tk.PhotoImage:
-        """One shared image for everything that cannot be decoded.
-
-        Built once and held for the browser's life, so a hundred unreadable
-        files cost one Tk image between them rather than a hundred.
-        """
-        side = self._thumbnail_size
-        canvas = Image.new("RGB", (side, side), (232, 232, 232))
-        mark = Image.new("RGB", (side // 3, side // 3), (176, 176, 176))
-        canvas.paste(mark, (side // 3, side // 3))
-        buffer = io.BytesIO()
-        canvas.save(buffer, format="PNG")
-        return tk.PhotoImage(data=buffer.getvalue(), master=self.frame)
-
-    def _bind_surface(self, widget) -> None:
-        for sequence, modifier in CLICK_BINDINGS:
-            widget.bind(sequence, self._click_handler(widget, modifier), add="+")
-        for sequence, action in KEY_BINDINGS:
-            widget.bind(sequence, self._key_handler(action), add="+")
-
-    def _click_handler(self, widget, modifier):
-        def handle(event):
-            self._focus_active()
-            occurrence_id = self._locate(widget, event)
-            if occurrence_id is not None:
-                self.click(occurrence_id, modifier)
-            return "break"
-        return handle
-
-    def _focus_active(self) -> None:
-        """Give the keyboard to whichever view was just clicked."""
-        try:
-            self.surface(self._view).focus_set()
-        except tk.TclError:  # pragma: no cover - a destroyed widget
-            pass
-
-    def _key_handler(self, action: str):
-        def handle(_event):
-            self.key(action)
-            return "break"
-        return handle
-
-    def _locate(self, widget, event) -> str | None:
-        """Which occurrence the pointer is over, in whichever view it landed in."""
-        if widget is self.canvas:
-            return self._tile_at(event.x, self.canvas.canvasy(event.y))
-        row = widget.identify_row(event.y)
-        return row or None
-
-    # -- reading ------------------------------------------------------------ #
-
-    @property
-    def guard(self) -> main_thread.MainThreadGuard:
-        return self._guard
-
-    @property
-    def manager(self) -> ImportedFileManager:
-        return self._manager
-
-    @property
-    def view(self) -> str:
-        return self._view
-
-    @property
-    def closed(self) -> bool:
-        return self._closed
-
-    @property
-    def locked(self) -> bool:
-        return self._locked
-
-    @property
-    def order(self) -> tuple[str, ...]:
-        """The occurrence ids this browser is projecting, in manager order."""
-        return self._order
-
-    @property
-    def selection(self) -> tuple[str, ...]:
-        return self._manager.selection
-
-    def surface(self, view_id: str):
-        """The widget that draws *view_id*. Exposed so a test can inspect bindings."""
-        return {VIEW_DETAILS: self.details, VIEW_LIST: self.simple,
-                VIEW_THUMBNAILS: self.canvas}[view_id]
-
-    def facts_for(self, occurrence_id: str) -> ImageFacts | None:
-        return self._facts.get(occurrence_id)
-
-    def details_row(self, occurrence_id: str) -> tuple[str, ...]:
-        """The five values the Details view is showing for one occurrence."""
-        try:
-            return tuple(str(value) for value in self.details.item(occurrence_id, "values"))
-        except tk.TclError:
-            return ()
-
-    def rendered_ids(self) -> tuple[str, ...]:
-        """What the active view has actually laid out.
-
-        For the two row views that is every occurrence. For tiles it is the
-        visible band, because drawing five thousand tiles to show twenty is the
-        cost Decision 17A was avoiding.
-        """
-        if self._closed:
-            return ()
-        if self._view == VIEW_THUMBNAILS:
-            return self._tiles
-        widget = self.surface(self._view)
-        try:
-            return tuple(widget.get_children(""))
-        except tk.TclError:  # pragma: no cover - a destroyed widget
-            return ()
-
-    def painted_selection(self) -> tuple[str, ...]:
-        """The selection the active view is actually showing, in manager order."""
-        if self._closed:
-            return ()
-        if self._view == VIEW_THUMBNAILS:
-            shown = set(self._tile_selection)
-        else:
-            try:
-                shown = set(self.surface(self._view).selection())
-            except tk.TclError:  # pragma: no cover - a destroyed widget
-                return ()
-        return tuple(o for o in self._order if o in shown)
-
-    def tile_image(self, occurrence_id: str):
-        """The image a tile is showing: its decoded preview, or the placeholder."""
-        cached = self.cache.peek(occurrence_id)
-        return self.placeholder if cached is None else cached
-
-    def visible_range(self) -> tuple[int, int]:
-        """Which indices the active view is showing, capped."""
-        count = len(self._order)
-        if self._viewport is not None:
-            first, last = self._viewport(self._view, count)
-        else:
-            first, last = self._scroll_fractions()
-        return visible_span(first, last, count, maximum=self._max_visible)
-
-    # -- rendering ---------------------------------------------------------- #
-
-    def set_view(self, view_id: str) -> str:
-        """Show a different view. Presentation only — the manager is not touched."""
-        self._guard.require("set_view")
-        if view_id not in VIEW_IDS:
-            raise ValueError(f"unknown view {view_id!r}; expected one of {VIEW_IDS}")
-        if self._closed:
-            return self._view
-        self._view = view_id
-        if self.var_view.get() != view_id:
-            self.var_view.set(view_id)
-        self._raise_view(view_id)
-        self.refresh()
-        return self._view
-
-    def _raise_view(self, view_id: str) -> None:
-        """Show *view_id*'s page and make it the only view in the Tab order.
-
-        The three pages share one grid cell, so the two lowered ones stay
-        mapped beneath the raised one. Left in the traversal they were two
-        invisible Tab stops (v0.6.6 Phase 9); a keyboard already inside a
-        lowered view follows to the one now shown.
-        """
-        hidden = [self.surface(other) for other in VIEW_IDS if other != view_id]
-        try:
-            focused = self.frame.focus_get()
-        except (KeyError, tk.TclError):  # pragma: no cover - a foreign popdown
-            focused = None
-        self._pages[view_id].tkraise()
-        for other in VIEW_IDS:
-            self.surface(other).configure(
-                takefocus=self._takefocus[other] if other == view_id else 0)
-        if focused is not None and focused in hidden:
-            self.surface(view_id).focus_set()
-
-    def refresh(self) -> tuple[str, ...]:
-        """Rebuild the active view from the manager, and ask for what is visible."""
-        self._guard.require("refresh")
-        if self._closed:
-            return ()
-        snapshot = self._manager.snapshot()
-        self._order = snapshot.occurrence_ids
-        self._sources = {entry.occurrence_id: entry.path for entry in snapshot.files}
-        self._rendered_revision = snapshot.revision.value
-        live = set(self._order)
-        # A removed occurrence releases its image and its metadata here, which is
-        # the only place either is dropped for that reason.
-        self.cache.retain(self._order)
-        self._facts = {key: value for key, value in self._facts.items() if key in live}
-        if self._anchor not in live:
-            self._anchor = None
-        if self._cursor not in live:
-            self._cursor = None
-
-        self._render_rows(snapshot)
-        self._rendered_selection = self._manager.selection
-        self._paint_selection()
-        self._rendered_span = self.visible_range()
-        self.request_visible()
-        self._consume()
-        return self._order
-
-    def apply_appearance(self, theme: dict | None) -> None:
-        """Re-color the raw ``Canvas`` in place, and redraw its tiles.
-
-        Every ``ttk``-styled widget above (the ``Radiobutton``\\ s, the
-        ``Treeview``\\ s, the frames) already repainted itself the moment
-        ``act.ui.appearance`` reconfigured the ``Compact.*`` styles the
-        constructor named. The thumbnail canvas is classic Tk and its tile
-        colors are baked into each ``create_rectangle``/``create_text`` call at
-        draw time, so both need this explicit call.
-        """
-        self._guard.require("apply_appearance")
-        self._theme = theme
-        self._colors = (theme or {}).get("colors") or {}
-        if self._closed:
-            return
-        appearance.style_tk_widget(self.canvas, theme, "field")
-        self._render_tiles()
-
-    def _render_rows(self, snapshot) -> None:
-        if self._view == VIEW_THUMBNAILS:
-            self._render_tiles()
-            return
-        tree = self.surface(self._view)
-        try:
-            tree.delete(*tree.get_children(""))
-            for entry in snapshot.files:
-                facts = self._facts.get(entry.occurrence_id) or path_facts(entry.path)
-                values = (facts.columns if self._view == VIEW_DETAILS
-                          else (str(entry.path),))
-                tree.insert("", "end", iid=entry.occurrence_id, values=values)
-        except tk.TclError:  # pragma: no cover - a destroyed widget
-            return
-
-    def _render_one(self, occurrence_id: str) -> None:
-        """Update one row or tile in place, after its facts or preview arrived."""
-        if self._view == VIEW_THUMBNAILS:
-            self._render_tiles()
-            return
-        if self._view != VIEW_DETAILS:
-            return
-        facts = self._facts.get(occurrence_id)
-        if facts is None:
-            return
-        try:
-            self.details.item(occurrence_id, values=facts.columns)
-        except tk.TclError:  # pragma: no cover - a destroyed widget
-            pass
-
-    def _tile_geometry(self) -> tuple[int, int, int]:
-        cell = self._thumbnail_size + THUMBNAIL_PADDING * 2
-        height = cell + THUMBNAIL_LABEL_HEIGHT
-        try:
-            width = max(1, int(self.canvas.winfo_width()))
-        except tk.TclError:  # pragma: no cover - a destroyed widget
-            width = cell
-        return (max(1, width // cell), cell, height)
-
-    def _render_tiles(self) -> None:
-        columns, cell, cell_height = self._tile_geometry()
-        try:
-            self.canvas.delete("all")
-        except tk.TclError:  # pragma: no cover - a destroyed widget
-            return
-        start, stop = self.visible_range()
-        visible = self._order[start:stop]
-        selected = set(self._manager.selection)
-        painted: list[str] = []
-        for offset, occurrence_id in enumerate(visible):
-            index = start + offset
-            row, column = divmod(index, columns)
-            left = column * cell
-            top = row * cell_height
-            if occurrence_id in selected:
-                self.canvas.create_rectangle(
-                    left + 2, top + 2, left + cell - 2, top + cell_height - 2,
-                    fill=self._colors.get("selection", "#cde3f7"),
-                    outline=self._colors.get("accent", "#3b7dd8"),
-                    tags=("tile", occurrence_id))
-                painted.append(occurrence_id)
-            self.canvas.create_image(
-                left + cell // 2, top + cell // 2,
-                image=self.tile_image(occurrence_id),
-                tags=("tile", occurrence_id))
-            source = self._sources.get(occurrence_id)
-            if source is not None:
-                self.canvas.create_text(
-                    left + cell // 2, top + cell_height - THUMBNAIL_LABEL_HEIGHT // 2,
-                    text=source.name, width=cell - 6, tags=("tile", occurrence_id),
-                    fill=self._colors.get("text", "black"))
-        self._tiles = tuple(visible)
-        self._tile_selection = tuple(painted)
-        rows = math.ceil(len(self._order) / columns) if self._order else 0
-        self.canvas.configure(
-            scrollregion=(0, 0, columns * cell, max(1, rows * cell_height)))
-
-    def _tile_at(self, x: float, y: float) -> str | None:
-        columns, cell, cell_height = self._tile_geometry()
-        if x < 0 or y < 0:
-            return None
-        column, row = int(x // cell), int(y // cell_height)
-        if column >= columns:
-            return None
-        index = row * columns + column
-        if 0 <= index < len(self._order):
-            return self._order[index]
-        return None
-
-    def _paint_selection(self) -> None:
-        # v0.8.2 Checkpoint 6: one set, not one per row (Select All on 5,000 images spent 0.27 s here on Tk).
-        chosen = set(self._manager.selection)
-        selected = tuple(o for o in self._order if o in chosen)
-        if self._view == VIEW_THUMBNAILS:
-            self._render_tiles()
-            return
-        widget = self.surface(self._view)
-        try:
-            widget.selection_set(selected)
-        except tk.TclError:  # pragma: no cover - a destroyed widget
-            pass
-
-    # -- selection ---------------------------------------------------------- #
-
-    def click(self, occurrence_id: str, modifier: str = SELECT_REPLACE):
-        """The one selection entry point every binding in every view goes through."""
-        self._guard.require("click")
-        if self._closed or self._locked:
-            return self._manager.selection
-        selection, anchor = resolve_selection(
-            self._order, self._manager.selection, self._anchor, occurrence_id, modifier)
-        self._anchor = anchor
-        if occurrence_id in set(self._order):
-            self._cursor = occurrence_id
-        return self._commit_selection(selection)
-
-    def key(self, action: str):
-        """Keyboard navigation and selection, identical in all three views."""
-        self._guard.require("key")
-        if self._closed or self._locked:
-            return self._manager.selection
-        selection, anchor, cursor = resolve_key(
-            self._order, self._manager.selection, self._anchor, self._cursor, action)
-        self._anchor, self._cursor = anchor, cursor
-        return self._commit_selection(selection)
-
-    def _commit_selection(self, selection):
-        """The manager records it; the widget only shows it."""
-        applied = self._manager.select(selection)
-        self._rendered_selection = applied
-        self._paint_selection()
-        if self._on_selection_change is not None:
-            self._on_selection_change(applied)
-        return applied
-
-    def set_locked(self, locked: bool) -> None:
-        """Lock selection while a resize runs. Switching view stays available.
-
-        Looking is not mutating: a view switch reads the manager and changes
-        nothing, so blinding the user during a run would buy no safety.
-        """
-        self._guard.require("set_locked")
-        self._locked = bool(locked)
-        # The row views also *look* locked, so a click that does nothing is not
-        # mistaken for a click that failed.
-        flag = "disabled" if self._locked else "!disabled"
-        for widget in (self.details, self.simple):
-            try:
-                widget.state([flag])
-            except tk.TclError:  # pragma: no cover - a destroyed widget
-                pass
-
-    # -- the decoder, and the one pump -------------------------------------- #
-
-    def notify_scrolled(self) -> bool:
-        """The viewport moved: hydrate whatever is now on screen.
-
-        Before this existed, ``request_visible()`` was reachable only from
-        ``refresh()`` — construction, a view switch, or a manager *revision*
-        change. Scrolling is none of those, so the visible span was computed once
-        and never again: with 34 images the first screenful hydrated and every row
-        below it kept its ``…`` for good, and the thumbnail canvas showed blank
-        space because ``_render_tiles`` paints only the visible span while sizing
-        ``scrollregion`` for every row.
-
-        Cheap on the common path. The span is compared against the last one
-        rendered and an unchanged span returns immediately, so the many
-        ``yscrollcommand`` callbacks a single drag produces cost one tuple compare
-        each. Already-decoded occurrences are skipped by ``request_visible``
-        itself, so hydration stays lazy and nothing is decoded twice.
-
-        Returns True when this call actually did something.
-        """
-        if self._closed or not self._order:
-            return False
-        # Re-entrancy: repainting tiles reconfigures ``scrollregion``, which fires
-        # ``yscrollcommand`` again. Without this guard that is an endless loop.
-        if self._scrolling:
-            return False
-        span = self.visible_range()
-        if span == self._rendered_span:
-            return False
-        self._scrolling = True
-        try:
-            self._rendered_span = span
-            if self._view == VIEW_THUMBNAILS:
-                self._render_tiles()
-            self.request_visible()
-            self._consume()
-        finally:
-            self._scrolling = False
-        return True
-
-    def request_visible(self) -> tuple[str, ...]:
-        """Ask the decoder for whatever the visible span still needs, and no more."""
-        if self._closed or not self._order:
-            return ()
-        start, stop = self.visible_range()
-        want_image = self._view == VIEW_THUMBNAILS
-        wanted = []
-        for occurrence_id in self._order[start:stop]:
-            if occurrence_id in self._inflight:
-                continue
-            facts = self._facts.get(occurrence_id)
-            if want_image:
-                if facts is not None and self.cache.peek(occurrence_id) is not None:
-                    continue
-            elif facts is not None:
-                continue
-            source = self._sources.get(occurrence_id)
-            if source is None:  # pragma: no cover - order and sources move together
-                continue
-            wanted.append(PreviewRequest(
-                occurrence_id, source, self._rendered_revision, want_image,
-                self._thumbnail_size))
-        if not wanted:
-            return ()
-        self._inflight.update(request.occurrence_id for request in wanted)
-        self._workers = [worker for worker in self._workers if worker.is_alive()]
-        started = self._runner(tuple(wanted), self._results.put)
-        if isinstance(started, threading.Thread):
-            self._workers.append(started)
-        return tuple(request.occurrence_id for request in wanted)
-
-    def drain(self) -> int:
-        """Consume finished previews and follow the manager. Runs on the panel's pump.
-
-        Registered once with ``add_drain``; it schedules nothing and owns no
-        callback, so the panel still has exactly one ``after`` chain.
-        """
-        if self._closed:
-            return 0
-        applied = self._consume()
-        self._sync_if_stale()
-        return applied
-
-    def _consume(self) -> int:
-        applied = 0
-        while True:
-            try:
-                result = self._results.get_nowait()
-            except queue.Empty:
-                break
-            self._inflight.discard(result.occurrence_id)
-            if self._accept(result):
-                applied += 1
-        return applied
-
-    def _accept(self, result: PreviewResult) -> bool:
-        """Take one result, or drop it inertly if the world moved on.
-
-        Three ways a result is late: its occurrence was removed, the manager
-        moved to a newer revision while it was decoding, or the browser closed.
-        None of them is an error and none of them loses anything permanently —
-        the next refresh asks again for whatever is still visible.
-        """
-        if self._closed:
-            return False
-        if result.occurrence_id not in set(self._order):
-            return False
-        if result.revision != self._rendered_revision:
-            return False
-        self._facts[result.occurrence_id] = result.facts
-        if result.image_data is not None:
-            try:
-                image = tk.PhotoImage(data=result.image_data, master=self.frame)
-            except tk.TclError:  # pragma: no cover - a destroyed interpreter
-                image = None
-            if image is not None:
-                self.cache.put(result.occurrence_id, image)
-        self._render_one(result.occurrence_id)
-        return True
-
-    def _sync_if_stale(self) -> bool:
-        """Follow the manager without reaching into the shared adapter.
-
-        Every mutation the importer offers — Remove, Clear, Move Up, Move Down,
-        a committed import — advances the manager's revision, and every
-        selection change shows in ``manager.selection``. Comparing those two on
-        the tick this browser already rides keeps the projection honest without
-        a second callback chain and without monkey-patching a private hook.
-        """
-        revision = self._manager.revision.value
-        if revision != self._rendered_revision:
-            self.refresh()
-            return True
-        selection = self._manager.selection
-        if selection != self._rendered_selection:
-            self._rendered_selection = selection
-            self._paint_selection()
-            return True
-        return False
-
-    # -- teardown ----------------------------------------------------------- #
-
-    def close(self) -> None:
-        """Release every image, drop the drain, and make later results inert.
-
-        Idempotent. Afterwards the cache is empty, the placeholder is released,
-        the pump no longer calls back into here, and no decoder thread is still
-        running: each is joined within a bounded timeout, the way the import
-        coordinator joins its own worker. A batch is capped at
-        :data:`MAX_VISIBLE_ITEMS`, so the wait is short and finite.
-        """
-        self._guard.require("close")
-        if self._closed:
-            return
-        self._closed = True
-        self._pump.remove_drain(self.drain)
-        workers, self._workers = self._workers, []
-        for worker in workers:
-            worker.join(sp.close_budget(WORKER_JOIN_TIMEOUT))  # v0.8.x P5-I-R3: the orderly end's one deadline
-        try:
-            self.canvas.delete("all")
-        except tk.TclError:  # pragma: no cover - already destroyed
-            pass
-        self.cache.clear()
-        self.placeholder = None
-        self._facts.clear()
-        self._inflight.clear()
-        self._tiles = ()
-        self._tile_selection = ()
-        self._rendered_span = None
-        self._on_selection_change = None
-        while True:
-            try:
-                self._results.get_nowait()
-            except queue.Empty:
-                break
-
-    def _scroll_fractions(self) -> tuple[float, float]:
-        """What the active widget says it is showing, as (first, last) fractions.
-
-        An unmapped widget has no real viewport — Tk answers from a size it has
-        not been given yet, which is neither "everything" nor anything useful.
-        Saying "assume it is all visible" is the honest answer there, and it is
-        safe precisely because :func:`visible_span` caps the result at
-        :data:`MAX_VISIBLE_ITEMS`.
-        """
-        widget = self.surface(self._view)
-        try:
-            if not widget.winfo_ismapped():
-                return (0.0, 1.0)
-            first, last = widget.yview()
-        except (tk.TclError, ValueError):  # pragma: no cover - a destroyed widget
-            return (0.0, 1.0)
-        return (float(first), float(last))
-
-    def __repr__(self) -> str:  # pragma: no cover - debugging aid
-        return (f"CoverBrowser(view={self._view}, count={len(self._order)}, "
-                f"cached={self.cache.size}, closed={self._closed})")
-
-
-# ---------- one run: freezing it, and planning where it writes ----------
-#
-# Everything below is plain data and pure functions. It decides *what* a run is
-# and *where* its outputs go, on the main thread, before a worker exists — which
-# is what makes a run frozen in the sense Decision 9A means, and what lets a
-# later retry land exactly where the original attempt would have.
-
-
-#: The one stage name this tool reports. An identifier, because that is what the
-#: shared event vocabulary accepts.
-STAGE_RESIZE = "resize"
-
-#: The estimator's work category. One image is one comparable unit of work; the
-#: estimate is thrown away rather than mixed if that ever stops being true.
-ETA_CATEGORY = "image"
-
-#: The run id the controls carry before anything has been started. Every real run
-#: uses its own frozen snapshot id instead.
-IDLE_RUN_ID = "cover-idle"
-
-#: The queue message that hands a settled run back to the main thread. It travels
-#: on the panel's existing worker queue beside "log", "progress" and "done"; it is
-#: not a second event vocabulary, because the run's *events* go through the shared
-#: stream and nothing here duplicates them.
-RESULT_MESSAGE = "result"
-
-#: The queue message that carries one finished image's measured duration, on that
-#: same queue. See :class:`~act.core.job_reporting.TimingSample` for why timing travels as a message.
-TIMING_MESSAGE = "timing"
-
-
-def written_name(source: Path) -> str:
-    """The filename :func:`resize_for_audiobook` will actually write for *source*.
-
-    A destination has to be planned under the name that will exist, not under the
-    source's own: a ``.webp`` is written as ``.jpg``, so planning ``art.webp``
-    would reserve a name nothing ever occupies and leave the real one unchecked.
-    """
-    resolved = Path(source)
-    return resolved.stem + written_suffix(resolved.suffix)
-
-
-def _identity_buckets(snapshot):
-    """Split a snapshot's occurrence ids the way :func:`planning_groups` splits paths.
-
-    Returns ``(direct_ids, grouped_ids)`` — individually added occurrences in list
-    order, then folder-derived occurrences grouped by root and ordered by the root
-    order the user imported in, which is exactly the shared function's own rule.
-    The caller cross-checks the two against each other, so this cannot quietly
-    drift into a second grouping.
-    """
-    direct: list[str] = []
-    buckets: dict[str, list[str]] = {}
-    order: list[tuple[int, str]] = []
-    for entry in snapshot.files:
-        if entry.mirroring_root is None:
-            direct.append(entry.occurrence_id)
-            continue
-        key = entry.source_root.root_id
-        if key not in buckets:
-            buckets[key] = []
-            order.append((entry.source_root.order, key))
-        buckets[key].append(entry.occurrence_id)
-    order.sort()
-    return tuple(direct), tuple(tuple(buckets[key]) for _order, key in order)
-
-
-def _pair(occurrence_ids, plan, sources, lookup) -> dict:
-    """Attach one planned destination to each occurrence, or refuse.
-
-    The two walks above are independent, so they are verified against each other
-    rather than trusted: if the ids and the paths ever stopped lining up, a run
-    would write one occurrence's image to another's destination, and that has to
-    be a loud error rather than a quiet mix-up.
-    """
-    if len(occurrence_ids) != len(plan.items):
-        raise output_paths.UnsafePathError(
-            "the output plan does not cover every imported image",
-            f"{len(occurrence_ids)} occurrences, {len(plan.items)} planned outputs",
-        )
-    mapping = {}
-    for occurrence_id, item, source in zip(occurrence_ids, plan.items, sources):
-        if lookup[occurrence_id] != source:
-            raise output_paths.UnsafePathError(
-                "an imported image was matched to another image's destination",
-                f"{lookup[occurrence_id]} vs {source}",
-            )
-        mapping[occurrence_id] = item.destination
-    return mapping
-
-
-def plan_destinations(snapshot, run_root: Path, *, planner=None, checkpoint=None) -> dict:
-    """Where every occurrence of *snapshot* writes inside *run_root*.
-
-    :func:`~act.core.importing.importing.planning_groups` is the only bridge from an imported
-    list to Plan 2, and the three approved planners are the only things that
-    decide a destination: individually chosen files land flat (Decision 31A), one
-    folder root mirrors its relative parents (Decision 7A), and several roots each
-    get their own collision-safe container (Decision 41A). Direct files are
-    planned first and the roots follow, which is the order the shared grouping
-    presents them in.
-
-    All of them share one :class:`~act.core.output_paths.DestinationPlanner`, so a
-    flat file and a mirrored file can never be planned onto the same path, and
-    ``Cover.jpg`` twice becomes ``Cover.jpg`` and ``Cover-1.jpg``. Nothing is
-    created here: this reserves no directory and opens no file.
-
-    *checkpoint* (optional, v0.8.2 Checkpoint 5) is called once before each
-    source is named, so the preparation worker can stop at Cancel or Close and
-    report progress; it may raise to stop planning. It changes no name.
-    """
-    root = Path(run_root)
-    tracker = output_paths.DestinationPlanner(root) if planner is None else planner
-    rename = written_name
-    if checkpoint is not None:
-        def rename(source):
-            checkpoint()
-            return written_name(source)
-    groups = planning_groups(snapshot)
-    direct_ids, grouped_ids = _identity_buckets(snapshot)
-    lookup = {entry.occurrence_id: entry.path for entry in snapshot.files}
-
-    mapping: dict = {}
-    if groups.direct:
-        plan = plan_flat(root, groups.direct, planner=tracker, rename=rename)
-        mapping.update(_pair(direct_ids, plan, groups.direct, lookup))
-    if groups.grouped:
-        if groups.needs_multi_root:
-            plan = plan_multi_root(
-                root, groups.grouped, planner=tracker, rename=rename)
-        else:
-            source_root, sources = groups.grouped[0]
-            plan = plan_mirrored(
-                root, sources, source_root, planner=tracker, rename=rename)
-        flattened_ids = tuple(entry for group in grouped_ids for entry in group)
-        flattened_sources = tuple(
-            entry for _root, sources in groups.grouped for entry in sources)
-        mapping.update(_pair(flattened_ids, plan, flattened_sources, lookup))
-    return mapping
-
-
-def freeze_cover_options(size: int, letterbox: bool, mode: str) -> dict:
-    """Everything about a run that changes its output, as plain frozen values.
-
-    Deliberately small and deliberately opaque to the shared foundation: Plan 2
-    stays the only owner of what a destination *means*, so a mode travels here as
-    a word and is turned into paths by this module alone.
-    """
-    return {"size": int(size), "letterbox": bool(letterbox), "mode": str(mode)}
-
-
 # --------------------------------------------------------------------------- #
 # Preparation off the Tk thread (v0.8.2 Checkpoint 5)
 # --------------------------------------------------------------------------- #
@@ -1856,6 +262,12 @@ def freeze_cover_options(size: int, letterbox: bool, mode: str) -> dict:
 # adopts it on Tk and only then creates the run's controller and job area and starts the resize worker. Every check is
 # still made, on the worker. The two source-side modes reserve nothing and plan nothing at Start, so they are
 # unchanged: numbered copies are planned by the resize worker, and a replacement is validated and confirmed on Tk.
+#
+# v0.9.0 P06-A: the hand-off itself -- one accepted press, its cancel event, the offer, adopt and withdraw that give a
+# reservation exactly one owner, and the worker body that always posts exactly one ending after releasing what it did
+# not hand over -- is ``act.core.preparation``, the service the M4B Maker and the Metadata Editor share. This panel
+# kept a copy of it until then. What is Cover Image's own stays here: what a press freezes, what the worker reserves and
+# plans, and what the window says.
 
 #: What the job area says between an accepted Start and the plan's adoption.
 STATUS_PREPARING = "Preparing job…"
@@ -1863,17 +275,30 @@ STATUS_CANCELLING_PREPARATION = "Cancelling preparation…"
 STATUS_PREPARATION_CANCELLED = "Cancelled — nothing was started"
 STATUS_PREPARATION_FAILED = "Not started"
 
-#: The queue message that carries one :class:`_PreparationMessage`. It travels on the panel's existing worker queue
-#: beside "log", "progress", "timing", "result" and "done", drained by the panel's one drain: no second queue, drain
-#: or callback chain.
+#: The queue message that carries one :class:`~act.core.preparation.PreparationMessage`. It travels on the panel's
+#: existing worker queue beside "log", "progress", "timing", "result" and "done", drained by the panel's one drain: no
+#: second queue, drain or callback chain.
 PREPARATION_MESSAGE = "preparation"
 
 #: Seconds between two progress messages of one preparation (the first always goes).
 PREPARATION_PROGRESS_INTERVAL = 0.25
 
-#: The longest the worker waits for Tk to paint "Preparing job…" before it starts work anyway: CPU-bound planning
-#: competes with Tk for the GIL, so the first repaint goes first (the v0.8.2 Checkpoint 2 measurement).
-PREPARATION_PAINT_WAIT = 0.25
+#: The name the shared hand-off gives this tool's preparations.
+PREPARATION_LABEL = "Resize Covers"
+
+
+@dataclass(frozen=True)
+class PreparationInputs:
+    """What a standard-output press froze on Tk for its preparation worker, which reads nothing else: the run snapshot
+    (sources and settings) and the output configuration in force at the press (the reservation's base, even if
+    Preferences change while the worker runs)."""
+
+    snapshot: object
+    run_config: object
+
+    @property
+    def file_count(self) -> int:
+        return len(self.snapshot.item_ids)
 
 
 @dataclass(frozen=True)
@@ -1884,151 +309,52 @@ class PreparedRun:
     destinations: dict
 
 
-class _Preparation:
-    """One accepted standard-output Start, from the press until its plan is adopted or it ends.
-
-    Everything the worker reads was frozen on Tk at the press: the run snapshot (sources and settings) and the output
-    configuration in force at the press (the reservation's base, even if Preferences change while the worker runs).
-    It reads no widget, no Tk variable and no panel state.
-
-    **Who owns the reservation.** The worker, from the moment it reserves until :meth:`offer` hands the finished plan
-    over; when the offer is refused (Cancel or Close came first), planning fails, or anything else goes wrong, the
-    worker releases the still-empty run folder itself before posting its one ending. Once offered, the panel owns it:
-    :meth:`adopt` takes it to run it, :meth:`withdraw` takes it back for the panel to release. One lock makes offer,
-    adopt and withdraw one decision each, so exactly one side releases a reservation and a plan nobody adopted can
-    never start a resize. The source-side modes never come here, so no preparation can replace or write beside an
-    original.
-    """
-
-    def __init__(self, *, snapshot, run_config, number: int) -> None:
-        self.snapshot = snapshot
-        self.file_count = len(snapshot.item_ids)
-        self.run_config = run_config
-        self.number = number
-        self.cancel_requested = threading.Event()
-        #: Set by the panel's pump once Tk has painted the press, or when the panel stops wanting the result.
-        self.painted = threading.Event()
-        self._lock = threading.Lock()
-        self._offered: PreparedRun | None = None
-        self._handed_over = False
-
-    def checkpoint(self) -> None:
-        """The worker's cooperative stop: raises once Cancel or Close asked for it."""
-        if self.cancel_requested.is_set():
-            raise ConversionCancelled("preparation cancelled")
-
-    def offer(self, prepared: PreparedRun) -> bool:
-        """Worker: hand the finished plan to the panel. False when the panel no longer wants it.
-
-        Once only: a second offer for the same press (a replayed worker body) is refused, so that worker releases its
-        own reservation instead of replacing -- and leaking -- the one already handed over.
-        """
-        with self._lock:
-            if self.cancel_requested.is_set() or self._handed_over:
-                return False
-            self._handed_over = True
-            self._offered = prepared
-            return True
-
-    def adopt(self) -> PreparedRun | None:
-        """Panel: take the offered plan to run it, or ``None`` when there is none or Cancel came first."""
-        with self._lock:
-            if self.cancel_requested.is_set():
-                return None
-            prepared, self._offered = self._offered, None
-            return prepared
-
-    def withdraw(self) -> PreparedRun | None:
-        """Panel: stop wanting this preparation. Returns an offered plan whose reservation the caller must release."""
-        with self._lock:
-            self.cancel_requested.set()
-            self.painted.set()  # nothing is left to wait for
-            prepared, self._offered = self._offered, None
-            return prepared
-
-    def wait_until_painted(self) -> None:
-        """Worker: let Tk paint the press before CPU-bound planning competes with it for the GIL (bounded).
-
-        A body running on the main thread itself (a test's inline thread) cannot wait for the thread it is blocking.
-        """
-        if threading.current_thread() is not threading.main_thread():
-            self.painted.wait(PREPARATION_PAINT_WAIT)
-
-
-class _PreparationMessage:
-    """What the preparation worker tells the panel: ``progress``, ``prepared``, ``cancelled``, ``refused`` or
-    ``fault``. Exactly one non-progress message per preparation, always the last it sends."""
-
-    __slots__ = ("preparation", "kind", "title", "text", "detail", "done", "total")
-
-    def __init__(self, preparation: _Preparation, kind: str, *, title: str = "", text: str = "", detail: str = "",
-                 done: int = 0, total: int = 0) -> None:
-        self.preparation = preparation
-        self.kind = kind
-        self.title = title
-        self.text = text
-        self.detail = detail
-        self.done = done
-        self.total = total
-
-
 #: What a preparation that could not finish says, and the dialog it shows.
 _NOT_PREPARED = "The resize could not be prepared, so it was not started and nothing was created."
 
 
-def prepare_run(preparation: _Preparation, post) -> None:
+def _output_refusal(exc: BaseException) -> prep.Refusal | None:
+    """The press's own "Output folder" refusal, unchanged: a reservation or a destination the shared output rules
+    refuse. Anything else ends the preparation as a fault."""
+    if isinstance(exc, output_paths.OutputPathError):
+        return prep.Refusal(exc.message, exc.detail)
+    return None
+
+
+def prepare_run(preparation: prep.Preparation, post) -> None:
     """Reserve the run folder and plan every destination. **The preparation worker's whole body**; never raises.
 
     Reads only the frozen *preparation*; speaks only through *post* (the panel's worker queue). The reservation
-    uses the configuration frozen at the press, and the destinations are :func:`plan_destinations`' own, unchanged,
-    with every containment and link check. Its last message is always exactly one ending, and a reservation it made
-    but did not hand over is released (only while still empty) before that ending is posted.
+    uses the configuration frozen at the press, and the destinations are :func:`cover_plan.plan_destinations`' own,
+    unchanged, with every containment and link check. :func:`act.core.preparation.prepare` runs it: its last message is
+    always exactly one ending, and a reservation it made but did not hand over is released (only while still empty,
+    v0.7.2 ACT72-061) before that ending is posted.
     """
-    reservation = None
-    ending: _PreparationMessage | None = None
-    total = preparation.file_count
+    inputs: PreparationInputs = preparation.inputs
+    total = inputs.file_count
     count = {"done": 0, "last": float("-inf")}
 
-    def tick() -> None:
-        preparation.checkpoint()
-        count["done"] += 1
-        now = time.monotonic()
-        if now - count["last"] >= PREPARATION_PROGRESS_INTERVAL:
-            count["last"] = now
-            post(_PreparationMessage(preparation, "progress", done=min(count["done"], total), total=total))
+    def build(reservation, progress):
+        def tick() -> None:
+            preparation.checkpoint()
+            count["done"] += 1
+            now = time.monotonic()
+            if now - count["last"] >= PREPARATION_PROGRESS_INTERVAL:
+                count["last"] = now
+                progress(min(count["done"], total), total)
 
-    try:
-        preparation.wait_until_painted()
-        preparation.checkpoint()
-        reservation = output_paths.reserve_run_directory(TOOL_KEY, effective=preparation.run_config)
-        destinations = plan_destinations(
-            preparation.snapshot.files, reservation.run_directory,
+        destinations = cover_plan.plan_destinations(
+            inputs.snapshot.files, reservation.run_directory,
             planner=reservation.planner(), checkpoint=tick)
         preparation.checkpoint()
-        if preparation.offer(PreparedRun(reservation=reservation, destinations=destinations)):
-            reservation = None  # the panel owns it now
-            ending = _PreparationMessage(preparation, "prepared")
-        else:
-            ending = _PreparationMessage(preparation, "cancelled")
-    except ConversionCancelled:
-        ending = _PreparationMessage(preparation, "cancelled")
-    except output_paths.OutputPathError as exc:
-        # The press's own "Output folder" refusal, unchanged; the empty folder is not left behind (released below,
-        # v0.7.2 ACT72-061).
-        ending = _PreparationMessage(preparation, "refused", title="Output folder", text=exc.message,
-                                     detail=exc.detail)
-    except BaseException as exc:  # noqa: BLE001 - deliberately everything: the panel must hear an ending
-        ending = _PreparationMessage(preparation, "fault", title="Resize not started", text=_NOT_PREPARED,
-                                     detail=f"{type(exc).__name__}: {exc}")
-    finally:
-        if reservation is not None:
-            try:
-                output_paths.release_if_empty(reservation)
-            except Exception:  # noqa: BLE001 - release_if_empty never raises; the ending must still go
-                pass
-        post(ending if ending is not None else _PreparationMessage(
-            preparation, "fault", title="Resize not started", text=_NOT_PREPARED,
-            detail="the preparation ended without a result"))
+        return PreparedRun(reservation=reservation, destinations=destinations)
+
+    prep.prepare(
+        preparation, post,
+        reserve=lambda: output_paths.reserve_run_directory(TOOL_KEY, effective=inputs.run_config),
+        build=build,
+        release=lambda reservation: output_paths.release_if_empty(reservation),
+        refusal=_output_refusal)
 
 
 class _AttemptNotStarted(Exception):
@@ -2183,7 +509,7 @@ class CoverResizerUI(ttk.Frame):
         # v0.8.2 application closeout (C): a failed or cancelled run's empty run folder is given back (kept while
         # Retry Failed can use it).
         self._run_folders = output_paths.SettledRunFolder(TOOL_KEY, thread_factory=self._thread_factory)
-        self._preparing: _Preparation | None = None
+        self._preparing: prep.Preparation | None = None
         self._preparations = 0
         self._releases = 0
         self._run_count = 0
@@ -2212,7 +538,7 @@ class CoverResizerUI(ttk.Frame):
         # poller rides its `schedule` seam and the processing worker's queue is
         # registered as a drain. There is no second `after` loop.
         self._pump = main_thread.MainThreadPump(self)
-        self.import_catalog = build_catalog()
+        self.import_catalog = cover_plan.build_catalog()
         self._manager = ImportedFileManager(id_factory=id_factory)
         self._coordinator = ImportCoordinator(
             self._manager,
@@ -2301,7 +627,7 @@ class CoverResizerUI(ttk.Frame):
         # never destroyed, and still kept in step -- while its count line, its
         # six actions, its options and Cancel Import stay exactly where the
         # shared component puts them.
-        self.browser = CoverBrowser(
+        self.browser = cover_browser.CoverBrowser(
             sources,
             self._manager,
             pump=self._pump,
@@ -2347,9 +673,9 @@ class CoverResizerUI(ttk.Frame):
         ttk.Label(options, text="Target size (square, px)",
                   style=ui_widgets.style_name(bundle, "label")).grid(
             row=0, column=0, sticky="w")
-        self.var_size = tk.IntVar(value=TARGET_SIZE)
+        self.var_size = tk.IntVar(value=cover_plan.TARGET_SIZE)
         self.entry_size = ttk.Spinbox(
-            options, from_=MIN_SIZE, to=MAX_SIZE, textvariable=self.var_size, width=6,
+            options, from_=cover_plan.MIN_SIZE, to=cover_plan.MAX_SIZE, textvariable=self.var_size, width=6,
             increment=64, style=ui_widgets.style_name(bundle, "spinbox"),
         )
         self.entry_size.grid(row=0, column=1, sticky="w", padx=(8, 0))
@@ -2381,12 +707,12 @@ class CoverResizerUI(ttk.Frame):
         )
         self.chk_source_side.grid(row=3, column=0, columnspan=2, sticky="w")
 
-        self.var_source_action = tk.StringVar(value=ACTION_NUMBERED)
+        self.var_source_action = tk.StringVar(value=cover_plan.ACTION_NUMBERED)
         self.rb_numbered = ttk.Radiobutton(
             options,
             text="Create numbered copies",
             variable=self.var_source_action,
-            value=ACTION_NUMBERED,
+            value=cover_plan.ACTION_NUMBERED,
             style=ui_widgets.style_name(bundle, "radiobutton"),
         )
         self.rb_numbered.grid(row=4, column=0, columnspan=2, sticky="w", padx=(20, 0))
@@ -2394,7 +720,7 @@ class CoverResizerUI(ttk.Frame):
             options,
             text="Replace original files",
             variable=self.var_source_action,
-            value=ACTION_REPLACE,
+            value=cover_plan.ACTION_REPLACE,
             style=ui_widgets.style_name(bundle, "radiobutton"),
         )
         self.rb_replace.grid(row=5, column=0, columnspan=2, sticky="w", padx=(20, 0))
@@ -2724,8 +1050,8 @@ class CoverResizerUI(ttk.Frame):
         chosen = tuple(filedialog.askopenfilenames(
             parent=self,
             title="Select cover images",
-            initialdir=str(_remembered_dir(KEY_INPUT_DIR)),
-            filetypes=_image_filetypes(),
+            initialdir=str(settings.remembered_dir(KEY_INPUT_DIR)),
+            filetypes=cover_plan.image_filetypes(),
         ) or ())
         # Remembered only once the import commits (_settle_import_dir).
         self._pending_input_dir = settings.selected_dir(chosen, is_file=True)
@@ -2736,7 +1062,7 @@ class CoverResizerUI(ttk.Frame):
         chosen = filedialog.askdirectory(
             parent=self,
             title="Select a folder of cover images",
-            initialdir=str(_remembered_dir(KEY_INPUT_DIR)),
+            initialdir=str(settings.remembered_dir(KEY_INPUT_DIR)),
             mustexist=True,
         )
         self._pending_input_dir = settings.selected_dir(chosen, is_file=False)
@@ -2784,7 +1110,7 @@ class CoverResizerUI(ttk.Frame):
         """
         on = bool(self.var_source_side.get())
         if not on:
-            self.var_source_action.set(ACTION_NUMBERED)
+            self.var_source_action.set(cover_plan.ACTION_NUMBERED)
         state = tk.NORMAL if on else tk.DISABLED
         for widget in (self.rb_numbered, self.rb_replace):
             widget.configure(state=state)
@@ -2796,27 +1122,9 @@ class CoverResizerUI(ttk.Frame):
         safe mode, so a stale radio value behind a switched-off toggle is inert.
         """
         if not self.var_source_side.get():
-            return MODE_STANDARD
-        return (ACTION_REPLACE if self.var_source_action.get() == ACTION_REPLACE
-                else ACTION_NUMBERED)
-
-    def _validated_replacement_sources(self, files):
-        """Every source proved replaceable, or raise before anything happens."""
-        validated = []
-        for src in files:
-            resolved = output_paths.validate_source_for_replacement(src)
-            if resolved.suffix.lower() not in REPLACEABLE_SUFFIXES:
-                raise output_paths.UnsafePathError(
-                    f"{resolved.name} cannot be replaced in place because its "
-                    f"format is written as .jpg; use numbered copies instead",
-                    f"unsupported suffix {resolved.suffix!r}",
-                )
-            validated.append(resolved)
-        if not validated:
-            raise output_paths.UnsafePathError(
-                "no image could be replaced", "empty validated source list"
-            )
-        return validated
+            return cover_plan.MODE_STANDARD
+        return (cover_plan.ACTION_REPLACE if self.var_source_action.get() == cover_plan.ACTION_REPLACE
+                else cover_plan.ACTION_NUMBERED)
 
     def confirm_replacement(self, count: int) -> bool:
         """The approved strong confirmation. Required once per replace run.
@@ -2843,7 +1151,7 @@ class CoverResizerUI(ttk.Frame):
         and a retry can never inherit an earlier answer.
         """
         try:
-            validated = self._validated_replacement_sources(files)
+            validated = cover_plan.validated_replacement_sources(files)
         except output_paths.OutputPathError as exc:
             messagebox.showerror("Cannot replace originals", exc.message)
             return None
@@ -2863,7 +1171,7 @@ class CoverResizerUI(ttk.Frame):
             return
 
         # The text as typed (v0.7.2, ACT72-025): the spinbox's range limits only its arrows.
-        size, problem = target_size_problem(self.entry_size.get())
+        size, problem = cover_plan.target_size_problem(self.entry_size.get())
         if problem:
             messagebox.showerror("Bad size", problem + " Nothing was started.")
             return
@@ -2879,11 +1187,11 @@ class CoverResizerUI(ttk.Frame):
             catalog=self.import_catalog,
             import_options=self.importer.options.options(),
             effective_config=self._effective_config,
-            tool_options=freeze_cover_options(size, self.var_letterbox.get(), mode),
+            tool_options=cover_plan.freeze_cover_options(size, self.var_letterbox.get(), mode),
             created_at=float(self._clock()),
         )
 
-        if mode == MODE_STANDARD:
+        if mode == cover_plan.MODE_STANDARD:
             # Only the standard route reserves a run; an exception-mode
             # operation must not leave an unused numbered folder behind.
             # v0.8.2 Checkpoint 5: the reservation and every destination are
@@ -2893,7 +1201,7 @@ class CoverResizerUI(ttk.Frame):
             return None
 
         where = ("beside each source image"
-                 if mode == ACTION_NUMBERED else "over each original")
+                 if mode == cover_plan.ACTION_NUMBERED else "over each original")
         self._log_q.put(("log", f"\nWriting {where}.\n"))
         try:
             return self._launch(snapshot, snapshot.item_ids, destinations={})
@@ -2911,7 +1219,8 @@ class CoverResizerUI(ttk.Frame):
         """
         run_config = shared_config.get_effective()
         self._preparations += 1
-        preparation = _Preparation(snapshot=snapshot, run_config=run_config, number=self._preparations)
+        preparation = prep.Preparation(label=PREPARATION_LABEL, inputs=PreparationInputs(snapshot=snapshot, run_config=run_config),
+                                       number=self._preparations)
         self._preparing = preparation
         try:
             self._show_preparing(preparation)
@@ -2932,7 +1241,7 @@ class CoverResizerUI(ttk.Frame):
             return False
         return True
 
-    def _show_preparing(self, preparation: _Preparation) -> None:
+    def _show_preparing(self, preparation: prep.Preparation) -> None:
         """Lock the workspace and options, offer Cancel, and say "Preparing job…". Main thread only.
 
         The job area keeps the previous run's adapter: its stream, result and Retry Failed stay untouched behind this
@@ -2949,11 +1258,11 @@ class CoverResizerUI(ttk.Frame):
             except tk.TclError:
                 pass
         jobs.status.apply(ProgressView(ProgressMode.INDETERMINATE, label=STATUS_PREPARING),
-                          stage=f"Preparing {preparation.file_count} image(s): planning output names")
+                          stage=f"Preparing {preparation.inputs.file_count} image(s): planning output names")
         jobs.status.set_eta("")
         jobs.status.set_status(STATUS_PREPARING)
 
-    def _post_preparation(self, message: _PreparationMessage) -> None:
+    def _post_preparation(self, message: prep.PreparationMessage) -> None:
         """The preparation worker's one way to speak: the panel's existing worker queue (any thread)."""
         self._log_q.put((PREPARATION_MESSAGE, message))
 
@@ -2972,7 +1281,7 @@ class CoverResizerUI(ttk.Frame):
                 pass
             waiting.painted.set()
 
-    def _handle_preparation(self, message: _PreparationMessage) -> None:
+    def _handle_preparation(self, message: prep.PreparationMessage) -> None:
         """One message of a preparation worker, from the one drain. Main thread only; never raises."""
         current = message.preparation is self._preparing
         try:
@@ -2993,7 +1302,7 @@ class CoverResizerUI(ttk.Frame):
                 except Exception:  # noqa: BLE001 - the drain must keep running
                     pass
 
-    def _on_preparation(self, message: _PreparationMessage) -> None:
+    def _on_preparation(self, message: prep.PreparationMessage) -> None:
         """Adopt a finished plan and start the run, or end the preparation. Main thread only.
 
         A message from any preparation but the current one is stale: it is never acted on, and a plan it offered is
@@ -3007,35 +1316,39 @@ class CoverResizerUI(ttk.Frame):
                 self._release_unadopted(left)
             return
         kind = message.kind
-        if kind == "progress":
+        if kind == prep.PROGRESS:
             if message.total and not preparation.cancel_requested.is_set():
                 percent = min(100, int(100 * message.done / message.total))
                 # Only the stage line changes: one Tcl call, which must win the GIL back from the planning worker.
                 try:
                     self.jobs.status.var_stage.set(
-                        f"Preparing {preparation.file_count} image(s): planning output names ({percent}%)")
+                        f"Preparing {preparation.inputs.file_count} image(s): planning output names ({percent}%)")
                 except tk.TclError:
                     pass
             return
         self._preparing = None
-        if kind == "prepared":
+        if kind == prep.PREPARED:
             prepared = preparation.adopt()
             if prepared is not None:
                 self._adopt(preparation, prepared)
                 return
-            kind = "cancelled"
-        if kind == "cancelled" or preparation.cancel_requested.is_set():
+            kind = prep.CANCELLED
+        if kind == prep.CANCELLED or preparation.cancel_requested.is_set():
             self._end_preparation(STATUS_PREPARATION_CANCELLED,
                                   "Cancelled before anything was started; nothing was created.",
                                   "preparation cancelled")
             return
-        self._end_preparation(STATUS_PREPARATION_FAILED, f"Resize not started: {message.text}",
-                              message.detail or message.text)
-        # The same dialog title and text the press showed when it reserved and planned on Tk.
-        if message.title == "Output folder":
+        if kind == prep.REFUSED:
+            # The shared output rules' own refusal, under the same dialog title and text the press showed when it
+            # reserved and planned on Tk.
+            self._end_preparation(STATUS_PREPARATION_FAILED, f"Resize not started: {message.text}",
+                                  message.detail or message.text)
             messagebox.showerror("Output folder", message.text)
-        else:
-            messagebox.showerror("Resize not started", message.text)
+            return
+        # Anything else is a fault, with this tool's own words for it.
+        self._end_preparation(STATUS_PREPARATION_FAILED, f"Resize not started: {_NOT_PREPARED}",
+                              message.detail or _NOT_PREPARED)
+        messagebox.showerror("Resize not started", _NOT_PREPARED)
 
     def _end_preparation(self, status: str, line: str, detail: str) -> None:
         """Put the job area back exactly as the previous run left it, then say why nothing started."""
@@ -3043,7 +1356,7 @@ class CoverResizerUI(ttk.Frame):
         self.jobs.status.set_status(status)
         self.log.append(line, detail)
 
-    def _adopt(self, preparation: _Preparation, prepared: PreparedRun) -> None:
+    def _adopt(self, preparation: prep.Preparation, prepared: PreparedRun) -> None:
         """The prepared plan becomes the run. Main thread only; never raises.
 
         If the new attempt's job area cannot be built, nothing changed hands: the preparation ends as a failed one
@@ -3051,7 +1364,7 @@ class CoverResizerUI(ttk.Frame):
         error shown -- and the reservation nobody will use is released off the Tk thread.
         """
         try:
-            self._launch(preparation.snapshot, preparation.snapshot.item_ids,
+            self._launch(preparation.inputs.snapshot, preparation.inputs.snapshot.item_ids,
                          destinations=prepared.destinations, reservation=prepared.reservation)
         except Exception as exc:  # noqa: BLE001 - _AttemptNotStarted, or anything before the run took over
             if self._busy.is_set():
@@ -3066,8 +1379,8 @@ class CoverResizerUI(ttk.Frame):
         """Release the still-empty run folder of a plan nobody will run, **off the Tk thread**. Main thread.
 
         A plan offered and then withdrawn (Cancel, Close, a stale ending) or one whose run could not be set up hands
-        its reservation here exactly once -- :meth:`_Preparation.withdraw` and :meth:`_Preparation.adopt` decide that
-        under the preparation's lock -- and a short-lived worker removes the folder only while it is still empty
+        its reservation here exactly once -- the preparation's ``withdraw`` and ``adopt`` decide that under its
+        lock -- and a short-lived worker removes the folder only while it is still empty
         (``output_paths.release_if_empty``: links and anything inside are left alone; no source is ever touched). The
         call returns at once whatever the storage does; the worker needs neither Tk nor the pump.
         """
@@ -3105,14 +1418,14 @@ class CoverResizerUI(ttk.Frame):
         if controller.state is JobState.IDLE:
             controller.start()  # a run that never started cannot fail; IDLE -> RUNNING -> FAILED
         fatal = FailureRecord(
-            item_id=None, stage=STAGE_RESIZE, display_message=message,
+            item_id=None, stage=cover_processing.STAGE_RESIZE, display_message=message,
             technical_detail=detail, retryable=False, snapshot_id=snapshot.snapshot_id)
         settled = RunResult.settle(
             snapshot, FailureLog(snapshot_id=snapshot.snapshot_id, records=(fatal,)), completed_ids=())
-        reporter.failure(message, detail, stage=STAGE_RESIZE)
+        reporter.failure(message, detail, stage=cover_processing.STAGE_RESIZE)
         final = controller.fail(message, detail)
         reporter.completed(final)
-        self._log_q.put((RESULT_MESSAGE, settled))
+        self._log_q.put((cover_processing.RESULT_MESSAGE, settled))
         self._log_q.put(("done", f"\n{message}\n"))
 
     def _launch(self, snapshot, item_ids, *, destinations=None, reservation=None):
@@ -3137,7 +1450,7 @@ class CoverResizerUI(ttk.Frame):
         files = [sources[occurrence_id] for occurrence_id in wanted]
         mode = snapshot.tool_options["mode"]
 
-        if mode == ACTION_REPLACE:
+        if mode == cover_plan.ACTION_REPLACE:
             validated = self._gate_replacement(files)
             if validated is None:
                 return None
@@ -3170,9 +1483,9 @@ class CoverResizerUI(ttk.Frame):
             "letterbox": snapshot.tool_options["letterbox"],
             "mode": mode,
             "files": files,
-            "run_dir": self._last_run_dir if mode == MODE_STANDARD else None,
+            "run_dir": self._last_run_dir if mode == cover_plan.MODE_STANDARD else None,
             "planner": None,
-            "source_planner": (None if mode == MODE_STANDARD
+            "source_planner": (None if mode == cover_plan.MODE_STANDARD
                                else output_paths.SourceSidePlanner()),
             "item_ids": wanted,
             "destinations": dict(self._destinations),
@@ -3192,9 +1505,9 @@ class CoverResizerUI(ttk.Frame):
         runner = self._job_runner
         try:
             self._controller.start()
-            if mode == MODE_STANDARD and self._last_run_dir is not None:
+            if mode == cover_plan.MODE_STANDARD and self._last_run_dir is not None:
                 self._reporter.output_location(self._last_run_dir)
-            self._reporter.progress(0, len(files), stage=STAGE_RESIZE)
+            self._reporter.progress(0, len(files), stage=cover_processing.STAGE_RESIZE)
             self.disable_inputs(True)
             self._worker = (self.run_resize_in_thread(params) if runner is None
                             else runner(self, params))
@@ -3333,9 +1646,9 @@ class CoverResizerUI(ttk.Frame):
                         self.progress.update(*payload)
                     except tk.TclError:  # pragma: no cover - a destroyed indicator
                         pass
-                elif kind == TIMING_MESSAGE:
+                elif kind == cover_processing.TIMING_MESSAGE:
                     self._record_timing(payload)
-                elif kind == RESULT_MESSAGE:
+                elif kind == cover_processing.RESULT_MESSAGE:
                     self._settle(payload)
                 elif kind == "done":
                     # The run's own lines first, then this closing line under them (v0.7.2, ACT72-018): the ending event
@@ -3393,11 +1706,11 @@ class CoverResizerUI(ttk.Frame):
         repainted itself the moment ``act.ui.appearance`` reconfigured the
         ``Compact.*`` styles in place — that includes every ``Radiobutton``,
         ``Checkbutton``, ``Entry``, ``Spinbox``, ``Labelframe``, ``Treeview``
-        and ``Button`` this class or :class:`CoverBrowser` built with a style
+        and ``Button`` this class or its browser built with a style
         name. Only the classic Tk widgets that were colored directly rather
         than through a ttk style need this explicit call: the importer's
         withdrawn-but-live ``Listbox``; the browser's thumbnail ``Canvas``
-        (:meth:`CoverBrowser.apply_appearance`, which also redraws its tiles'
+        (the browser's own ``apply_appearance``, which also redraws its tiles'
         baked-in selection/text colors); and the Activity log's two ``Text``
         panes. Nothing is rebuilt, so no import, selection, view, setting,
         log line or run state moves.
@@ -3749,7 +2062,7 @@ class CoverResizerUI(ttk.Frame):
             controller.request_cancel()
         worker = self._worker
         if worker is not None and hasattr(worker, "join"):
-            worker.join(sp.close_budget(WORKER_JOIN_TIMEOUT))  # v0.8.x P5-I-R3: the orderly end's one deadline
+            worker.join(sp.close_budget(cover_browser.WORKER_JOIN_TIMEOUT))  # v0.8.x P5-I-R3: the orderly end's one deadline
         self._worker = None
         self._run_folders.close()
         jobs = getattr(self, "jobs", None)
@@ -3785,225 +2098,12 @@ class CoverResizerUI(ttk.Frame):
     # ------- worker (thread) -------
 
     def resize_worker(self, params: dict):
-        """Resize every frozen item, cooperatively, on a worker thread.
+        """Resize every frozen item, cooperatively, on a worker thread: :func:`cover_processing.run_batch`.
 
-        Touches no widget, no Tk variable and no object the main thread also
-        mutates: everything it needs arrived in *params*, and everything it says
-        goes out through the panel's queue and the run's reporter. **The
-        estimator is deliberately not among its inputs** — it measures a duration
-        and sends the number, because an estimator is mutable state that belongs
-        to one thread. The job-control keys are all optional, so the same body
-        still runs a plain, unreported batch when it is handed one.
+        The batch is handed this panel's processing-cancel event and its queue's ``put``, and nothing else of the
+        panel: no widget, no Tk variable and no estimator can be reached from there.
         """
-        files = params["files"]
-        size = params["size"]
-        letterbox = params["letterbox"]
-        mode = params["mode"]
-        planner = params["planner"]
-        source_planner = params["source_planner"]
-        item_ids = params.get("item_ids") or (None,) * len(files)
-        destinations = params.get("destinations") or {}
-        controller = params.get("controller")
-        reporter = params.get("reporter")
-        snapshot = params.get("snapshot")
-        clock = params.get("clock")
-        run_id = params.get("run_id")
-        attempt = params.get("attempt", 0)
-        timed = clock is not None and run_id is not None
-        total = len(files)
-        cancelled = False
-        replaced = 0
-        completed: list = []
-        failures: list = []
-        # This attempt's inputs, normalised once (v0.8.2 Checkpoint 5): each image's "never one of the inputs" check
-        # is one lookup. Before, every image normalised every input again (5,000 images: about 25 million path
-        # resolutions over the run). Same inputs (this attempt's files), same key, same refusal. Built at the first
-        # image that asks, inside that image's own error handling, so a failure to build it fails images exactly as
-        # the one-shot check's failure did; a replacement writes over its own validated source and never asks.
-        index: list = []
-
-        def not_an_input(destination: Path) -> None:
-            if not index:
-                index.append(output_paths.InputIndex(files))
-            index[0].assert_not_input(destination)
-
-        for idx, (item_id, in_file) in enumerate(zip(item_ids, files), start=1):
-            # The one cooperative boundary, and it sits between images: a pause
-            # asked for during a resize or a save is honoured here, not there.
-            if controller is not None:
-                if self._cancel_event.is_set():
-                    controller.request_cancel()
-                try:
-                    controller.checkpoint()
-                except ConversionCancelled:
-                    cancelled = True
-                    break
-            elif self._cancel_event.is_set():
-                cancelled = True
-                break
-
-            staged = None
-            succeeded = False
-            aborted = False
-            stop = False
-            if reporter is not None and item_id is not None:
-                reporter.current_item(item_id, f"Resizing {in_file.name}")
-            # The measurement brackets this image's own work and nothing else —
-            # planning its destination, writing it, and for a replacement
-            # validating and installing it. Time the message then spends waiting
-            # in the queue is outside the bracket, so a slow drain can never be
-            # mistaken for a slow image.
-            started = clock() if timed else None
-            try:
-                planned_name = in_file.stem + written_suffix(in_file.suffix)
-                if mode == ACTION_REPLACE:
-                    final_out = in_file
-                elif mode == ACTION_NUMBERED:
-                    final_out = source_planner.plan_beside(in_file, name=planned_name)
-                    not_an_input(final_out)
-                elif item_id is not None and item_id in destinations:
-                    # The destination this run planned before it started, which
-                    # is also the one a retry of this item will use.
-                    final_out = destinations[item_id]
-                    not_an_input(final_out)
-                    final_out.parent.mkdir(parents=True, exist_ok=True)
-                else:
-                    final_out = planner.plan(planned_name)
-                    not_an_input(final_out)
-
-                # Every mode writes a complete private sibling first (v0.8.0 macOS
-                # Revision 1). Nothing carries its final name until the image is
-                # whole, and a replacement's original stays untouched until the
-                # one authorized install below.
-                # The staging name is short and fixed ("cover"), never the source's stem plus a prefix: a file name that
-                # fits the filesystem's 255-byte limit must still have a staging name that does.
-                staged = output_paths.temporary_sibling(
-                    final_out.parent / "cover", suffix=written_suffix(in_file.suffix)
-                )
-
-                self._log_q.put(("log", f"\n[{idx}/{total}] Resizing:\n {in_file}\n -> {final_out}\n"))
-
-                # A Cancel that arrived since the checkpoint is not worth a decode.
-                # This look only saves work; the authorization below is what decides.
-                _stop_if_cancelled(self._cancel_event, controller)
-
-                written = resize_for_audiobook(in_file, staged, size=size, letterbox=letterbox)
-
-                if mode == ACTION_REPLACE:
-                    # Validate the finished image before installing it, so a
-                    # truncated or unreadable write never reaches the original.
-                    with Image.open(written) as check:
-                        check.load()
-                        if check.size != (size, size):
-                            raise ValueError(
-                                f"resized image is {check.size}, expected {(size, size)}"
-                            )
-
-                # Cancel or this publication: whichever takes the controller's lock
-                # first wins, and both know. Granted, the publication runs with no
-                # lock held, so a slow filesystem cannot hold Cancel up, and a Cancel
-                # that lost to it leaves the finished image in place (never rolled
-                # back) and stops the run at the next checkpoint. Denied, the
-                # run stops here and this image is not published.
-                with _authorized_publication(self._cancel_event, controller):
-                    if mode == ACTION_REPLACE:
-                        output_paths.atomic_replace(written, final_out)
-                        replaced += 1
-                    else:
-                        output_paths.publish_new(written, final_out)
-                staged = None             # ownership transferred by the publication
-
-                self._log_q.put(("log", " ✓ Done\n"))
-                succeeded = True
-                if item_id is not None:
-                    completed.append(item_id)
-
-            except ConversionCancelled:
-                # Cancel won before this image became final. Remove only this
-                # operation's own staging file; the original and every earlier
-                # result stay exactly as they are. The image is not a completed
-                # item, so it is not reported as one.
-                aborted = True
-                cancelled = True
-                try:
-                    output_paths.discard_temporary(staged)
-                except output_paths.OutputPathError:
-                    pass
-                self._log_q.put(("log", " ✗ Cancelled before this image was saved.\n"))
-
-            except Exception as e:
-                # Remove only this operation's own temporary artifact. The
-                # original is byte-for-byte untouched, because the replacement
-                # boundary was never crossed.
-                try:
-                    output_paths.discard_temporary(staged)
-                except output_paths.OutputPathError:
-                    pass
-                reason = getattr(e, "detail", "") if isinstance(e, output_paths.OutputPathError) else ""
-                self._log_q.put(("log", f" ✗ Error: {e}\n" + (f"   {reason}\n" if reason else "")))
-                trouble = f"{in_file.name} could not be resized."
-                detail = f"{type(e).__name__}: {e}" + (f" ({reason})" if reason else "")
-                if snapshot is not None and item_id is not None:
-                    failures.append(FailureRecord(
-                        item_id=item_id, stage=STAGE_RESIZE,
-                        display_message=trouble, technical_detail=detail,
-                        retryable=True, snapshot_id=snapshot.snapshot_id))
-                if reporter is not None and item_id is not None:
-                    reporter.failure(trouble, detail, item_id=item_id,
-                                     stage=STAGE_RESIZE)
-                # A Cancel that was already in when this image failed still ends the run cancelled, and starts nothing more.
-                if _acknowledge_pending_cancel(self._cancel_event, controller):
-                    cancelled = True
-                    stop = True
-
-            finally:
-                # Read once, first, so nothing this block does is counted as
-                # work. A unit that did not honestly complete is not history and
-                # sends nothing at all.
-                ended = clock() if timed else None
-                if succeeded and started is not None:
-                    self._log_q.put((TIMING_MESSAGE, TimingSample(
-                        run_id=run_id, attempt=attempt, category=ETA_CATEGORY,
-                        duration=float(ended) - float(started))))
-                if aborted:
-                    pass                  # an image that was never saved is not progress
-                elif reporter is None:
-                    self._log_q.put(("progress", (idx, total)))
-                else:
-                    reporter.progress(idx, total, item_id=item_id, stage=STAGE_RESIZE)
-
-            if aborted or stop:
-                break
-
-        # Truthful about a partial batch: anything already installed stays
-        # installed, and cancellation never rolls a completed replacement back.
-        tail = ""
-        if mode == ACTION_REPLACE:
-            tail = (f"{replaced} of {total} original(s) replaced; "
-                    "any not reached are unchanged.\n")
-
-        if snapshot is not None:
-            log = FailureLog(snapshot_id=snapshot.snapshot_id, records=tuple(failures))
-            settled = RunResult.settle(snapshot, log, completed_ids=tuple(completed),
-                                       cancelled=cancelled)
-            if controller is not None:
-                if cancelled:
-                    final = controller.finish_cancelled()
-                elif settled.state is JobState.COMPLETED_WITH_FAILURES:
-                    final = controller.complete_with_failures()
-                else:
-                    final = controller.succeed()
-                if reporter is not None:
-                    if cancelled:
-                        reporter.cancelled(final)
-                    else:
-                        reporter.completed(final)
-            self._log_q.put((RESULT_MESSAGE, settled))
-
-        if cancelled:
-            self._log_q.put(("done", "\nCancelled. " + tail))
-        else:
-            self._log_q.put(("done", "\nAll done. " + tail))
+        cover_processing.run_batch(params, cancel_event=self._cancel_event, post=self._log_q.put)
 
 
 def _daemon_thread(target, name: str) -> threading.Thread:

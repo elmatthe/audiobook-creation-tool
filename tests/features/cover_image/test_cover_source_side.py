@@ -26,9 +26,10 @@ Image = pytest.importorskip("PIL.Image")
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from act.features.cover_image import panel as cr  # noqa: E402
+from act.features.cover_image import panel as cr, plan as cover_plan, processing as cover_processing  # noqa: E402
 from act.core import config, output_paths as op  # noqa: E402
 from act.core import settings as app_settings  # noqa: E402
+import source_probe  # noqa: E402
 import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -109,7 +110,7 @@ def run_worker(host, files, *, mode, size=64, letterbox=True, planner=None,
         "size": size, "letterbox": letterbox, "mode": mode, "files": list(files),
         "run_dir": run_dir, "planner": planner,
         "source_planner": source_planner if source_planner is not None
-        else (op.SourceSidePlanner() if mode != cr.MODE_STANDARD else None),
+        else (op.SourceSidePlanner() if mode != cover_plan.MODE_STANDARD else None),
     })
 
 
@@ -123,7 +124,7 @@ def test_one_source_produces_a_numbered_sibling(tmp_path):
     before = sha(src)
     host = _Host()
 
-    run_worker(host, [src], mode=cr.ACTION_NUMBERED)
+    run_worker(host, [src], mode=cover_plan.ACTION_NUMBERED)
 
     assert sorted(p.name for p in src.parent.iterdir()) == ["cover-1.jpg", "cover.jpg"]
     assert sha(src) == before, "the source must never be the destination"
@@ -146,7 +147,7 @@ def test_existing_numbered_copies_advance(tmp_path):
     make_image(tmp_path / "art" / "cover-2.jpg")
     host = _Host()
 
-    run_worker(host, [src], mode=cr.ACTION_NUMBERED)
+    run_worker(host, [src], mode=cover_plan.ACTION_NUMBERED)
 
     assert (src.parent / "cover-3.jpg").exists()
 
@@ -156,7 +157,7 @@ def test_several_sources_in_one_directory_do_not_collide(tmp_path):
     b = make_image(tmp_path / "art" / "other.jpg")
     host = _Host()
 
-    run_worker(host, [a, b], mode=cr.ACTION_NUMBERED)
+    run_worker(host, [a, b], mode=cover_plan.ACTION_NUMBERED)
 
     names = sorted(p.name for p in (tmp_path / "art").iterdir())
     assert names == ["cover-1.jpg", "cover.jpg", "other-1.jpg", "other.jpg"]
@@ -167,7 +168,7 @@ def test_same_named_sources_in_different_directories_track_independently(tmp_pat
     b = make_image(tmp_path / "two" / "cover.jpg")
     host = _Host()
 
-    run_worker(host, [a, b], mode=cr.ACTION_NUMBERED)
+    run_worker(host, [a, b], mode=cover_plan.ACTION_NUMBERED)
 
     assert (tmp_path / "one" / "cover-1.jpg").exists()
     assert (tmp_path / "two" / "cover-1.jpg").exists()
@@ -179,7 +180,7 @@ def test_two_imports_of_the_same_file_never_overwrite(tmp_path):
     before = sha(src)
     host = _Host()
 
-    run_worker(host, [src, src], mode=cr.ACTION_NUMBERED)
+    run_worker(host, [src, src], mode=cover_plan.ACTION_NUMBERED)
 
     assert sha(src) == before
     assert sorted(p.name for p in src.parent.iterdir()) == [
@@ -191,7 +192,7 @@ def test_numbered_mode_writes_nothing_to_the_output_base(tmp_path, output_base):
     src = make_image(tmp_path / "art" / "cover.jpg")
     host = _Host()
 
-    run_worker(host, [src], mode=cr.ACTION_NUMBERED)
+    run_worker(host, [src], mode=cover_plan.ACTION_NUMBERED)
 
     assert not output_base.exists(), "an exception mode must not reserve a standard run"
 
@@ -205,7 +206,7 @@ def test_a_planning_failure_leaves_the_source_untouched(tmp_path, monkeypatch):
         raise op.UnsafePathError("planned destination refused", "test")
 
     monkeypatch.setattr(op.SourceSidePlanner, "plan_beside", refuse)
-    run_worker(host, [src], mode=cr.ACTION_NUMBERED)
+    run_worker(host, [src], mode=cover_plan.ACTION_NUMBERED)
 
     assert sha(src) == before
     assert sorted(p.name for p in src.parent.iterdir()) == ["cover.jpg"]
@@ -223,7 +224,7 @@ def test_confirmed_replacement_changes_only_that_file(tmp_path):
     before = sha(src)
     host = _Host()
 
-    run_worker(host, [src], mode=cr.ACTION_REPLACE)
+    run_worker(host, [src], mode=cover_plan.ACTION_REPLACE)
 
     assert sha(src) != before, "the confirmed replacement should have happened"
     with Image.open(src) as img:
@@ -236,7 +237,7 @@ def test_replacement_leaves_no_temporary_file_behind(tmp_path):
     src = make_image(tmp_path / "art" / "cover.jpg")
     host = _Host()
 
-    run_worker(host, [src], mode=cr.ACTION_REPLACE)
+    run_worker(host, [src], mode=cover_plan.ACTION_REPLACE)
 
     strays = [p.name for p in src.parent.iterdir()
               if p.name.startswith(op.TEMP_SIBLING_PREFIX)]
@@ -251,8 +252,8 @@ def test_a_write_failure_before_replacement_preserves_the_original(tmp_path, mon
     def boom(*_a, **_k):
         raise OSError("disk full")
 
-    monkeypatch.setattr(cr, "resize_for_audiobook", boom)
-    run_worker(host, [src], mode=cr.ACTION_REPLACE)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", boom)
+    run_worker(host, [src], mode=cover_plan.ACTION_REPLACE)
 
     assert sha(src) == before, "the original must survive a failed write"
     strays = [p.name for p in src.parent.iterdir()
@@ -267,13 +268,13 @@ def test_a_validation_failure_preserves_the_original(tmp_path, monkeypatch):
     before = sha(src)
     host = _Host()
 
-    real = cr.resize_for_audiobook
+    real = cover_processing.resize_for_audiobook
 
     def wrong_size(in_path, out_path, size, letterbox):
         return real(in_path, out_path, size=size + 1, letterbox=letterbox)
 
-    monkeypatch.setattr(cr, "resize_for_audiobook", wrong_size)
-    run_worker(host, [src], mode=cr.ACTION_REPLACE)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", wrong_size)
+    run_worker(host, [src], mode=cover_plan.ACTION_REPLACE)
 
     assert sha(src) == before
     strays = [p.name for p in src.parent.iterdir()
@@ -290,7 +291,7 @@ def test_a_replacement_failure_preserves_the_original(tmp_path, monkeypatch):
         raise op.OutputPathError("replace refused", "test")
 
     monkeypatch.setattr(op, "atomic_replace", refuse)
-    run_worker(host, [src], mode=cr.ACTION_REPLACE)
+    run_worker(host, [src], mode=cover_plan.ACTION_REPLACE)
 
     assert sha(src) == before
     with Image.open(src) as img:
@@ -303,7 +304,7 @@ def test_cancellation_before_replacement_leaves_the_source_unchanged(tmp_path):
     host = _Host()
     host._cancel_event.set()
 
-    run_worker(host, [src], mode=cr.ACTION_REPLACE)
+    run_worker(host, [src], mode=cover_plan.ACTION_REPLACE)
 
     assert sha(src) == before
     assert sorted(p.name for p in src.parent.iterdir()) == ["cover.jpg"]
@@ -316,7 +317,7 @@ def test_a_partial_batch_reports_truthfully(tmp_path, monkeypatch):
     second_before = sha(second)
     host = _Host()
 
-    real = cr.resize_for_audiobook
+    real = cover_processing.resize_for_audiobook
     calls = {"n": 0}
 
     def fail_on_second(in_path, out_path, size, letterbox):
@@ -325,8 +326,8 @@ def test_a_partial_batch_reports_truthfully(tmp_path, monkeypatch):
             raise OSError("device lost")
         return real(in_path, out_path, size=size, letterbox=letterbox)
 
-    monkeypatch.setattr(cr, "resize_for_audiobook", fail_on_second)
-    run_worker(host, [first, second], mode=cr.ACTION_REPLACE)
+    monkeypatch.setattr(cover_processing, "resize_for_audiobook", fail_on_second)
+    run_worker(host, [first, second], mode=cover_plan.ACTION_REPLACE)
 
     with Image.open(first) as img:
         assert img.size == (64, 64), "the first file was replaced and stays replaced"
@@ -347,7 +348,7 @@ def test_the_worker_never_opens_a_source_for_writing(tmp_path, monkeypatch):
         return real_open(self, mode, *a, **k)
 
     monkeypatch.setattr(Path, "open", watched)
-    run_worker(_Host(), [src], mode=cr.ACTION_REPLACE)
+    run_worker(_Host(), [src], mode=cover_plan.ACTION_REPLACE)
 
     assert src not in opened_for_write
 
@@ -397,16 +398,26 @@ def test_replacement_refuses_a_missing_or_directory_source(tmp_path):
         op.validate_source_for_replacement(folder)
 
 
-def test_an_unsupported_format_is_refused_before_confirmation(fresh_root, tmp_path):
-    """A .webp is written as .jpg, so it cannot be replaced under its own name."""
+def test_an_unsupported_format_is_refused_before_confirmation(fresh_root, tmp_path, monkeypatch):
+    """A .webp is written as .jpg, so it cannot be replaced under its own name.
+
+    v0.9.0 P06-A: the check is ``plan.validated_replacement_sources``; the panel's one gate still reaches it before it
+    asks anything, so the refusal is shown and the question never is.
+    """
     src = tmp_path / "art" / "cover.webp"
     src.parent.mkdir(parents=True)
     Image.new("RGB", (40, 40), (1, 2, 3)).save(src)
 
-    ui = cr.build_ui(ttk.Frame(fresh_root))
     with pytest.raises(op.UnsafePathError) as excinfo:
-        ui._validated_replacement_sources([src])
+        cover_plan.validated_replacement_sources([src])
     assert "numbered copies" in excinfo.value.message
+
+    ui = cr.build_ui(ttk.Frame(fresh_root))
+    asked, shown = [], []
+    ui.confirm_replacement = lambda *a, **k: asked.append(a) or True
+    monkeypatch.setattr(cr.messagebox, "showerror", lambda title, text, **k: shown.append((title, text)))
+    assert ui._gate_replacement([src]) is None
+    assert asked == [] and len(shown) == 1 and "numbered copies" in shown[0][1]
 
 
 def test_atomic_replace_refuses_a_non_temporary_source(tmp_path):
@@ -514,7 +525,7 @@ def test_focus_is_set_on_cancel_and_never_on_the_destructive_button():
     """
     import ast
 
-    source = Path(cr.__file__).read_text(encoding="utf-8")
+    source = source_probe.cover_source()   # the whole tool (v0.9.0 P06-A), not the panel's file alone
     focused = set()
     for node in ast.walk(ast.parse(source)):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
@@ -616,7 +627,7 @@ def test_no_suppression_path_exists_around_the_confirmation():
     """
     import ast
 
-    source = Path(cr.__file__).read_text(encoding="utf-8")
+    source = source_probe.cover_source()   # the whole tool (v0.9.0 P06-A), not the panel's file alone
     names = set()
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Name):

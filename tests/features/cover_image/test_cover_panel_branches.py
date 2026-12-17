@@ -16,7 +16,7 @@ tk = pytest.importorskip("tkinter")
 from act.core import output_paths  # noqa: E402
 from act.core import settings as app_settings  # noqa: E402
 
-from act.features.cover_image import panel as cr  # noqa: E402
+from act.features.cover_image import panel as cr, plan as cover_plan  # noqa: E402
 
 from test_cover_jobs import (  # noqa: E402,F401  (fixtures are collected by name)
     InlineRunner,
@@ -66,7 +66,7 @@ def test_a_plan_refused_after_reserving_gives_the_empty_run_folder_back(make_pan
     def refuse(*args, **kwargs):
         raise output_paths.OutputPathError("A destination could not be planned.", "refused for this test")
 
-    monkeypatch.setattr(cr, "plan_destinations", refuse)
+    monkeypatch.setattr(cover_plan, "plan_destinations", refuse)
     assert panel.start_resize() is None
     panel._pump.tick()  # v0.8.2 CP5: the preparation worker's ending is shown when the pump drains it
     assert errors == [("Output folder", "A destination could not be planned.")]

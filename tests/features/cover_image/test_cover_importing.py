@@ -53,7 +53,7 @@ from act.core.importing.importing import (  # noqa: E402
     scan_roots,
 )
 
-from act.features.cover_image import panel as cover_resizer  # noqa: E402
+from act.features.cover_image import panel as cover_resizer, plan as cover_plan  # noqa: E402
 
 from test_import_coordination import (  # noqa: E402
     ControlledScanner,
@@ -63,10 +63,9 @@ from test_import_coordination import (  # noqa: E402
 )
 from test_import_traversal import touch  # noqa: E402
 from test_importing import make_config  # noqa: E402
+import source_probe  # noqa: E402
 import tk_gate  # noqa: E402
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "cover_image" / "panel.py"
 
 #: Every wait here is bounded so a deadlock fails rather than hangs.
 WAIT = 5.0
@@ -175,18 +174,27 @@ def synthetic_result(request, count: int) -> ScanResult:
     )
 
 
+def tool_source() -> str:
+    """The whole tool's source: the five modules the one panel file became in v0.9.0 P06-A (``plan``, ``processing``,
+    ``browser_model``, ``browser``, ``panel``). A guard that read "the panel's source" reads all of it, so what moved
+    out of the panel is still inside every check that says a thing appears once, or never."""
+    return source_probe.cover_source()
+
+
 def panel_tree() -> ast.Module:
-    return ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"), filename=str(PANEL_SOURCE))
+    """That whole source as one syntax tree."""
+    return ast.parse(tool_source())
 
 
 def method_named(name: str, *, owner: str = "CoverResizerUI") -> ast.AST:
     """One method of *owner*, by name. Nested helpers elsewhere cannot match."""
-    for node in panel_tree().body:
-        if isinstance(node, ast.ClassDef) and node.name == owner:
-            for member in node.body:
-                if isinstance(member, ast.FunctionDef) and member.name == name:
-                    return member
-    raise AssertionError(f"{owner}.{name} is not defined in cover_resizer.py")
+    return source_probe.cover_definition(name, owner)
+
+
+def batch_body() -> ast.FunctionDef:
+    """The resize worker's whole body, ``processing.run_batch`` (v0.9.0 P06-A). The panel's ``resize_worker`` only hands
+    it the panel's cancel event and its queue's ``put``."""
+    return source_probe.cover_definition("run_batch")
 
 
 # --------------------------------------------------------------------------- #
@@ -197,7 +205,7 @@ def method_named(name: str, *, owner: str = "CoverResizerUI") -> ast.AST:
 def test_the_catalog_always_offers_jpg_jpeg_and_png():
     for decode, encode in ((True, True), (True, False), (False, True), (False, False)):
         pin_heif(decode=decode, encode=encode)
-        catalog = cover_resizer.build_catalog()
+        catalog = cover_plan.build_catalog()
         by_id = {entry.type_id: entry for entry in catalog.types}
         assert by_id["jpg"].extensions == (".jpg", ".jpeg")
         assert by_id["png"].extensions == (".png",)
@@ -205,17 +213,17 @@ def test_the_catalog_always_offers_jpg_jpeg_and_png():
 
 def test_heic_is_offered_only_when_the_probe_says_this_machine_can_decode_it():
     pin_heif(decode=True, encode=True)
-    assert "heic" in cover_resizer.build_catalog().type_ids
+    assert "heic" in cover_plan.build_catalog().type_ids
 
     pin_heif(decode=False, encode=False)
-    assert "heic" not in cover_resizer.build_catalog().type_ids
-    assert cover_resizer.build_catalog().extensions == (".jpg", ".jpeg", ".png")
+    assert "heic" not in cover_plan.build_catalog().type_ids
+    assert cover_plan.build_catalog().extensions == (".jpg", ".jpeg", ".png")
 
 
 def test_a_decode_only_machine_still_offers_heic_for_import():
     """Decode and encode stay separate: readable now, refused at write time."""
     pin_heif(decode=True, encode=False)
-    catalog = cover_resizer.build_catalog()
+    catalog = cover_plan.build_catalog()
     assert "heic" in catalog.type_ids
     assert catalog.type_for("heic").extensions == (".heic", ".heif")
     # And the output side still refuses, rather than substituting a JPEG.
@@ -233,7 +241,7 @@ def test_every_offered_type_is_selected_by_default(make_panel):
 
 
 def test_the_panel_reintroduces_no_local_heif_import_or_registration():
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = tool_source()
     assert "pillow_heif" not in source
     assert "register_heif_opener" not in source
     imported = {
@@ -252,7 +260,7 @@ def test_the_panel_reintroduces_no_local_heif_import_or_registration():
 
 def test_the_panel_keeps_no_parallel_imported_file_list():
     """The `self.files` list, the Listbox and their three buttons are gone."""
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = tool_source()
     for retired in ("self.files", "self.listbox", "self.count_var",
                     "def add_files", "def remove_selected", "def clear_list",
                     "def update_count"):
@@ -353,7 +361,7 @@ def test_add_files_goes_through_the_shared_direct_file_validation(
 
     assert seen == [chosen], "the shared validator saw the dialog's paths"
     assert outcome.status is OutcomeStatus.COMMITTED
-    assert "validate_direct_files" not in PANEL_SOURCE.read_text(encoding="utf-8")
+    assert "validate_direct_files" not in tool_source()
 
 
 def test_add_files_preserves_the_order_the_dialog_returned(make_panel, tmp_path):
@@ -929,14 +937,14 @@ def test_exactly_one_pump_owns_the_panels_scheduled_callbacks(make_panel):
     assert len(registered) == 3, registered
     assert panel.importer.poller is not None
 
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = tool_source()
     assert "self.after(" not in source, "the panel's own after-chain is retired"
     assert source.count("MainThreadPump(") == 1
 
 
 def test_the_old_recurring_after_loop_is_gone_from_the_source():
     """``_pump_queue`` rescheduled itself; its replacement does not."""
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = tool_source()
     assert "_pump_queue" not in source
     drain = method_named("_drain_worker_queue")
     calls = {
@@ -992,14 +1000,21 @@ def test_the_processing_worker_reads_no_tk_variable_and_no_widget():
     fooled the other way: ``reporter.progress`` is a shared reporting call and
     has never been the panel's progress widget, but a scan of every attribute
     anywhere in the body could not tell the two apart.
+
+    v0.9.0 P06-A: the whitelist is what the panel hands the worker's body (``processing.run_batch``), and that body
+    has no ``self`` to reach anything else through.
     """
-    worker = method_named("resize_worker")
+    hand_over = method_named("resize_worker")
     reached = {
-        node.attr for node in ast.walk(worker)
+        node.attr for node in ast.walk(hand_over)
         if isinstance(node, ast.Attribute)
         and isinstance(node.value, ast.Name) and node.value.id == "self"
     }
     assert reached == {"_log_q", "_cancel_event"}, reached
+    worker = batch_body()
+    assert [argument.arg for argument in worker.args.args + worker.args.kwonlyargs] == ["params", "cancel_event", "post"]
+    names = {node.id for node in ast.walk(worker) if isinstance(node, ast.Name)}
+    assert not names & {"self", "tk", "ttk", "panel"}, names & {"self", "tk", "ttk", "panel"}
     for forbidden in ("var_size", "var_letterbox", "var_source_side",
                       "var_source_action", "var_outdir", "importer", "listbox",
                       "log", "progress", "manager", "browser", "cache", "jobs"):
@@ -1052,7 +1067,7 @@ def test_the_processing_worker_and_its_queue_protocol_are_unchanged():
     genuinely have not started. Phase 4's own surface is proved in
     ``test_cover_jobs.py``.
     """
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = tool_source()
     for kept in ("def resize_worker", "def start_resize", "def cancel",
                  "def disable_inputs", "def _finish_idle",
                  "threading.Thread(target=self.resize_worker",
@@ -1060,6 +1075,11 @@ def test_the_processing_worker_and_its_queue_protocol_are_unchanged():
                  "temporary_sibling", "atomic_replace",
                  "validate_source_for_replacement", "REPLACEABLE_SUFFIXES"):
         assert kept in source, kept
+    # v0.9.0 P06-A: the worker's body moved out of the panel whole; its queue protocol went with it, word for word.
+    batch = ast.unparse(batch_body())
+    for said in ("post(('log',", "post(('progress', (idx, total)))", "post((TIMING_MESSAGE,", "post((RESULT_MESSAGE, settled))",
+                 "post(('done', '\\nCancelled. ' + tail))", "post(('done', '\\nAll done. ' + tail))"):
+        assert said in batch, said
     # And none of Phase 5-and-later's vocabulary arrived early.
     for later in ("chatterbox", "Chatterbox", "voice_registry", "epub",
                   "archived-code", "torch"):
@@ -1077,10 +1097,11 @@ def test_the_start_of_a_resize_still_reserves_only_after_validation():
     assert start.index("showwarning") < start.index("_start_preparation")
     assert start.index("Bad size") < start.index("_start_preparation")
     assert "reserve_run_directory" not in start
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(tool_source())   # the whole tool: no module beside the panel reserves either
     reservers = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
                  and "reserve_run_directory" in ast.unparse(node)}
     assert reservers == {"prepare_run"}, reservers
+    assert source_probe.cover_definition("prepare_run") in source_probe.module("act/features/cover_image/panel.py").body
     starters = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
                 and "prepare_run(" in ast.unparse(node) and node.name != "prepare_run"}
     assert starters == {"_start_preparation"}, starters
