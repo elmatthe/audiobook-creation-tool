@@ -93,6 +93,11 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P06-C (2026-12-17):** no feature added or removed (270; 267 required), no required test id removed. `coverage.json` names the
+Maker's moved symbols under `preparation.py` (`ACT.MAKER.IMPORT-FOLDER`, `RUN-FOLDER`, `CUSTOM-DESTINATION`, `PREPARATION`, `STAGING`),
+`TOOL_KEY` under `plan.py`, drops `_remembered_dir`, and adds `test_maker_package.py` to those five and one test to `ACT.MAKER.PREPARATION`
+(the worker side loads with no window code).
+
 **v0.9.0 P06-B (2026-12-17):** no feature added or removed (270; 267 required), no required test id removed. `coverage.json` names the
 MP3 worker's symbols under `attempt.py`, the artwork widget's (and its two static surfaces) under `artwork_control.py`, the shared
 preparation under `ACT.MP3.WRITE-AND-COMBINE`, and adds one test there (the worker side loads with no window code).

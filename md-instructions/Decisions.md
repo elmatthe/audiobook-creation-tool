@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-17 — v0.9.0 P06-C: P06-B ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 33.3%); the M4B Maker's worker side of a Build is `preparation.py` (no Tk, never imports the panel; it alone reserves the Maker's run folder, so the two guards that named `panel.py` for that now name `preparation.py`), `TOOL_KEY` has one owner (`plan.py`), D11b unchanged; P06-A's Cover and P06-B's MP3 macOS confirmations were run and are recorded; P06-C awaits review
 - 2026-12-17 — v0.9.0 P06-B: P06-A ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 16.7%); the MP3 Tool's worker side is `attempt.py` (no Tk, builds no controller) and its artwork widget `artwork_control.py`, both named by the guards; its preparation hand-off is the shared one, without the first-paint wait; engines, planning and workspace model unchanged; P06-B awaits review
 - 2026-12-17 — v0.9.0 P06-A: P05 ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 0%); 9A-03's force-quit part closed; Cover Image is five modules with one direction (`plan` <- `processing`, `browser_model` <- `browser`, `panel` over them), the first three without Tk; only `browser.py` beside a panel may use `act.ui`; Cover's preparation hand-off is the shared one; P06-A awaits review
 - 2026-12-17 — v0.9.0 P05 macOS closeout: P05-F ACCEPTED WITH QUALIFICATIONS (P05's checkpoints 6 of 6; overall 50%; P05 itself awaits planning); planning accepts the Windows closeout narrowly: `1ec2` and its `tts.kokoro-local` journey stay FAIL, no waiver, P08 decides for release; the macOS full gate PASSES at `b6f56eb` (`1b32`: 15,847 passed, 476 policy skips, 49 of 49 journeys, 267 of 267 features) with no application, test or gate change; what blocks P05 (nothing but the review) and what is carried to P06-D, P07, P08 and release
@@ -210,6 +211,32 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-17 — v0.9.0 P06-C the M4B Maker's worker side is a module; its tool key has one owner
+
+**Recorded from planning (the owner's P06-C assignment).** P06-B is ACCEPTED WITH QUALIFICATIONS: overall 60%, P06 2 of 6 checkpoints
+(33.3%). P06-C authorized, to be owned start to finish on HOME-MacOS (the owed macOS confirmations of P06-A and P06-B included).
+
+**Decision (Claude Code, P06-C; awaiting review).**
+1. The tool already had `workflow`, `plan`, `processing` and `batch`; they stay as they were, apart from one constant. Out of `panel.py` comes
+   one clear seam: `preparation.py`, the worker side of a Build (reserve the run folder or the custom destination's staging, plan, release what
+   a cancelled or refused run held, translate a refusal, recover the tool's own owned temporaries). `workflow.py` 542, `plan.py` 470,
+   `processing.py` 823, `batch.py` 602, `preparation.py` 167 and `panel.py` 2,655 lines (`panel.py` 2,791 before). The window, the imports, the
+   Books, the editors and the run's controller stay in the panel; no further seam was worth a module, and the panel is still the largest file.
+2. One direction: `workflow` imports nothing of the package; `plan` imports `workflow`; `processing` imports `plan`; `batch` imports `plan` and
+   `processing`; `preparation` imports `plan` and `workflow`; `panel` imports `batch`, `plan`, `preparation` and `workflow`. Every module but the
+   panel loads no Tk and a fresh interpreter imports them without it. Held by `tests/features/m4b_maker/test_maker_package.py`.
+3. `TOOL_KEY = "m4b_maker"` is defined once, in `plan.py`; `batch`, `preparation` and the panel use it instead of repeating the string. The
+   unused `SLUG` and the `_remembered_dir` pass-through (now `settings.remembered_dir`) are gone.
+4. Guards widened by exact path only. The Maker's reservation was already made on the preparation worker, by module-level functions inside
+   `panel.py`; it moved with that code, so `test_tool_output_integration` (its list of reserving modules) and `test_m4b_structural_authority`
+   name `preparation.py`, not `panel.py`, as the Maker's reserver, and the package guard says `preparation.py` alone reserves. Plan 3's adopted
+   list (importers 24 to 25), `source_probe`'s moved-node table and the converter hardening test's expected set name the new module.
+5. D11b stays authoritative: nothing here adds or claims a cross-process work-area recovery on macOS. The panel's paint-before-work scheduling
+   and the process-entry prologue are untouched.
+
+**Why.** The worker's code lived in the panel's file, so only reading could show that it touched no widget; a module that loads no Tk and
+does not import the panel shows it by construction and can be tested without a display. Nothing the tool does for a person changed.
 
 ## 2026-12-17 — v0.9.0 P06-B the MP3 Tool's worker side and artwork control are modules; its preparation hand-off is the shared one
 

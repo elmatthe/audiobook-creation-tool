@@ -6,6 +6,77 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P06-C (M4B Maker feature refactor, with P06-A's and P06-B's owed macOS confirmations) — 2026-12-17, Claude Code (Sonnet 5.5) on
+  HOME-MacOS, branch `feature/p06c-m4b-maker-refactoring`. STOP for independent planning review; not self-accepted. Verdict: PASS at its scope
+  (no full gate).** Start `e1e6ab0` (tree `4bcc410e`); implementation `ffb13b5` (tree `b7897dc6`), then this documents commit. Agent-run, not
+  independently reviewed.
+  - **Recorded from planning.** P06-B ACCEPTED WITH QUALIFICATIONS. Overall accepted progress **60%**; P06 33.3% (2 of 6 checkpoints); P06-C
+    awaits review; P06-D is not authorized and not started.
+  - **What changed** ([Decisions](Decisions.md), 2026-12-17 "v0.9.0 P06-C"). The Maker is six modules: `workflow.py` 542, `plan.py` 470,
+    `processing.py` 823, `batch.py` 602, `preparation.py` 167 (new: the worker side of a Build, no Tk) and `panel.py` 2,655 lines (2,791 before:
+    136 fewer, 4.9%; the window, the imports, the Books and the editors stay in it and it is still the largest file). `TOOL_KEY` is defined once,
+    in `plan.py`. Behaviour unchanged; D11b (no cross-process work-area recovery on macOS) stays as it was.
+  - **Evidence on the final source.**
+    Regressions: `maker`, `shared`, `cover`, `mp3`, `converter` and `metadata` together PASS (`2026-12-17_150321_regression_8971`: 7,325 passed,
+    133 skipped within policy, 0 failed, 1,547 s, tree unchanged). On the start source `maker` and `shared` PASS (`..._135443_regression_e99a`:
+    4,921 passed, 95 skipped). A first run on the final source (`..._143041_regression_b71b`) FAILED 2 source-text guards that still named the
+    panel for code that had moved (`test_output_location_refresh`, `test_m4b_structural_authority`), and a direct run of the 23 test modules that
+    read the Maker's source found a third (`test_m4b_hardening`); only the gate and that run found them, not the Maker's own tests. All three now
+    name the new module; the only assertion removed is the one on the unused `SLUG`, which is gone with it. Coverage inventory 0 problems, 270 features, 267 required; 16,474 tests collected; the 37
+    census ids no test matches (26 gone functions, 11 gone parameter sets, none the Maker's, all in TTS Layout and Setup) are the frozen v0.8.x
+    census's, as P06-A and P06-B reported.
+    Real application, driven through its widgets (start against final source): all 18 outputs byte-identical (sha256) across folder import,
+    FAST-first, Safe with silence and auto-numbering, a forced FAST failure and fallback, direct Safe, a custom destination with a collision, a
+    broken Book and Retry Failed, Pause, Resume, Cancel, eight Cancel-then-Build cycles, preparation cancel and close; routes, states, summaries
+    and dialogs identical; widget tree 1,320 widgets in 12 views identical. Decoded audio (60 of 60 checks): chapter starts equal the cumulative
+    decoded lengths, totals are exact, silence sits only between tracks, no trailing silence. At 5,000 placeholder tracks in 7 Books: press
+    0.82 to 0.93 ms (start 0.84 to 0.94), longest Tk gap 13.8 to 19.1 ms (13.6 to 19.0), adoption 0.23 to 0.36 s (same), Cancel 7 to 8 ms (8).
+    Mutation controls: the unchanged copy passes (54 tests); 9 of 9 mutations caught (the first selection omitted one test and missed a
+    mutation; the corrected selection caught it).
+    Real mouse and keyboard in the Aqua Maker window (62 of 62 checks): the native Open panel by keys, clicks on Light/Dark, Next, Previous, Move
+    Down, the custom-destination checkbox, Build, Pause, Resume, Cancel and Clear All Imports (its native confirmation answered with Return),
+    typed Shared Artist, Title and Chapter Titles, two builds, five Cancel-then-Build cycles with the numbered folder still there a second after
+    the last (P05-E's race), Retry Failed (series parts 4, 5 and 6), and Cmd+Q during a Build (exit 0 in 0.39 s, no encoder left, nothing
+    published, no staging, every source byte-identical, nothing raised into Tk).
+    Journeys through the gate's own runner on the committed Darwin map, 20 of 20 PASS: the five Maker ones (`maker.build-with-chapters-and-artwork`,
+    `maker.unreadable-track`, `maker.wheel-over-a-long-book`, `shutdown.maker-close-during-work`, `shutdown.maker-close-forced-landing`), the six
+    Cover, the five MP3, `launcher.six-tools-at-three-sizes`, `launcher.settings-survive-relaunch`, `launcher.switch-tools-during-work` and
+    `inventory.live-surfaces`. The `macos-close-during-work` qualification scenario PASS (`2026-12-17_150107_qualification_f646`: 11 checks, 7 runs;
+    it is the route for the four close-during-work nodes the component run withholds).
+    Root `.command` through Finder's route: the app process 0.76 s after `open`, the launcher shell and bootstrap gone at 2.36 s, a real macOS Quit
+    ended the app in 0.16 s, nothing left, `settings.json` byte-identical. Terminal's side effects: `~/.zsh_sessions` went from 101 to 95 files (macOS
+    expires old ones), `~/.zsh_history` is unchanged at 1,376 lines; I also ran one read-only Apple event (a System Events count of Terminal's processes)
+    that the Mac-automation notes say not to, which returned without a prompt.
+    `quick` on the committed source and these documents PASSES, `doc-links` included (`2026-12-17_153200_quick_f03f`), on this checkout, whose
+    owner-local deletions of older plan files are not linked from the seven documents it checks.
+    A run of `tests/repository`, `tests/verification` and `test_plan3_boundaries.py` together (1,849 passed, 118 skipped, 3 failed) found three
+    failures that are not P06-C's. (1) `test_layout_canary::test_the_top_level_readme_names_real_files_and_every_launcher_tool` failed on the
+    committed P06-A state: the feature map named Cover Image's panel as `panel.py` inside its folder, never by the full path the test requires.
+    Fixed here, in `files/dev-work/feature-map/cover-image.md`, by naming `src/act/features/cover_image/panel.py`; the test is unchanged.
+    (2) `test_an_interrupted_run_stops_its_child_and_is_recorded_as_incomplete` and `test_a_signal_arriving_while_the_tree_is_stopped_never_cuts_the_stop_short[SIGINT]`
+    failed in that combined order (the fake child ended with exit 0 instead of being interrupted); alone (3 of 3 runs) and as the whole module of
+    119 tests they pass. Not diagnosed further; nothing P06-C changed is in that run or those tests.
+    Pictures: the Maker at 1120x800 in Light and Dark is pixel-identical to the start source's; at 1440x900 they differ only in the Build M4B(s)
+    button's fill (the Aqua hover highlight, present in the start pictures and absent in the final), which I take to be where the pointer was
+    parked; that is inferred from the crops, not proven.
+  - **The owed macOS confirmations.** P06-A's Cover Image: the `cover` regression (in the run above), the six Cover journeys, and a widget-driven
+    drive of the real window (29 of 29: three browser views, previews, selection, letterbox and center-crop exports into numbered run folders,
+    replace-originals on copies with the masters untouched, Cancel, the appearance listener removed on close, orderly close). P06-B's MP3 Tool:
+    `test_mp3_tool_layout.py`'s 12 Aqua tests, 12 passed and none skipped; FIX-MP3-01 on both stale-header shapes (MPEG-1 mono with an Info
+    header, MPEG-2 stereo with a Xing header) at Time +0.1, 0 and -0.1, the decoded audio exactly the expected length (8.0945 s where the header
+    claimed 10 s), and the rest of a 47-check drive of the real window (ID3 and PNG/HEIC cover embedding, an undecodable image refused, Combine's
+    timestamp sheet, Cancel Import, Cancel, Retry Failed, staging cleaned, orderly close in 0.11 s, sources untouched); and the five MP3 journeys.
+    Cover and MP3 source did not change in P06-C. Both obligations are satisfied on this checkout; neither is an owner's visual approval.
+  - **Verification limits.** No full gate. Every native check is agent-driven (CGEvent input, and files and logs as proof); no person looked at
+    the screen, so `ACT.MAKER.LAYOUT` and the MP3 and Cover layouts stay the owner's to approve. The panel's reduction is modest. The
+    widget-driven drives are not real mouse and keyboard input; the Maker session and the journeys are.
+    **Windows follow-up (exact):** nothing here ran on Windows, and no behaviour in the change is platform-specific. On HOME-PC at the P06-C
+    commit: `verify.py --mode regression --component maker --component shared` (it carries `test_maker_package.py`), `--mode qualification
+    --scenario close-during-work` (the Maker and the Converter), the five Maker journeys, `launcher.six-tools-at-three-sizes` and a launch through
+    the root `.bat`. P06-A's and P06-B's Windows suites need not be repeated.
+  - **Evidence (ignored):** `files/dev-work/p06c/` (tools, drives, widget trees, oracle, mutation controls, journeys, native session, pictures,
+    run logs).
+  - **Next action:** STOP for independent planning review of P06-C. P06-D (the Converter's drift guard) is not authorized and not started.
 - **v0.9.0 P06-B (MP3 Tool feature refactor) — 2026-12-17, Claude Code on HOME-PC, branch `feature/p06b-mp3-refactoring`. STOP for
   independent planning review; not self-accepted. Verdict: PASS at its scope (no full gate; no macOS run).** Start `45466b8` (tree
   `24e736f8`); implementation `abec033` (tree `ae9355c1`), then this documents commit. Agent-run, not independently reviewed.

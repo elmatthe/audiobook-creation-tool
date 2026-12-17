@@ -31,6 +31,12 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P06-C M4B Maker refactor (2026-12-17).** Decisions: 2026-12-17 "v0.9.0 P06-C".
+
+**Developers**
+- The M4B Maker's worker side of a Build (reserving the run folder, planning it, releasing what a cancelled or refused run held) is
+  `features/m4b_maker/preparation.py`, which loads no Tk; `plan.py` owns `TOOL_KEY`. The tool looks, behaves and writes the same files as before.
+
 **P06-B MP3 Tool refactor (2026-12-17).** Decisions: 2026-12-17 "v0.9.0 P06-B".
 
 **Developers**

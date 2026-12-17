@@ -19,6 +19,9 @@ owner chose Option A in principle, approving no specific removal; its replacemen
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
 nothing retired; not yet reviewed.**
 
+**Latest status, 2026-12-17 (P06-C): P06-B ACCEPTED WITH QUALIFICATIONS; overall 60%, P06 33.3% (2 of 6). P06-C is done and awaits
+independent review (section 12, P06); P06-D is not authorized. The paragraph below is the status before that.**
+
 **Latest status, 2026-12-17 (P06-B): P06-A ACCEPTED WITH QUALIFICATIONS; overall 60%, P06 16.7% (1 of 6). P06-B is done and awaits
 independent review (section 12, P06); P06-C is not authorized. The paragraph below is the status before that.**
 
@@ -913,6 +916,13 @@ journeys PASS; no full gate, no macOS run. For P06-B to P06-F: keep the directio
 `workflow.py` 845, `plan.py` 719, `processing.py` 1,516, `attempt.py` 326, `artwork_control.py` 142 and `panel.py` 2,969 lines (`panel.py` 3,479 before). New: `attempt.py` (the run's worker, no Tk) and `artwork_control.py`; the preparation hand-off is the shared service;
 `workflow`, `plan` and `processing` are unchanged, so FIX-MP3-01's timing rules did not move. Outputs, dialogs and widget tree
 identical; `mp3` and `shared` regressions and the five MP3 journeys (with the launcher layout and live-surface ones) PASS; no full gate, no macOS run.
+
+**P06-C DONE 2026-12-17 (Claude Code, HOME-MacOS, branch `feature/p06c-m4b-maker-refactoring`; awaiting review).** The M4B Maker is six modules:
+`workflow.py` 542, `plan.py` 470, `processing.py` 823, `batch.py` 602, `preparation.py` 167 and `panel.py` 2,655 lines (`panel.py` 2,791 before). New:
+`preparation.py` (the worker side of a Build, no Tk); `TOOL_KEY` has one owner. Outputs, dialogs and widget tree identical; `maker`, `shared`,
+`cover`, `mp3`, `converter` and `metadata` regressions, 20 journeys, the macOS close-during-work scenario, the root `.command` and a real-input Maker
+session PASS on macOS (P06-A's and P06-B's macOS follow-ups included); no full gate; implementation `ffb13b5`. For P06-D: keep the direction and the
+package guards, split only at clear seams.
 
 ### P07 — Developer experience consolidation
 
