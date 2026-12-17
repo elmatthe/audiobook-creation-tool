@@ -2439,6 +2439,8 @@ class M4BMetadataEditorUI(ttk.Frame):
             # a short-lived release worker once this attempt's worker is running, off the Tk thread
             # (``_release_superseded``).
             superseded = self.run if self.run is not run else None
+            if superseded is not None and superseded.plan.work_root == plan.work_root:
+                superseded = None  # this run made that folder just now: nothing of the old one's is left in it
             self.last_plan = plan
             self.run = run
             self._label = label
@@ -2479,7 +2481,7 @@ class M4BMetadataEditorUI(ttk.Frame):
             self._fail_unstarted(attempt, superseded, f"{type(exc).__name__}: {exc}")
             return
         if superseded is not None:
-            # Beside the new run, not before it: the two runs share no folder and no lock.
+            # Beside the new run, not before it: the two runs share no lock, and no folder (asked above).
             self._release_in_background(lambda: self._release_superseded(superseded))
 
     def _release_superseded(self, run) -> None:

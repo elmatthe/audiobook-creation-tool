@@ -15381,7 +15381,8 @@
           "symbols": [
             "M4BMakerUI.cancel",
             "M4BMakerUI._stopped_book_id",
-            "M4BMakerUI._counts_text"
+            "M4BMakerUI._counts_text",
+            "M4BMakerUI._start_attempt"
           ]
         },
         {
@@ -15389,7 +15390,9 @@
           "symbols": [
             "MakerRun.cancel",
             "Attempt.run",
-            "Attempt._run_book"
+            "Attempt._run_book",
+            "MakerRun.abandon",
+            "MakerRun._release_staging"
           ]
         },
         {
@@ -15429,7 +15432,8 @@
         "On macOS (v0.8.x P5-I-R3) the run's terminal path asks subprocess_utils.containment_problem (bounded from the Cancel click) first: a contained process of the run not confirmed ended makes the run FAILED, never CANCELLED or finished.",
         "On macOS a contained FFmpeg is executed with exactly the caller's environment, and a stalled file-system call never holds the Cancel latch past 0.5 s (v0.8.x P5-I-R3 remediation 3).",
         "On macOS a contained launch raises what Popen raises for a missing working folder, reads PATH as Popen does, and gives a #! program the path it was started by (v0.8.x P5-I-R3 remediation 4).",
-        "On macOS a Cancel that stops the chapter read-back of a built Book is a Cancel, never a failed Book (v0.9.0 P05-E)."
+        "On macOS a Cancel that stops the chapter read-back of a built Book is a Cancel, never a failed Book (v0.9.0 P05-E).",
+        "A run that has let go of its staging and its empty numbered folder never touches that name again, and a run whose number the next run took is not cleaned up over it: Cancel then a new Build does not fail a Book (v0.9.0 P05-E)."
       ],
       "selection": [
         "tests/features/m4b_maker/test_m4b_maker_batch.py",
@@ -15441,7 +15445,8 @@
         "tests/runtime/test_macos_p5i_r3_remediation.py",
         "tests/runtime/test_macos_p5i_r3_remediation2.py",
         "tests/runtime/test_macos_p5i_r3_remediation3.py",
-        "tests/runtime/test_macos_p5i_r3_remediation4.py"
+        "tests/runtime/test_macos_p5i_r3_remediation4.py",
+        "tests/features/m4b_maker/test_maker_staging_release.py"
       ],
       "journeys": [],
       "verification": {
@@ -15541,6 +15546,18 @@
           {
             "kind": "behavior",
             "test": "tests/features/m4b_maker/test_m4b_maker_batch.py::test_a_cancel_that_stops_the_chapter_read_back_is_a_cancel_never_a_failed_book"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_maker/test_maker_staging_release.py::test_a_run_that_gave_its_folder_back_never_touches_it_again[reserved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_maker/test_maker_staging_release.py::test_a_run_that_gave_its_folder_back_never_touches_it_again[staging]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_maker/test_maker_staging_release.py::test_a_new_run_in_a_folder_the_user_deleted_keeps_its_own_staging"
           }
         ]
       },
@@ -17773,14 +17790,17 @@
           "symbols": [
             "M4BMetadataEditorUI.cancel",
             "M4BMetadataEditorUI._stopped_book_id",
-            "M4BMetadataEditorUI._counts_text"
+            "M4BMetadataEditorUI._counts_text",
+            "M4BMetadataEditorUI._start_attempt"
           ]
         },
         {
           "path": "src/act/features/m4b_metadata/batch.py",
           "symbols": [
             "EditorRun.cancel",
-            "Attempt.run"
+            "Attempt.run",
+            "EditorRun.abandon",
+            "EditorRun._release_staging"
           ]
         },
         {
@@ -17821,7 +17841,8 @@
         "A stopped remux is never a failed or retryable Book: no failure is reported and Retry Failed is not offered; its half-written .retitle.tmp output and its ffmetadata folder are removed",
         "A Book a Cancel stopped part-way reads 'Cancelled' and is counted as stopped by Cancel; Books the run never reached read 'Not attempted'. Both stay NOT_ATTEMPTED in the result (v0.7.2, ACT72-004).",
         "On macOS (v0.8.x P5-I-R3) the run's terminal path asks subprocess_utils.containment_problem (bounded from the Cancel click) first: a contained process of the run not confirmed ended makes the run FAILED, never CANCELLED or finished.",
-        "On macOS a Cancel that stops a read-back (after staging, of a candidate kept from an earlier attempt, or after its number is written) is a Cancel: the Book is Not attempted, never failed, and Retry Failed is not offered for it (v0.9.0 P05-E)."
+        "On macOS a Cancel that stops a read-back (after staging, of a candidate kept from an earlier attempt, or after its number is written) is a Cancel: the Book is Not attempted, never failed, and Retry Failed is not offered for it (v0.9.0 P05-E).",
+        "A run that has let go of its staging and its empty numbered folder never touches that name again, and a run whose number the next run took is not cleaned up over it: Cancel then a new action does not fail a Book (v0.9.0 P05-E)."
       ],
       "selection": [
         "tests/features/m4b_metadata/test_m4b_metadata_batch.py",
@@ -17832,7 +17853,8 @@
         "tests/runtime/test_macos_p5i_r3_settlement.py",
         "tests/core/test_ffmpeg_cancel.py",
         "tests/runtime/test_macos_p5i_r3_remediation.py",
-        "tests/media/test_media_read_cancel.py"
+        "tests/media/test_media_read_cancel.py",
+        "tests/features/m4b_metadata/test_metadata_staging_release.py"
       ],
       "journeys": [],
       "verification": {
@@ -17924,6 +17946,18 @@
           {
             "kind": "behavior",
             "test": "tests/media/test_media_read_cancel.py::test_a_read_the_cancel_stopped_raises_the_cancel[the chapter structure]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_metadata/test_metadata_staging_release.py::test_a_run_that_gave_its_folder_back_never_touches_it_again[reserved]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_metadata/test_metadata_staging_release.py::test_a_run_that_gave_its_folder_back_never_touches_it_again[staging]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_metadata/test_metadata_staging_release.py::test_a_new_run_in_a_folder_the_user_deleted_keeps_its_own_staging"
           }
         ]
       },

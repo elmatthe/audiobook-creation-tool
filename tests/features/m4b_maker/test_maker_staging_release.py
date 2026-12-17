@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import sys
 import threading
 from pathlib import Path
@@ -208,6 +209,27 @@ def test_retry_failed_reuses_the_kept_candidate_and_a_full_success_releases_the_
     assert not made.work_root.exists() and released
 
 
+@pytest.mark.parametrize("reached", ["reserved", "staging"])
+def test_a_run_that_gave_its_folder_back_never_touches_it_again(sources, reserve, reached):
+    """v0.9.0 P05-E: a cancelled run gives its empty numbered folder back, so the next run takes the same number; letting
+    the first run go afterwards emptied and removed the folder the next one was working in, and its Book failed."""
+    made, _ = three_books(sources, reserve)
+    run, _ = make_run(made)
+    attempt = run.start()
+    run.cancel()
+    assert attempt.run().state is JobState.CANCELLED
+    assert not made.root.exists(), "nothing was published: the number is free again"
+
+    made.root.mkdir()  # the next run reserves it, and stages a Book of the same name
+    book = made.books[0]
+    if reached == "staging":
+        book.staging_dir.mkdir(parents=True)
+        book.staged.write_bytes(b"the next run's")
+    assert run.abandon() == ()
+    assert made.root.is_dir(), "the folder is the next run's"
+    assert reached == "reserved" or book.staged.read_bytes() == b"the next run's"
+
+
 # --------------------------------------------------------------------------- the panel lets go
 
 
@@ -238,6 +260,17 @@ def build_with_b_refused(panel, monkeypatch):
     assert panel.last_result.can_retry_failed and candidate.staged.is_file()
     assert panel.jobs.controls.availability()[JobAction.RETRY_FAILED] is True
     return plan, candidate
+
+
+def test_a_new_run_in_a_folder_the_user_deleted_keeps_its_own_staging(make_panel, tmp_path, monkeypatch, output_base):
+    """v0.9.0 P05-E, as in the Metadata Editor: the number of a folder deleted by hand is used again, and the run that had it
+    before is let go without touching what the new one stages."""
+    panel, _ = failed_panel_build(make_panel, tmp_path)
+    plan, _ = build_with_b_refused(panel, monkeypatch)
+    shutil.rmtree(plan.root)
+    again, candidate = build_with_b_refused(panel, monkeypatch)  # refused again, its own candidate kept
+    assert again is not plan and again.root == plan.root
+    assert candidate.staged.is_file()
 
 
 @pytest.mark.parametrize("action", ["close", "clear_all_imports", "build_again"])

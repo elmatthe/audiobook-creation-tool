@@ -8,6 +8,7 @@ ACT72-019). Real FFmpeg-built containers through the real engine; published outp
 
 from __future__ import annotations
 
+import shutil
 import sys
 import threading
 from pathlib import Path
@@ -155,6 +156,27 @@ def test_a_run_abandoned_while_its_attempt_runs_keeps_nothing_when_it_ends(conta
     assert not made.work_root.exists(), "nothing is kept for a retry no one can start"
 
 
+@pytest.mark.parametrize("reached", ["reserved", "staging"])
+def test_a_run_that_gave_its_folder_back_never_touches_it_again(container, sources, reserve, reached):
+    """v0.9.0 P05-E: a cancelled run gives its empty numbered folder back, so the next run takes the same number; letting
+    the first run go afterwards emptied and removed the folder the next one was working in, and its Book failed."""
+    made, _, _ = three_books(container, sources, reserve)
+    run, _ = make_run(made)
+    attempt = run.start()
+    run.cancel()
+    assert attempt.run().state is JobState.CANCELLED
+    assert not made.run_directory.exists(), "nothing was published: the number is free again"
+
+    made.run_directory.mkdir()  # the next run reserves it, and stages a Book of the same name
+    book = made.books[0]
+    if reached == "staging":
+        book.staging_dir.mkdir(parents=True)
+        book.staged.write_bytes(b"the next run's")
+    assert run.abandon() == ()
+    assert made.run_directory.is_dir(), "the folder is the next run's"
+    assert reached == "reserved" or book.staged.read_bytes() == b"the next run's"
+
+
 # --------------------------------------------------------------------------- the panel lets go
 
 
@@ -189,6 +211,27 @@ def test_dropping_the_run_removes_the_kept_candidate(action, make_panel, contain
     assert {path: sha(path) for path in published} == published
     assert stray.read_bytes() == b"someone else's"
     assert tree(root) == before
+
+
+def test_a_new_run_in_a_folder_the_user_deleted_keeps_its_own_staging(make_panel, container, tmp_path, monkeypatch,
+                                                                     output_base):
+    """v0.9.0 P05-E: the failed run's folder was deleted by hand, so the next run takes its number. What it stages there is
+    its own: the run it replaced is let go without touching it, and Retry Failed still finds the kept candidate."""
+    root = library(container, tmp_path / "Library")
+    panel = make_panel()
+    import_folder(panel, root)
+    refuse_publication(monkeypatch, lambda entry: entry.filename == "Beta.m4b")
+    plans = []
+    for _ in range(2):
+        assert panel.save() is True
+        wait_until_prepared(panel)
+        panel._pump.tick()
+        plans.append(panel.last_plan)
+        if len(plans) == 1:
+            shutil.rmtree(panel.last_plan.run_directory)
+    assert plans[0] is not plans[1] and plans[0].run_directory == plans[1].run_directory
+    candidate = next(book for book in plans[1].books if book.filename == "Beta.m4b")
+    assert panel.last_result.can_retry_failed and candidate.staged.is_file()
 
 
 # --------------------------------------------------------------------------- a Book stopped part-way (ACT72-004)

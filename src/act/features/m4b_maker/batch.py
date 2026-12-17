@@ -415,6 +415,8 @@ class MakerRun:
                                               else staging_lock)
         self._on_staging_released = on_staging_released
         self._abandoned = False
+        #: Everything this run staged is gone and its empty folder given back: it owns nothing under that name any more.
+        self._let_go = False
         #: Called with the controller's cancel_check at each attempt's start, on its worker, before the first Book;
         #: returns the lines to log. The panel passes the owned work area's recovery for a custom build.
         self._recover_temporaries = recover_temporaries
@@ -570,7 +572,7 @@ class MakerRun:
         """
         with self._staging_lock:
             self._abandoned = True
-            if any(not attempt.released for attempt in self.attempts):
+            if self._let_go or any(not attempt.released for attempt in self.attempts):
                 return ()
             return self._release_staging(frozenset())
 
@@ -595,4 +597,6 @@ class MakerRun:
             # v0.8.2 application closeout (C): a standard run that published nothing gives its empty numbered folder
             # back once no Retry Failed can use it (a custom output folder is never this shape, so never touched).
             output_paths.release_run_directory_if_empty(self.plan.root, "m4b_maker")
+            # v0.9.0 P05-E: from here the number may be another run's, which stages Books under the same names there.
+            self._let_go = not problems
         return tuple(problems)

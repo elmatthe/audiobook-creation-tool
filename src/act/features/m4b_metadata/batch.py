@@ -419,6 +419,8 @@ class EditorRun:
         self._staging_lock: ContextManager = (contextlib.nullcontext() if staging_lock is None
                                               else staging_lock)
         self._abandoned = False
+        #: Everything this run staged is gone and its empty folder given back: it owns nothing under that name any more.
+        self._let_go = False
         # The plan already says Remove Series Numbering never numbers.
         self.numbers: SuccessNumbers | None = (
             SuccessNumbers(plan.start_part) if plan.auto_number else None)
@@ -564,7 +566,7 @@ class EditorRun:
         """
         with self._staging_lock:
             self._abandoned = True
-            if any(not attempt.released for attempt in self.attempts):
+            if self._let_go or any(not attempt.released for attempt in self.attempts):
                 return ()
             return self._release_staging(frozenset())
 
@@ -584,4 +586,6 @@ class EditorRun:
             # v0.8.2 application closeout (C): a run that published nothing gives its empty numbered folder back once
             # no Retry Failed can use it. Only while empty; never a link.
             output_paths.release_run_directory_if_empty(self.plan.run_directory, "m4b_metadata")
+            # v0.9.0 P05-E: from here the number may be another run's, which stages Books under the same names there.
+            self._let_go = not problems
         return tuple(problems)
