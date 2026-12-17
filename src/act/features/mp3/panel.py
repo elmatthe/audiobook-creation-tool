@@ -29,6 +29,11 @@ the Plan 3 importer and job-control adapters and the Phase 3 MP3 model:
   MP3** — beside the shared Pause / Resume / Cancel / Retry Failed bar, one
   global progress view and one Summary / Detailed log region.
 
+The tool is six modules (v0.9.0 P06-B): ``workflow.py`` (Books, imports and field rules), ``plan.py`` (the frozen
+run, its destinations and publication), ``processing.py`` (the two engines), ``attempt.py`` (what the processing
+worker does for one attempt at a frozen run, without Tk), ``artwork_control.py`` (the artwork widget) and this
+panel (the window, the press, preparation, importing, jobs and lifecycle).
+
 Phase 7 moved the proven FFmpeg helpers (concat lists, FAST/Safe concat, WAV
 normalisation, signed-time append/trim, timestamp text) into
 ``mp3/mp3_processing.py`` beside the Write ID3 and Combine engines that
@@ -43,7 +48,8 @@ the private staging beside them (``mp3/mp3_plan.py``).
 
 v0.8.2 moves reserving and planning off the Tk thread: the press validates and
 freezes its inputs on Tk and shows "Preparing job…" with Cancel; one
-preparation worker reserves and plans (``_Preparation``, ``_prepare``); the
+preparation worker reserves and plans (``_prepare``, through the shared
+``act.core.preparation`` hand-off); the
 pump adopts the finished plan and only then starts the one controller and the
 one processing worker. At 2,341 tracks the v0.8.1 press froze the window for
 about 20 minutes.
@@ -52,7 +58,7 @@ Phase 9 runs it. One operation is **one** Plan 3 run: one ``JobController``
 for the whole batch (never one per Book), one ``JobReporter``, one event
 stream drained by one ``JobAdapter`` on the panel's one pump, one worker
 thread. The engine knows nothing of any of that: it is handed the controller's
-``checkpoint`` and an event listener, and ``_RunProjection`` turns its
+``checkpoint`` and an event listener, and ``attempt.RunProjection`` turns its
 ``ProcessingEvent`` lines into the shared job events on the worker's own
 thread — no widget is ever reached from there. Pause, Resume and Cancel are
 the controller's: ``PAUSED`` is shown only once the worker acknowledged it at
@@ -146,13 +152,12 @@ import queue
 import threading
 import time
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk, filedialog, messagebox
 
-# Make the scripts/ root importable so `shared.*` resolves whether this tool is
-# run standalone (python mp3/mp3_tool.py) or imported by the launcher.
 from act.ui import (
     appearance,
     destination_hints,
@@ -166,10 +171,9 @@ from act.core import config as shared_config
 from act.core import job_reporting, jobs as job_control
 from act.core import logging_setup
 from act.core import output_paths
-from act.core import paths
+from act.core import preparation as prep
 from act.core import settings
 from act.core.importing import source_readback
-from act.runtime.process import subprocess_utils as sp
 from act.core.book_workspace import (
     BookDisposition,
     SharedMetadata,
@@ -188,7 +192,6 @@ from act.core.book_workspace import (
     set_shared_metadata,
 )
 from act.ui.book_workspace_ui import BookNavigator, SharedMetadataSurface
-from act.core.cancellation import ConversionCancelled
 from act.core.importing.import_coordination import (
     TERMINAL_STATUSES,
     ImportCoordinator,
@@ -210,17 +213,11 @@ from act.core.jobs import JobAction, JobState
 from act.ui.main_thread import MainThreadGuard, MainThreadPump
 from act.ui.widgets import action_style, style_name
 from act.media.artwork import images as artwork_images
+from act.features.mp3 import artwork_control as mp3_artwork_control
+from act.features.mp3 import attempt as mp3_attempt
 from act.features.mp3 import plan as mp3_plan
-from act.features.mp3 import processing as mp3_processing
 from act.features.mp3 import workflow as wf
-
-# Tk's side of the artwork preview. Decoding, thumbnailing and every rule about
-# what a chosen image becomes live in ``mp3_artwork``; this only turns the
-# service's in-memory thumbnail into something a label can show.
-try:
-    from PIL import ImageTk
-except Exception:  # pragma: no cover - Pillow is a pinned requirement
-    ImageTk = None
+from act.features.mp3.processing import ensure_ffmpeg_available
 
 APP_TITLE = "MP3 Tool"
 
@@ -228,20 +225,12 @@ APP_TITLE = "MP3 Tool"
 # <output base>/MP3-Tool-Outputs/MP3-Tool-N through the shared service. The
 # imported MP3s are read-only.
 TOOL_KEY = "mp3_tool"
-SLUG = paths.TOOL_SLUGS[TOOL_KEY]
-
 # settings.json keys (each only remembers where its dialog opens; the output
 # folder is NOT persisted — it always resets to a fresh Downloads/<SLUG>-N).
 # v0.8.1: artwork has its own history, shared by Shared and Book artwork, and
 # separate from the import history.
 KEY_INPUT_DIR = "mp3_tool.input_dir"
 KEY_COVER_DIR = "mp3_tool.cover_dir"
-
-#: The artwork preview is a display-only thumbnail: the selected file is never
-#: resized, cropped or rewritten, and what is embedded later is the file itself.
-#: v0.6.6 Phase 6: no taller than the control's caption and buttons beside it,
-#: so choosing artwork never makes Book Settings grow (no layout jump).
-PREVIEW_MAX = (40, 40)
 
 #: The compact status shown for the current Book. While a run is under way it
 #: is read from that run's frozen plan and the results the engine has settled
@@ -274,9 +263,6 @@ LOG_LIMIT = 400
 #: The run id the job area carries before any operation has started.
 IDLE_RUN_ID = "mp3-idle"
 
-#: The stage announced on the main thread before the worker starts.
-STAGE_PREPARE = "prepare"
-
 #: v0.8.2: what the job area says between an accepted press and the plan's adoption, while the preparation worker
 #: reserves the run and plans every track off the Tk thread.
 STATUS_PREPARING = "Preparing job…"
@@ -299,9 +285,6 @@ CLEAR_IMPORTS_LABEL = "Clear All Imports"
 #: the three multi-Book tools.
 REPLACEMENT_REFUSED = ("Import Folder: the Books were changed while the import was running, so they were not "
                        "replaced and your changes were kept. Choose Import Folder again to replace them.")
-
-#: What the user is told when a worker dies with the run unfinished.
-FAULT_MESSAGE = "The run stopped unexpectedly and was not completed."
 
 #: The numbered Family-B hierarchy (frozen UI contract §2), and Activity below.
 SECTION_TITLES = ("1. Import & Books", "2. Book Settings", "3. Tracks & Run", "Activity")
@@ -346,205 +329,34 @@ TIGHT_STATUS_WRAP = 170
 
 
 # ---------------------------
-# Utilities
+# The frozen inputs of one press, and the panel's small records
 # ---------------------------
 
 
-def _remembered_dir(key: str) -> Path:
-    """The saved folder for ``key`` while it is reachable, else the home dir (never erased)."""
-    return settings.remembered_dir(key)
+@dataclass(frozen=True)
+class PreparationInputs:
+    """What an accepted press froze on Tk for its preparation worker, which reads nothing else (v0.8.2): the immutable
+    workspace snapshot and observation store, the Plan 6 capture, the stable Book numbers, the output configuration in
+    force at the press, and the counts the job area shows. The hand-off itself is the shared
+    :class:`act.core.preparation.Preparation`: the worker owns the reservation until it offers the finished plan, and
+    then the panel adopts it for the conversion or withdraws it and releases it, one side only."""
+
+    operation: object
+    workspace: WorkspaceSnapshot
+    store: object
+    capture: object
+    numbers: dict
+    run_config: object
+    book_count: int
+    track_count: int
 
 
-from act.features.mp3.processing import ensure_ffmpeg_available  # noqa: E402
-
-
-# ---------------------------
-# One attempt at one frozen run
-# ---------------------------
-
-
-def _identifier(text: str) -> str:
-    """A stage name the shared event vocabulary accepts: no whitespace."""
-    return "-".join(str(text).split()) or "processing"
-
-
-def _one_line(text: str) -> str:
-    """A display-safe message: the engine's line, with any break folded away."""
-    return " ".join(str(text).splitlines()).strip()
-
-
-class _RunProjection:
-    """Projects the engine's ``ProcessingEvent`` lines into shared job events.
-
-    Built on the main thread from the frozen plan, called on the **worker**
-    thread by the engine, and it touches nothing but the reporter — which only
-    hands typed events to the queue the adapter drains. The engine never learns
-    a reporter exists; this is the one translation, and the engine's vocabulary
-    (``kind``) is what it reads, never the message text.
-
-    Progress is one determinate count for the whole batch: every track the
-    attempt will process is one unit and every Book's finalisation — publish,
-    or combine-tag-timestamps-publish — is one more. The stage is the Book
-    (``book-<position>``) and the current item the real occurrence, which is
-    what the panel's status line turns into ``Book 2 of 10 — Track 14 of 32``.
-    """
-
-    def __init__(self, reporter, plan: mp3_plan.RunPlan, *, retry_items=None) -> None:
-        self._reporter = reporter
-        books = [book for book in plan.books
-                 if retry_items is None or book.book_id in retry_items]
-        self.count = len(books)
-        self._position = {book.book_id: index for index, book in enumerate(books, start=1)}
-        self._published_dir = {book.book_id: book.published_dir for book in plan.books}
-        self._offset: dict[str, int] = {}
-        self._units: dict[str, int] = {}
-        total = 0
-        for book in books:
-            units = (len(book.tracks) if retry_items is None
-                     else len(tuple(retry_items[book.book_id]))) + 1
-            self._offset[book.book_id] = total
-            self._units[book.book_id] = units
-            total += units
-        self.total = total
-        self._started: dict[str, int] = {}
-        #: The Books whose processing began (their "started" line), for telling a Book a Cancel stopped part-way
-        #: from one never reached (ACT72-004). Written on the worker, read on the main thread after the terminal event.
-        self.began: set[str] = set()
-
-    def stage_of(self, book_id: str) -> str:
-        return f"book-{self._position.get(book_id, 0)}"
-
-    def __call__(self, event: mp3_processing.ProcessingEvent) -> None:
-        reporter = self._reporter
-        book_id = event.book_id
-        stage = self.stage_of(book_id)
-        message = _one_line(event.message)
-        kind = event.kind
-        if kind == "book":
-            self.began.add(book_id)
-            reporter.stage_changed(stage, message)
-            reporter.progress(self._offset.get(book_id, 0), self.total, stage=stage)
-        elif kind == "track":
-            started = self._started.get(book_id, 0)
-            self._started[book_id] = started + 1
-            reporter.current_item(event.occurrence_id, message)
-            reporter.progress(self._offset.get(book_id, 0) + started, self.total,
-                              item_id=event.occurrence_id, stage=stage)
-        elif kind == "kept":
-            reporter.technical(message)
-        elif kind == "failure":
-            reporter.failure(message, event.detail, item_id=event.occurrence_id,
-                             stage=_identifier(event.stage))
-            if event.occurrence_id is None:
-                self._finish(book_id)
-        elif kind == "completed":
-            location = self._published_dir.get(book_id)
-            if location is not None:
-                reporter.output_location(location, message)
-            else:  # pragma: no cover - every planned Book has a published dir
-                reporter.warning(message)
-            self._finish(book_id)
-        elif kind == "failed":
-            reporter.warning(message, event.detail)
-            self._finish(book_id)
-        elif kind == "warning":
-            reporter.warning(message, event.detail)
-        else:
-            detail = message if not event.detail else f"{message}\n{event.detail}"
-            reporter.technical(detail)
-
-    def _finish(self, book_id: str) -> None:
-        if book_id not in self._offset:
-            return
-        reporter = self._reporter
-        reporter.progress(self._offset[book_id] + self._units[book_id], self.total,
-                          stage=self.stage_of(book_id))
-
-
-class _Preparation:
-    """One accepted press of Write ID3 Tags or Combine, from the click until its plan is adopted or it ends (v0.8.2).
-
-    Reserving the run and planning every track used to happen inside the button's Tk callback; at 2,341 tracks that
-    froze the window for 20 minutes before anything was shown. Now the press freezes its inputs here, on Tk -- the
-    immutable workspace snapshot and observation store, the Plan 6 capture, the stable Book numbers, the output
-    configuration -- and one preparation worker reserves and plans from them alone. It reads no widget and no Tk
-    variable, and talks back only through the panel's preparation queue.
-
-    This is not a job controller: the operation still gets exactly one ``JobController``, created when the plan is
-    adopted. Cancelling a preparation is this record's own ``threading.Event``, seen by the worker at every
-    :meth:`checkpoint` (between inputs, tracks and Books) through the shared ``ConversionCancelled``.
-
-    **Who owns the reservation.** The worker, from the moment it reserves until :meth:`offer` hands the finished plan
-    over; if the offer is refused (Cancel or Close came first) or planning fails, the worker releases the still-empty
-    run itself. Once offered, the panel owns it: :meth:`adopt` takes it for the conversion, or :meth:`withdraw` takes it
-    back so the panel releases it. The lock makes offer, adopt and withdraw one decision each, so exactly one side
-    releases a run and a plan nobody adopted can never start media.
-    """
-
-    def __init__(self, *, label: str, operation, workspace, store, capture, numbers, run_config,
-                 book_count: int, track_count: int) -> None:
-        self.label = label
-        self.operation = operation
-        self.workspace = workspace
-        self.store = store
-        self.capture = capture
-        self.numbers = dict(numbers)
-        self.run_config = run_config
-        self.book_count = book_count
-        self.track_count = track_count
-        self.cancel_requested = threading.Event()
-        self._lock = threading.Lock()
-        self._offered = None
-        self._handed_over = False
-
-    def checkpoint(self) -> None:
-        """The worker's cooperative stop: raises once Cancel or Close asked for it."""
-        if self.cancel_requested.is_set():
-            raise ConversionCancelled("preparation cancelled")
-
-    def offer(self, plan) -> bool:
-        """Worker: hand the finished plan to the panel. False when the panel no longer wants it.
-
-        Once only: a second offer for the same press (a replayed worker body) is refused, so its worker releases its
-        own run instead of replacing -- and leaking -- the run already handed over.
-        """
-        with self._lock:
-            if self.cancel_requested.is_set() or self._handed_over:
-                return False
-            self._handed_over = True
-            self._offered = plan
-            return True
-
-    def adopt(self):
-        """Panel: take the offered plan to run it, or ``None`` when there is none or Cancel came first."""
-        with self._lock:
-            if self.cancel_requested.is_set():
-                return None
-            plan, self._offered = self._offered, None
-            return plan
-
-    def withdraw(self):
-        """Panel: stop wanting this preparation. Returns an offered plan the caller must now release, if any."""
-        with self._lock:
-            self.cancel_requested.set()
-            plan, self._offered = self._offered, None
-            return plan
-
-
-class _PreparationMessage:
-    """What the preparation worker tells the panel: ``progress``, ``prepared``, ``cancelled``, ``refused`` or
-    ``fault``. Exactly one non-progress message per preparation, always the last it sends."""
-
-    __slots__ = ("preparation", "kind", "text", "detail", "done", "total")
-
-    def __init__(self, preparation: _Preparation, kind: str, *, text: str = "", detail: str = "",
-                 done: int = 0, total: int = 0) -> None:
-        self.preparation = preparation
-        self.kind = kind
-        self.text = text
-        self.detail = detail
-        self.done = done
-        self.total = total
+def _reservation_refusal(exc: BaseException) -> prep.Refusal | None:
+    """A reservation the shared output rules refuse, in their own words and with no operation in front of them. Planning
+    errors arrive already as refusals (``MP3ToolUI._prepare``); anything else ends the preparation as a fault."""
+    if isinstance(exc, output_paths.OutputPathError):
+        return prep.Refusal(exc.message, exc.detail)
+    return None
 
 
 class _AttemptNotStarted(Exception):
@@ -579,66 +391,6 @@ class _PendingImport:
         self.target = target
         self.replacing = replacing
         self.shown = -1
-
-
-class _Attempt:
-    """The facts one attempt shares between the worker and the main thread.
-
-    Everything here is frozen before the worker starts, except ``results``:
-    the worker appends each Book's settled ``RunResult`` there — through the
-    engine's own per-Book callback, in frozen order — as soon as the Book
-    returns, before the next Book's first event and before the terminal
-    event. The main thread only ever reads it while draining an event, so
-    by the time the terminal event is drained every result is there.
-    """
-
-    def __init__(self, *, label: str, plan: mp3_plan.RunPlan, run_id: str, number: int,
-                 controller, reporter, retry_items=None, prior=None, superseded=None) -> None:
-        self.label = label
-        self.plan = plan
-        #: v0.8.2: the previous run's plan this one replaced, whose kept staging no Retry Failed can reach any more.
-        #: Its private staging is removed by this attempt's worker before the engine starts, off the Tk thread.
-        self.superseded = superseded
-        self.run_id = run_id
-        self.number = number
-        self.controller = controller
-        self.reporter = reporter
-        self.retry_items = None if retry_items is None else dict(retry_items)
-        self.prior = prior
-        self.books = tuple(book for book in plan.books
-                           if retry_items is None or book.book_id in retry_items)
-        self.projection = _RunProjection(reporter, plan, retry_items=self.retry_items)
-        self.results: list[tuple[str, job_control.RunResult]] = []
-        self.report = None
-        #: Read and written only under the panel's staging lock (v0.7.2, ACT72-019): ``running`` until the worker has
-        #: released what this attempt cannot retry; ``abandoned`` once no Retry Failed can reach the plan.
-        self.running = True
-        self.abandoned = False
-
-    def record(self, report) -> None:
-        """The engine's per-Book callback. Worker thread; append only."""
-        self.results.append((report.book_id, report.result))
-
-    def settled(self, book_id: str):
-        for candidate, result in tuple(self.results):
-            if candidate == book_id:
-                return result
-        return None
-
-    def position_of(self, book_id: str) -> int:
-        for index, book in enumerate(self.books, start=1):
-            if book.book_id == book_id:
-                return index
-        return 0
-
-    def track_context(self, item_id: str | None) -> str:
-        if not item_id:
-            return ""
-        for book in self.plan.books:
-            track = book.track_for(item_id)
-            if track is not None:
-                return f"Track {track.position} of {len(book.tracks)}"
-        return ""
 
 
 # ---------------------------
@@ -703,126 +455,6 @@ def _label_wraps(hints: Mapping[str, object], fields) -> dict[str, int] | None:
         elif narrow is not None:
             wraps[key] = int(narrow)
     return wraps
-
-
-class _ArtworkControl:
-    """Book Artwork: a caption, a small preview and Choose / Clear. MP3-owned.
-
-    Deliberately **not** a ``SharedMetadataSurface`` field: artwork is a file, not
-    a line of text, so it gets its own control drawn once for Shared and once for
-    the current Book. Whether the Book copy is enabled is the model's Decision 20B
-    answer (``disabled_fields``) combined with the run lock, in the same two-reason
-    shape the surface uses — clearing one reason never wrongly enables a control
-    the other still holds.
-
-    The preview is a display-only thumbnail scaled in memory; the selected file
-    is never opened for writing, resized or rewritten.
-    """
-
-    def __init__(self, parent, *, caption: str, theme, shared: bool,
-                 on_choose, on_clear, natural: bool = False) -> None:
-        self.caption = caption
-        self.path = ""
-        self.has_preview = False
-        self._overridden = False
-        self._locked = False
-        self._closed = False
-        self._image = None
-        self._on_choose = on_choose
-        self._on_clear = on_clear
-
-        self.frame = ttk.Frame(
-            parent, style=style_name(theme, "shared_surface" if shared else "surface"))
-        self.caption_label = ttk.Label(
-            self.frame, text=caption,
-            style=style_name(theme, "shared_label" if shared else "label"))
-        self.preview = ttk.Label(
-            self.frame, text="(none)", anchor="center", width=6,
-            style=style_name(theme, "shared_secondary" if shared else "secondary_label"))
-        # Fixed character widths keep the pair compact; a theme whose native
-        # buttons carry their own bezel padding (aqua) asks for the natural
-        # width instead. ``theme`` is the appearance bundle and only styles.
-        # Each takes its label's own width (ttk width 0), never a fixed
-        # allocation: a width of 7 cut "Choose…" to "Choose." (v0.7.2 Phase 5,
-        # ACT72-020; the same correction as act.ui.artwork_picker).
-        self.btn_choose = ttk.Button(self.frame, text="Choose…",
-                                     style=action_style(theme, "artwork_choose"),
-                                     command=self._choose,
-                                     **({} if natural else {"width": 0}))
-        self.btn_clear = ttk.Button(self.frame, text="Clear",
-                                    style=action_style(theme, "artwork_clear"),
-                                    command=self._clear,
-                                    **({} if natural else {"width": 0}))
-        # Two rows only -- caption, then the two buttons side by side -- with
-        # the preview spanning both on the left, so the control is no taller
-        # than a label and an entry and the band it sits in stays compact.
-        self.preview.grid(row=0, column=0, rowspan=2, sticky="nsew", padx=(0, 6))
-        self.caption_label.grid(row=0, column=1, columnspan=2, sticky="w")
-        self.btn_choose.grid(row=1, column=1, sticky="ew")
-        self.btn_clear.grid(row=1, column=2, sticky="ew", padx=(4, 0))
-
-    def _choose(self) -> None:
-        if not self._closed and self._usable():
-            self._on_choose()
-
-    def _clear(self) -> None:
-        if not self._closed and self._usable():
-            self._on_clear()
-
-    @property
-    def enabled(self) -> bool:
-        """Usable only when **neither** reason holds — override or run lock."""
-        return not (self._overridden or self._locked)
-
-    def _usable(self) -> bool:
-        return self.enabled
-
-    def set_path(self, path: str) -> None:
-        """Show *path*'s preview, or the no-artwork placeholder for blank.
-
-        The thumbnail is the artwork service's, scaled in memory; the stored
-        value stays the source path and the source is never touched. A path
-        that cannot be previewed is shown as such rather than dropped: the
-        selection is the user's until they change it.
-        """
-        self.path = str(path or "")
-        self._image = None
-        self.has_preview = False
-        if not self.path:
-            self.preview.configure(image="", text="(none)")
-            return
-        if ImageTk is None:
-            self.preview.configure(image="", text="(no preview)")
-            return
-        try:
-            thumb = artwork_images.preview_image(self.path, PREVIEW_MAX)
-            self._image = ImageTk.PhotoImage(thumb)
-            self.preview.configure(image=self._image, text="")
-            self.has_preview = True
-        except (artwork_images.ArtworkError, Exception):
-            self.preview.configure(image="", text="(no preview)")
-
-    def set_enabled(self, enabled: bool) -> None:
-        """The Shared-override reason. ``set_locked`` is the run reason."""
-        self._overridden = not bool(enabled)
-        self._apply_state()
-
-    def set_locked(self, locked: bool) -> None:
-        self._locked = bool(locked)
-        self._apply_state()
-
-    def _apply_state(self) -> None:
-        state = "normal" if self._usable() and not self._closed else "disabled"
-        for button in (self.btn_choose, self.btn_clear):
-            try:
-                button.configure(state=state)
-            except tk.TclError:
-                pass
-
-    def close(self) -> None:
-        self._closed = True
-        self._apply_state()
-        self._image = None
 
 
 class MP3ToolUI(ttk.Frame):
@@ -913,13 +545,13 @@ class MP3ToolUI(ttk.Frame):
         self.last_plan: mp3_plan.RunPlan | None = None
         #: The current or most recent attempt, and the frozen batch result it
         #: (or its predecessor) settled into. Retry Failed reads only these.
-        self._attempt: _Attempt | None = None
+        self._attempt: mp3_attempt.Attempt | None = None
         self._settled: WorkspaceRunResult | None = None
         self._busy = False
         #: v0.8.2: the accepted press still being prepared off the Tk thread, or ``None``. While it is set the panel
         #: is running (no second press, no Retry Failed, no Clear All Imports) but the previous attempt, its result
         #: and its job area stay exactly as they were, so a refused or cancelled preparation leaves them reachable.
-        self._preparing: _Preparation | None = None
+        self._preparing: prep.Preparation | None = None
         #: The one queue the preparation worker writes and the pump's preparation drain reads. Never replaced.
         self._prep_q: queue.SimpleQueue = queue.SimpleQueue()
         self._preparations = 0
@@ -1129,13 +761,13 @@ class MP3ToolUI(ttk.Frame):
         # Artwork sits beside the four text fields in each group. It is this
         # panel's own control, not a surface field.
         natural = hints["artwork_buttons"] == "natural"
-        self.shared_artwork = _ArtworkControl(
+        self.shared_artwork = mp3_artwork_control.ArtworkControl(
             self.surface.shared_frame, caption=wf.FIELD_LABELS["artwork"],
             theme=bundle, shared=True, natural=natural,
             on_choose=self.choose_shared_artwork, on_clear=self.clear_shared_artwork)
         self.shared_artwork.frame.grid(row=0, column=field_columns, rowspan=2,
                                        sticky="nw", padx=(hints["artwork_gap"], 0))
-        self.book_artwork = _ArtworkControl(
+        self.book_artwork = mp3_artwork_control.ArtworkControl(
             self.surface.book_frame, caption=wf.FIELD_LABELS["artwork"],
             theme=bundle, shared=False, natural=natural,
             on_choose=self.choose_book_artwork, on_clear=self.clear_book_artwork)
@@ -1715,7 +1347,7 @@ class MP3ToolUI(ttk.Frame):
     def _ask_files(self):
         chosen = tuple(filedialog.askopenfilenames(
             parent=self, title="Select MP3 files",
-            initialdir=str(_remembered_dir(KEY_INPUT_DIR)),
+            initialdir=str(settings.remembered_dir(KEY_INPUT_DIR)),
             filetypes=[("MP3 files", "*.mp3"), ("All files", "*.*")]) or ())
         # Remembered only once the import commits (_settle_import_dir).
         self._pending_input_dir = settings.selected_dir(chosen, is_file=True)
@@ -1724,7 +1356,7 @@ class MP3ToolUI(ttk.Frame):
     def _ask_folder(self):
         chosen = filedialog.askdirectory(
             parent=self, title="Select a folder of MP3 audiobooks",
-            initialdir=str(_remembered_dir(KEY_INPUT_DIR)), mustexist=True)
+            initialdir=str(settings.remembered_dir(KEY_INPUT_DIR)), mustexist=True)
         self._pending_input_dir = settings.selected_dir(chosen, is_file=False)
         if not chosen:
             return ()
@@ -1746,7 +1378,7 @@ class MP3ToolUI(ttk.Frame):
     def _ask_artwork(self) -> str:
         chosen = filedialog.askopenfilename(
             parent=self, title="Select Book Artwork",
-            initialdir=str(_remembered_dir(KEY_COVER_DIR)),
+            initialdir=str(settings.remembered_dir(KEY_COVER_DIR)),
             filetypes=self.artwork_filetypes())
         return str(chosen or "")
 
@@ -2589,16 +2221,19 @@ class MP3ToolUI(ttk.Frame):
             effective_config=run_config, id_factory=self._ids,
             created_at=self._clock())
         attempted = {book_id for book_id, _snapshot in capture.runs}
-        preparation = _Preparation(
-            label=label, operation=operation, workspace=space, store=self.store, capture=capture,
-            numbers=self.book_numbers, run_config=run_config,
+        inputs = PreparationInputs(
+            operation=operation, workspace=space, store=self.store, capture=capture,
+            numbers=dict(self.book_numbers), run_config=run_config,
             book_count=len(attempted),
             track_count=sum(book.file_count for book in space.books if book.book_id in attempted))
         self._preparations += 1
+        preparation = prep.Preparation(label=label, inputs=inputs, number=self._preparations)
+        # This tool's worker starts at once: nothing is added to Tk to wait for the press to be painted.
+        preparation.painted.set()
         self._preparing = preparation
         self._show_preparing(preparation)
-        self._say(f"{label}: preparing {preparation.book_count} Book(s), "
-                  f"{preparation.track_count} track(s)…")
+        self._say(f"{label}: preparing {inputs.book_count} Book(s), "
+                  f"{inputs.track_count} track(s)…")
         try:
             thread = self._thread_factory(lambda: self._prepare(preparation),
                                           f"mp3-prepare-{self._preparations}")
@@ -2615,59 +2250,40 @@ class MP3ToolUI(ttk.Frame):
 
     # -- the preparation: worker side ------------------------------------------ #
 
-    def _prepare(self, preparation: _Preparation) -> None:
+    def _prepare(self, preparation: prep.Preparation) -> None:
         """Reserve the run and plan it. **The preparation worker's whole body**; it never raises.
 
         Reads only the frozen *preparation* and writes only the preparation queue: no widget, no Tk variable, no
-        panel state. Its last message is always exactly one ending -- ``prepared``, ``cancelled``, ``refused`` or
-        ``fault`` -- and any run it reserved but could not hand over is released (only while still empty) before
-        that message is sent, so the panel never sees an ending while a run of this press is still left behind.
+        panel state. :func:`act.core.preparation.prepare` runs it: its last message is always exactly one ending --
+        ``prepared``, ``cancelled``, ``refused`` or ``fault`` -- and any run it reserved but could not hand over is
+        released (only while still empty) before that message is sent, so the panel never sees an ending while a run of
+        this press is still left behind. Every planning step the plan reports reaches Tk, as before.
         """
+        inputs: PreparationInputs = preparation.inputs
         post = self._prep_q.put
-        reservation = None
-        ending: _PreparationMessage | None = None
-        try:
-            preparation.checkpoint()
+
+        def build(reservation, _progress):
             try:
-                reservation = output_paths.reserve_run_directory(
-                    TOOL_KEY, effective=preparation.run_config)
-            except output_paths.OutputPathError as exc:
-                ending = _PreparationMessage(preparation, "refused", text=exc.message, detail=exc.detail)
-                return
-            plan = mp3_plan.plan_run(
-                preparation.workspace, preparation.store, operation=preparation.operation,
-                reservation=reservation, capture=preparation.capture, numbers=preparation.numbers,
-                checkpoint=preparation.checkpoint,
-                progress=lambda done, total: post(
-                    _PreparationMessage(preparation, "progress", done=done, total=total)))
-            if preparation.offer(plan):
-                reservation = None  # the panel owns the run now
-                ending = _PreparationMessage(preparation, "prepared")
-            else:
-                ending = _PreparationMessage(preparation, "cancelled")
-        except ConversionCancelled:
-            ending = _PreparationMessage(preparation, "cancelled")
-        except (wf.MP3ValueError, mp3_plan.PlanError, output_paths.OutputPathError) as exc:
-            detail = exc.detail if isinstance(exc, output_paths.OutputPathError) else ""
-            ending = _PreparationMessage(preparation, "refused", text=f"{preparation.label}: {exc}", detail=detail)
-        except BaseException as exc:  # noqa: BLE001 - deliberately everything: the panel must hear an ending
-            ending = _PreparationMessage(
-                preparation, "fault",
-                text=f"{preparation.label}: the job could not be prepared, and nothing was started.",
-                detail=f"{type(exc).__name__}: {exc}")
-        finally:
-            if reservation is not None:
-                try:
-                    output_paths.release_if_empty(reservation)
-                except Exception:  # pragma: no cover - release_if_empty never raises; the ending must still go
-                    pass
-            post(ending if ending is not None else _PreparationMessage(
-                preparation, "fault", text=f"{preparation.label}: the job could not be prepared.",
-                detail="the preparation ended without a result"))
+                return mp3_plan.plan_run(
+                    inputs.workspace, inputs.store, operation=inputs.operation,
+                    reservation=reservation, capture=inputs.capture, numbers=inputs.numbers,
+                    checkpoint=preparation.checkpoint,
+                    progress=lambda done, total: post(
+                        prep.PreparationMessage(preparation, prep.PROGRESS, done=done, total=total)))
+            except (wf.MP3ValueError, mp3_plan.PlanError, output_paths.OutputPathError) as exc:
+                detail = exc.detail if isinstance(exc, output_paths.OutputPathError) else ""
+                raise prep.Refusal(f"{preparation.label}: {exc}", detail) from exc
+
+        prep.prepare(
+            preparation, post,
+            reserve=lambda: output_paths.reserve_run_directory(TOOL_KEY, effective=inputs.run_config),
+            build=build,
+            release=lambda reservation: output_paths.release_if_empty(reservation),
+            refusal=_reservation_refusal)
 
     # -- the preparation: Tk side --------------------------------------------- #
 
-    def _show_preparing(self, preparation: _Preparation) -> None:
+    def _show_preparing(self, preparation: prep.Preparation) -> None:
         """Lock the workspace, offer Cancel, and say "Preparing job…" on the current job area. Main thread only.
 
         The job area keeps the previous run's adapter: its stream, result and Retry Failed stay untouched behind this
@@ -2683,7 +2299,7 @@ class MP3ToolUI(ttk.Frame):
             except tk.TclError:
                 pass
         self._show_preparation_progress(
-            f"{preparation.label}: checking {preparation.book_count} Book(s), {preparation.track_count} track(s)")
+            f"{preparation.label}: checking {preparation.inputs.book_count} Book(s), {preparation.inputs.track_count} track(s)")
         self.status.set_eta("")
         self.status.set_status(STATUS_PREPARING)
 
@@ -2716,7 +2332,7 @@ class MP3ToolUI(ttk.Frame):
                     except Exception:  # noqa: BLE001 - the pump must keep running
                         logging_setup.get_logger().exception("MP3 Tool: the preparation could not be ended")
 
-    def _on_preparation(self, message: _PreparationMessage) -> None:
+    def _on_preparation(self, message: prep.PreparationMessage) -> None:
         """Adopt a finished plan and start the run, or end the preparation. Main thread only.
 
         A message from any preparation but the current one is stale: it is never acted on, and a plan it offered is
@@ -2729,21 +2345,21 @@ class MP3ToolUI(ttk.Frame):
                 self._release_unadopted(left)
             return
         kind = message.kind
-        if kind == "progress":
+        if kind == prep.PROGRESS:
             if message.total and not preparation.cancel_requested.is_set():
                 self._show_preparation_progress(
                     f"{preparation.label}: planning Book {min(message.done + 1, message.total)} "
                     f"of {message.total}")
             return
         self._preparing = None
-        if kind == "prepared":
+        if kind == prep.PREPARED:
             plan = preparation.adopt()
             if plan is not None:
                 self._adopt(preparation, plan)
                 return
-            kind = "cancelled"
-        if kind == "cancelled" or preparation.cancel_requested.is_set():
-            note = f" ({message.text})" if kind != "cancelled" and message.text else ""
+            kind = prep.CANCELLED
+        if kind == prep.CANCELLED or preparation.cancel_requested.is_set():
+            note = f" ({message.text})" if kind != prep.CANCELLED and message.text else ""
             self._end_preparation(
                 STATUS_PREPARATION_CANCELLED,
                 f"{preparation.label}: cancelled before anything was started; the workspace is unchanged.",
@@ -2759,7 +2375,7 @@ class MP3ToolUI(ttk.Frame):
         self._say(line, detail)
         self.render()
 
-    def _adopt(self, preparation: _Preparation, plan: mp3_plan.RunPlan) -> None:
+    def _adopt(self, preparation: prep.Preparation, plan: mp3_plan.RunPlan) -> None:
         """The prepared plan becomes the run. Main thread only; never raises.
 
         Only once the new attempt's job area is up does the new run replace the old one (``_start_attempt``): its
@@ -2783,7 +2399,7 @@ class MP3ToolUI(ttk.Frame):
         """Release the still-empty run of a plan nobody will run, **off the Tk thread** (v0.8.2 R1). Main thread.
 
         A plan offered and then withdrawn (Cancel, Close, a stale ending) or one whose run could not be set up hands
-        its reservation here exactly once -- :meth:`_Preparation.withdraw` and :meth:`_Preparation.adopt` decide that
+        its reservation here exactly once -- :meth:`~act.core.preparation.Preparation.withdraw` and ``adopt`` decide that
         under the preparation's lock -- and a short-lived worker removes the run folder only while it is still empty
         (``output_paths.release_if_empty``: links and anything inside are left alone; no source is ever touched).
         The call returns at once whatever the storage does, and the worker needs neither Tk nor the pump, so it
@@ -2887,7 +2503,7 @@ class MP3ToolUI(ttk.Frame):
             controller = job_control.JobController(run_id, listener=self._on_state, cancel_clock=time.monotonic)
             reporter = job_reporting.JobReporter(
                 run_id, clock=self._clock, publish=self._publish, item_ids=item_ids)
-            attempt = _Attempt(label=label, plan=plan, run_id=run_id, number=attempt_number,
+            attempt = mp3_attempt.Attempt(label=label, plan=plan, run_id=run_id, number=attempt_number,
                                controller=controller, reporter=reporter,
                                retry_items=retry_items, prior=prior)
             # The divider first: it freezes the previous run's lines into the log's
@@ -2909,7 +2525,7 @@ class MP3ToolUI(ttk.Frame):
         # -- From here the attempt owns the run. ----------------------------- #
         if replaces:
             # The new run replaces the old one: no Retry Failed can reach the old plan any more. Its kept staging is
-            # removed by this attempt's worker, off the Tk thread (``_release_superseded``).
+            # removed by this attempt's worker, off the Tk thread (``attempt.release_superseded``).
             attempt.superseded = self._abandon_staging(defer=True)
             self.last_plan = plan
             self._settled = None
@@ -2925,14 +2541,14 @@ class MP3ToolUI(ttk.Frame):
             self.lock_group.apply(controller.state)
             books = len(attempt.books)
             reporter.stage_changed(
-                STAGE_PREPARE,
+                mp3_attempt.STAGE_PREPARE,
                 (f"{label}: retrying {books} Book(s) in {plan.run_directory.name}…"
                  if retry_items is not None
                  else f"{label}: {books} Book(s) → {plan.run_directory.name}"))
             reporter.output_location(plan.run_directory, f"Output: {plan.run_directory}")
-            reporter.progress(0, attempt.projection.total, stage=STAGE_PREPARE)
+            reporter.progress(0, attempt.projection.total, stage=mp3_attempt.STAGE_PREPARE)
             self._render_status()
-            thread = self._thread_factory(lambda: self._worker(attempt), f"mp3-{run_id}")
+            thread = self._thread_factory(lambda: mp3_attempt.run(attempt, self._staging_lock), f"mp3-{run_id}")
             self._worker_thread = thread
             thread.start()
         except Exception as exc:  # noqa: BLE001 - a worker that never started must still settle the run
@@ -2940,7 +2556,7 @@ class MP3ToolUI(ttk.Frame):
             # leave the panel locked. The run fails as a worker fault would, through the same terminal event.
             self._fail_unstarted(attempt, f"{type(exc).__name__}: {exc}")
 
-    def _fail_unstarted(self, attempt: _Attempt, detail: str) -> None:
+    def _fail_unstarted(self, attempt: mp3_attempt.Attempt, detail: str) -> None:
         """Settle an attempt whose worker never started as failed. Main thread only; never raises.
 
         Nothing ran, so nothing of it can be retried: its staging (none for a first run) and the superseded run's
@@ -2949,7 +2565,7 @@ class MP3ToolUI(ttk.Frame):
         from IDLE -- the panel is freed directly and the attempt is never reported as running.
 
         Where the cleanup runs: the superseded run's kept staging can be large and has no ordering to keep (see
-        :meth:`_release_superseded`), so it goes to a short-lived release worker and Tk does not wait for it; only
+        :func:`~act.features.mp3.attempt.release_superseded`), so it goes to a short-lived release worker and Tk does not wait for it; only
         when no worker can be started at all -- the usual reason the run's own could not -- is it removed here.
         This attempt's own staging is released here, before the terminal event, because that order is what a later
         Retry Failed relies on; for a run that never started it is a few directory checks.
@@ -2962,15 +2578,15 @@ class MP3ToolUI(ttk.Frame):
         if attempt.superseded is not None:
             self._releases += 1
             try:
-                self._thread_factory(lambda: self._release_superseded(attempt),
+                self._thread_factory(lambda: mp3_attempt.release_superseded(attempt),
                                      f"mp3-release-{self._releases}").start()
             except Exception:  # noqa: BLE001 - no worker at all: remove it here rather than leave it behind
-                self._release_superseded(attempt)
-        self._release_staging(attempt, keep=())
+                mp3_attempt.release_superseded(attempt)
+        mp3_attempt.release_attempt_staging(attempt, self._staging_lock, keep=())
         try:
             if controller.state is JobState.IDLE:
                 controller.start()
-            reporter.completed(controller.fail(FAULT_MESSAGE, detail))
+            reporter.completed(controller.fail(mp3_attempt.FAULT_MESSAGE, detail))
             return
         except Exception as exc:  # noqa: BLE001 - the controller cannot settle; the panel must still be freed
             logging_setup.get_logger().exception("MP3 Tool: an attempt could not be settled: %s", exc)
@@ -3020,146 +2636,20 @@ class MP3ToolUI(ttk.Frame):
         track = attempt.track_context(item_id)
         return f"{text} — {track}" if track else text
 
-    def _worker(self, attempt: _Attempt) -> None:
-        """Run the attempt, and **never let anything escape this thread**.
-
-        Whatever happens in the engine, the controller settles and the one
-        terminal event is sent, because that event is what frees the panel. A
-        cancellation raised at a checkpoint settles as cancelled; anything
-        else as failed, with the fault kept to the Detailed pane and the
-        session log. Nothing here reaches a widget.
-        """
-        controller = attempt.controller
-        reporter = attempt.reporter
-        try:
-            self._release_superseded(attempt)
-            self._run_attempt(attempt)
-        except ConversionCancelled:
-            # Plan 3 offers no Retry Failed after a Cancel, so nothing staged is kept (ACT72-037).
-            # v0.8.x P5-I-R3: CANCELLED only once every contained process of the run is confirmed ended.
-            problem = sp.containment_problem(controller.cancel_check)
-            self._release_staging(attempt, keep=())
-            try:
-                if problem is not None:
-                    reporter.technical(problem)
-                    reporter.completed(controller.fail(sp.CONTAINMENT_FAILED_MESSAGE, problem))
-                else:
-                    reporter.cancelled(controller.finish_cancelled())
-            except Exception:  # pragma: no cover - already stopping; do not mask it
-                pass
-        except BaseException as exc:  # noqa: BLE001 - deliberately everything
-            detail = f"{type(exc).__name__}: {exc}"
-            try:
-                reporter.technical(detail)
-            except Exception:  # pragma: no cover - already failing; do not mask it
-                pass
-            self._release_staging(attempt, keep=())
-            try:
-                reporter.completed(controller.fail(FAULT_MESSAGE, detail))
-            except Exception:  # pragma: no cover - already failing; do not mask it
-                pass
-
-    def _release_staging(self, attempt: _Attempt, *, keep) -> None:
-        """The worker's half of the staging rule (v0.7.2, ACT72-019 / ACT72-037). Worker thread; touches no widget.
-
-        Called once per attempt, before its terminal event, with the Books this attempt can still retry: everything
-        else the plan staged goes now, so a run that cannot be retried leaves no ``.work``. A plan the main thread
-        already let go (:meth:`_abandon_staging`) keeps nothing. Never raises; what could not be removed is named in
-        the Detailed pane and stays where it is.
-        """
-        try:
-            with self._staging_lock:
-                attempt.running = False
-                problems = mp3_plan.release_staging(
-                    attempt.plan, keep=() if attempt.abandoned else frozenset(keep))
-        except Exception as exc:  # noqa: BLE001 - the terminal event must still be sent
-            problems = (f"{type(exc).__name__}: {exc}",)
-        for line in problems:
-            try:
-                attempt.reporter.technical(f"Private staging left in place: {line}")
-            except Exception:  # pragma: no cover - reporting is best effort here
-                pass
-
-    def _release_superseded(self, attempt: _Attempt) -> None:
-        """Remove the kept staging of the run this attempt replaced (v0.8.2). Any thread; touches no widget.
-
-        That run is abandoned and finished, and nothing else holds or will release it, so the staging lock (which
-        orders one attempt's worker against Tk) is not taken: a large old ``.work`` is removed without making Tk wait.
-        Runs once, at most. Never raises; what could not be removed is named and stays where it is.
-        """
-        plan, attempt.superseded = attempt.superseded, None
-        if plan is None:
-            return
-        try:
-            problems = mp3_plan.release_staging(plan)
-        except Exception as exc:  # noqa: BLE001 - the new run must still go on
-            problems = (f"{type(exc).__name__}: {exc}",)
-        for line in problems:
-            # The session log always hears of it; the run's own Detailed pane does while the run is still open.
-            logging_setup.get_logger().warning(
-                "MP3 Tool: private staging of the previous run left in place (its .work folder): %s", line)
-            try:
-                attempt.reporter.technical(
-                    f"Private staging of the previous run left in place (its .work folder): {line}")
-            except Exception:  # pragma: no cover - reporting is best effort here
-                pass
-
     def _abandon_staging(self, *, defer: bool = False):
-        """The main thread's half: no Retry Failed can reach the current plan any more. Main thread only.
-
-        Clear All Imports, a new run and closing the tool all drop the run. A worker still running keeps nothing
-        when it ends; otherwise the kept Books go now. Never raises.
-
-        ``defer=True`` (v0.8.2, a new run adopting its plan): nothing is removed here; the plan whose kept staging
-        must go is returned for the new attempt's worker to remove (:meth:`_release_superseded`), off the Tk thread.
-        Returns ``None`` when there is nothing left for anyone to remove.
-        """
+        """No Retry Failed can reach the current plan any more (:func:`act.features.mp3.attempt.abandon`). Main thread
+        only; never raises. Returns the plan a new attempt's worker must remove, with ``defer``, else ``None``.
+        What could not be removed is said in the log, or in the session log once the tool is closed."""
         attempt = self._attempt
         if attempt is None:
             return None
-        try:
-            with self._staging_lock:
-                attempt.abandoned = True
-                if attempt.running:
-                    return None
-                if defer:
-                    return attempt.plan
-                problems = mp3_plan.release_staging(attempt.plan)
-        except Exception as exc:  # noqa: BLE001 - closing must go on
-            problems = (f"{type(exc).__name__}: {exc}",)
+        plan, problems = mp3_attempt.abandon(attempt, self._staging_lock, defer=defer)
         for line in problems:
             if self._closed:
                 logging_setup.get_logger().warning("MP3 Tool: private staging left in place: %s", line)
             else:
                 self._say("Some private staging could not be removed; it stays in the run's .work folder.", line)
-
-    def _run_attempt(self, attempt: _Attempt) -> None:
-        """The worker's body: the engine, then the controller's verdict."""
-        plan = attempt.plan
-        engine = (mp3_processing.combine_run
-                  if plan.operation is mp3_plan.MP3Operation.COMBINE
-                  else mp3_processing.write_id3_run)
-        # cancel_check, not checkpoint, is what a running FFmpeg step watches: Cancel stops it (ACT72-023), Pause waits.
-        report = engine(plan, checkpoint=attempt.controller.checkpoint,
-                        cancel_check=attempt.controller.cancel_check,
-                        on_event=attempt.projection, on_book=attempt.record,
-                        retry_items=attempt.retry_items)
-        attempt.report = report
-        controller = attempt.controller
-        # v0.8.x P5-I-R3: never finished with a contained process of the run not confirmed ended.
-        problem = sp.containment_problem(controller.cancel_check)
-        if problem is not None:
-            attempt.reporter.technical(problem)
-            final = controller.fail(sp.CONTAINMENT_FAILED_MESSAGE, problem)
-        else:
-            final = (controller.complete_with_failures() if report.failed_book_ids
-                     else controller.succeed())
-        # Retry Failed is offered only after a run completed with failures, and re-runs only Books with a retryable
-        # failure: their good pieces stay staged for it; every other Book's staging goes before the terminal event.
-        keep = ({book.book_id for book in report.books if not book.succeeded and book.result.has_retryable}
-                if final.state is JobState.COMPLETED_WITH_FAILURES else ())
-        self._release_staging(attempt, keep=keep)
-        attempt.reporter.completed(final)
+        return plan
 
     # -- main-thread projections of the run --------------------------------- #
 

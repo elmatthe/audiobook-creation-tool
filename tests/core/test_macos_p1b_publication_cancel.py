@@ -121,7 +121,7 @@ def test_mp3_cancel_at_the_rename_publishes_the_whole_book_reports_it_and_starts
         _mp3_engine(made)(made, checkpoint=controller.checkpoint, cancel_check=controller.cancel_check,
                           on_book=heard.append)
     controller.finish_cancelled()
-    mp3_plan.release_staging(made, keep=())  # the tool's own half after a Cancel (mp3_tool._worker)
+    mp3_plan.release_staging(made, keep=())  # the tool's own half after a Cancel (mp3.attempt.run)
     first, second = made.books
     planned = list(first.published_outputs)
     assert window.pressed and [m[1] for m in window.moves] == planned, "every output of the Book was renamed"

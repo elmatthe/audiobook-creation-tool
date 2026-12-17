@@ -159,9 +159,11 @@ ADOPTED = ("act/features/cover_image/panel.py", "act/features/tts/panel.py",
             "act/features/m4b_metadata/workflow.py", "act/features/m4b_metadata/plan.py",
             "act/features/m4b_metadata/batch.py", "act/features/m4b_metadata/panel.py",
             "act/features/cover_image/plan.py", "act/features/cover_image/processing.py",
-            "act/features/cover_image/browser.py")
+            "act/features/cover_image/browser.py", "act/features/mp3/attempt.py")
 #: The adopters that are result-side engines: they settle a run from the foundation's own records and build no controller.
 RESULT_SIDE = ("act/features/mp3/processing.py", "act/features/cover_image/processing.py")
+#: v0.9.0 P06-B: the worker side of a tool's run. It drives the controller the panel built and builds none of its own.
+WORKER_SIDE = ("act/features/mp3/attempt.py",)
 
 
 def relative_name(path: Path) -> str:
@@ -743,7 +745,7 @@ def test_reporting_depends_on_the_run_and_never_the_other_way_round():
 # --------------------------------------------------------------------------- #
 
 
-def test_exactly_these_twenty_three_production_modules_are_authorized_to_adopt():
+def test_exactly_these_twenty_four_production_modules_are_authorized_to_adopt():
     """``ADOPTED`` is the whole authorization, stated once and pinned here.
 
     Phase 11 stated it as its own assertion rather than leaving it implicit in a
@@ -926,7 +928,7 @@ def test_exactly_these_twenty_three_production_modules_are_authorized_to_adopt()
     ``browser_model.py``, reads images and names nothing of the foundation, so it is not here and stays checked.
     ``tests/features/cover_image/test_cover_package.py`` holds the five to their direction.
 
-    The name says "these twenty-three" rather than "twenty" because the count is
+    The name says "these twenty-four" rather than "twenty" because the count is
     part of what is pinned: a widening that did not have to rename this test
     would be a widening nobody had to think about.
     """
@@ -951,7 +953,8 @@ def test_exactly_these_twenty_three_production_modules_are_authorized_to_adopt()
                        "act/features/m4b_metadata/panel.py",
                        "act/features/cover_image/plan.py",
                        "act/features/cover_image/processing.py",
-                       "act/features/cover_image/browser.py")
+                       "act/features/cover_image/browser.py",
+                       "act/features/mp3/attempt.py")
     assert set(UNADOPTED_PANELS) == {
         "act/app/launcher.py",
     }
@@ -1006,7 +1009,7 @@ def test_exactly_these_production_modules_have_adopted_the_foundation():
         if path not in FOUNDATION and imports_the_plan3_foundation(parse(path))
     }
     assert importers == set(ADOPTED), importers
-    assert len(importers) == 23, importers
+    assert len(importers) == 24, importers
 
 
 def test_the_adopting_panel_composes_the_foundation_and_reimplements_none_of_it():
@@ -1063,6 +1066,10 @@ def test_the_adopting_panel_composes_the_foundation_and_reimplements_none_of_it(
             for reused in ("MainThreadGuard", "style_name"):
                 assert reused in modules or any(
                     entry.endswith(f".{reused}") for entry in modules), (relative, reused)
+        elif relative in WORKER_SIDE:
+            assert "act.core.jobs" in modules, relative
+            assert "act.core.importing.importing" not in modules, relative
+            assert not {"JobController", "JobReporter", "JobAdapter"} & set(constructed_names(tree)), relative
         elif result_side:
             # A result-side engine composes the result vocabulary and nothing
             # more: it settles Books into RunResults and must build them from

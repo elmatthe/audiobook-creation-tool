@@ -375,7 +375,9 @@ def test_a_shared_layer_imports_no_tool_and_no_window(layer):
 #: browser as widgets and nothing else: what the browser knows and decodes is ``browser_model.py``, which stays closed
 #: with the tool's plan and its processing (``tests/features/cover_image/test_cover_package.py`` holds all three to no
 #: Tk at all). A second entry is a review, never a convenience: a module that decides or writes does not belong here.
-PRESENTATION_BESIDE_A_PANEL = {"act/features/cover_image/browser.py"}
+#: v0.9.0 P06-B adds MP3's artwork control, which shows a thumbnail: it alone may name the imaging it draws with.
+PRESENTATION_BESIDE_A_PANEL = {"act/features/cover_image/browser.py": (),
+                               "act/features/mp3/artwork_control.py": ("PIL", "act.media.artwork")}
 
 
 def test_only_a_tools_panel_reaches_the_window_layer():
@@ -386,11 +388,12 @@ def test_only_a_tools_panel_reaches_the_window_layer():
     features = {name: source for name, source in modules.items() if name.startswith("act/features/")}
     reach = {name for name, source in features.items() if "ui" in package_imports(source)}
     panels = {f"act/features/{tool}/panel.py" for tool in ("cover_image", "m4b_converter", "m4b_maker", "m4b_metadata", "mp3", "tts")}
-    assert reach == panels | PRESENTATION_BESIDE_A_PANEL
-    for relative in PRESENTATION_BESIDE_A_PANEL:
+    assert reach == panels | set(PRESENTATION_BESIDE_A_PANEL)
+    for relative, drawing in PRESENTATION_BESIDE_A_PANEL.items():
         tree = ast.parse(features[relative])
         imported = set().union(*(source_probe.imported_modules(node) for node in ast.walk(tree)))
-        assert not {name for name in imported if name.split(".")[0] in ("PIL", "pillow_heif") or name.startswith(("act.media", "act.app"))}, relative
+        reached = {name for name in imported if name.split(".")[0] in ("PIL", "pillow_heif") or name.startswith(("act.media", "act.app"))}
+        assert not {name for name in reached if not (drawing and name.startswith(drawing))}, relative
         assert f"{relative.rsplit('/', 1)[0]}/panel.py" in panels, f"{relative} stands beside no panel"
     assert len(features) > 40, sorted(features)
     for spelling in ("from act.ui import widgets\n", "from act.ui.main_thread import MainThreadGuard\n", "import act.ui.import_ui\n"):

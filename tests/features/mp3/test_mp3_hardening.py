@@ -349,7 +349,7 @@ def test_scenario_c_retry_keeps_every_frozen_value_and_publishes_b_whole(
         engine_kwargs.append(kwargs)
         return real_run(plan_arg, **kwargs)
 
-    monkeypatch.setattr(mp3_tool.mp3_processing, "write_id3_run", spy)
+    monkeypatch.setattr(proc, "write_id3_run", spy)
     assert panel.retry_failed() is True
     settle(panel)
     second = panel.last_result
@@ -427,7 +427,7 @@ def test_scenario_d_combine_fast_ineligible_and_forced_fallback(make_panel, tmp_
     # Forced FAST failure: Safe takes over, with the reason; and with a signed
     # Time every constituent -- the final one included -- carries +0.5 s.
     real_fast = proc._fast_concat_args
-    monkeypatch.setattr(mp3_tool.mp3_processing, "_fast_concat_args",
+    monkeypatch.setattr(proc, "_fast_concat_args",
                         lambda listfile, out: real_fast(listfile, out)[:-1]
                         + ["-no_such_option", str(out)])
     panel.surface.set_shared_text("time_delta", "0.5")
@@ -545,7 +545,7 @@ def test_a_not_attempted_book_is_shown_as_not_attempted(make_panel, tmp_path, mo
         checkpoint()
         raise AssertionError("checkpoint must raise")
 
-    monkeypatch.setattr(mp3_tool.mp3_processing, "write_id3_run", cancelled)
+    monkeypatch.setattr(proc, "write_id3_run", cancelled)
     panel.write_id3_tags()
     settle(panel)
     result = panel.last_result
@@ -603,7 +603,7 @@ def test_track_failure_then_book_finalisation_failure_are_told_apart(
             raise OSError("the destination vanished")
         return real_publish(book)
 
-    monkeypatch.setattr(mp3_tool.mp3_processing.mp3_plan, "publish_book", publish)
+    monkeypatch.setattr(proc.mp3_plan, "publish_book", publish)
     panel = make_panel()
     import_folder(panel, lib)
     panel.write_id3_tags()
@@ -649,7 +649,7 @@ def test_cancel_prevents_later_books_from_starting_under_real_threads(
             panel.job_controller.request_cancel()
         return report
 
-    monkeypatch.setattr(mp3_tool.mp3_processing, "write_id3_book", counting)
+    monkeypatch.setattr(proc, "write_id3_book", counting)
     panel.write_id3_tags()
     wait_for(panel, lambda: not panel.is_running)
     assert started == ["A"], "no later Book started after the cancel request"
@@ -751,10 +751,11 @@ def test_the_mp3_modules_keep_one_authority_for_each_concern():
     homes = {"mp3_tool.py": "act/features/mp3/panel.py", "mp3_plan.py": "act/features/mp3/plan.py",
              "mp3_processing.py": "act/features/mp3/processing.py",
              "mp3_workflow.py": "act/features/mp3/workflow.py", "mp3_artwork.py": "act/media/artwork/mp3.py",
-             "images.py": "act/media/artwork/images.py"}
+             "images.py": "act/media/artwork/images.py",
+             # v0.9.0 P06-B: the two modules split from the panel, held to the same rules.
+             "attempt.py": "act/features/mp3/attempt.py", "artwork_control.py": "act/features/mp3/artwork_control.py"}
     sources = {name: (UNIVERSAL / homes[name]).read_text(encoding="utf-8")
-               for name in ("mp3_tool.py", "mp3_plan.py", "mp3_processing.py",
-                            "mp3_workflow.py", "mp3_artwork.py", "images.py")}
+               for name in homes}
     for name in sources:
         imported = set()
         for node in ast.walk(_tree(homes[name])):
@@ -765,7 +766,8 @@ def test_the_mp3_modules_keep_one_authority_for_each_concern():
         assert not any(m.startswith("pillow_heif") for m in imported), name
         assert "rmtree" not in _calls(_tree(homes[name])), (
             name, "no broad recursive cleanup")
-    assert "ffmpeg_log" not in sources["mp3_tool.py"]
+    for name in ("mp3_tool.py", "attempt.py", "artwork_control.py"):
+        assert "ffmpeg_log" not in sources[name], name
     engine_calls = _calls(engine)
     assert "save_error_log" not in {
         node.func.id for f in ast.walk(engine) if isinstance(f, ast.FunctionDef)

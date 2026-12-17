@@ -45,6 +45,7 @@ from act.media.ffmpeg import utils as ffmpeg_utils
 from act.core import paths  # noqa: F401
 from act.core.jobs import JobState
 
+from act.features.mp3 import processing as mp3_processing  # noqa: E402
 from act.features.mp3 import panel as mp3_tool
 import button_role_inventory as roles
 
@@ -317,14 +318,14 @@ def test_toggling_mid_run_leaves_the_running_job_alone(make_panel, tk_root, tmp_
                        appearance_bundle=_bundle(tk_root, appearance.LIGHT))
     three_books(panel, tmp_path, monkeypatch, broken=None)
     started, release = threading.Event(), threading.Event()
-    real_book = mp3_tool.mp3_processing.write_id3_book
+    real_book = mp3_processing.write_id3_book
 
     def gated(book, *, checkpoint=None, on_event=None, **kwargs):
         started.set()
         release.wait(10.0)
         return real_book(book, checkpoint=checkpoint, on_event=on_event, **kwargs)
 
-    monkeypatch.setattr(mp3_tool.mp3_processing, "write_id3_book", gated)
+    monkeypatch.setattr(mp3_processing, "write_id3_book", gated)
     try:
         assert panel.write_id3_tags()
         wait_until_prepared(panel)  # v0.8.2: the run starts when the pump adopts the prepared plan

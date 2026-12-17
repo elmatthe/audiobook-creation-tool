@@ -30,6 +30,7 @@ import pytest
 import tkinter as tk  # noqa: E402
 from tkinter import ttk  # noqa: E402
 
+import source_probe  # noqa: E402
 import tk_gate  # noqa: E402
 
 from act.core import book_workspace
@@ -48,7 +49,7 @@ from test_importing import make_config  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 UNIVERSAL = REPO_ROOT / "src"
-PANEL_SOURCE = UNIVERSAL / "act/features/mp3/panel.py"
+ATTEMPT = "act/features/mp3/attempt.py"
 
 AQUA_THEME = {
     "mode": "aqua",
@@ -267,7 +268,7 @@ def test_the_obsolete_single_book_controls_are_gone(make_panel):
     assert not hasattr(panel, "fast_first_var")
     assert not hasattr(panel, "id3_title_var")
     assert not hasattr(panel, "listbox")
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(source_probe.mp3_source())
     modules = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
@@ -332,7 +333,7 @@ def test_the_panel_owns_no_second_import_or_workspace_system(make_panel):
 
     assert isinstance(panel._coordinator, ImportCoordinator)
     assert isinstance(panel._manager, ImportedFileManager)
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(source_probe.mp3_source())
     declared = {node.name for node in ast.walk(tree)
                 if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
     for forbidden in ("book_groups", "books_from_import", "disabled_fields",
@@ -595,7 +596,7 @@ def test_the_panel_delegates_artwork_to_the_service(make_panel):
 
     panel = make_panel()
     assert panel.artwork_filetypes() == artwork_images.artwork_filetypes()
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(source_probe.mp3_source())
     declared = {node.name for node in ast.walk(tree)
                 if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
     for owned_by_the_service in ("load_artwork", "apply_artwork", "preview_image",
@@ -1098,7 +1099,7 @@ def test_the_panel_reaches_the_media_pipeline_only_through_the_engines():
     module owns them, and the panel names only ``write_id3_run`` and
     ``combine_run``.
     """
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(source_probe.mp3_source())
     panel = next(node for node in ast.walk(tree)
                  if isinstance(node, ast.ClassDef) and node.name == "MP3ToolUI")
     called = {node.func.attr for node in ast.walk(panel)
@@ -1111,8 +1112,21 @@ def test_the_panel_reaches_the_media_pipeline_only_through_the_engines():
             "publish_book", "discard_staging", "discard_run_staging", "save",
             "EasyID3", "APIC", "write_id3_book", "combine_book"):
         assert owned_by_the_engine not in called, owned_by_the_engine
-    referenced = {node.attr for node in ast.walk(panel) if isinstance(node, ast.Attribute)}
+    # v0.9.0 P06-B: the two engines are named where the worker's body is, ``attempt.py``; the same rules hold there.
+    worker = source_probe.module(ATTEMPT)
+    worker_calls = {node.func.attr for node in ast.walk(worker)
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
+    worker_calls |= {node.func.id for node in ast.walk(worker)
+                     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+    for owned_by_the_engine in (
+            "run_ff", "concat_mp3s_fast", "normalize_to_wav", "concat_wavs_to_mp3",
+            "add_silence_to_mp3", "trim_from_end_mp3", "prepare_staging",
+            "publish_book", "discard_staging", "discard_run_staging", "save",
+            "EasyID3", "APIC", "write_id3_book", "combine_book"):
+        assert owned_by_the_engine not in worker_calls, owned_by_the_engine
+    referenced = {node.attr for node in ast.walk(worker) if isinstance(node, ast.Attribute)}
     assert {"write_id3_run", "combine_run"} <= referenced
+    assert not {"write_id3_run", "combine_run"} & {node.attr for node in ast.walk(panel) if isinstance(node, ast.Attribute)}
     for composed in ("JobController", "JobReporter", "JobAdapter", "retry_failed_books",
                      "WorkspaceRunResult", "Thread"):
         assert composed in called, composed
@@ -1239,7 +1253,7 @@ def test_windows_styles_are_compact_namespaced_and_aqua_stays_native(tk_root, ma
 
 
 def test_no_theme_literal_in_the_panel():
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(source_probe.mp3_source())
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             assert not (node.value.startswith("#") and len(node.value) in (4, 7)

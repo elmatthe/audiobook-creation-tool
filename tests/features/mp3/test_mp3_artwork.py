@@ -96,7 +96,7 @@ def test_the_service_declares_no_capability_list_of_its_own(source):
     assert ("act.media.image_capabilities" in modules) is (source is LOADER), "the writer never asks; it is handed bytes"
     assert "act.media.artwork.m4b" not in modules, "neither knows the other container"
     for banned in ("tkinter", "subprocess", "threading", "shutil", "act.media.ffmpeg.utils",
-                   "act.ui.job_ui", "act.core.output_paths", "act.features.mp3.panel"):
+                   "act.ui.job_ui", "act.core.output_paths", "act.features.mp3.panel", "act.features.mp3.artwork_control"):
         assert banned not in modules, banned
 
 

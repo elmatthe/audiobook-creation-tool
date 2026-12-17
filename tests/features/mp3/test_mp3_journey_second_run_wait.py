@@ -143,6 +143,7 @@ def test_a_cancelled_combine_run_ends_the_wait_with_its_own_state(after_write_id
     panel, made = after_write_id3
     session = ChannelReads(panel)
 
+    from act.features.mp3 import processing as mp3_processing
     from act.features.mp3 import panel as mp3_tool
 
     def held_combine(plan, *, checkpoint, **kwargs):
@@ -150,7 +151,7 @@ def test_a_cancelled_combine_run_ends_the_wait_with_its_own_state(after_write_id
             checkpoint()  # raises ConversionCancelled once Cancel was requested
             time.sleep(0.005)
 
-    monkeypatch.setattr(mp3_tool.mp3_processing, "combine_run", held_combine)
+    monkeypatch.setattr(mp3_processing, "combine_run", held_combine)
     from test_import_coordination import RealThreads
 
     panel._thread_factory = RealThreads()

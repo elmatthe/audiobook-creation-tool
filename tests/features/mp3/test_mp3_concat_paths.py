@@ -237,7 +237,7 @@ HELPERS_SOURCE = REPO_ROOT / "src" / "act" / "features" / "mp3" / "processing.py
 def test_no_ffmpeg_call_is_made_through_a_shell():
     """Argument-vector execution only — a path never reaches a shell."""
     for source in (HELPERS_SOURCE,
-                   REPO_ROOT / "src" / "act" / "features" / "mp3" / "panel.py"):
+                   *(REPO_ROOT / "src" / "act" / "features" / "mp3" / f"{name}.py" for name in ("panel", "attempt", "artwork_control"))):
         tree = ast.parse(source.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):

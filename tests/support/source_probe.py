@@ -269,10 +269,16 @@ UI_SPLITS = {
 COVER_MODULES = tuple(f"act/features/cover_image/{name}.py" for name in ("plan", "processing", "browser_model", "browser", "panel"))
 COVER_WINDOWLESS = COVER_MODULES[:3]
 COVER_SPLITS = {relative: "artwork/cover_resizer.py" for relative in COVER_MODULES[:-1]}
-SPLIT_FROM_A_MOVED_MODULE = BOOTSTRAP_MODULES + ("act/core/job_reporting.py", "act/core/links.py", *MEDIA_SPLITS, *UI_SPLITS, *COVER_SPLITS)
+#: v0.9.0 P06-B: what was ``act/features/mp3/panel.py`` (relative to ``src``): the panel, the worker side of one attempt, the
+#: artwork widget. A guard about "the MP3 panel's source" reads all three (:func:`mp3_source`).
+MP3_PANEL_MODULES = tuple(f"act/features/mp3/{name}.py" for name in ("panel", "attempt", "artwork_control"))
+MP3_SPLITS = {relative: "mp3/mp3_tool.py" for relative in MP3_PANEL_MODULES[1:]}
+SPLIT_FROM_A_MOVED_MODULE = BOOTSTRAP_MODULES + ("act/core/job_reporting.py", "act/core/links.py", *MEDIA_SPLITS, *UI_SPLITS, *COVER_SPLITS,
+                                                *MP3_SPLITS)
 MOVED_NODE_PATHS.update(MEDIA_SPLITS)
 MOVED_NODE_PATHS.update(UI_SPLITS)
 MOVED_NODE_PATHS.update(COVER_SPLITS)
+MOVED_NODE_PATHS.update(MP3_SPLITS)
 MOVED_NODE_PATHS["act/core/job_reporting.py"] = "shared/job_control.py"
 #: v0.9.0 P05-D: what a link is, out of ``act/core/output_paths.py`` (and the copy in ``maintenance``), one rule.
 MOVED_NODE_PATHS["act/core/links.py"] = "shared/output_paths.py"
@@ -287,6 +293,12 @@ def node_id(relative: str) -> str:
 
 def cover_source(modules: "tuple[str, ...]" = COVER_MODULES) -> str:
     """The Cover Image tool's source text: every module of :data:`COVER_MODULES` (or the *modules* named), in order."""
+    return "\n".join((UNIVERSAL / relative).read_text(encoding="utf-8") for relative in modules)
+
+
+def mp3_source(modules: "tuple[str, ...]" = MP3_PANEL_MODULES) -> str:
+    """The source text that was the MP3 panel's one file: every module of :data:`MP3_PANEL_MODULES` (or the *modules*
+    named), in order."""
     return "\n".join((UNIVERSAL / relative).read_text(encoding="utf-8") for relative in modules)
 
 

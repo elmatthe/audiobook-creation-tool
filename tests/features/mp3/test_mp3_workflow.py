@@ -45,6 +45,7 @@ from act.core.importing.importing import (
     SupportedTypeCatalog,
 )
 
+import source_probe  # noqa: E402
 from act.features.mp3 import workflow as wf
 from act.features.mp3.workflow import (
     BookSourceSummary,
@@ -835,7 +836,7 @@ def test_the_model_is_registered_as_a_plan3_adopter():
 
 def test_the_mp3_tool_panel_adopts_the_model_and_defines_none_of_it():
     """Phase 3 left the panel untouched; Phase 4 made it the model's consumer."""
-    tree = ast.parse((UNIVERSAL / "act/features/mp3/panel.py").read_text(encoding="utf-8"))
+    tree = ast.parse(source_probe.mp3_source())   # the panel and the modules split from it (v0.9.0 P06-B)
     modules = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):

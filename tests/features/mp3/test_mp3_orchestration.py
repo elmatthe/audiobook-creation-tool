@@ -41,6 +41,7 @@ from act.core.jobs import ControlKind, JobAction, JobState, is_available, is_loc
 
 from act.features.mp3 import plan as mp3_plan, processing as proc, panel as mp3_tool  # noqa: E402
 
+import source_probe  # noqa: E402
 from test_import_coordination import RealThreads  # noqa: E402
 from test_mp3_tool_ui import (  # noqa: E402,F401  (fixtures are collected by name)
     import_folder,
@@ -59,7 +60,7 @@ pytestmark = pytest.mark.skipif(
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 UNIVERSAL = REPO_ROOT / "src"
-PANEL_SOURCE = UNIVERSAL / "act" / "features" / "mp3" / "panel.py"
+ATTEMPT = "act/features/mp3/attempt.py"
 ENGINE_SOURCE = UNIVERSAL / "act" / "features" / "mp3" / "processing.py"
 JOB_UI_SOURCE = UNIVERSAL / "act" / "ui" / "job_ui.py"
 
@@ -190,7 +191,7 @@ def test_a_second_operation_is_refused_while_one_runs(make_panel, tmp_path, monk
         gate.wait(10.0)
         return real_book(book, **kwargs)
 
-    monkeypatch.setattr(mp3_tool.mp3_processing, "write_id3_book", slow)
+    monkeypatch.setattr(proc, "write_id3_book", slow)
     assert panel.write_id3_tags() is True
     assert panel.is_running is True
     assert panel.write_id3_tags() is False, "refused while preparing"
@@ -214,7 +215,7 @@ def test_the_process_buttons_lock_through_the_shared_matrix(make_panel, tmp_path
         gate.wait(10.0)
         return real_book(book, **kwargs)
 
-    monkeypatch.setattr(mp3_tool.mp3_processing, "write_id3_book", slow)
+    monkeypatch.setattr(proc, "write_id3_book", slow)
     panel.write_id3_tags()
     wait_for(panel, lambda: panel.jobs.state is JobState.RUNNING)
     assert is_locked(ControlKind.IMPORTED_INPUT, JobState.RUNNING)
@@ -251,7 +252,7 @@ def test_pause_is_shown_only_once_the_worker_acknowledged_it(make_panel, tmp_pat
         started.set()
         return real_book(book, checkpoint=checkpoint, on_event=on_event, **kwargs)
 
-    monkeypatch.setattr(mp3_tool.mp3_processing, "write_id3_book", slow)
+    monkeypatch.setattr(proc, "write_id3_book", slow)
     panel.write_id3_tags()
     wait_until_prepared(panel)
     controller = panel.job_controller
@@ -289,7 +290,7 @@ def test_cancel_stops_at_the_next_checkpoint_and_leaves_later_books_not_attempte
         proceed.wait(10.0)
         return report
 
-    monkeypatch.setattr(mp3_tool.mp3_processing, "write_id3_book", counting)
+    monkeypatch.setattr(proc, "write_id3_book", counting)
     panel.write_id3_tags()
     wait_until_prepared(panel)
     first_done.wait(10.0)
@@ -380,7 +381,7 @@ def test_retry_failed_reruns_only_b_against_the_original_frozen_state(
         engine_calls.append((plan_arg, kwargs))
         return real_run(plan_arg, **kwargs)
 
-    monkeypatch.setattr(mp3_tool.mp3_processing, "write_id3_run", spy)
+    monkeypatch.setattr(proc, "write_id3_run", spy)
     assert panel.controls.availability()[JobAction.RETRY_FAILED] is True
     panel.retry_failed()
     settle(panel)
@@ -526,7 +527,7 @@ def test_book_statuses_follow_the_run_and_the_dispositions(make_panel, tmp_path,
         release.wait(10.0)
         return real_stage(book, track)
 
-    monkeypatch.setattr(mp3_tool.mp3_processing, "_stage_clean_copy", gated)
+    monkeypatch.setattr(proc, "_stage_clean_copy", gated)
     panel.navigator.choose(panel.workspace.books[0].book_id)
     panel.write_id3_tags()
     wait_for(panel, lambda: statuses(panel)[0] == "Processing")
@@ -689,7 +690,7 @@ def test_detailed_events_reach_the_session_log_through_the_one_bridge(
 
 
 def test_no_ffmpeg_log_dependency_and_no_copy_button_in_the_source():
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = source_probe.mp3_source()   # the panel and the two modules split from it (v0.9.0 P06-B)
     assert "ffmpeg_log" not in source
     assert "Copy Log" not in source and "copy_log" not in source
     tree = ast.parse(source)
@@ -735,10 +736,13 @@ def test_the_worker_touches_no_widget_and_events_cross_only_the_queue(
     wait_for(panel, lambda: not panel.is_running)
     assert calls == [], f"Tk was reached from the worker: {calls[:3]}"
     assert panel.last_result.state is JobState.COMPLETED_WITH_FAILURES
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
-    worker = next(node for node in ast.walk(tree)
-                  if isinstance(node, ast.FunctionDef) and node.name == "_worker")
-    attributes = {node.attr for node in ast.walk(worker) if isinstance(node, ast.Attribute)}
+    # v0.9.0 P06-B: the worker's whole body is ``attempt.run``, in a module that imports no Tk, no window layer and not
+    # the panel -- so it has nothing to reach a widget through. Read over the module, not the one function.
+    module = source_probe.module(ATTEMPT)
+    assert any(isinstance(node, ast.FunctionDef) and node.name == "run" for node in module.body)
+    imported = {name for node in ast.walk(module) for name in source_probe.imported_modules(node)}
+    assert not {name for name in imported if name.split(".")[0] == "tkinter" or name.startswith(("act.ui", "act.app", "act.features.mp3.panel"))}, imported
+    attributes = {node.attr for node in ast.walk(module) if isinstance(node, ast.Attribute)}
     for widget in ("configure", "insert", "delete", "set_summary", "render", "log",
                    "status_label", "track_list", "chapter_text", "after"):
         assert widget not in attributes, widget
@@ -755,7 +759,7 @@ def test_closing_mid_run_is_safe_and_cancels_the_worker(make_panel, tmp_path, mo
             checkpoint()
             time.sleep(0.005)
 
-    monkeypatch.setattr(mp3_tool.mp3_processing, "write_id3_run", blocking)
+    monkeypatch.setattr(proc, "write_id3_run", blocking)
     panel.write_id3_tags()
     wait_until_prepared(panel)
     started.wait(10.0)
@@ -777,7 +781,7 @@ def test_an_unexpected_worker_fault_settles_the_run_as_failed(make_panel, tmp_pa
     def boom(plan, **kwargs):
         raise RuntimeError("disk vanished")
 
-    monkeypatch.setattr(mp3_tool.mp3_processing, "write_id3_run", boom)
+    monkeypatch.setattr(proc, "write_id3_run", boom)
     panel.write_id3_tags()
     settle(panel)
     assert panel.job_controller.state is JobState.FAILED
@@ -801,7 +805,7 @@ def test_a_cancelled_retry_keeps_the_prior_results(make_panel, tmp_path, monkeyp
         checkpoint()
         raise AssertionError("checkpoint must raise")
 
-    monkeypatch.setattr(mp3_tool.mp3_processing, "write_id3_run", cancelled)
+    monkeypatch.setattr(proc, "write_id3_run", cancelled)
     panel.retry_failed()
     settle(panel)
     second = panel.last_result
@@ -818,7 +822,11 @@ def test_a_cancelled_retry_keeps_the_prior_results(make_panel, tmp_path, monkeyp
 
 
 def test_the_panel_owns_no_second_state_machine_or_retry_framework():
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(source_probe.mp3_source())
+    worker_side = {node.func.attr for node in ast.walk(source_probe.module(ATTEMPT))
+                   if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
+    assert not worker_side & {"JobController", "JobReporter", "JobAdapter", "WorkspaceRunResult", "Event", "Condition", "Lock"}, (
+        "the worker side is handed its controller, reporter and lock and builds none")
     declared = {node.name for node in ast.walk(tree)
                 if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
     for forbidden in ("JobController", "JobEventStream", "JobReporter", "RetryRequest",

@@ -36,6 +36,7 @@ from act.core import jobs as job_control, output_paths  # noqa: E402
 from act.core.book_workspace import SharedMetadata, set_shared_metadata  # noqa: E402
 from act.core.jobs import JobAction, JobState  # noqa: E402
 
+from act.features.mp3 import processing as mp3_processing  # noqa: E402
 from act.features.mp3 import plan as mp3_plan, panel as mp3_tool, workflow as wf  # noqa: E402
 
 import test_import_coordination as tic  # noqa: E402
@@ -138,8 +139,8 @@ class EngineSpy:
                 time.sleep(0.005)
             raise RuntimeError("the test engine processes nothing")
 
-        monkeypatch.setattr(mp3_tool.mp3_processing, "write_id3_run", engine)
-        monkeypatch.setattr(mp3_tool.mp3_processing, "combine_run", engine)
+        monkeypatch.setattr(mp3_processing, "write_id3_run", engine)
+        monkeypatch.setattr(mp3_processing, "combine_run", engine)
 
 
 def run_dirs(tmp_path: Path) -> list[Path]:

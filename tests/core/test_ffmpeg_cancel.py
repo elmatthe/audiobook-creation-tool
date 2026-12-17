@@ -920,9 +920,9 @@ def test_both_worker_bodies_hand_their_ffmpeg_steps_the_non_blocking_cancel_chec
                    if isinstance(node, ast.FunctionDef) and node.name == "run")
     text = ast.unparse(attempt)
     assert "sp.cancellable(controller.cancel_check, controller.checkpoint)" in text
-    panel = next(node for node in ast.walk(source_probe.module("act/features/mp3/panel.py"))
-                 if isinstance(node, ast.FunctionDef) and node.name == "_run_attempt")
-    assert "cancel_check=attempt.controller.cancel_check" in ast.unparse(panel)
+    engine = next(node for node in ast.walk(source_probe.module("act/features/mp3/attempt.py"))
+                  if isinstance(node, ast.FunctionDef) and node.name == "_run_engine")
+    assert "cancel_check=attempt.controller.cancel_check" in ast.unparse(engine)
 
 
 # --------------------------------------------------------------------------- #
@@ -976,8 +976,8 @@ def _calls_in_order(function, first: str, then: tuple[str, ...]) -> bool:
 @pytest.mark.parametrize("module, function", [
     ("act/features/m4b_maker/batch.py", "run"),
     ("act/features/m4b_metadata/batch.py", "run"),
-    ("act/features/mp3/panel.py", "_worker"),
-    ("act/features/mp3/panel.py", "_run_attempt"),
+    ("act/features/mp3/attempt.py", "run"),           # v0.9.0 P06-B: the MP3 worker's body left the panel
+    ("act/features/mp3/attempt.py", "_run_engine"),
     ("act/features/m4b_converter/panel.py", "_settle_unexpected"),
     ("act/features/m4b_converter/panel.py", "_run_conversion"),
 ], ids=['m4b/maker/m4b_maker_batch.py-run', 'm4b/metadata/m4b_metadata_batch.py-run', 'mp3/mp3_tool.py-_worker', 'mp3/mp3_tool.py-_run_attempt', 'm4b/converter/m4b_converter.py-_settle_unexpected', 'm4b/converter/m4b_converter.py-_run_conversion'])
