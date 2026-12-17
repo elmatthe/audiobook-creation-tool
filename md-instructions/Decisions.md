@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-17 — v0.9.0 P05 macOS closeout: P05-F ACCEPTED WITH QUALIFICATIONS (P05's checkpoints 6 of 6; overall 50%; P05 itself awaits planning); planning accepts the Windows closeout narrowly: `1ec2` and its `tts.kokoro-local` journey stay FAIL, no waiver, P08 decides for release; the macOS full gate PASSES at `b6f56eb` (`1b32`: 15,847 passed, 476 policy skips, 49 of 49 journeys, 267 of 267 features) with no application, test or gate change; what blocks P05 (nothing but the review) and what is carried to P06-D, P07, P08 and release
 - 2026-12-16 — v0.9.0 P05-F: P05-E ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 83.3%); the output-folder lines are `act.ui.destination_hints`' and end with their panel (`act.core.output_paths` keeps no Tk variable); the shared window adapters are `act.ui.main_thread`, `import_ui` and `job_ui` over `act.ui.widgets`, one direction, held by a guard; `act.ui.theme` is the launcher's shell only and the unused Windows `ACT.*` control catalogue is gone (`act.ui.appearance` is how every control looks); no `app/startup.py`; Cover Image stops listening for the toggle when it closes; the first MP3 press's 13 to 16 ms is one interpreter collection, left alone; no path, look, control or run behaviour changed
 - 2026-12-16 — v0.9.0 P05-E: P05-D ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 66.7%); shared media imports no tool (`act.media` uses `act.core` and `act.runtime` only; a guard holds it): the Converter's segment transaction is `act.features.m4b_converter.processing`, what a source says about itself is `act.media.m4b.source`; an M4B's tags (`act.media.m4b.tags`) and chapter titles (`.chapter_titles`) are out of `act.media.metadata`, which is now values only; image loading is `act.media.artwork.images` under the two container writers, which stay separate; FFmpeg's health, acquisition and consumption keep their three modules; a media read that a Cancel stopped is a Cancel, never an answer about the file (macOS); one way to ask how long a file decodes; a Maker or Editor run that gave its empty numbered folder back never touches that name again (all platforms: Cancel, then a new run could fail a Book); no command line, output, readiness rule or pinned binary changed
 - 2026-12-16 — v0.9.0 P05-D: P05-C ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 50%); staging and publication of a staged output and the preparation hand-off are core services (`act.core.staging`, `act.core.preparation`; the per-output pattern stays the two M4B engines', not generalised; FFmpeg and media naming stay in `act.media`); one link rule for the output services, the importer and cleanup (`act.core.links.is_link`; the environments' fail-closed rules stay separate), so `act.core` imports nothing from `act.runtime`; the MP3 Tool's second staging removal replaced by the one bounded `staging.discard_directory`; the dormant `paths.next_output_dir` and `avoid_input_overwrite` removed; no path, name, number, ownership rule, cleanup boundary or message changed
@@ -207,6 +208,30 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-17 — v0.9.0 P05 final macOS closeout: what planning accepted, what blocks P05 and what is carried
+
+**Recorded from planning (the owner's closeout assignment).**
+1. P05-F is ACCEPTED WITH QUALIFICATIONS, so P05's six checkpoints are 6 of 6 accepted. Overall progress stays 50%: P05 itself is accepted
+   only by the planning review after this closeout.
+2. **The Windows closeout of P05 is accepted, narrowly.** `2026-12-16_232439_full_1ec2` on `6d59bc6` stays FAIL (15,673 passed, 647 skipped, 0
+   failed, 55 of 56 journeys, 267 of 267 features). Its one failed journey, `tts.kokoro-local`, stays FAIL: the restricted engine-lock refusal
+   P04-F26's exception names, exactly. This is neither a blanket waiver nor a release exception; P08 decides that. `8311` stays FAIL.
+3. P05-E's outstanding Windows confirmation is complete (continuous conversion, AAC-LC through Media Foundation, the media regressions, the
+   folder correction). Nobody has converted a real xHE-AAC file there.
+
+**Result (Claude Code, HOME-MacOS).** `2026-12-17_070256_full_1b32` at `b6f56eb` is PASS, exit 0: 16,323 tests, 15,847 passed, 476 skipped
+within policy, 0 failed, 49 of 49 applicable journeys, 267 of 267 required features. Nothing had to be corrected, so the Windows evidence
+stands as it is: both platforms ran the same application, tests and gate.
+
+**What blocks P05, and what does not.** Only planning's review is left. Carried by earlier decisions, unchanged: macOS D11b and D11c (the
+macOS Converter is seeking-only for v0.9.0); damaged audio on the seeking route and the Converter's drift guard (P06-D); changed verification
+and its routing (P07); the Windows Kokoro journey's release disposition and the remaining performance and platform qualifications (P08);
+ACT72-082 and the owner's listening and visual approval (before release); six OmniVoice previews (deferred).
+
+**Historical, not current.** P02-B-R2 recorded two observations for P05, and both were answered there: the macOS bootstrap's 1.1 s at exit
+(P05-C: 1.36 s to 0.34 s) and the Windows depth rule admitting more than the live probe (P05-A: 107 and 106, rule and probe agree). The
+records that name them keep their words and verdicts.
 
 ## 2026-12-16 — v0.9.0 P05-F the output-folder lines belong to the window layer and end with their panel; the shared adapters are four modules, one way; the shell theme is the shell only; no startup module
 

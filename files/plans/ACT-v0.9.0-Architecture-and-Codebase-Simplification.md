@@ -17,7 +17,11 @@ QUALIFIED PASS / ACCEPTED (recorded by P04-A). P04-A (package skeleton and proce
 beside `scripts/`; QUALIFIED PASS / ACCEPTED (recorded by D-90-1-R1). **P04 progress 16.7%** (A of A–F). D-90-1: the
 owner chose Option A in principle, approving no specific removal; its replacement coverage (E1–E5, 16.49) is QUALIFIED
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
-nothing retired; not yet reviewed.** Next: STOP for independent review (16.52); P04-B is not authorized.
+nothing retired; not yet reviewed.**
+
+**Status on 2026-12-17 (the paragraph above is the record up to D-90-1-R1): P04 ACCEPTED WITH QUALIFICATIONS (100%), overall
+50%; P05's six checkpoints 6 of 6 ACCEPTED WITH QUALIFICATIONS, and P05 itself awaits its final planning review after the
+native macOS closeout (section 12, P05). Next: that review; P06 is not started and not authorized.**
 
 | | |
 |---|---|
@@ -871,7 +875,15 @@ unchanged. On Windows the full gate on `6d59bc6` passed 15,673 tests with 0 fail
 journeys; its verdict is FAIL for the Kokoro journey's documented refusal. P05 waits for its planning review and the native
 macOS confirmation; P06 is not started.
 
-To examine here (recorded by P02-B-R2, 16.21 and 16.23; resolved by P05-C): on macOS a bootstrap process spends about 1.1 s at exit in the
+**P05 final macOS closeout DONE 2026-12-17 (Claude Code, HOME-MacOS, branch `feature/p05-shared-services`; see Handoff and
+Decisions 2026-12-17).** Reviewed first: P05-F ACCEPTED WITH QUALIFICATIONS (6 of 6 checkpoints; overall 50%), and the Windows
+closeout accepted narrowly: `1ec2` and its Kokoro journey stay FAIL, P08 decides for release. The macOS full gate on `b6f56eb`
+PASSES (`1b32`: 15,847 passed, 476 policy skips, 0 failed, 49 of 49 applicable journeys, 267 of 267 features), and so does
+`macos-close-during-work` (`fc43`). No application, test or gate change was needed, so nothing is owed on Windows for it. P05
+awaits its final planning review; P06 is not started.
+
+Historical: what P02-B-R2 recorded for P05 to examine (16.21 and 16.23), as it was then. Both are resolved, the exit delay by
+P05-C (1.36 s to 0.34 s) and the depth rule by P05-A (107 and 106, agreeing with the live probe). On macOS a bootstrap process spends about 1.1 s at exit in the
 child-ownership shutdown (P05-C; since `9c727c7`, not R2's), which delays the `.command`'s return, not the window.
 Windows showed no such delay (a whole `--venv-check` process took about 0.32 s). P05-A/B also: the depth rule
 (`install_path_problem`) admits up to 123 characters with long paths on, while the live probe on HOME-PC refused 115 and

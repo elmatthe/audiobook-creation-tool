@@ -31,6 +31,11 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P05 closeout on macOS (2026-12-17).** Decisions: 2026-12-17 "v0.9.0 P05 final macOS closeout".
+
+**Developers**
+- Verification and documents only: the application, its tests and the gate are as P05-F left them. The full gate passes on macOS.
+
 **P05-F reusable window code and appearance (2026-12-16).** Decisions: 2026-12-16 "v0.9.0 P05-F".
 
 **Developers**

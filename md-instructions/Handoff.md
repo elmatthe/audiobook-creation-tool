@@ -6,6 +6,55 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P05 final native macOS closeout — 2026-12-17, Claude Code on HOME-MacOS, branch `feature/p05-shared-services`. STOP for
+  independent planning review of P05 as a whole. Verdict: PASS. The macOS full gate passes on the candidate, and no application, test or gate
+  file needed a change. Accepted progress: overall 50%; P05's six checkpoints 6 of 6 ACCEPTED WITH QUALIFICATIONS; P05 itself is not accepted
+  until planning reviews it.** Agent-run, not independently reviewed. Start and tested source `b6f56eb` (tree `7fe9bc76`; its application,
+  tests and gate are `6d59bc6`'s, the Windows-tested candidate); then the documents commit after it.
+  - **Recorded from planning.** P05-F ACCEPTED WITH QUALIFICATIONS. The Windows closeout is accepted, narrowly qualified: `1ec2` stays FAIL, its
+    only failed journey `tts.kokoro-local` with the restricted engine-lock refusal known from P04; no blanket waiver and no release exception
+    (P08 decides). `8311` stays FAIL. P05-E's Windows confirmation is complete: continuous route, AAC-LC through Media Foundation, the folder
+    correction. No real xHE-AAC file was converted ([Decisions](Decisions.md), 2026-12-17).
+  - **The macOS full gate: PASS** (`2026-12-17_070256_full_1b32` on `b6f56eb`, 65 min, exit 0). 16,323 tests collected and run, each with one
+    result: **15,847 passed, 476 skipped, 0 failed, 0 errors**; every skip within its rule. Journeys **49 of 49** applicable, 7 not applicable on
+    macOS. Coverage **267 of 267** required, 270 features. Source identity, containment, admission, inventory, cleanup and tree: PASS. All
+    21 tests the routine guard refused in P05-E's wide run (real application windows) passed in it.
+  - **Focused gate first: PASS** (`2026-12-17_064008_focused_6835`, 48 selectors, 11 min): the window, appearance, launcher, core, media, tool,
+    lifecycle, guard and Darwin modules; 2,687 passed, 55 skipped. The `TypeError`s P05-F removed from the end of a wide run did not come back.
+    A scan of 18,939 uses of `act` names in 618 files found no stale one.
+  - **The application on this Mac (real `launcher.main()`, Aqua, Tk 9.0.4, generated inputs).**
+    - Driven through the widgets' own commands: 77 checks of the window over two starts (native controls, the footer's colours and contrast in both
+      appearances, five live toggles with nothing rebuilt, the output folder in panels built before and after a save and during a run that kept
+      its own folder, Pause, Resume, Cancel while paused, Retry Failed, a closed panel's display and listener gone, Reset) and the six tools'
+      real work, 35 outputs. 34 are identical to P05-E's of the same inputs; the other is Kokoro speech, whose samples vary between runs.
+      Cancel 0.11 to 0.13 s, every press at most 3 ms, largest gap 78 ms (repeated narration), sources unchanged, nothing
+      left running.
+    - Driven by real mouse, trackpad and keyboard events from another process: 22 checks (all six tools by click, the toggle, Cmd+comma, a typed
+      folder and Save, Escape, trackpad scrolling over 300 tracks, a native alert answered by Return, Cmd+Q). This is the input evidence: the
+      gate's macOS journeys act through Tk and are not.
+    - The root `.command`, opened as Finder opens it: window process in 0.8 s, launcher back in 2.3 s, macOS Quit ended the application in 0.16
+      s, nothing left, `settings.json` byte-identical.
+    - Real offline Kokoro narration: four runs, the first 6.8 s with its cold model load, the last two 0.63 s.
+  - **Lifecycle.** `macos-close-during-work`: PASS (`2026-12-17_070033_qualification_fc43`, 7 runs, 11 checks): exits in 0.18 to 0.28 s, exit code
+    0, no survivor, nothing published, and its control with the stops bypassed left one FFmpeg as it must. In the full run the close and
+    forced-landing journeys of all six tools passed, and so did both crash controls, forced collection and closed-window tests. The CoreFoundation
+    message was not seen. Every one of the day's 13 macOS crash reports belongs to a test that kills or crashes its own child on purpose; such
+    a child can leave a "python quit unexpectedly" alert on the screen, which covers what is under it until somebody answers it.
+  - **Reconciled.** P05-E's counts, now from the record itself (its JUnit): 16,006 tests = 15,496 passed, 488 skipped, 1 failed, 14 with a failure
+    and a teardown error, 7 with a setup error; those last 21 are the routine guard's refusals. This agrees with P05-F's arithmetic.
+    Two old observations marked resolved below (Open Issues): the bootstrap's exit delay (P05-C) and Windows' depth rule (P05-A).
+  - **Effect on the Windows evidence: none.** No application, test, gate, lock or packaged file differs from what Windows ran; nothing is owed there
+    for this closeout.
+  - **Carried, none of it a P05 blocker.** macOS D11b (the precise requirement) and D11c (seeking-only Converter for v0.9.0) as decided; Windows'
+    continuous route unchanged. P06-D: damaged audio on the Converter's seeking route and its drift guard. P07: changed verification and its routing.
+    P08: the Windows Kokoro journey's release disposition, the remaining performance and platform qualifications. Before release: ACT72-082,
+    `listen-kokoro` and the owner's visual review (0 pictures approved, 88 candidates). Six OmniVoice previews stay deferred. Not run here: live
+    Edge speech, OmniVoice, Windows, any install, download or package.
+  - **Preservation.** The owner's 9 deleted and 4 untracked paths, `settings.json`, the FFmpeg pair and its record are unchanged; the `e7d05d0`
+    archives have their recorded checksums and are not a package of any P05 source. Protected refs unchanged.
+  - **Evidence (ignored):** `files/dev-work/p05-closeout/` (its `README.md` lists it) and the three gate runs. Quick gate:
+    `2026-12-17_081253_quick_3722` PASS, with these documents in place before their commit; document contract tests 648 passed.
+  - **Next action:** STOP for independent planning review: final acceptance of P05. P06-A (Cover Image) is next in the plan and NOT authorized.
 - **v0.9.0 P05-F (reusable window code, appearance and the Windows closeout of P05) — 2026-12-16, Claude Code on HOME-PC, branch
   `feature/p05-shared-services`. STOP for independent planning review. Verdict: the work is PASS at its scope; the full Windows gate is FAIL on
   one journey only, `tts.kokoro-local`, whose refusal is the owner's narrow exception word for word. Accepted progress: overall 50%, P05 83.3%
@@ -6165,7 +6214,8 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## In Progress
 
-**Finding 9A-03 remains OPEN** for the native first-run force-quit test (owed in the admitted macOS full run). Of its 17 M4B
+**Finding 9A-03 remains OPEN** for the native first-run force-quit test (owed in the admitted macOS full run; it has since passed in two,
+`6da7` on 2026-12-15 and `1b32` on 2026-12-17, so only planning's closing of the finding is left). Of its 17 M4B
 continuous-route proofs, 14 are deferred on macOS beyond v0.9.0 by owner decision (P04-F26; first Revision 49): unexecuted, never
 passed. The other three run there since P04-F26.
 The identified 298-case routine campaign reached cross-platform acceptance. 9A-05 stays closed at native macOS
@@ -6318,7 +6368,7 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - **Carried to the next macOS checkpoint:** run the corrected record-folder test (`6e0307d`) and that rule natively.
 - **Optional:** a restart check of APFS identity (`files/dev-work/p2r2m/tools/reboot_check.py <repo> check` after the
   Mac restarts; fixture prepared). The volume unmount/remount already exercised the on-disk mechanism.
-- **Observation, not R2's:** a bootstrap process spends about 1.1 s at exit in the child-ownership shutdown (since
+- **(Resolved by P05-C, 2026-12-16: 1.36 s to 0.34 s) Observation, not R2's:** a bootstrap process spends about 1.1 s at exit in the child-ownership shutdown (since
   `9c727c7`), delaying the `.command`'s return (not the window). A performance item for later, not this checkpoint.
 - **Not run:** full gate, native journeys, voice installs, stage-0 downloads, a real quarantined download, the repair's
   Tk consent dialog on macOS.
@@ -6326,7 +6376,8 @@ review. Items marked (?) could not be proven closed from the record and are kept
 **v0.9.0 P02-B-R2 native Windows qualification (HOME-PC, agent-run, not independently reviewed; plan §16.23)**
 - **Warm launch about 60 ms (3 %) slower than pre-R2** (1,874 vs 1,814 ms): the `.bat`'s link and stamp checks and the
   added gates. Planner's call; nothing changed.
-- **The long-path depth rule is looser than the live probe** on HOME-PC: `install_path_problem` admits up to 123
+- **(Resolved by P05-A, 2026-12-16: the limits are 107 for the app and 106 for OmniVoice, and rule and probe agree) The long-path depth rule
+  is looser than the live probe** on HOME-PC: `install_path_problem` admits up to 123
   characters, the probe refused 115 and above (safely, nothing installed). Recorded for P05.
 - **Not run:** full gate, native journeys, the first-run window, voice installs, real downloads, a restart, FAT/exFAT/
   ReFS/cloud placeholders, a person's answer to any dialog.
@@ -6988,6 +7039,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P05 macOS closeout (2026-12-17):** nothing new for the owner to decide. Planning reviews P05 as a whole. Still the owner's, before release: `listen-kokoro`, ACT72-082 and visual review.
 - **v0.9.0 P04-F27 (2026-12-15):** nothing new to decide. The macOS full gate passes at `4703452`. Planning reviews F27; the Windows full verification session is next. Open for P06-D: damaged audio on the Converter's seeking route. Still the owner's, before release: `listen-kokoro` and visual review.
 - **v0.9.0 P04-F26 (2026-12-15):** the owner decided D11c (macOS seeking-only for v0.9.0), the narrow Windows Kokoro P04 exception and the carry-forward to P07 and P08 ([Decisions](Decisions.md)). Nothing is pending for P04's final native sessions. Still the owner's, before release: `listen-kokoro` and visual review.
 - **v0.9.0 P04-F25 (2026-12-15):** D11c's disposition now decides whether the final macOS full gate can pass. Its plan is COMPLETE, but coverage can reach only 260 of 267 while the seven D11c features are owed. The choices are F22's: complete native Darwin qualification, a separately approved product-scope disposition, or leaving D11c open. Planning accepted F24 with qualifications. Still undecided: the Windows Kokoro exception; still the owner's: `listen-kokoro` and visual review.
