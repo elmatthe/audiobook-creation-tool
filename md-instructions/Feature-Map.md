@@ -93,6 +93,12 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P05-F (2026-12-16):** no feature added or removed (270; 267 required), no required test id removed. `coverage.json` names the
+module that defines each symbol after the split of `act/ui/job_ui.py` and `act/ui/theme.py` (50 symbols, 37 static surface keys). Added,
+15 test ids: an output-folder line follows Preferences in each of the six real panels and ends with its panel
+(`ACT.SHARED.PREFERENCES.OUTPUT-LOCATION`, `ACT.SHARED.OUTPUT-PATHS`; `act/ui/destination_hints.py`), and every control's layout, states
+and Shared surface in Light and Dark, with Cover Image's listener (`ACT.SHARED.APPEARANCE`).
+
 **v0.9.0 P05-E (2026-12-16):** no feature added or removed (270; 267 required), no required test id changed. `coverage.json` names
 the module that defines each symbol after the split of `act/media/metadata.py`, `act/media/m4b/execution.py`,
 `act/media/artwork/mp3.py` and the Converter's `metadata.py` (18 source blocks re-pathed). Added: a read that a Cancel stopped is a

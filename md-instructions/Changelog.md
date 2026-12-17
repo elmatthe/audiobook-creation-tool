@@ -31,6 +31,19 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P05-F reusable window code and appearance (2026-12-16).** Decisions: 2026-12-16 "v0.9.0 P05-F".
+
+**Developers**
+- Internal only, nothing a person sees. The shared window code is arranged by what it is for: who may touch Tk and the one
+  update loop (`act.ui.main_thread`), the import controls (`act.ui.import_ui`), the run controls (`act.ui.job_ui`), the small
+  helpers they and every panel share (`act.ui.widgets`) and the read-only output-folder lines (`act.ui.destination_hints`).
+  `act.ui.theme` is the launcher's own look; every control's look is `act.ui.appearance`.
+- Cover Image stops listening for the Light/Dark toggle when it closes, as the other five tools do.
+
+**Removed**
+- The Windows-only `ACT.*` styles for tool controls, unused since v0.6.6, and `act.core.output_paths`' registry of the
+  panels' output-folder lines (`register_destination_hint`, `refresh_destination_hints`, `forget_destination_hints`).
+
 **P05-E media, metadata, artwork and FFmpeg (2026-12-16).** Decisions: 2026-12-16 "v0.9.0 P05-E".
 
 **Fixed**

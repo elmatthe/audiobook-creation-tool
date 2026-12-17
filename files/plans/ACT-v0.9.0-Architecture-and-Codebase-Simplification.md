@@ -304,7 +304,7 @@ target under `src/act/`. Phase = when it happens.
 
 | Source | Action | Target | Phase |
 |---|---|---|---|
-| `scripts/launcher.py` (1,195) | M, then D | `app/launcher.py` (window, sidebar, `TOOLS`, navigation); process start-up (HF cache env, no-window guard, signal and fatal-diagnostic set-up) → `app/startup.py` only if P05-F shows it is separable; `act/__main__.py` is the GUI entry | P04, P05-F |
+| `scripts/launcher.py` (1,195) | M, then D | `app/launcher.py` (window, sidebar, `TOOLS`, navigation); process start-up (HF cache env, no-window guard, signal and fatal-diagnostic set-up) stays (P05-F: one caller each and one order, stated in `main()`; no `app/startup.py`); `act/__main__.py` is the GUI entry | P04, P05-F |
 | `shared/version.py` | M | `act/__init__.py` exposes `__version__` from `core/version.py` (one source) | P04 |
 
 ### 6.2 `act/core/` — jobs, settings, importing, workspace, paths
@@ -361,8 +361,9 @@ final names in the Feature Map.
 
 | Source | Action | Target |
 |---|---|---|
-| `shared/appearance.py`, `ui_theme.py` | M | `ui/appearance.py`, `ui/theme.py` |
-| `shared/job_ui.py` (2,956), `book_workspace_ui.py` | M | `ui/job_ui.py`, `ui/book_workspace_ui.py` |
+| `shared/appearance.py`, `ui_theme.py` | M, D (P05-F) | `ui/appearance.py` (every control's look), `ui/theme.py` (the launcher's shell), `ui/widgets.py` (small window helpers) |
+| `shared/job_ui.py` (2,956), `book_workspace_ui.py` | M, D (P05-F) | `ui/main_thread.py` (the guard and the one pump), `ui/import_ui.py`, `ui/job_ui.py`, `ui/book_workspace_ui.py` |
+| the output displays' registry in `core/output_paths.py` | D (P05-F) | `ui/destination_hints.py` |
 | `shared/preferences_ui.py` | M (loses the Earlier-Version control in P02) | `ui/preferences.py` |
 | `shared/optional_setup_panel.py` | M | `ui/setup_panel.py` (used by first run and Install & Continue) |
 | `artwork/m4b_artwork_ui.py` | M | `ui/artwork_picker.py` (Maker and Editor) |
@@ -858,6 +859,17 @@ imports no feature; `metadata.py` is three modules, artwork loading one module u
 segment transaction is its feature's `processing.py`. FFmpeg health, acquisition and use keep their three modules. A media
 read stopped by Cancel is a Cancel (three macOS defects corrected). No FFmpeg command, output, readiness rule or pinned
 binary changed. P05-F is next (not started).
+
+**P05-F DONE 2026-12-16 (Claude Code, HOME-PC, branch `feature/p05-shared-services`; see Handoff and Decisions
+2026-12-16 "v0.9.0 P05-F").** Reviewed first: P05-E ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 83.3%). The output
+displays left `core/output_paths.py` for `ui/destination_hints.py` and end with their panel. `job_ui.py` is three modules
+(`main_thread`, `import_ui`, `job_ui`) over `ui/widgets.py`, one direction; `ui/theme.py` is the launcher's shell, and the
+unused Windows control catalogue is gone. §6.1's conditional `app/startup.py` was not made: start-up is one order with one
+caller. The carried observations are resolved: the interpreter-exit messages were the retained displays meeting the test
+harness's finaliser (corrected), and the first MP3 press's 13 to 16 ms is one interpreter collection (left). Behaviour
+unchanged. On Windows the full gate on `6d59bc6` passed 15,673 tests with 0 failed, 267 of 267 features and 55 of 56
+journeys; its verdict is FAIL for the Kokoro journey's documented refusal. P05 waits for its planning review and the native
+macOS confirmation; P06 is not started.
 
 To examine here (recorded by P02-B-R2, 16.21 and 16.23; resolved by P05-C): on macOS a bootstrap process spends about 1.1 s at exit in the
 child-ownership shutdown (P05-C; since `9c727c7`, not R2's), which delays the `.command`'s return, not the window.

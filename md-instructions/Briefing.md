@@ -276,21 +276,24 @@ its name).
 
 ## 6. Architecture invariants (Implemented; the rules behind the code, with their Decisions entries)
 
-- **Interface.** `src/act/ui/theme.py` has three branches: Windows dark with the `Compact.*` style catalogue, macOS Aqua (native controls;
-  four outlined role styles draw a same-size outline image), and classic for Linux. The `ACT.*` and `Compact.*` styles are isolated; widgets are
-  styled only through the shared style helpers; there is one appearance setting. Every tool must fit 920x600 (Windows) or 1024x800 (macOS) with
+- **Interface.** `act.ui.theme` is the launcher's shell only (Windows dark with its nine `ACT.*` styles, macOS Aqua, classic for Linux); it does not
+  follow the Light/Dark choice. `act.ui.appearance` is how every control in every tool and dialog looks (`Compact.*`; on macOS native controls,
+  where four outlined role styles draw a same-size outline image): one setting, two palettes, isolated from every generic style. Widgets ask for a
+  style by meaning through `act.ui.widgets`, never by a literal. Only a tool's panel may import `act.ui`, and the shared modules depend one way:
+  `appearance`, `widgets`, `main_thread` (who may touch Tk, and the one `after` chain), then `import_ui` (importing), `job_ui` (a run),
+  `book_workspace_ui` and `artwork_picker`, none of which names another (Decisions 2026-12-16 "v0.9.0 P05-F"). Every tool must fit 920x600 (Windows) or 1024x800 (macOS) with
   no whole-panel scroll. The TTS panel is the visual reference for control language. A Tk object is only touched on the main thread; a closed
   Tk root is never touched by a worker. A window class that makes a Tk variable finishes it as it closes (`act.ui.tk_objects`): left to the
   collector, a worker would hand it to the main loop and wait (Decisions 2026-12-16 "v0.9.0 P05-C").
 - **A run.** `act.core.jobs` is what a run is (states, frozen snapshot, failures, retry, lock rules) and `JobController`, its one owner;
   `act.core.job_reporting` is what it says (events, session-log bridge, Summary and Details, progress, estimate) and depends on it one way;
-  `act.ui.job_ui` draws both. Workers stop at `checkpoint()` with `act.core.cancellation.ConversionCancelled`; importing a folder has its own,
+  `act.ui.job_ui` draws both (importing's controls are `act.ui.import_ui`). Workers stop at `checkpoint()` with `act.core.cancellation.ConversionCancelled`; importing a folder has its own,
   separate cancellation. Each tool's batch runner stays in its feature.
 - **Outputs.** `act.core.output_paths` is the one destination authority (planning, sanitising, the collision rule, lowest free run
   number, publication primitives). `act.core.staging` owns a staged output and its publication (the Maker and Metadata Editor;
   its bounded removal also the MP3 Tool's), `act.core.preparation` the press-to-worker hand-off, and `act.core.links.is_link`
-  is the one link rule of outputs, importing and cleanup (environments keep their fail-closed rules). `act.core` imports nothing
-  from `act.runtime`; FFmpeg and media naming stay in `act.media` (Decisions 2026-12-16 "v0.9.0 P05-D").
+  is the one link rule of outputs, importing and cleanup (environments keep their fail-closed rules). `output_paths` is pure about where a
+  run goes; the read-only lines that show it are `act.ui.destination_hints`' and end with their panel. `act.core` imports nothing from `act.runtime`; FFmpeg and media naming stay in `act.media` (Decisions 2026-12-16 "v0.9.0 P05-D").
 - **Media.** `act.media` imports `act.core` and `act.runtime`, never a tool. FFmpeg: `health` proves and pins the one pair, `portable`
   acquires one, `utils` is the only way to run one (the first two load in the bare interpreter before there is an environment).
   `act.media.metadata` is values only; an M4B's tags are `act.media.m4b.tags`, its chapter titles and their structural read-back

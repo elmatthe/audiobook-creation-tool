@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-16 — v0.9.0 P05-F: P05-E ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 83.3%); the output-folder lines are `act.ui.destination_hints`' and end with their panel (`act.core.output_paths` keeps no Tk variable); the shared window adapters are `act.ui.main_thread`, `import_ui` and `job_ui` over `act.ui.widgets`, one direction, held by a guard; `act.ui.theme` is the launcher's shell only and the unused Windows `ACT.*` control catalogue is gone (`act.ui.appearance` is how every control looks); no `app/startup.py`; Cover Image stops listening for the toggle when it closes; the first MP3 press's 13 to 16 ms is one interpreter collection, left alone; no path, look, control or run behaviour changed
 - 2026-12-16 — v0.9.0 P05-E: P05-D ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 66.7%); shared media imports no tool (`act.media` uses `act.core` and `act.runtime` only; a guard holds it): the Converter's segment transaction is `act.features.m4b_converter.processing`, what a source says about itself is `act.media.m4b.source`; an M4B's tags (`act.media.m4b.tags`) and chapter titles (`.chapter_titles`) are out of `act.media.metadata`, which is now values only; image loading is `act.media.artwork.images` under the two container writers, which stay separate; FFmpeg's health, acquisition and consumption keep their three modules; a media read that a Cancel stopped is a Cancel, never an answer about the file (macOS); one way to ask how long a file decodes; a Maker or Editor run that gave its empty numbered folder back never touches that name again (all platforms: Cancel, then a new run could fail a Book); no command line, output, readiness rule or pinned binary changed
 - 2026-12-16 — v0.9.0 P05-D: P05-C ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 50%); staging and publication of a staged output and the preparation hand-off are core services (`act.core.staging`, `act.core.preparation`; the per-output pattern stays the two M4B engines', not generalised; FFmpeg and media naming stay in `act.media`); one link rule for the output services, the importer and cleanup (`act.core.links.is_link`; the environments' fail-closed rules stay separate), so `act.core` imports nothing from `act.runtime`; the MP3 Tool's second staging removal replaced by the one bounded `staging.discard_directory`; the dormant `paths.next_output_dir` and `avoid_input_overwrite` removed; no path, name, number, ownership rule, cleanup boundary or message changed
 - 2026-12-16 — v0.9.0 P05-C: a run (`act.core.jobs`) and what it says (`act.core.job_reporting`) are two modules, one way, moved verbatim; a window class that makes a Tk variable finishes it in `destroy` (`act.ui.tk_objects`), because a worker's collection of one could freeze the window against a waiting Cancel; the guardian's 1 s grace at an orderly end is waited only while somebody is left (`Q settled` and alone in its group), so a macOS bootstrap process and a quit end about 1 s sooner; crash containment unchanged
@@ -206,6 +207,55 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-16 — v0.9.0 P05-F the output-folder lines belong to the window layer and end with their panel; the shared adapters are four modules, one way; the shell theme is the shell only; no startup module
+
+**Decision (Claude Code, under the owner's P05-F assignment).** Recorded first: planning reviewed P05-E, ACCEPTED WITH QUALIFICATIONS;
+accepted progress overall 50%, P05 83.3% (P05-A to P05-E). P05-F below is done and not yet accepted.
+1. **Where a run goes is `act.core.output_paths`' pure answer; the lines that show it are `act.ui.destination_hints`'.** `display(owner,
+   tool_key)` gives a panel its variable, `refresh()` sets every live one again (Preferences calls it after a save and after a reset, and
+   nowhere else), and a display ends on its owner's `<Destroy>`. Six variables and one caller: a list, not an event bus. The registry it
+   replaces kept a Tk variable in `act.core` for every panel ever built: it counted on a closed panel's variable refusing to be set, and a
+   Tk variable does not end with the widget that showed it. A base saved during a run changes what every panel shows and not where that
+   run writes, as before.
+2. **`job_ui` was split where its two halves never met, not for its length.** `act.ui.main_thread` is who may touch Tk and the one `after`
+   chain; `act.ui.import_ui` is the import side; `act.ui.job_ui` keeps the run side. The Book workspace and the artwork control needed only
+   the first and no longer load the others. This is the arrangement `act.core` already has (`importing`, and `jobs` with
+   `job_reporting`). A guard holds one direction (`appearance`, `widgets`, `main_thread`, then the two sides, which never name each other),
+   and that a tool reaches `act.ui` only from its panel.
+3. **`act.ui.widgets` is the one copy of the small window helpers** (a widget that may be gone, style lookup, list shortcuts, wheel and
+   trackpad, text that must fit, the progress bar). They were spread over `job_ui` and `theme`, with private copies in the Book workspace
+   and Preferences. It chooses no colour and knows no import, job or Book.
+4. **`act.ui.theme` is the launcher's shell and nothing else; `act.ui.appearance` is how every control looks.** The Windows catalogue of
+   every control under `ACT.*` (v0.6.0) has had no user since v0.6.6 moved the last panel to `Compact.*`: 36 of its 45 styles, and the
+   colours and measures only they used, are gone. Fonts, cloning of `clam` elements, the button shape and the classic-widget colours have
+   one owner. The two palettes stay separate on purpose: the shell does not follow the Light/Dark choice. The retired catalogue's control
+   tests now hold the live one, in both appearances, which nothing had asked of it.
+5. **No `app/startup.py` (the plan's conditional item, section 6.1).** What runs before the window is five short steps with one caller each, and their
+   order is a contract `main()` states in one place; process start also pairs with process end there (`_ROOT`, the orderly stop). A second
+   module would split one ordering between two files. Only the macOS footer's colours left the launcher, for `theme`.
+6. **Left as they are, after review.** `setup_panel` (it also loads before there is an environment), `preferences`, `artwork_picker`,
+   `book_workspace_ui`'s two classes and `tk_objects` are coherent. No base panel, form framework or second toolkit. The MP3 panel's own
+   artwork control (P06-B) and the panels' layouts are P06's.
+
+**Defects corrected.** (a) Cover Image went on listening for the Light/Dark toggle after it was closed, the only one of the six that did: a
+closed panel was kept and called. (b) The registry in 1 kept every closed panel's variable. Neither shows in the application as the launcher uses it
+today (it builds each panel once and keeps it). (c) Test harness: about a thousand ignored `TypeError`s at the end of each wide run were
+(b)'s variables meeting the harness's own finaliser after the interpreter had emptied its module. The registry lets go now, and the
+finaliser is safe at exit. (d) Test harness: (a) also left the closed application window in a reference cycle, and that cycle was what the
+forced-landing crash control worked on. Without it a window nobody holds is freed at once on the main thread, so the control exited 0 (the
+first full gate caught it). The three forced landings now make the cycle themselves; with it the crash is seen again when the launcher's
+holder (`launcher._ROOT`) is taken away, and never while it is there. The holder stays.
+
+**The 13 to 16 ms first MP3 press is the interpreter's own collector, and stays.** One full collection falls due on an allocation inside
+`Thread()` during the first press of a fresh test process (11.8 to 30.5 ms of the press); allocating 20,000 empty lists before the press
+moves it and the press is 1.1 ms. It is not ACT's code and not the test harness's. Nothing was changed: the assignment rules out global
+collector controls, 30 ms is far under the limits (0.5 s, no 1 s gap), and the real application shows no difference between the start
+source and this one.
+
+**Why.** P06 refactors one panel at a time; it needs to know which shared window module owns what. Moved code is verbatim (78 of 88
+definitions identical by syntax tree, the other 10 the changes named here), and the real window is the same widget by widget: 24 views of
+six tools, two sizes, Light and Dark, 13,877 comparisons, one difference, the new `<Destroy>` binding on each panel.
 
 ## 2026-12-16 — v0.9.0 P05-E shared media imports no tool; tags, chapter titles and image loading each have one module; a read a Cancel stopped is a Cancel
 

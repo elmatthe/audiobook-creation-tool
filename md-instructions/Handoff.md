@@ -6,6 +6,84 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P05-F (reusable window code, appearance and the Windows closeout of P05) — 2026-12-16, Claude Code on HOME-PC, branch
+  `feature/p05-shared-services`. STOP for independent planning review. Verdict: the work is PASS at its scope; the full Windows gate is FAIL on
+  one journey only, `tts.kokoro-local`, whose refusal is the owner's narrow exception word for word. Accepted progress: overall 50%, P05 83.3%
+  (P05-A to P05-E ACCEPTED WITH QUALIFICATIONS); P05-F done, not yet accepted, and P05 not yet accepted as a whole.** Agent-run, not independently
+  reviewed. Start `9455e7a` (tree `70d33cec`); implementation `93e5e53` (tree `a89836c6`); test and gate harness `6d59bc6` (tree `b77e14f1`),
+  **the Windows-tested candidate**; then the documents commit after it.
+  - **What changed** ([Decisions](Decisions.md), 2026-12-16 "v0.9.0 P05-F"; [Briefing](Briefing.md) §6).
+    - The output-folder lines are `act.ui.destination_hints`' (`display`, `refresh`) and end with their panel; `act.core.output_paths` only
+      calculates. What is shown, when Preferences refreshes it, and where a run already going writes are as before.
+    - `act.ui.job_ui` is three modules: `main_thread` (who may touch Tk, the one `after` chain), `import_ui`, `job_ui` (a run); the small window
+      helpers have one copy, `act.ui.widgets`. One direction, held by a guard, as is "only a tool's panel reaches `act.ui`".
+    - `act.ui.theme` is the launcher's shell only; `act.ui.appearance` is how every control looks. The `ACT.*` control catalogue, unused since
+      v0.6.6, is gone. No `app/startup.py`: start-up is one order with one caller each.
+    - Moved code is verbatim: 78 of 88 definitions identical by syntax tree, the other 10 named in `files/dev-work/p05f/equivalence.txt`.
+  - **Defects, each reproduced before it was corrected.** Cover Image went on listening for the Light/Dark toggle after it was closed, which kept
+    the closed panel, and at exit the closed window in a reference cycle. The old registry kept every closed panel's variable. Test harness: its
+    finaliser ran after the interpreter had emptied its module (1,014 ignored messages at the end of the wide baseline run, 0 now). The
+    forced-landing arms had relied on Cover Image's leak for their crash control: the first full gate caught it, and they make the cycle
+    themselves now.
+  - **Verification (HOME-PC, `env\.venv`, CPython 3.12.15).**
+    - Baseline on the untouched start source: 7,609 passed, 180 skipped, 0 failed. Broad on the changed source (11,812 tests): 11,559 passed, 242
+      skipped, 4 failed (assertions on removed names, corrected). Verification, repository, window, app and guard modules (4,078): 3,923 passed,
+      147 skipped, 1 failed (my own module order; passes in the ordinary one). After the harness commit (app, repository, verification; 1,909):
+      1,775 passed, 127 skipped, 0 failed. Each of the four also had the same seven nodes refused by the routine guard (a real application
+      window); they ran in the gate.
+    - The real window, widget by widget, before and after: 24 views (six tools, two sizes, Light and Dark), 13,877 comparisons, one difference:
+      the new `<Destroy>` binding on each panel. Mutation controls: 13 of 13 caught, the unchanged control green.
+    - `inventory.py check`: 0 problems, 270 features (267 required); 15 test ids added, none removed, every id collected.
+    - **Full native Windows gate on `6d59bc6`: FAIL on one journey** (`2026-12-16_232439_full_1ec2`, 77 min, exit 1). 16,320 tests collected, each
+      with one result: **15,673 passed, 647 skipped, 0 failed, 0 errors**; every skip within its rule (macOS or POSIX mechanics, links this
+      Windows account may not create, names this filesystem folds together, the Jack Ryan fixture). Journeys **55 of 56**. Coverage **267 of
+      267**. The seven real-application tests the routine guard refuses all passed. Source identity, containment, admission, inventory, skips,
+      cleanup and tree: PASS.
+    - **The Kokoro journey.** `EngineBusy: whether the Kokoro voice engine is in use could not be checked (Permission denied); nothing was
+      changed.`: the same words as in `e4a3`, the lock unlabelled and last written 2026-12-02 as then, the headline `IndexError` the journey
+      reading its empty output list. The owner's exact exception applies; the journey's and the run's FAIL stand. Locks, proofs and containment
+      unchanged.
+    - The first full run, `2026-12-16_215111_full_8311` on `93e5e53`: FAIL. 15,672 passed, 1 failed, 647 skipped; journeys 47 passed, 2 failed, 7
+      blocked. One cause of this work's own (the crash control, above, in its journey and its test), the Kokoro journey, and a terminal window in
+      front of the application (7 blocked). Application code is the same in both runs; all of those but Kokoro passed in the second.
+    - Quick `2026-12-17_004351_quick_394b` (these documents in place, before their commit): FAIL on `doc-links` only, every broken link to a plan
+      the owner deleted on this PC; left as it is. Everything else PASS.
+  - **The application on Windows (real `launcher.main()`, generated inputs; driven through the widgets' own commands, not the mouse; on `93e5e53`,
+    whose application code is the candidate's).** 37 of 37 checks: six tools, navigation and state kept, Light/Dark switched live and restored at
+    the next start, the output folder changed in Preferences with panels built and not yet built and during a run (which kept its own folder),
+    imports, MP3 Write ID3 and Combine, Maker, Editor, Converter (seeking and continuous routes, two-hour book), Cover Image, Pause, Resume,
+    Cancel (also while paused and mid-encode), closing idle and during an encode. 97 media files written, all decode; 12 Cancel-then-run cycles
+    each for the Maker and the Editor, all succeeded; nothing published by a Cancel, nothing left, no process left, sources unchanged. Mouse and
+    keyboard are the gate's journeys' evidence.
+    - One real Kokoro narration through the application on `6d59bc6`, at ordinary integrity and offline: 9.98 s of speech, MP3 at 24 kHz and 160
+      kbit/s, 9 s of work, largest gap 43 ms, the engine's files and lock untouched. It is one sample and does not replace the journey.
+    - `setup_and_run.bat` (the same application source, just before its commit): window in 2.5 s, closed from its title bar in 0.06 s, every
+      process gone in 0.39 s, exit 0, `settings.json` byte-identical. The bootstrap and setup window still import under the bare managed Python
+      (`-I -S`), standard library only.
+  - **P05-E on Windows: confirmed.** The split media modules, metadata, artwork and FFmpeg readiness suites ran natively (only skip in
+    `tests/media`: three that need the owner's Jack Ryan fixture folder). Continuous route: 88 tests and a two-hour book in the application.
+    Windows' own decoder: its 13 real tests read AAC-LC through Media Foundation; **no real xHE-AAC file was converted here** (none available), so
+    that stays as P04 left it. The folder correction: 26 tests and the 24 cycles above. Cancel during reading: 9 tests and the application.
+  - **P05-E's counts, reconciled by arithmetic only (the records are on the Mac).** 15,496 passed + 488 skipped + 1 failed + 14 nodes with both a
+    failure and an error at teardown + 7 nodes with an error at setup = 16,006 unique nodes. Pytest counts outcome records, so those 21 nodes
+    appear as 14 failed and 21 errors (35). No verdict changes.
+  - **Performance.** 13 Books and 3,282 tracks: both limits hold (the button returns in under 0.5 s, no gap reaches 1 s). The first press's 13 to
+    16 ms is one collection by the interpreter falling due inside `Thread()` in a fresh test process; moved elsewhere the press is 1.1 ms; nothing
+    changed. Real application, alternating runs of the start source and this one: equal or faster. Its longest pause is the first opening of TTS
+    Audiobook, 0.7 to 0.8 s while its panel is built, the same on the start source (a panel is P06's).
+  - **Owed or qualified.** macOS, where P05-F has not run at all: the window, appearance, core, media and tool modules with their Darwin-only
+    tests (the footer's colours now in `theme`, the trackpad and Aqua tests re-pointed), the forced close-during-work arms, the root `.command`
+    and an application drive, then the macOS full gate that P05's completion owes; the rare CoreFoundation message at a child's start is carried.
+    Windows: the Kokoro journey at a containment that can check the owner's lock (P08 decides). Visual baselines: 0 approved. Qualification
+    scenarios `m4b-scaling` and `edge-low-memory` not run; `close-during-work`'s tests ran inside the full gate. Edge speech was replayed, not
+    requested; OmniVoice, Qwen3 and Chatterbox were not run.
+  - **Preservation.** Owner-local files untouched (modified `.gitignore`, 18 deleted plan and history files, untracked `scripts/`,
+    `files/plans/archived-plans/`, `files/release-history/ACT-v0.8.0-HOME-PC-Cleanup.md`, `files/run-temp/`). Protected refs unchanged; the
+    `e7d05d0` archives untouched and not a package of any P05 source; no package built. No install, repair, download, security setting or agent
+    memory.
+  - **Evidence (ignored):** `files/dev-work/p05f/` (equivalence, JUnit, window trees, application drives, A/B, mutation controls, root-lifetime
+    arms) and the gate's two runs.
+  - **Next action:** STOP for independent planning review of P05-F and of P05 on Windows; then the native macOS confirmation. P06 not started.
 - **v0.9.0 P05-E (media, metadata, artwork and FFmpeg) — 2026-12-16, Claude Code on HOME-MacOS, branch `feature/p05-shared-services`.
   STOP for independent planning review. Verdict: PASS at its scope. Accepted progress: overall 50%, P05 66.7% (P05-A to P05-D ACCEPTED WITH
   QUALIFICATIONS); P05-E done, not yet accepted.** Agent-run, not independently reviewed. Start `1ae7c9a` (tree `fea9f937`);
