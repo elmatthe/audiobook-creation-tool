@@ -6,6 +6,29 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P06-B (MP3 Tool feature refactor) — 2026-12-17, Claude Code on HOME-PC, branch `feature/p06b-mp3-refactoring`. STOP for
+  independent planning review; not self-accepted. Verdict: PASS at its scope (no full gate; no macOS run).** Start `45466b8` (tree
+  `24e736f8`); implementation `abec033` (tree `ae9355c1`), then this documents commit. Agent-run, not independently reviewed.
+  - **Recorded from planning.** P06-A ACCEPTED WITH QUALIFICATIONS. Overall accepted progress **60%**; P06 16.7% (1 of 6 checkpoints);
+    P06-B awaits review.
+  - **What changed** ([Decisions](Decisions.md), 2026-12-17 "v0.9.0 P06-B"). The MP3 Tool is six modules: `workflow.py` 845, `plan.py` 719, `processing.py` 1,516, `attempt.py` 326, `artwork_control.py` 142 and `panel.py` 2,969 lines (`panel.py` 3,479 before). `workflow.py`,
+    `plan.py` and `processing.py` are unchanged, so no timing, encoding or publication rule moved. Behaviour unchanged.
+  - **Evidence on the final source.** Component regressions `mp3` and `shared`: PASS (`2026-12-17_123801_regression_5ed5`: 4,973 passed, 183 skipped
+    within policy). The MP3 tests and the modules that read them: 2,030 passed, 36 skipped, 0 failed, and no test changed outcome against
+    the start source (1,978 passed, 36 skipped). Coverage inventory 0 problems, 270 features, 267 required. Mutation controls: 10 of 10
+    caught, the unchanged copy passes. Real application, driven through its widgets: 30 of 30 checks and 1 of 1 close check, twice each
+    on the start and the final source, all 17 output hashes and every dialog identical. Widget tree: 1,584 widgets in 16 views,
+    byte-identical. Real mouse and keyboard: the three `mp3.*`, two `shutdown.mp3-*`,
+    `launcher.six-tools-at-three-sizes` and `inventory.live-surfaces` journeys PASS. Root `.bat`: window in 2.4 s,
+    gone 0.06 s after close, nothing left, `settings.json` unchanged. Longest Tk gaps overlap the start source's.
+  - **Verification limits.** No full gate. Four native-desktop nodes are withheld from the component run (converter and maker
+    close-during-work; none is MP3), and the MP3 layout's visual approval stays the owner's. In the drive, choosing shared artwork took 89 to 95 ms against 74 to 86 ms on the start source
+    (two runs each) while its longest Tk gap was lower (89 to 96 against 106 to 118 ms): recorded, not explained. A test and a
+    widget-driven drive are not a person looking at the screen.
+    **macOS follow-up:** nothing here ran on macOS, and `test_mp3_tool_layout.py`'s 12 aqua tests skip on Windows. No behaviour is
+    platform-specific in this change. P06-A's macOS follow-up is still owed.
+  - **Evidence (ignored):** `files/dev-work/p06b/` (tools, drive, tree, journeys, mutation controls, test reports).
+  - **Next action:** STOP for independent planning review of P06-B. P06-C (M4B Maker) is not authorized and not started.
 - **v0.9.0 P06-A (Cover Image pilot refactor) — 2026-12-17, Claude Code on HOME-PC, branch `feature/p06-feature-refactoring`. STOP for
   independent planning review; not self-accepted. Verdict: PASS at its scope (no full gate; no macOS run).** Start `2d84ad9` (tree
   `1237932f`); implementation `88c2f32` (tree `e0cfff92`), then this documents commit. Agent-run, not independently reviewed.

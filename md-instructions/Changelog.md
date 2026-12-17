@@ -31,6 +31,12 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P06-B MP3 Tool refactor (2026-12-17).** Decisions: 2026-12-17 "v0.9.0 P06-B".
+
+**Developers**
+- The MP3 Tool's run worker is `features/mp3/attempt.py` and its artwork widget `features/mp3/artwork_control.py`; the panel prepares a
+  run through the shared `act.core.preparation`. The tool looks, behaves and writes the same files as before.
+
 **P06-A Cover Image refactor (2026-12-17).** Decisions: 2026-12-17 "v0.9.0 P06-A".
 
 **Developers**

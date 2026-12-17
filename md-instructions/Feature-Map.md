@@ -93,6 +93,10 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P06-B (2026-12-17):** no feature added or removed (270; 267 required), no required test id removed. `coverage.json` names the
+MP3 worker's symbols under `attempt.py`, the artwork widget's (and its two static surfaces) under `artwork_control.py`, the shared
+preparation under `ACT.MP3.WRITE-AND-COMBINE`, and adds one test there (the worker side loads with no window code).
+
 **v0.9.0 P06-A (2026-12-17):** no feature added or removed (270; 267 required), no required test id removed. `coverage.json` names each
 Cover Image symbol under the module that owns it (`plan.py`, `processing.py`, `browser_model.py`, `browser.py`, `panel.py`), indexes the
 browser's seven static surfaces under `browser.py`, and adds one contract and test to `ACT.COVER.RUN` (no window code is needed to plan,

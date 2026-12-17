@@ -19,6 +19,9 @@ owner chose Option A in principle, approving no specific removal; its replacemen
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
 nothing retired; not yet reviewed.**
 
+**Latest status, 2026-12-17 (P06-B): P06-A ACCEPTED WITH QUALIFICATIONS; overall 60%, P06 16.7% (1 of 6). P06-B is done and awaits
+independent review (section 12, P06); P06-C is not authorized. The paragraph below is the status before that.**
+
 **Latest status, 2026-12-17 (P06-A): P05 ACCEPTED WITH QUALIFICATIONS; overall 60%, P05 100%, P06 0%. P06-A is done and awaits
 independent review (section 12, P06); P06-B is not authorized. The paragraph below is the status before that.**
 
@@ -905,6 +908,11 @@ Recorded for P06 by P02-B-R2 (16.19); unchanged until then.
 `plan.py` 260, `processing.py` 407, `browser_model.py` 381, `browser.py` 874 and `panel.py` 2,137 lines (one `panel.py` of 4,037 before). `plan`, `processing` and `browser_model` load no Tk; `browser.py` is the one named module beside a panel that uses `act.ui`; Cover's
 preparation copy is the shared service. Behaviour, pictures and widget tree identical; `cover` and `shared` regressions and the four Cover
 journeys PASS; no full gate, no macOS run. For P06-B to P06-F: keep the direction and the package guards, split only at clear seams.
+
+**P06-B DONE 2026-12-17 (Claude Code, HOME-PC, branch `feature/p06b-mp3-refactoring`; awaiting review).** The MP3 Tool is six modules:
+`workflow.py` 845, `plan.py` 719, `processing.py` 1,516, `attempt.py` 326, `artwork_control.py` 142 and `panel.py` 2,969 lines (`panel.py` 3,479 before). New: `attempt.py` (the run's worker, no Tk) and `artwork_control.py`; the preparation hand-off is the shared service;
+`workflow`, `plan` and `processing` are unchanged, so FIX-MP3-01's timing rules did not move. Outputs, dialogs and widget tree
+identical; `mp3` and `shared` regressions and the five MP3 journeys (with the launcher layout and live-surface ones) PASS; no full gate, no macOS run.
 
 ### P07 — Developer experience consolidation
 

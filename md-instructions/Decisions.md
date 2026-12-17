@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-17 — v0.9.0 P06-B: P06-A ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 16.7%); the MP3 Tool's worker side is `attempt.py` (no Tk, builds no controller) and its artwork widget `artwork_control.py`, both named by the guards; its preparation hand-off is the shared one, without the first-paint wait; engines, planning and workspace model unchanged; P06-B awaits review
 - 2026-12-17 — v0.9.0 P06-A: P05 ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 0%); 9A-03's force-quit part closed; Cover Image is five modules with one direction (`plan` <- `processing`, `browser_model` <- `browser`, `panel` over them), the first three without Tk; only `browser.py` beside a panel may use `act.ui`; Cover's preparation hand-off is the shared one; P06-A awaits review
 - 2026-12-17 — v0.9.0 P05 macOS closeout: P05-F ACCEPTED WITH QUALIFICATIONS (P05's checkpoints 6 of 6; overall 50%; P05 itself awaits planning); planning accepts the Windows closeout narrowly: `1ec2` and its `tts.kokoro-local` journey stay FAIL, no waiver, P08 decides for release; the macOS full gate PASSES at `b6f56eb` (`1b32`: 15,847 passed, 476 policy skips, 49 of 49 journeys, 267 of 267 features) with no application, test or gate change; what blocks P05 (nothing but the review) and what is carried to P06-D, P07, P08 and release
 - 2026-12-16 — v0.9.0 P05-F: P05-E ACCEPTED WITH QUALIFICATIONS (overall 50%, P05 83.3%); the output-folder lines are `act.ui.destination_hints`' and end with their panel (`act.core.output_paths` keeps no Tk variable); the shared window adapters are `act.ui.main_thread`, `import_ui` and `job_ui` over `act.ui.widgets`, one direction, held by a guard; `act.ui.theme` is the launcher's shell only and the unused Windows `ACT.*` control catalogue is gone (`act.ui.appearance` is how every control looks); no `app/startup.py`; Cover Image stops listening for the toggle when it closes; the first MP3 press's 13 to 16 ms is one interpreter collection, left alone; no path, look, control or run behaviour changed
@@ -209,6 +210,27 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-17 — v0.9.0 P06-B the MP3 Tool's worker side and artwork control are modules; its preparation hand-off is the shared one
+
+**Recorded from planning (the owner's P06-B assignment).** P06-A is ACCEPTED WITH QUALIFICATIONS: overall 60%, P06 1 of 6 checkpoints
+(16.7%). P06-B authorized.
+
+**Decision (Claude Code, P06-B; awaiting review).**
+1. The tool already had `workflow`, `plan` and `processing`; they stay as they were. Out of `panel.py` come two clear seams:
+   `attempt.py` (one run on its worker: its record, the job events it reports, the release of its staging) and `artwork_control.py`
+   (one artwork slot's widgets). `workflow.py` 845, `plan.py` 719, `processing.py` 1,516, `attempt.py` 326, `artwork_control.py` 142 and `panel.py` 2,969 lines (`panel.py` 3,479 before). The window, the imports, the Books and the editors stay in the panel: no further seam was
+   worth a module.
+2. One direction: `plan` imports `workflow`; `processing` imports `plan`; `attempt` imports `plan` and `processing`; `panel` imports
+   all of them. `attempt` is handed the controller, the reporter and the staging lock and builds none; it loads no Tk.
+3. Guards widened by exact path only: `artwork_control.py` is the second module beside a panel allowed to reach `act.ui`, and may name
+   only `PIL` (the Tk picture type) and `act.media.artwork`; `attempt.py` adopts the job foundation as the worker side.
+4. The MP3 panel's private preparation classes are replaced by the unchanged `act.core.preparation`. MP3 alone had never waited for
+   the progress line to be painted before reserving; that is kept by marking the preparation painted, with no new Tk callback.
+5. The reservation stays in the panel (only a tool's panel reserves). The `_remembered_dir` pass-through and an unused `SLUG` are gone.
+
+**Why.** The worker's code and the window shared a class, so only reading could show the worker touched no widget; a module that
+imports no Tk and not the panel shows it by construction, and can be tested without a display.
 
 ## 2026-12-17 — v0.9.0 P06-A Cover Image is a five-module feature package; its private preparation copy is the shared one
 
