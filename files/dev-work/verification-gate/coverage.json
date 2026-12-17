@@ -289,7 +289,7 @@
           ]
         },
         {
-          "path": "src/act/ui/job_ui.py",
+          "path": "src/act/ui/import_ui.py",
           "symbols": [
             "ImportedFileList.set_locked"
           ]
@@ -19301,10 +19301,15 @@
           "symbols": [
             "reserve_run_directory",
             "destination_hint",
-            "register_destination_hint",
             "plan_flat",
             "plan_mirrored",
             "plan_multi_root"
+          ]
+        },
+        {
+          "path": "src/act/ui/destination_hints.py",
+          "symbols": [
+            "display"
           ]
         }
       ],
@@ -21568,8 +21573,18 @@
         {
           "path": "src/act/ui/job_ui.py",
           "symbols": [
-            "JobAdapter.close",
-            "ImportAdapter.close",
+            "JobAdapter.close"
+          ]
+        },
+        {
+          "path": "src/act/ui/import_ui.py",
+          "symbols": [
+            "ImportAdapter.close"
+          ]
+        },
+        {
+          "path": "src/act/ui/main_thread.py",
+          "symbols": [
             "MainThreadPump.close"
           ]
         },
@@ -21866,10 +21881,15 @@
             "JobAdapter.drain",
             "JobAdapter.render",
             "JobAdapter.set_result",
+            "JobAdapter._discard_unbuilt"
+          ]
+        },
+        {
+          "path": "src/act/ui/main_thread.py",
+          "symbols": [
             "MainThreadGuard",
             "MainThreadPump",
-            "queue_pull",
-            "JobAdapter._discard_unbuilt"
+            "queue_pull"
           ]
         }
       ],
@@ -22006,7 +22026,12 @@
             "LockGroup.register",
             "LockGroup.apply",
             "JobAdapter.register_inputs",
-            "JobAdapter.register_options",
+            "JobAdapter.register_options"
+          ]
+        },
+        {
+          "path": "src/act/ui/import_ui.py",
+          "symbols": [
             "ImportedFileList.set_locked",
             "ImportOptionsBar.set_locked",
             "ImportAdapter.set_locked"
@@ -22099,7 +22124,7 @@
           ]
         },
         {
-          "path": "src/act/ui/theme.py",
+          "path": "src/act/ui/widgets.py",
           "symbols": [
             "ProgressIndicator"
           ]
@@ -22470,7 +22495,7 @@
           ]
         },
         {
-          "path": "src/act/ui/job_ui.py",
+          "path": "src/act/ui/import_ui.py",
           "symbols": [
             "ImportAdapter",
             "ImportAdapter.add_files",
@@ -22585,7 +22610,7 @@
       },
       "source": [
         {
-          "path": "src/act/ui/job_ui.py",
+          "path": "src/act/ui/import_ui.py",
           "symbols": [
             "ImportStatusBar",
             "ImportStatusBar.set_scanning",
@@ -22647,7 +22672,7 @@
       },
       "source": [
         {
-          "path": "src/act/ui/job_ui.py",
+          "path": "src/act/ui/import_ui.py",
           "symbols": [
             "ImportedFileList",
             "ImportedFileList.button_states",
@@ -22657,7 +22682,12 @@
             "ImportedFileList.move_up",
             "ImportedFileList.move_down",
             "ImportedFileList.remove_selected",
-            "ImportedFileList.clear",
+            "ImportedFileList.clear"
+          ]
+        },
+        {
+          "path": "src/act/ui/widgets.py",
+          "symbols": [
             "bind_list_shortcuts"
           ]
         },
@@ -22732,7 +22762,7 @@
       },
       "source": [
         {
-          "path": "src/act/ui/job_ui.py",
+          "path": "src/act/ui/widgets.py",
           "symbols": [
             "ask_confirm"
           ]
@@ -22983,7 +23013,7 @@
           ]
         },
         {
-          "path": "src/act/ui/job_ui.py",
+          "path": "src/act/ui/import_ui.py",
           "symbols": [
             "ImportedFileList.refresh",
             "ImportedFileList.button_states",
@@ -23471,8 +23501,6 @@
             "resolve_output_base",
             "ensure_output_base",
             "destination_hint",
-            "register_destination_hint",
-            "refresh_destination_hints",
             "ensure_tool_parent",
             "reserve_run_directory",
             "release_if_empty",
@@ -23493,6 +23521,13 @@
           ]
         },
         {
+          "path": "src/act/ui/destination_hints.py",
+          "symbols": [
+            "display",
+            "refresh"
+          ]
+        },
+        {
           "path": "src/act/core/config.py",
           "symbols": [
             "default_output_base"
@@ -23507,7 +23542,8 @@
         "Each panel's read-only output-folder line follows a saved or reset output base without rebuilding the panel.",
         "On macOS and Linux a temporary sibling, and so the output it becomes, is created with mode 0o666 under the user's umask, as any new file is; Windows keeps mkstemp (v0.8.x P1B; test_macos_p1b_filesystem.py)",
         "v0.8.2: InputIndex answers exactly as assert_not_input (same key, OSError fallback, case-folding and refusal) after normalising each input once per operation; it is never global or reused.",
-        "v0.8.2 CP3: a numbered collision search resumes where the same sequence's previous search ended (per planner, never shared or kept), so k outputs sharing one name cost about 2k candidates instead of k(k+1)/2; on an unchanging folder every planned name is identical to the restarting search's (goldens captured at 4465b94, a verbatim reference beside it, seeded random sequences), and every index not yet tried is still checked on disk."
+        "v0.8.2 CP3: a numbered collision search resumes where the same sequence's previous search ended (per planner, never shared or kept), so k outputs sharing one name cost about 2k candidates instead of k(k+1)/2; on an unchanging folder every planned name is identical to the restarting search's (goldens captured at 4465b94, a verbatim reference beside it, seeded random sequences), and every index not yet tried is still checked on disk.",
+        "v0.9.0 P05-F: a panel's output-folder line ends with the panel: it is never written to again and nothing keeps it. Where a run goes is output_paths' pure answer; the lines that show it are act.ui.destination_hints'."
       ],
       "selection": [
         "tests/core/test_output_paths.py",
@@ -23593,6 +23629,14 @@
           {
             "kind": "behavior",
             "test": "tests/core/test_destination_planner_scaling.py::test_planners_are_independent_and_remember_nothing_between_operations"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/core/test_output_location_refresh.py::test_a_display_ends_with_its_panel_and_is_not_kept_alive"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/core/test_output_location_refresh.py::test_a_display_ends_when_the_widget_around_its_panel_goes"
           }
         ]
       },
@@ -23914,8 +23958,14 @@
             "_appearance_toggle_label",
             "LauncherApp._toggle_appearance",
             "LauncherApp._on_appearance_changed",
-            "_aqua_footer_colors",
             "LauncherApp._paint_footer"
+          ]
+        },
+        {
+          "path": "src/act/ui/theme.py",
+          "symbols": [
+            "aqua_footer_colors",
+            "apply_theme"
           ]
         },
         {
@@ -23933,18 +23983,20 @@
           ]
         },
         {
-          "path": "src/act/ui/theme.py",
+          "path": "src/act/ui/widgets.py",
           "symbols": [
-            "apply_theme",
-            "style_tk_widget"
+            "style_name"
+          ]
+        },
+        {
+          "path": "src/act/ui/import_ui.py",
+          "symbols": [
+            "ImportedFileList.apply_appearance"
           ]
         },
         {
           "path": "src/act/ui/job_ui.py",
           "symbols": [
-            "style_name",
-            "style_tk_widget",
-            "ImportedFileList.apply_appearance",
             "SummaryDetailsView.apply_appearance"
           ]
         },
@@ -23962,14 +24014,16 @@
         "If the save fails, the window shows the value actually stored, not the one requested.",
         "Both palettes meet the project's contrast bar.",
         "On macOS the sidebar's TOOLS heading holds WCAG AA contrast (4.5:1) on the sidebar tint in Light and Dark, and the content card's hairline keeps its separator colour whatever has keyboard focus (v0.8.x P1B remediation).",
-        "On macOS the footer (its surfaces, status line and Open log folder link) follows the appearance its window shows, so the two native buttons never sit in a box of another colour; it changes in place with every switch, its status text and link hold WCAG AA (4.5:1) on it, and in Dark it is the shell's Dark palette (ACT72-081, owner-approved)."
+        "On macOS the footer (its surfaces, status line and Open log folder link) follows the appearance its window shows, so the two native buttons never sit in a box of another colour; it changes in place with every switch, its status text and link hold WCAG AA (4.5:1) on it, and in Dark it is the shell's Dark palette (ACT72-081, owner-approved).",
+        "v0.9.0 P05-F: every control is drawn from one catalogue (act.ui.appearance), with its hover, pressed, selected, disabled and focus looks in both appearances; a closed panel stops listening for the toggle."
       ],
       "selection": [
         "tests/ui/test_appearance.py",
         "tests/app/test_cross_tool_consistency.py",
         "tests/ui/test_preferences_ui.py",
         "tests/ui/test_ui_theme.py",
-        "tests/app/test_macos_p1b_visual_remediation.py"
+        "tests/app/test_macos_p1b_visual_remediation.py",
+        "tests/features/cover_image/test_cover_appearance.py"
       ],
       "journeys": [
         "launcher.settings-survive-relaunch"
@@ -24017,6 +24071,34 @@
             "kind": "owner",
             "check": "display-scaling",
             "detail": "Light and Dark at Windows display scaling other than 100% are not exercised (HOME-PC is 96 DPI)."
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/cover_image/test_cover_appearance.py::test_a_closed_panel_stops_listening_for_appearance_changes"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_appearance.py::test_every_control_is_laid_out_from_the_cloned_elements[light]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_appearance.py::test_every_control_is_laid_out_from_the_cloned_elements[dark]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_appearance.py::test_every_control_defines_its_states[light]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_appearance.py::test_every_control_defines_its_states[dark]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_appearance.py::test_the_shared_metadata_surface_has_its_own_styles[light]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/ui/test_appearance.py::test_the_shared_metadata_surface_has_its_own_styles[dark]"
           }
         ]
       },
@@ -24041,11 +24123,21 @@
           ]
         },
         {
+          "path": "src/act/ui/widgets.py",
+          "symbols": [
+            "action_style"
+          ]
+        },
+        {
+          "path": "src/act/ui/import_ui.py",
+          "symbols": [
+            "ImportedFileList",
+            "ImportStatusBar"
+          ]
+        },
+        {
           "path": "src/act/ui/job_ui.py",
           "symbols": [
-            "action_style",
-            "ImportedFileList",
-            "ImportStatusBar",
             "JobControlBar"
           ]
         },
@@ -24283,7 +24375,7 @@
       },
       "source": [
         {
-          "path": "src/act/ui/theme.py",
+          "path": "src/act/ui/widgets.py",
           "symbols": [
             "enable_mousewheel"
           ]
@@ -24484,9 +24576,9 @@
           ]
         },
         {
-          "path": "src/act/core/output_paths.py",
+          "path": "src/act/ui/destination_hints.py",
           "symbols": [
-            "refresh_destination_hints"
+            "refresh"
           ]
         }
       ],
@@ -24541,6 +24633,30 @@
           {
             "kind": "behavior",
             "test": "tests/ui/test_preferences_ui.py::test_a_folder_the_output_rule_refuses_is_not_remembered"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/core/test_output_location_refresh.py::test_a_real_panel_follows_preferences_and_leaves_with_its_window[tts]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/core/test_output_location_refresh.py::test_a_real_panel_follows_preferences_and_leaves_with_its_window[m4b_converter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/core/test_output_location_refresh.py::test_a_real_panel_follows_preferences_and_leaves_with_its_window[mp3_tool]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/core/test_output_location_refresh.py::test_a_real_panel_follows_preferences_and_leaves_with_its_window[m4b_maker]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/core/test_output_location_refresh.py::test_a_real_panel_follows_preferences_and_leaves_with_its_window[cover]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/core/test_output_location_refresh.py::test_a_real_panel_follows_preferences_and_leaves_with_its_window[m4b_metadata]"
           }
         ]
       },
@@ -31085,7 +31201,7 @@
       "binding:src/act/features/cover_image/panel.py::CoverBrowser._bind_surface::bind:sequence#2": "ACT.COVER.BROWSER.SELECTION",
       "binding:src/act/features/cover_image/panel.py::CoverBrowser._tile_canvas::bind:<MouseWheel>": "ACT.COVER.BROWSER.PREVIEWS",
       "binding:src/act/features/cover_image/panel.py::CoverBrowser._tile_canvas::bind:button": "ACT.COVER.BROWSER.PREVIEWS",
-      "binding:src/act/features/cover_image/panel.py::CoverBrowser._tile_canvas::bind:ui_theme.TOUCHPAD_SCROLL": "ACT.COVER.BROWSER.PREVIEWS",
+      "binding:src/act/features/cover_image/panel.py::CoverBrowser._tile_canvas::bind:ui_widgets.TOUCHPAD_SCROLL": "ACT.COVER.BROWSER.PREVIEWS",
       "binding:src/act/features/cover_image/panel.py::CoverResizerUI.__init__::bind:<Configure>": "ACT.COVER.LAYOUT",
       "binding:src/act/features/cover_image/panel.py::build_replacement_dialog::bind:<Escape>": "ACT.COVER.REPLACE.CONFIRM",
       "binding:src/act/features/cover_image/panel.py::build_replacement_dialog::bind:<KP_Enter>": "ACT.COVER.REPLACE.CONFIRM",
@@ -31121,14 +31237,14 @@
       "binding:src/act/runtime/bootstrap/first_run.py::run_with_gui.begin::protocol:WM_DELETE_WINDOW": "ACT.SETUP.FIRST-RUN.CANCEL",
       "binding:src/act/runtime/bootstrap/first_run.py::run_with_gui.optional_phase::protocol:WM_DELETE_WINDOW": "ACT.SETUP.FIRST-RUN.CANCEL",
       "binding:src/act/runtime/bootstrap/first_run.py::run_with_gui::bind:<Configure>": "ACT.SETUP.FIRST-RUN",
-      "binding:src/act/ui/job_ui.py::ImportedFileList.__init__::bind:<<ListboxSelect>>": "ACT.SHARED.FILE-LIST",
+      "binding:src/act/ui/import_ui.py::ImportedFileList.__init__::bind:<<ListboxSelect>>": "ACT.SHARED.FILE-LIST",
       "binding:src/act/ui/job_ui.py::JobStatusView.fit_status::bind:<Configure>": "ACT.SHARED.PROGRESS",
       "binding:src/act/ui/job_ui.py::SummaryDetailsView._page::bind:<Configure>": "ACT.SHARED.LOG-VIEW",
       "binding:src/act/ui/job_ui.py::SummaryDetailsView._page::bind:sequence": "ACT.SHARED.LOG-VIEW",
-      "binding:src/act/ui/job_ui.py::bind_list_shortcuts::bind:<Alt-Down>": "ACT.SHARED.FILE-LIST",
-      "binding:src/act/ui/job_ui.py::bind_list_shortcuts::bind:<Alt-Up>": "ACT.SHARED.FILE-LIST",
-      "binding:src/act/ui/job_ui.py::bind_list_shortcuts::bind:sequence": "ACT.SHARED.FILE-LIST",
-      "binding:src/act/ui/job_ui.py::bind_list_shortcuts::bind:sequence#2": "ACT.SHARED.FILE-LIST",
+      "binding:src/act/ui/widgets.py::bind_list_shortcuts::bind:<Alt-Down>": "ACT.SHARED.FILE-LIST",
+      "binding:src/act/ui/widgets.py::bind_list_shortcuts::bind:<Alt-Up>": "ACT.SHARED.FILE-LIST",
+      "binding:src/act/ui/widgets.py::bind_list_shortcuts::bind:sequence": "ACT.SHARED.FILE-LIST",
+      "binding:src/act/ui/widgets.py::bind_list_shortcuts::bind:sequence#2": "ACT.SHARED.FILE-LIST",
       "binding:src/act/ui/setup_panel.py::OptionalSetupPanel.__init__::bind:<Configure>": "ACT.SETUP.OPTIONAL-VOICES",
       "binding:src/act/ui/setup_panel.py::OptionalSetupPanel.show_terms::protocol:WM_DELETE_WINDOW": "ACT.SETUP.OPTIONAL-VOICES",
       "binding:src/act/ui/preferences.py::CleanupConfirmationDialog.__init__::bind:<Escape>": "ACT.SETUP.CLEAR-DOWNLOADED-DATA",
@@ -31139,14 +31255,15 @@
       "binding:src/act/ui/preferences.py::ConfigWarningDialog.__init__::bind:<Escape>": "ACT.SHARED.CONFIG",
       "binding:src/act/ui/preferences.py::PreferencesDialog.__init__::bind:<Escape>": "ACT.SHARED.PREFERENCES",
       "binding:src/act/ui/preferences.py::PreferencesDialog.__init__::protocol:WM_DELETE_WINDOW": "ACT.SHARED.PREFERENCES",
-      "binding:src/act/ui/theme.py::HoverText.__init__::bind:<ButtonPress>": "ACT.METADATA.SOURCE-READBACK",
-      "binding:src/act/ui/theme.py::HoverText.__init__::bind:<Destroy>": "ACT.METADATA.SOURCE-READBACK",
-      "binding:src/act/ui/theme.py::HoverText.__init__::bind:<Enter>": "ACT.METADATA.SOURCE-READBACK",
-      "binding:src/act/ui/theme.py::HoverText.__init__::bind:<Leave>": "ACT.METADATA.SOURCE-READBACK",
-      "binding:src/act/ui/theme.py::enable_mousewheel._claim::bind_all:sequence": "ACT.SHARED.SCROLLING",
-      "binding:src/act/ui/theme.py::enable_mousewheel::bind:<Destroy>": "ACT.SHARED.SCROLLING",
-      "binding:src/act/ui/theme.py::enable_mousewheel::bind:<Enter>": "ACT.SHARED.SCROLLING",
-      "binding:src/act/ui/theme.py::enable_mousewheel::bind:<Unmap>": "ACT.SHARED.SCROLLING",
+      "binding:src/act/ui/widgets.py::HoverText.__init__::bind:<ButtonPress>": "ACT.METADATA.SOURCE-READBACK",
+      "binding:src/act/ui/destination_hints.py::display::bind:<Destroy>": "ACT.SHARED.OUTPUT-PATHS",
+      "binding:src/act/ui/widgets.py::HoverText.__init__::bind:<Destroy>": "ACT.METADATA.SOURCE-READBACK",
+      "binding:src/act/ui/widgets.py::HoverText.__init__::bind:<Enter>": "ACT.METADATA.SOURCE-READBACK",
+      "binding:src/act/ui/widgets.py::HoverText.__init__::bind:<Leave>": "ACT.METADATA.SOURCE-READBACK",
+      "binding:src/act/ui/widgets.py::enable_mousewheel._claim::bind_all:sequence": "ACT.SHARED.SCROLLING",
+      "binding:src/act/ui/widgets.py::enable_mousewheel::bind:<Destroy>": "ACT.SHARED.SCROLLING",
+      "binding:src/act/ui/widgets.py::enable_mousewheel::bind:<Enter>": "ACT.SHARED.SCROLLING",
+      "binding:src/act/ui/widgets.py::enable_mousewheel::bind:<Unmap>": "ACT.SHARED.SCROLLING",
       "binding:src/act/features/tts/panel.py::TtsPanel.__init__::bind:<<ComboboxSelected>>": "ACT.TTS.VOICE",
       "binding:src/act/features/tts/panel.py::TtsPanel.__init__::bind:<Configure>": "ACT.TTS.LAYOUT",
       "binding:src/act/features/tts/panel.py::TtsPanel._fetch_sentence_data::protocol:WM_DELETE_WINDOW": "ACT.TTS.SENTENCE-DATA",
@@ -31219,9 +31336,9 @@
       "dialog:src/act/runtime/bootstrap/first_run.py::run_with_gui.poll::messagebox.showerror:Setup did not complete": "ACT.SETUP.FIRST-RUN",
       "dialog:src/act/runtime/bootstrap/dialogs.py::show_repair_dialog.poll::messagebox.askyesno:CONSENT_TITLE": "ACT.SETUP.DEPENDENCY-LOCK",
       "dialog:src/act/runtime/bootstrap/dialogs.py::show_warning_dialog::messagebox.showwarning:title": "ACT.SETUP.LAUNCH",
-      "dialog:src/act/ui/job_ui.py::ask_confirm::messagebox.askyesno:title": "ACT.SHARED.CONFIRMATIONS",
-      "dialog:src/act/ui/job_ui.py::ask_files::filedialog.askopenfilenames:title": "ACT.SHARED.IMPORTING",
-      "dialog:src/act/ui/job_ui.py::ask_folder::filedialog.askdirectory:title": "ACT.SHARED.IMPORTING",
+      "dialog:src/act/ui/widgets.py::ask_confirm::messagebox.askyesno:title": "ACT.SHARED.CONFIRMATIONS",
+      "dialog:src/act/ui/import_ui.py::ask_files::filedialog.askopenfilenames:title": "ACT.SHARED.IMPORTING",
+      "dialog:src/act/ui/import_ui.py::ask_folder::filedialog.askdirectory:title": "ACT.SHARED.IMPORTING",
       "dialog:src/act/ui/preferences.py::PreferencesDialog._default_browse::filedialog.askdirectory:Choose an output folder": "ACT.SHARED.PREFERENCES.OUTPUT-LOCATION",
       "dialog:src/act/ui/preferences.py::PreferencesDialog._default_confirm::messagebox.askyesno:title": "ACT.SHARED.CONFIRMATIONS",
       "dialog:src/act/features/tts/panel.py::TtsPanel._adopt::messagebox.showerror:Conversion not started": "ACT.TTS.PREPARATION",
@@ -31344,13 +31461,13 @@
       "widget:src/act/runtime/bootstrap/first_run.py::run_with_gui::Checkbutton:text=label + (f' (up to {size})' if size else '')": "ACT.SETUP.FIRST-RUN",
       "widget:src/act/runtime/bootstrap/first_run.py::run_with_gui::Text:@log_box": "ACT.SETUP.FIRST-RUN",
       "widget:src/act/runtime/bootstrap/dialogs.py::show_repair_dialog::Text:@log_box": "ACT.SETUP.LAUNCH",
-      "widget:src/act/ui/job_ui.py::ImportOptionsBar.__init__::Checkbutton:Allow duplicate files": "ACT.SHARED.IMPORTING",
-      "widget:src/act/ui/job_ui.py::ImportOptionsBar.__init__::Checkbutton:Include hidden folders": "ACT.SHARED.IMPORTING",
-      "widget:src/act/ui/job_ui.py::ImportOptionsBar.__init__::Checkbutton:Include subfolders": "ACT.SHARED.IMPORTING",
-      "widget:src/act/ui/job_ui.py::ImportOptionsBar.__init__::Checkbutton:text=supported.label": "ACT.SHARED.IMPORTING",
-      "widget:src/act/ui/job_ui.py::ImportStatusBar.__init__::Button:Cancel Import": "ACT.SHARED.IMPORTING.CANCEL",
-      "widget:src/act/ui/job_ui.py::ImportedFileList.__init__::Button:text=label": "ACT.SHARED.FILE-LIST",
-      "widget:src/act/ui/job_ui.py::ImportedFileList.__init__::Listbox:@self.listbox": "ACT.SHARED.FILE-LIST",
+      "widget:src/act/ui/import_ui.py::ImportOptionsBar.__init__::Checkbutton:Allow duplicate files": "ACT.SHARED.IMPORTING",
+      "widget:src/act/ui/import_ui.py::ImportOptionsBar.__init__::Checkbutton:Include hidden folders": "ACT.SHARED.IMPORTING",
+      "widget:src/act/ui/import_ui.py::ImportOptionsBar.__init__::Checkbutton:Include subfolders": "ACT.SHARED.IMPORTING",
+      "widget:src/act/ui/import_ui.py::ImportOptionsBar.__init__::Checkbutton:text=supported.label": "ACT.SHARED.IMPORTING",
+      "widget:src/act/ui/import_ui.py::ImportStatusBar.__init__::Button:Cancel Import": "ACT.SHARED.IMPORTING.CANCEL",
+      "widget:src/act/ui/import_ui.py::ImportedFileList.__init__::Button:text=label": "ACT.SHARED.FILE-LIST",
+      "widget:src/act/ui/import_ui.py::ImportedFileList.__init__::Listbox:@self.listbox": "ACT.SHARED.FILE-LIST",
       "widget:src/act/ui/job_ui.py::JobControlBar.__init__::Button:text=self.LABELS[action]": "ACT.SHARED.JOB-CONTROL",
       "widget:src/act/ui/job_ui.py::SummaryDetailsView.__init__::Notebook:@self.frame": "ACT.SHARED.LOG-VIEW",
       "widget:src/act/ui/job_ui.py::SummaryDetailsView._page::Text:@text": "ACT.SHARED.LOG-VIEW",
@@ -31379,7 +31496,7 @@
       "widget:src/act/ui/preferences.py::PreferencesDialog._build_output_section::Radiobutton:Use a custom folder": "ACT.SHARED.PREFERENCES.OUTPUT-LOCATION",
       "widget:src/act/ui/preferences.py::PreferencesDialog._build_output_section::Radiobutton:Use the default Downloads location": "ACT.SHARED.PREFERENCES.OUTPUT-LOCATION",
       "widget:src/act/ui/preferences.py::PreferencesDialog._build_reset_section::Button:Reset Preferences…": "ACT.SHARED.PREFERENCES.RESET",
-      "widget:src/act/ui/theme.py::HoverText.show::Toplevel:@window": "ACT.METADATA.SOURCE-READBACK",
+      "widget:src/act/ui/widgets.py::HoverText.show::Toplevel:@window": "ACT.METADATA.SOURCE-READBACK",
       "widget:src/act/features/tts/panel.py::TtsPanel.__init__::Button:Clear Log": "ACT.TTS.ACTIVITY-LOG",
       "widget:src/act/features/tts/panel.py::TtsPanel.__init__::Button:Open Output Folder": "ACT.TTS.OUTPUT-FOLDER",
       "widget:src/act/features/tts/panel.py::TtsPanel.__init__::Button:Start": "ACT.TTS.RUN",

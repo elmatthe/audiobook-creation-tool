@@ -43,7 +43,7 @@ from tkinter import ttk  # noqa: E402
 import tk_gate  # noqa: E402
 
 from act.core import book_workspace
-from act.ui import book_workspace_ui, job_ui, theme as ui_theme  # noqa: E402
+from act.ui import appearance, book_workspace_ui, theme as ui_theme, widgets as ui_widgets  # noqa: E402
 from act.core.book_workspace import (  # noqa: E402
     BookJob,
     SharedMetadata,
@@ -71,7 +71,8 @@ from act.core.importing.importing import (  # noqa: E402
     Revision,
 )
 from act.core.jobs import ControlKind, JobState  # noqa: E402
-from act.ui.job_ui import LockGroup, MainThreadError  # noqa: E402
+from act.ui.job_ui import LockGroup  # noqa: E402
+from act.ui.main_thread import MainThreadError  # noqa: E402
 
 
 # --------------------------------------------------------------------------- #
@@ -110,13 +111,8 @@ def parent(tk_root):
 
 @pytest.fixture
 def windows_theme(tk_root):
-    """The Windows ``ACT.*`` bundle, asked for through the theme's own seam."""
-    style = ttk.Style(tk_root)
-    theme = ui_theme.apply_theme(tk_root, style, platform="win32")
-    yield theme
-    restore = ttk.Style(tk_root)
-    if "vista" in restore.theme_names():
-        restore.theme_use("vista")
+    """The bundle every tool panel hands the shared controls, for Windows, in Dark."""
+    return appearance.build_bundle(ttk.Style(tk_root), appearance.DARK, platform="win32", root=tk_root)
 
 
 #: The three bundle shapes drop section 20 names. Aqua and classic publish no
@@ -1012,20 +1008,20 @@ def test_the_windows_surface_asks_for_the_approved_shared_keys(tk_root, windows_
     for ordinary in ("labelframe", "label"):
         assert ordinary in asked, ordinary
     for name in asked:
-        assert real(windows_theme, name).startswith("ACT."), (name, real(windows_theme, name))
+        assert real(windows_theme, name).startswith("Compact."), (name, real(windows_theme, name))
 
 
 def test_the_windows_keys_resolve_to_the_already_approved_act_styles(windows_theme):
     expected = {
-        "shared_surface": "ACT.Shared.TFrame",
-        "shared_header": "ACT.SharedHeader.TLabel",
-        "shared_label": "ACT.Shared.TLabel",
-        "shared_secondary": "ACT.SharedSecondary.TLabel",
-        "shared_checkbutton": "ACT.Shared.TCheckbutton",
-        "shared_labelframe": "ACT.Shared.TLabelframe",
+        "shared_surface": "Compact.Shared.TFrame",
+        "shared_header": "Compact.SharedHeader.TLabel",
+        "shared_label": "Compact.Shared.TLabel",
+        "shared_secondary": "Compact.SharedSecondary.TLabel",
+        "shared_checkbutton": "Compact.Shared.TCheckbutton",
+        "shared_labelframe": "Compact.Shared.TLabelframe",
     }
     for key, style in expected.items():
-        assert job_ui.style_name(windows_theme, key) == style
+        assert ui_widgets.style_name(windows_theme, key) == style
 
 
 def test_the_adapter_declares_no_colour_font_or_metric_of_its_own():
@@ -1071,7 +1067,7 @@ def test_no_act_style_is_forced_onto_a_native_bundle(shape):
     theme = NATIVE_THEMES[shape]
     for key in ("shared_labelframe", "shared_header", "shared_label",
                 "shared_secondary", "card", "button", "entry", "section"):
-        assert job_ui.style_name(theme, key) == "", key
+        assert ui_widgets.style_name(theme, key) == "", key
 
 
 @pytest.mark.parametrize("shape", ["aqua", "classic"])
@@ -1124,7 +1120,7 @@ def test_the_theme_is_asked_through_the_one_shared_helper():
     classic = {spelled for spelled in widgets
                if spelled.startswith("tk.") and spelled != "tk.StringVar"}
     assert classic == set(), (
-        f"a classic widget would need ui_theme.style_tk_widget: {classic}")
+        f"a classic widget would need appearance.style_tk_widget: {classic}")
 
 
 # --------------------------------------------------------------------------- #
@@ -1325,8 +1321,8 @@ def test_the_two_groups_are_captioned_and_visually_different(parent, windows_the
         assert made.book_frame.cget("text") == "This Book"
         shared_style = str(made.shared_frame.cget("style"))
         book_style = str(made.book_frame.cget("style"))
-        assert shared_style == "ACT.Shared.TLabelframe"
-        assert book_style == "ACT.TLabelframe"
+        assert shared_style == "Compact.Shared.TLabelframe"
+        assert book_style == "Compact.TLabelframe"
         assert shared_style != book_style, "LEFT is global, RIGHT is this book"
     finally:
         made.close()
@@ -1337,8 +1333,8 @@ def test_the_shared_side_keeps_the_approved_shared_treatment(parent, windows_the
     try:
         for key in made.fields:
             row = made._rows[key]
-            assert str(row.label.cget("style")) == "ACT.Shared.TLabel"
-            assert str(row.book_label.cget("style")) == "ACT.TLabel"
+            assert str(row.label.cget("style")) == "Compact.Shared.TLabel"
+            assert str(row.book_label.cget("style")) == "Compact.TLabel"
     finally:
         made.close()
 
@@ -1765,8 +1761,8 @@ def test_the_rows_layout_keeps_the_whole_contract(parent, windows_theme, calls):
         assert made.book_field_enabled("title_key") is False
         assert made.book_field_enabled("author_key") is True
         assert made.book_value("title_key") == "Mine", "the per-book value survives"
-        assert str(made.shared_frame.cget("style")) == "ACT.Shared.TLabelframe"
-        assert str(made.book_frame.cget("style")) == "ACT.TLabelframe"
+        assert str(made.shared_frame.cget("style")) == "Compact.Shared.TLabelframe"
+        assert str(made.book_frame.cget("style")) == "Compact.TLabelframe"
         made.set_shared_text("author_key", "typed")
         assert calls.seen[-1] == ("shared", ("author_key", "typed"))
     finally:
@@ -1930,7 +1926,7 @@ def test_on_windows_the_selector_asks_for_the_combobox_style(tk_root, windows_th
     finally:
         book_workspace_ui.style_name = real
     assert "combobox" in asked
-    assert real(windows_theme, "combobox").startswith("ACT.")
+    assert real(windows_theme, "combobox").startswith("Compact.")
 
 
 # --------------------------------------------------------------------------- #
@@ -1962,7 +1958,7 @@ def harness_module():
 @pytest.fixture
 def harness(tk_root, harness_module, monkeypatch):
     """A real harness on a hidden window. No dialog is ever shown."""
-    monkeypatch.setattr(harness_module.job_ui, "ask_confirm",
+    monkeypatch.setattr(harness_module.ui_widgets, "ask_confirm",
                         lambda parent, title, message: False)
     window = tk.Toplevel(tk_root)
     window.withdraw()
@@ -2072,7 +2068,7 @@ def test_removing_a_chapter_text_only_book_asks_for_confirmation(
         harness, harness_module, monkeypatch):
     asked: list[str] = []
     monkeypatch.setattr(
-        harness_module.job_ui, "ask_confirm",
+        harness_module.ui_widgets, "ask_confirm",
         lambda parent, title, message: asked.append(title) or False)
 
     harness.on_add()

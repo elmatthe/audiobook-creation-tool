@@ -616,8 +616,8 @@ def test_child_panels_do_not_inherit_act_styles(fresh_root, fake_settings,
     style = ttk.Style(fresh_root)
     assert style.lookup("TButton", "background") == "SystemButtonFace"
     assert style.lookup("TFrame", "background") == "SystemButtonFace"
-    assert style.lookup(app.theme["styles"]["primary_button"], "background") \
-        == app.theme["colors"]["accent"]
+    assert style.lookup(app.theme["styles"]["sidebar"], "background") \
+        == app.theme["colors"]["sidebar"]
 
 
 @windows_only

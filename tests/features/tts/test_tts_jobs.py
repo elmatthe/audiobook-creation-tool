@@ -1729,12 +1729,12 @@ def test_the_worker_receives_no_tk_object_and_no_import_state(
     make_panel, output_base, tmp_path, stubs
 ):
     from act.core.importing import importing as shared_importing
-    from act.ui import job_ui
+    from act.ui import import_ui, job_ui, main_thread
 
     panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt")
     params = accept(panel)["params"]
     forbidden = (tk.Variable, tk.Misc, shared_importing.ImportedFileManager,
-                 job_ui.ImportAdapter, job_ui.JobAdapter, job_ui.MainThreadPump)
+                 import_ui.ImportAdapter, job_ui.JobAdapter, main_thread.MainThreadPump)
     for key, value in params.items():
         assert not isinstance(value, forbidden), (key, type(value))
     assert isinstance(params["snapshot"], RunSnapshot)

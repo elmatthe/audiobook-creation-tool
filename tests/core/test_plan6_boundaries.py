@@ -237,7 +237,8 @@ BOOK_DISPOSITIONS = (
 PHASE8_NAMES = (
     "tkinter", "tk", "ttk", "Tk", "Toplevel", "Frame", "Widget", "StringVar",
     "MainThreadGuard", "MainThreadPump", "LockGroup", "style_name",
-    "style_tk_widget", "ui_theme", "job_ui", "BookNavigator",
+    "style_tk_widget", "ui_theme", "job_ui", "import_ui", "ui_widgets",  # the last two, with ``main_thread``: v0.9.0 P05-F
+    "act.ui", "act.ui.job_ui", "act.ui.import_ui", "act.ui.main_thread", "act.ui.widgets", "act.ui.theme", "act.ui.appearance", "BookNavigator",
     "SharedMetadataSurface", "book_workspace_ui", "manual_plan6_harness",
 )
 
@@ -1189,7 +1190,7 @@ def test_the_confirmation_policy_lives_in_the_harness_not_the_adapter():
 
 @pytest.mark.parametrize("code,expected", [
     ("import tkinter as tk\ndef f():\n    return tk.Tk()", "tkinter"),
-    ("from act.ui.job_ui import MainThreadGuard\n"
+    ("from act.ui.main_thread import MainThreadGuard\n"
      "class P:\n    guard = MainThreadGuard", "MainThreadGuard"),
     ("from shared import ui_theme\ndef f():\n    return ui_theme", "ui_theme"),
     ("class BookNavigator:\n    pass", "BookNavigator"),
@@ -1228,7 +1229,7 @@ def test_the_theme_literal_guard_actually_detects_a_new_token(code):
 
 def test_the_theme_literal_guard_passes_the_sanctioned_lookup():
     clean = sample(
-        "from act.ui.job_ui import style_name\n"
+        "from act.ui.widgets import style_name\n"
         "def f(theme):\n    return style_name(theme, 'shared_label')\n")
     hexes = [node.value for node in ast.walk(clean)
              if isinstance(node, ast.Constant) and isinstance(node.value, str)
@@ -1307,7 +1308,7 @@ def test_no_plan6_model_module_has_grown_a_widget_or_a_theme_dependency():
         modules = imported_names(tree)
         for entry in modules:
             assert not entry.split(".")[0].lower().startswith("tkinter"), (name, entry)
-            assert entry.split(".")[-1] not in {"ui_theme", "job_ui"}, (name, entry)
+            assert not entry.startswith("act.ui"), (name, entry)
 
 
 def test_the_composition_stores_no_later_phase_state():
@@ -1929,10 +1930,10 @@ def test_the_re_export_guard_records_which_names_were_taken(code, expected):
 @pytest.mark.parametrize("code,expected", [
     ("import tkinter as tk\ndef f():\n    return tk.Tk()", "tkinter"),
     ("from tkinter import ttk\ndef f():\n    return ttk", "ttk"),
-    ("from act.ui.job_ui import MainThreadGuard\n"
+    ("from act.ui.main_thread import MainThreadGuard\n"
      "class P:\n    guard = MainThreadGuard", "MainThreadGuard"),
     ("from act.ui.job_ui import LockGroup\ndef f():\n    return LockGroup", "LockGroup"),
-    ("from act.ui.theme import style_tk_widget\n"
+    ("from act.ui.appearance import style_tk_widget\n"
      "def f(w):\n    return style_tk_widget(w)", "style_tk_widget"),
     ("class BookNavigator:\n    pass", "BookNavigator"),
     ("from shared import book_workspace_ui\n"

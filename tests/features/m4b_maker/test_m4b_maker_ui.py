@@ -37,7 +37,7 @@ from act.runtime.process import subprocess_utils as sp  # noqa: E402
 from act.core.book_workspace import BookDisposition, has_meaningful_work  # noqa: E402
 from act.ui.book_workspace_ui import BookNavigator, SharedMetadataSurface  # noqa: E402
 from act.core.jobs import JobState  # noqa: E402
-from act.ui.job_ui import MainThreadError  # noqa: E402
+from act.ui.main_thread import MainThreadError  # noqa: E402
 
 from act.ui import artwork_picker as m4b_artwork_ui
 from act.features.m4b_maker import panel as m4b_maker, batch  # noqa: E402

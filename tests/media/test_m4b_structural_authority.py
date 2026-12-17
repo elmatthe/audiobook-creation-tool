@@ -79,8 +79,14 @@ AUTHORITIES = {
     "job reporting": ("act/core/job_reporting.py", (  # v0.9.0 P05-C: out of job control, one way
         "JobReporter", "JobEventStream", "LoggerBridge", "EtaEstimator", "TimingSample")),
     "job UI": ("act/ui/job_ui.py", (
-        "JobAdapter", "LockGroup", "MainThreadPump", "MainThreadGuard", "SummaryDetailsView",
+        "JobAdapter", "LockGroup", "SummaryDetailsView",
         "JobControlBar", "JobStatusView")),
+    "import UI": ("act/ui/import_ui.py", (  # v0.9.0 P05-F: these three out of the job UI
+        "ImportAdapter", "ImportedFileList", "ImportOptionsBar", "ImportStatusBar")),
+    "main thread and pump": ("act/ui/main_thread.py", ("MainThreadPump", "MainThreadGuard")),
+    "generic widgets": ("act/ui/widgets.py", (
+        "style_name", "action_style", "enable_mousewheel", "ProgressIndicator", "alive")),
+    "output destination displays": ("act/ui/destination_hints.py", ("display",)),
     "output naming and reservation": ("act/core/output_paths.py", (
         "reserve_run_directory", "RunReservation", "DestinationPlanner", "sanitize_component",
         "assert_not_input", "assert_contained", "assert_no_link_in",
@@ -222,7 +228,7 @@ def test_no_second_workspace_job_or_output_framework_exists():
         "EventStream": {"act/core/job_reporting.py"},
         "Reporter": {"act/core/job_reporting.py"},
         "LockGroup": {"act/ui/job_ui.py"},
-        "Pump": {"act/ui/job_ui.py"},
+        "Pump": {"act/ui/main_thread.py"},
     }
     for fragment, allowed in suspicious.items():
         found = {module for module, tree in TREES.items()
@@ -300,7 +306,7 @@ def test_the_production_panels_are_thin_tk_adapters():
                       "run", "Popen", "check_output", "propose", "commit", "plan"):
             assert write not in calls, (panel, write)
         for required in ("act.core.book_workspace", "act.ui.book_workspace_ui", "act.ui.job_ui",
-                         "act.core.jobs", "act.core.importing.import_coordination", "act.core.importing.importing",
+                         "act.ui.main_thread", "act.core.jobs", "act.core.importing.import_coordination", "act.core.importing.importing",
                          "act.ui.artwork_picker"):
             assert required in imports, (panel, required)
 

@@ -34,7 +34,7 @@ from tkinter import ttk
 import pytest
 
 from act.features.cover_image import panel as cover_resizer
-from act.ui import theme as ui_theme
+from act.ui import widgets as ui_widgets
 
 from test_cover_browser import (  # noqa: F401 - fixtures are used by name
     RecordingRunner,
@@ -293,7 +293,7 @@ def test_the_browser_binds_the_wheel_locally_and_claims_nothing_global(
 
     Phase 14D narrowed what this may assert. The original wording — *no* global
     <MouseWheel> binding may exist anywhere, ever — was true of the browser but
-    false of the application: ``act.ui.theme.enable_mousewheel`` deliberately
+    false of the application: ``act.ui.widgets.enable_mousewheel`` deliberately
     takes the root's single wheel slot for as long as the pointer is inside a
     scrollable options form, which is how the Cover options column, the TTS
     options column and the M4B settings column all scroll. Asserting the
@@ -338,7 +338,7 @@ def test_a_hovered_options_form_does_not_break_the_browsers_locality(
     other_wrap.pack()
     other_canvas = tk.Canvas(other_wrap)
     other_canvas.pack(fill="both", expand=True)
-    ui_theme.enable_mousewheel(other_canvas, hover_region=other_wrap)
+    ui_widgets.enable_mousewheel(other_canvas, hover_region=other_wrap)
     other_wrap.event_generate("<Enter>")          # that form is now hovered
     hovered_owner = _global_wheel_owner(tk_root)
     assert hovered_owner, "the unrelated form failed to claim the wheel"

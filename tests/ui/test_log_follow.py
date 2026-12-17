@@ -26,7 +26,7 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from act.ui import job_ui  # noqa: E402
+from act.ui import job_ui, main_thread  # noqa: E402
 
 import tk_gate  # noqa: E402
 
@@ -493,5 +493,5 @@ def test_a_worker_thread_cannot_render_into_a_pane(window):
     worker.start()
     worker.join(WAIT)
     assert not worker.is_alive()
-    assert len(caught) == 1 and isinstance(caught[0], job_ui.MainThreadError)
+    assert len(caught) == 1 and isinstance(caught[0], main_thread.MainThreadError)
     assert view.rendered(view.summary_text) == "kept"

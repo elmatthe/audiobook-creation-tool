@@ -2,8 +2,8 @@
 
 **The defect.** A closed Tk root freed by a collection on a worker thread deletes the Tcl interpreter on that thread: ``Tcl_AsyncDelete:
 async handler deleted by the wrong thread``, exit ``0x80000003`` (Phase 2 closeout). The real application did not crash only because two
-module lists happened to keep the closed root reachable, ``act.core.output_paths._HINT_DISPLAYS`` and ``act.ui.appearance._listeners``.
-Emptying both and forcing one collection onto a worker crashed real ACT (Phase 3, ``control.act-crash-seen-with-the-root-released``).
+module lists happened to keep the closed root reachable: ``act.ui.appearance._listeners``, and the output displays' registry, which since
+v0.9.0 P05-F drops each display with its panel and is only checked here. Emptying both and forcing one collection onto a worker crashed real ACT (Phase 3, ``control.act-crash-seen-with-the-root-released``).
 
 **The fix.** ``launcher.main`` keeps the root in ``launcher._ROOT``, the application's own deliberate holder. The interpreter is then only
 deleted when Python itself shuts down, on the main thread, once it has stopped running daemon workers.
@@ -45,7 +45,8 @@ _CHILD = textwrap.dedent(
     work, mode = Path({work!r}), {mode!r}
     from act.ui import appearance
     from act.media.ffmpeg import health as ffmpeg_health
-    from act.core import output_paths, paths
+    from act.core import paths
+    from act.ui import destination_hints
 
     runtime = work / "runtime"
     (runtime / "logs").mkdir(parents=True)
@@ -72,9 +73,8 @@ _CHILD = textwrap.dedent(
                if hasattr(launcher, "_ROOT") else "absent"}}
 
     # What happened to hold the closed root until now, besides the application's own holder.
-    output_paths.forget_destination_hints()
     appearance._listeners.clear()
-    record["accidental_holders_left"] = len(output_paths._HINT_DISPLAYS) + len(appearance._listeners)
+    record["accidental_holders_left"] = len(destination_hints._displays) + len(appearance._listeners)
     if mode == "release-everything":
         launcher._ROOT = None  # the negative control
 

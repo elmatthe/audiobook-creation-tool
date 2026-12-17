@@ -30,11 +30,13 @@ SHARED_SOURCE = {
     "cancellation.py": "src/act/core/cancellation.py",
     "config.py": "src/act/core/config.py",
     "import_coordination.py": "src/act/core/importing/import_coordination.py",
+    "import_ui.py": "src/act/ui/import_ui.py",  # v0.9.0 P05-F: the import side, out of job_ui.py
     "importing.py": "src/act/core/importing/importing.py",
     "job_control.py": "src/act/core/jobs.py",
     "job_reporting.py": "src/act/core/job_reporting.py",  # v0.9.0 P05-C: Phase 1's events and Phase 7, out of jobs.py
     "job_ui.py": "src/act/ui/job_ui.py",
     "logging_setup.py": "src/act/core/logging_setup.py",
+    "main_thread.py": "src/act/ui/main_thread.py",  # v0.9.0 P05-F: the guard and the pump, out of job_ui.py
     "maintenance.py": "src/act/runtime/maintenance/maintenance.py",
     "metadata.py": "src/act/media/metadata.py",
     "numbering.py": "src/act/core/numbering.py",
@@ -42,6 +44,7 @@ SHARED_SOURCE = {
     "paths.py": "src/act/core/paths.py",
     "release.py": "files/dev-tools/release.py",  # v0.9.0 P04-E (scripts/shared/release.py before)
     "ui_theme.py": "src/act/ui/theme.py",
+    "widgets.py": "src/act/ui/widgets.py",  # v0.9.0 P05-F: the generic helpers, out of job_ui.py and ui_theme.py
 }
 
 
@@ -62,18 +65,26 @@ def suite_file(name):
     assert len(found) <= 1, found
     return found[0] if found else TESTS / name
 
-#: The Tk-free core this drop owns. ``job_ui.py`` is deliberately **not** here: Phase 8
-#: made it the one module allowed to import Tk, and every guard below that says "no Tk"
-#: is precisely the guarantee the adapter exists to keep true of everything else.
+#: The Tk-free core this drop owns. The adapters are deliberately **not** here: Phase 8
+#: made them the ones allowed to import Tk, and every guard below that says "no Tk"
+#: is precisely the guarantee they exist to keep true of everything else.
 PLAN3_MODULES = ("importing.py", "job_control.py", "job_reporting.py", "import_coordination.py")
 
-#: Phase 8's adapter module. One module, per §6.15.
-ADAPTER_MODULE = "job_ui.py"
+#: Phase 8's adapters. One module per §6.15 until v0.9.0 P05-F, which split it where its own two halves
+#: never met: who may touch Tk and the one pump (``main_thread``), the import side, and the job side. Every
+#: rule below that held for the one module holds for each of these.
+ADAPTER_MODULES = ("main_thread.py", "import_ui.py", "job_ui.py")
 
-#: Every module this drop owns, adapter included.
-ALL_PLAN3_MODULES = PLAN3_MODULES + (ADAPTER_MODULE,)
+#: The generic helpers the adapters share with every panel: not the foundation (the launcher and Preferences
+#: use them too), but the part of them that was the adapter's keeps the adapter's rules.
+WIDGETS_MODULE = "widgets.py"
+ADAPTERS_AND_WIDGETS = ADAPTER_MODULES + (WIDGETS_MODULE,)
 
-PLAN3_MODULE_NAMES = ("importing", "job_control", "job_reporting", "import_coordination", "job_ui")
+#: Every module this drop owns, adapters included.
+ALL_PLAN3_MODULES = PLAN3_MODULES + ADAPTER_MODULES
+
+PLAN3_MODULE_NAMES = ("importing", "job_control", "job_reporting", "import_coordination",
+                      "main_thread", "import_ui", "job_ui")
 
 #: The objects a module has to **construct** in order to be using the foundation
 #: rather than merely knowing it exists. v0.6.1 Plan 4 Phase 11 added this so the
@@ -1003,8 +1014,8 @@ def test_the_adopting_panel_composes_the_foundation_and_reimplements_none_of_it(
 
     **v0.6.3 Plan 6 Phase 8 adds the mirror-image case, and it is the same
     argument pointed the other way.** ``shared/book_workspace_ui.py`` adopts the
-    *UI* half of the foundation — ``MainThreadGuard``, ``LockGroup``,
-    ``style_name``, ``ControlKind`` — and has no business naming
+    *UI* half of the foundation — ``MainThreadGuard``, ``style_name``,
+    ``ControlKind`` — and has no business naming
     ``act.core.importing.importing`` at all: it is handed an immutable ``WorkspaceSnapshot``
     and renders it, so an ``IdFactory`` or an ``ImportedFileSnapshot`` would be a
     dependency it must not have. So the "composes the importer" half is asked of
@@ -1026,7 +1037,7 @@ def test_the_adopting_panel_composes_the_foundation_and_reimplements_none_of_it(
         }
         assert not (defined & forbidden), (relative, defined & forbidden)
         modules = imported_names(tree)
-        ui_side = "act.ui.job_ui" in modules and "act.core.importing.importing" not in modules
+        ui_side = "act.ui.main_thread" in modules and "act.core.importing.importing" not in modules
         result_side = (relative == "act/features/mp3/processing.py")
         if ui_side:
             # A UI-side adopter composes the UI foundation. Asked positively, so
@@ -1051,7 +1062,8 @@ def test_the_adopting_panel_composes_the_foundation_and_reimplements_none_of_it(
             assert "act.core.importing.importing" in modules, relative
         if relative in set(PANELS):
             assert "act.core.importing.import_coordination" in modules, relative
-            assert "act.ui.job_ui" in modules, relative
+            for adapter in ADAPTER_MODULES:
+                assert source_module(adapter.removesuffix(".py")) in modules, (relative, adapter)
 
 
 def test_every_adopting_panel_is_still_checked_for_the_full_composition():
@@ -1225,7 +1237,7 @@ _PHASE_SEVEN_NAMES = (
     "format_duration",
 )
 
-#: Phase 8 landed the adapters in ``job_ui.py``. These names stay forbidden in all three
+#: Phase 8 landed the adapters (``ADAPTER_MODULES`` now). These names stay forbidden in all the
 #: Tk-free modules, which draw nothing. ``build_ui``, ``JobPanel`` and ``ImportPanel``
 #: are forbidden **everywhere including the adapter**: §6.15 asks for composition and
 #: callbacks rather than a universal base panel a later tool would have to fight, and
@@ -1237,13 +1249,13 @@ _LATER_PHASE_NAMES = (
 #: What no module in this drop may define, in any phase — the base-panel shapes above.
 _FORBIDDEN_EVERYWHERE = ("build_ui", "JobPanel", "ImportPanel", "BasePanel", "ToolPanel")
 
-#: What Phase 8 delivered, in the one module §6.15 puts it in.
-_PHASE_EIGHT_NAMES = (
-    "MainThreadGuard", "MainThreadError", "MainThreadPump", "LockGroup",
-    "ImportedFileList", "ImportOptionsBar", "ImportStatusBar", "ImportAdapter",
-    "JobControlBar", "JobStatusView", "SummaryDetailsView", "JobAdapter",
-    "style_name", "queue_pull", "ask_files", "ask_folder", "ask_confirm",
-)
+#: What Phase 8 delivered, and the one module each lives in (v0.9.0 P05-F).
+_PHASE_EIGHT_OWNERS = {
+    "main_thread.py": ("MainThreadGuard", "MainThreadError", "MainThreadPump", "queue_pull"),
+    "import_ui.py": ("ImportedFileList", "ImportOptionsBar", "ImportStatusBar", "ImportAdapter", "ask_files", "ask_folder"),
+    "job_ui.py": ("LockGroup", "JobControlBar", "JobStatusView", "SummaryDetailsView", "JobAdapter"),
+    "widgets.py": ("style_name", "ask_confirm"),
+}
 
 #: What each module is forbidden from defining, now that Phase 7 has landed.
 _FORBIDDEN_BY_MODULE = {
@@ -1353,12 +1365,11 @@ def test_no_second_progress_or_logging_implementation_exists():
     assert "logging_setup.get_logger()" in text, "it uses the one that already exists"
 
     # The two reused services are themselves untouched by this drop.
-    for reused in ("logging_setup.py", "ui_theme.py"):
+    for reused in ("logging_setup.py", "ui_theme.py", WIDGETS_MODULE):
         modules = imported_names(parse(shared_source(reused)))
         for plan3 in PLAN3_MODULE_NAMES:
             assert not any(entry.endswith(plan3) for entry in modules), (reused, plan3)
-    theme = defined_names(parse(shared_source("ui_theme.py")))
-    assert "ProgressIndicator" in theme
+    assert "ProgressIndicator" in defined_names(parse(shared_source(WIDGETS_MODULE)))
     # Still an exact set, so a second logging implementation appearing here would
     # still fail this test. The four names beyond the original three are v0.6.1
     # Plan 4 Phase 12's fatal-fault diagnostic: a native crash inside a torch
@@ -1583,22 +1594,26 @@ def plan3_trees_for(name: str) -> ast.Module:
 
 
 def test_the_adapter_is_the_only_new_reusable_tk_module():
-    """§6.15 puts every adapter in one module, and Phase 8 added exactly that one."""
-    assert (shared_source(ADAPTER_MODULE)).is_file()
-    added = {
-        path.name for path in (shared_source(name) for name in SHARED_SOURCE)
-        if "job_ui" in path.name or "import_ui" in path.name
-    }
-    assert added == {ADAPTER_MODULE}, added
+    """Each thing Phase 8 delivered is defined in exactly one module of the whole application, the one it is expected in.
+
+    That is what §6.15's "one module" protected. The modules it became (v0.9.0 P05-F) may not grow a fourth beside them.
+    """
+    owners = {name: shared_source(module) for module, names in _PHASE_EIGHT_OWNERS.items() for name in names}
+    found = {name: [] for name in owners}
+    for path in application_python_files(UNIVERSAL):
+        for name in defined_names(parse(path)) & set(owners):
+            found[name].append(path)
+    assert found == {name: [path] for name, path in owners.items()}
+    assert set(_PHASE_EIGHT_OWNERS) == set(ADAPTERS_AND_WIDGETS)
 
 
 def test_the_single_intended_ui_test_module_is_the_one_that_exists():
-    """§6.15 puts every adapter in one ``shared/job_ui.py``.
+    """§6.15 put every adapter in one ``shared/job_ui.py``, and one Tk-boundary test module covers them.
 
     The plan's "likely new tests" list names both ``test_import_ui.py`` and
-    ``test_job_ui.py``. One adapter module needs one Tk-boundary test module, so
-    ``tests/ui/test_job_ui.py`` is the intended name — recorded as a decision in
-    Phase 1, honoured in Phase 8, and ``test_import_ui.py`` was never created.
+    ``test_job_ui.py``. ``tests/ui/test_job_ui.py`` is the intended name — recorded as
+    a decision in Phase 1, honoured in Phase 8 — and it went on covering both halves
+    after v0.9.0 P05-F split the module: the tests drive them together, as a panel does.
     """
     assert suite_file("test_job_ui.py").is_file()
     assert not list(TESTS.rglob("test_import_ui.py"))
@@ -1610,20 +1625,43 @@ def test_the_tk_free_core_is_still_tk_free_now_that_tk_exists_next_door():
         tree = parse(shared_source(name))
         for module in imported_names(tree):
             assert "tkinter" not in module.lower(), (name, module)
-    adapter = imported_names(parse(shared_source(ADAPTER_MODULE)))
-    assert "tkinter" in adapter, "the adapter is where Tk is allowed to be"
+    for adapter in ADAPTER_MODULES:
+        assert "tkinter" in imported_names(parse(shared_source(adapter))), (adapter, "the adapter is where Tk is allowed to be")
+
+
+def test_the_adapters_depend_in_one_direction():
+    """v0.9.0 P05-F: helpers, then who may touch Tk, then the two halves, which never meet.
+
+    The import side knows no job and the job side no import, as ``act.core``'s own two sides are arranged; and the two
+    Book-workspace modules, which need only the helpers and the guard, no longer load either.
+    """
+    ui = {}
+    for path in application_python_files(UNIVERSAL):
+        if path.parent == UNIVERSAL / "act/ui":
+            ui[path.stem] = {entry.split(".")[2] for entry in imported_names(parse(path)) if entry.startswith("act.ui.")}
+    assert ui["widgets"] == {"appearance"}
+    assert ui["main_thread"] == {"widgets"}
+    assert ui["import_ui"] == {"appearance", "main_thread", "widgets"}
+    assert ui["job_ui"] == {"appearance", "main_thread", "widgets"}
+    assert ui["book_workspace_ui"] == ui["artwork_picker"] == {"main_thread", "widgets"}
+    assert ui["appearance"] == set() and ui["theme"] == {"appearance"}, "the palettes ask nobody; the shell borrows its fonts and shapes"
+    imports = imported_names(parse(shared_source("import_ui.py")))
+    assert not any(entry.startswith("act.core.job") for entry in imports), imports
 
 
 def test_the_adapter_composes_the_foundation_and_duplicates_none_of_it():
     """It draws the answers. It never becomes a second place that decides them."""
-    tree = parse(shared_source(ADAPTER_MODULE))
-    modules = imported_names(tree)
-    for required in ("act.core.importing.importing", "act.core.importing.import_coordination",
-                     "act.core.jobs", "act.core.job_reporting", "act.ui.theme"):
-        assert any(entry == required or entry.startswith(required + ".")
-                   for entry in modules), required
+    composed = {"import_ui.py": ("act.core.importing.importing", "act.core.importing.import_coordination"),
+                "job_ui.py": ("act.core.jobs", "act.core.job_reporting")}
+    defined = set()
+    for adapter in ADAPTER_MODULES:
+        tree = parse(shared_source(adapter))
+        modules = imported_names(tree)
+        for required in composed.get(adapter, ()) + ("act.ui.widgets",):
+            assert any(entry == required or entry.startswith(required + ".")
+                       for entry in modules), (adapter, required)
+        defined |= defined_names(tree)
 
-    defined = defined_names(tree)
     for owned_elsewhere in (
         # Phase 3-4: the list and its lifecycle
         "ImportedFileManager", "ImportTransaction", "ImportCoordinator", "ImportPoller",
@@ -1643,51 +1681,58 @@ def test_the_adapter_composes_the_foundation_and_duplicates_none_of_it():
 
 def test_the_adapter_owns_no_state_machine_and_no_second_estimator():
     """No enum of job states, no lock matrix, no duration arithmetic of its own."""
-    tree = parse(shared_source(ADAPTER_MODULE))
-    text = (shared_source(ADAPTER_MODULE)).read_text(encoding="utf-8")
+    for adapter in ADAPTERS_AND_WIDGETS:
+        tree = parse(shared_source(adapter))
+        text = (shared_source(adapter)).read_text(encoding="utf-8")
 
-    enums = {
-        node.name for node in ast.walk(tree)
-        if isinstance(node, ast.ClassDef)
-        and any(isinstance(base, ast.Name) and base.id == "Enum" for base in node.bases)
-    }
-    assert not enums, f"the vocabulary is Phase 1's, not the adapter's: {enums}"
+        enums = {
+            node.name for node in ast.walk(tree)
+            if isinstance(node, ast.ClassDef)
+            and any(isinstance(base, ast.Name) and base.id == "Enum" for base in node.bases)
+        }
+        assert not enums, f"the vocabulary is Phase 1's, not the adapter's: {enums}"
 
-    assert "LOCK_MATRIX = " not in text and "LEGAL_TRANSITIONS = " not in text
-    assert 'CALCULATING = "' not in text, "the fallback string has one owner"
-    called = called_attributes(tree) | called_bare_names(tree)
-    for estimator_verb in ("format_duration", "estimate"):
-        assert estimator_verb not in called, estimator_verb
-    assert "display" in called, "the ETA text comes from the approved estimator"
+        assert "LOCK_MATRIX = " not in text and "LEGAL_TRANSITIONS = " not in text
+        assert 'CALCULATING = "' not in text, "the fallback string has one owner"
+        called = called_attributes(tree) | called_bare_names(tree)
+        for estimator_verb in ("format_duration", "estimate"):
+            assert estimator_verb not in called, estimator_verb
+        if adapter == "job_ui.py":
+            assert "display" in called, "the ETA text comes from the approved estimator"
 
 
 def test_the_adapter_reuses_the_shared_progress_indicator():
     """§5.2: reuse it. A second progressbar here would be a second implementation."""
-    text = (shared_source(ADAPTER_MODULE)).read_text(encoding="utf-8")
-    assert "ui_theme.ProgressIndicator(" in text
-    tree = parse(shared_source(ADAPTER_MODULE))
-    constructed = called_attributes(tree) | called_bare_names(tree)
-    assert "Progressbar" not in constructed, "no second bar"
-    assert text.count("ui_theme.ProgressIndicator(") == 1, "and only one of the first"
+    built = {}
+    for adapter in ADAPTERS_AND_WIDGETS:
+        tree = parse(shared_source(adapter))
+        calls = [node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+                 for node in ast.walk(tree) if isinstance(node, ast.Call)]
+        built[adapter] = (calls.count("ProgressIndicator"), calls.count("Progressbar"))
+    assert built == {"main_thread.py": (0, 0), "import_ui.py": (0, 0), "job_ui.py": (1, 0), WIDGETS_MODULE: (0, 1)}, "no second bar"
+    assert "widgets.ProgressIndicator(" in (shared_source("job_ui.py")).read_text(encoding="utf-8")
 
 
 def test_the_adapter_creates_no_thread_and_no_queue_of_its_own():
     """It drains what a worker publishes; it never becomes the worker."""
-    tree = parse(shared_source(ADAPTER_MODULE))
-    constructed = called_attributes(tree) | called_bare_names(tree)
-    for primitive in ("Thread", "Timer", "Queue", "SimpleQueue", "LifoQueue",
-                      "PriorityQueue", "Condition", "Event", "Semaphore", "Barrier",
-                      "Lock", "RLock", "ThreadPoolExecutor", "ProcessPoolExecutor",
-                      "Pool", "Process"):
-        assert primitive not in constructed, primitive
-    threading_uses = {
-        node.attr for node in ast.walk(tree)
-        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
-        and node.value.id == "threading"
-    }
-    assert threading_uses == {"get_ident"}, threading_uses
-    assert "qsize" not in {
-        node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+    threading_uses = {}
+    for adapter in ADAPTERS_AND_WIDGETS:
+        tree = parse(shared_source(adapter))
+        constructed = called_attributes(tree) | called_bare_names(tree)
+        for primitive in ("Thread", "Timer", "Queue", "SimpleQueue", "LifoQueue",
+                          "PriorityQueue", "Condition", "Event", "Semaphore", "Barrier",
+                          "Lock", "RLock", "ThreadPoolExecutor", "ProcessPoolExecutor",
+                          "Pool", "Process"):
+            assert primitive not in constructed, (adapter, primitive)
+        threading_uses[adapter] = {
+            node.attr for node in ast.walk(tree)
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+            and node.value.id == "threading"
+        }
+        assert "qsize" not in {
+            node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+    assert threading_uses == {"main_thread.py": {"get_ident"}, "import_ui.py": set(), "job_ui.py": set(),
+                              WIDGETS_MODULE: set()}, "one module asks which thread this is"
 
 
 def test_every_tk_reaching_method_asks_the_guard_first():
@@ -1705,12 +1750,12 @@ def test_every_tk_reaching_method_asks_the_guard_first():
     list/reorder actions delegate to ``_mutate``, whose own first statement is the
     guard, so they are checked through that delegation rather than exempted.
     """
-    tree = parse(shared_source(ADAPTER_MODULE))
+    trees = [parse(shared_source(adapter)) for adapter in ADAPTER_MODULES]
     exempt = {"MainThreadPump.cancel", "LockGroup.registered",
               "JobControlBar.availability"}
     unguarded = []
     checked = 0
-    for node in ast.walk(tree):
+    for node in (found for tree in trees for found in ast.walk(tree)):
         if not isinstance(node, ast.ClassDef) or node.name == "MainThreadGuard":
             continue
         for member in node.body:
@@ -1748,17 +1793,18 @@ def test_every_tk_reaching_method_asks_the_guard_first():
     assert checked >= 40, f"only {checked} methods were examined"
 
     # And the helper those four delegate to guards before it touches anything.
-    mutate = next(
-        node for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef) and node.name == "_mutate")
+    (mutate,) = [
+        node for tree in trees for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "_mutate"]
     opening = mutate.body[0]
     assert (isinstance(opening, ast.Expr) and isinstance(opening.value, ast.Call)
             and opening.value.func.attr == "require")
 
 
-def test_the_adapter_neither_creates_nor_inspects_an_output():
+@pytest.mark.parametrize("adapter", ADAPTERS_AND_WIDGETS)
+def test_the_adapter_neither_creates_nor_inspects_an_output(adapter):
     """An output-location event may be displayed. It may not be acted on."""
-    tree = parse(shared_source(ADAPTER_MODULE))
+    tree = parse(shared_source(adapter))
     attributes = called_attributes(tree)
     # ``remove`` is the one name on the shared list that a list also answers to — the
     # pump removes a *drain*. The import check below is what actually closes it: with
@@ -1780,12 +1826,12 @@ def test_the_adapter_neither_creates_nor_inspects_an_output():
 
 def test_the_adapter_does_not_log_what_the_bridge_already_logged():
     """Phase 7's LoggerBridge owns forwarding; a second call would double every line."""
-    tree = parse(shared_source(ADAPTER_MODULE))
-    called = called_attributes(tree)
-    for level in ("debug", "info", "warning", "error", "exception", "critical",
-                  "getLogger", "get_logger", "forward"):
-        assert level not in called, level
-    text = (shared_source(ADAPTER_MODULE)).read_text(encoding="utf-8")
+    for adapter in ADAPTERS_AND_WIDGETS:
+        called = called_attributes(parse(shared_source(adapter)))
+        for level in ("debug", "info", "warning", "error", "exception", "critical",
+                      "getLogger", "get_logger", "forward"):
+            assert level not in called, (adapter, level)
+    text = (shared_source("job_ui.py")).read_text(encoding="utf-8")
     assert "LoggerBridge" in text, "it accepts one, and hands it to the stream"
 
 
@@ -1799,11 +1845,14 @@ def test_no_module_in_this_drop_grows_a_universal_base_panel(name):
 def test_phase_eight_delivered_its_own_names_and_no_more():
     from act.core.importing import import_coordination, importing
     from act.core import job_reporting, jobs as job_control
-    from act.ui import job_ui
+    from act.ui import import_ui, job_ui, main_thread, widgets
 
-    for delivered in _PHASE_EIGHT_NAMES:
-        assert hasattr(job_ui, delivered), delivered
-    assert set(job_ui.__all__) >= set(_PHASE_EIGHT_NAMES)
+    modules = {module.__name__.rsplit(".", 1)[-1] + ".py": module for module in (main_thread, import_ui, job_ui, widgets)}
+    for owner, names in _PHASE_EIGHT_OWNERS.items():
+        for delivered in names:
+            assert getattr(modules[owner], delivered).__module__ == modules[owner].__name__, delivered
+        if owner != WIDGETS_MODULE:
+            assert set(modules[owner].__all__) >= set(names), owner
 
     # Drawing a job is not running one: the Tk-free modules gained none of it.
     for module in (importing, import_coordination, job_control, job_reporting):
@@ -1814,40 +1863,45 @@ def test_phase_eight_delivered_its_own_names_and_no_more():
 
 def test_the_adapter_uses_only_namespaced_or_native_styles():
     """Every style name it can ask for comes from the theme bundle, never a literal."""
-    tree = parse(shared_source(ADAPTER_MODULE))
-    text = (shared_source(ADAPTER_MODULE)).read_text(encoding="utf-8")
-    for generic in ('style="TButton"', 'style="TFrame"', 'style="TLabel"',
-                    'ttk.Style(', 'style.configure(', 'style.map(', 'style.layout(',
-                    'theme_use('):
-        assert generic not in text, generic
+    resolvers = []
+    for adapter in ADAPTERS_AND_WIDGETS:
+        tree = parse(shared_source(adapter))
+        text = (shared_source(adapter)).read_text(encoding="utf-8")
+        for generic in ('style="TButton"', 'style="TFrame"', 'style="TLabel"',
+                        'ttk.Style(', 'style.configure(', 'style.map(', 'style.layout(',
+                        'theme_use('):
+            if (adapter, generic) == (WIDGETS_MODULE, 'ttk.Style('):  # one question: the font a label already draws with
+                assert text.count(generic) == text.count("ttk.Style(label).lookup(") == 1
+                continue
+            assert generic not in text, (adapter, generic)
 
-    styled = {
-        keyword.value for node in ast.walk(tree) if isinstance(node, ast.Call)
-        for keyword in node.keywords if keyword.arg == "style"
-    }
-    for value in styled:
-        assert not isinstance(value, ast.Constant), (
-            f"a literal style name {value.value!r} bypasses the theme bundle")
+        styled = {
+            keyword.value for node in ast.walk(tree) if isinstance(node, ast.Call)
+            for keyword in node.keywords if keyword.arg == "style"
+        }
+        for value in styled:
+            assert not isinstance(value, ast.Constant), (
+                f"a literal style name {value.value!r} bypasses the theme bundle")
 
-    # And the one helper that resolves them is the only reader of the bundle.
-    resolvers = {
-        node.name for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef)
-        and any(isinstance(sub, ast.Constant) and sub.value == "styles"
-                for sub in ast.walk(node))
-    }
-    assert resolvers == {"style_name"}, resolvers
+        # And the one helper that resolves them is the only reader of the bundle.
+        resolvers += [
+            (adapter, node.name) for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef)
+            and any(isinstance(sub, ast.Constant) and sub.value == "styles"
+                    for sub in ast.walk(node))
+        ]
+    assert resolvers == [(WIDGETS_MODULE, "style_name")], resolvers
 
 
 def test_the_theme_and_the_progress_indicator_were_not_changed_for_the_adapter():
-    """Reuse, not rearrangement — checked from the other side too."""
-    tree = parse(shared_source("ui_theme.py"))
-    defined = defined_names(tree)
-    for name in ("ProgressIndicator", "apply_theme", "style_tk_widget",
-                 "enable_mousewheel"):
-        assert name in defined, name
-    for plan3 in PLAN3_MODULE_NAMES:
-        assert not any(entry.endswith(plan3) for entry in imported_names(tree)), plan3
+    """Reuse, not rearrangement — checked from the other side too: what the adapter draws with knows no adapter."""
+    for module, names in (("ui_theme.py", ("apply_theme",)), (WIDGETS_MODULE, ("ProgressIndicator", "enable_mousewheel"))):
+        tree = parse(shared_source(module))
+        defined = defined_names(tree)
+        for name in names:
+            assert name in defined, name
+        for plan3 in PLAN3_MODULE_NAMES:
+            assert not any(entry.endswith(plan3) for entry in imported_names(tree)), plan3
 
 
 # --------------------------------------------------------------------------- #
@@ -1868,7 +1922,7 @@ def test_the_manual_harness_is_registered_nowhere():
     for path in application_python_files(UNIVERSAL):
         assert harness_name not in path.read_text(encoding="utf-8"), path
     launcher = (UNIVERSAL / "act/app/launcher.py").read_text(encoding="utf-8")
-    assert "job_ui" not in launcher and harness_name not in launcher
+    assert "job_ui" not in launcher and "import_ui" not in launcher and harness_name not in launcher
 
 
 # --------------------------------------------------------------------------- #

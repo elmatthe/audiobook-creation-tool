@@ -39,7 +39,7 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from act.ui import job_ui
+from act.ui import import_ui
 from act.core.importing import source_readback  # noqa: E402
 from act.core.book_workspace import SharedMetadata, set_shared_metadata  # noqa: E402
 from act.core.importing.importing import ImportedFileManager  # noqa: E402
@@ -745,7 +745,7 @@ def test_select_all_and_moving_a_large_selection_are_linear(tk_root, tmp_path):
     manager = ImportedFileManager()
     tju.fill(manager, *paths)
     frame = tk.Frame(tk_root)
-    listing = job_ui.ImportedFileList(frame, manager)
+    listing = import_ui.ImportedFileList(frame, manager)
     try:
         started = time.perf_counter()
         selected = listing.select_all()

@@ -1425,7 +1425,7 @@ def test_logging_setup_still_has_exactly_its_approved_surface():
 def test_logging_setup_learned_nothing_about_the_foundation():
     tree = ast.parse((SHARED / "logging_setup.py").read_text(encoding="utf-8"))
     text = (SHARED / "logging_setup.py").read_text(encoding="utf-8")
-    for plan3 in ("job_control", "importing", "import_coordination", "job_ui"):
+    for plan3 in ("job_control", "job_reporting", "importing", "import_coordination", "job_ui", "import_ui", "act.ui"):
         assert plan3 not in text, plan3
     assert isinstance(tree, ast.Module)
 
@@ -1603,10 +1603,10 @@ def test_the_progress_modes_map_onto_the_existing_indicator():
     """§6.13/§5.2: reuse ``ProgressIndicator``; add no second progress framework."""
     assert [mode.value for mode in ProgressMode] == [
         "idle", "determinate", "indeterminate"]
-    from act.ui import theme as ui_theme
+    from act.ui import widgets as ui_widgets
 
     for method in ("update", "set_indeterminate", "reset", "finish"):
-        assert hasattr(ui_theme.ProgressIndicator, method), method
+        assert hasattr(ui_widgets.ProgressIndicator, method), method
 
 
 def test_the_foundation_builds_no_progress_widget():

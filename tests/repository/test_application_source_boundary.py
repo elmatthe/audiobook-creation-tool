@@ -340,7 +340,7 @@ def test_a_layer_guard_over_legacy_roots_still_rejects_a_cross_layer_import():
 
 #: What each shared layer may import of the package. A tool is built from these layers, so a layer that imports a tool
 #: (or the window) can no longer be read, tested or changed without it.
-LAYERS = {"core": {"core"}, "media": {"core", "runtime", "media"}}
+LAYERS = {"core": {"core"}, "media": {"core", "runtime", "media"}, "ui": {"core", "media", "runtime", "ui"}}
 
 
 def package_imports(source: str) -> set[str]:
@@ -357,7 +357,8 @@ def package_imports(source: str) -> set[str]:
 @pytest.mark.parametrize("layer", LAYERS)
 def test_a_shared_layer_imports_no_tool_and_no_window(layer):
     """v0.9.0 P05-E: media read the Converter's tag policy (the probe) and applied its metadata modes (the executor)
-    until each side kept its own half; ``act.core`` has been clean since P05-D. Both directions stay closed."""
+    until each side kept its own half; ``act.core`` has been clean since P05-D. Both directions stay closed. The window
+    layer (P05-F) may use both and still knows no tool and not the launcher."""
     modules = {path.relative_to(source_probe.SRC).as_posix(): path for path in source_probe.package_python_files()}
     below = {name: path for name, path in modules.items() if name.startswith(f"act/{layer}/")}
     assert len(below) > 10, sorted(below)
@@ -368,6 +369,18 @@ def test_a_shared_layer_imports_no_tool_and_no_window(layer):
     for upward in ("from act.features.m4b_converter import metadata\n", "import act.ui.job_ui\n", "from act import app\n",
                    "def late():\n    from act.features.mp3.plan import RunPlan\n"):
         assert package_imports(real + "\n" + upward) - LAYERS["media"], upward
+
+
+def test_only_a_tools_panel_reaches_the_window_layer():
+    """v0.9.0 P05-F. Each tool's models, plans and runners ban ``act.ui.job_ui`` by name in their own tests; the modules it
+    became, and any later one, are closed to them here: what a tool decides and runs never needs a window."""
+    modules = {path.relative_to(source_probe.SRC).as_posix(): path.read_text(encoding="utf-8") for path in source_probe.package_python_files()}
+    features = {name: source for name, source in modules.items() if name.startswith("act/features/")}
+    reach = {name for name, source in features.items() if "ui" in package_imports(source)}
+    assert reach == {f"act/features/{tool}/panel.py" for tool in ("cover_image", "m4b_converter", "m4b_maker", "m4b_metadata", "mp3", "tts")}
+    assert len(features) > 40, sorted(features)
+    for spelling in ("from act.ui import widgets\n", "from act.ui.main_thread import MainThreadGuard\n", "import act.ui.import_ui\n"):
+        assert "ui" in package_imports(features["act/features/mp3/plan.py"] + "\n" + spelling), spelling
 
 
 def test_every_moved_module_has_its_reviewed_pre_move_identity():

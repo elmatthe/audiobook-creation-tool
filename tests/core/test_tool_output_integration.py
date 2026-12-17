@@ -313,7 +313,7 @@ def test_mp3_tool_reserves_exactly_one_run_per_operation(output_base):
     # v0.8.2: the one seam is the preparation worker's body, started only by the one operation path.
     assert source.count("def _prepare(") == 1
     assert source.count("self._prepare(preparation)") == 1, "reached from the one operation path"
-    assert "destination_hint(TOOL_KEY)" in source, "the destination is still displayed"
+    assert "destination_hints.display(self, TOOL_KEY)" in source, "the destination is still displayed"
 
 
 def test_mp3_tool_combine_stages_inside_its_own_run(output_base, tmp_path):
@@ -806,14 +806,11 @@ def _enclosing(tree_, target):
 
 
 def test_preferences_still_reserves_no_output():
-    """Preferences may now *read* the output service, but never materialise.
+    """Preferences tells the panels that the base changed, and never materialises one.
 
-    Phase 8's remediation gave Preferences one job in ``output_paths``: telling
-    already-built panels that the base changed. That is a display refresh, so the
-    old "the name ``output_paths`` must not appear" check no longer expresses the
-    rule. This states the actual rule instead, which is strictly stronger: the
-    only member Preferences may touch is the refresh helper, and it may not call
-    anything that reserves, creates or plans a destination.
+    Since v0.9.0 P05-F it does not name ``output_paths`` at all: the displays are
+    ``act.ui.destination_hints``', whose one member it may touch is the refresh, and
+    it may not call anything that reserves, creates or plans a destination.
     """
     import ast
 
@@ -823,14 +820,15 @@ def test_preferences_still_reserves_no_output():
     assert preferences_ui.CLEANUP_PLACEHOLDER_TEXT
 
     tree = ast.parse(source)
+    assert "output_paths" not in source
     used = {
         node.attr
         for node in ast.walk(tree)
         if isinstance(node, ast.Attribute)
         and isinstance(node.value, ast.Name)
-        and node.value.id == "output_paths"
+        and node.value.id == "destination_hints"
     }
-    assert used == {"refresh_destination_hints"}, used
+    assert used == {"refresh"}, used
 
     called = {
         node.func.attr

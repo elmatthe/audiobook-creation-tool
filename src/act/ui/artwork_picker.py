@@ -1,4 +1,4 @@
-"""The M4B artwork control — the Tk adapter over ``m4b_artwork`` (v0.6.4 Phase 6).
+"""The M4B artwork control — the Tk adapter over ``act.media.artwork.m4b`` (v0.6.4 Phase 6).
 
 Deferred by Phase 1 until a real consumer existed; the M4B Maker is that
 consumer, and the Metadata Editor (Phase 10) is the second. One small control:
@@ -17,9 +17,9 @@ separately and combined, so clearing one never wrongly re-enables a control the
 other still holds. The control registers with the shared lock group as a
 processing option (:data:`LOCK_KIND`).
 
-Presentation: every widget asks ``job_ui.style_name`` for the approved ``ACT.*``
-style on Windows; on aqua and classic the lookup returns ``""`` and the control
-is drawn natively. No colour, font or metric is declared here; the one metric
+Presentation: every widget asks :func:`act.ui.widgets.style_name` for the style
+the panel's bundle registered; where it registered none the lookup returns ``""``
+and the control is drawn natively. No colour, font or metric is declared here; the one metric
 that differs — whether the buttons take the design's fixed width or the native
 bezel's natural width — is a hint the consumer reads off its theme and passes.
 The preview is a thumbnail scaled in memory by the service; the selected file is
@@ -35,7 +35,8 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from act.core.jobs import ControlKind
-from act.ui.job_ui import MainThreadGuard, action_style, style_name
+from act.ui.main_thread import MainThreadGuard
+from act.ui.widgets import action_style, style_name
 from act.media.artwork import m4b as m4b_artwork
 
 __all__ = [

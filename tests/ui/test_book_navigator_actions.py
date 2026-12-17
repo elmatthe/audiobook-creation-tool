@@ -30,7 +30,7 @@ from tkinter import ttk  # noqa: E402
 import tk_gate  # noqa: E402
 
 from act.core import book_workspace
-from act.ui import theme as ui_theme  # noqa: E402
+from act.ui import appearance  # noqa: E402
 from act.core.book_workspace import (  # noqa: E402
     BookJob, IdFactory, SharedMetadata, WorkspaceSnapshot,
 )
@@ -68,12 +68,8 @@ def parent(tk_root):
 
 @pytest.fixture
 def windows_theme(tk_root):
-    style = ttk.Style(tk_root)
-    theme = ui_theme.apply_theme(tk_root, style, platform="win32")
-    yield theme
-    restore = ttk.Style(tk_root)
-    if "vista" in restore.theme_names():
-        restore.theme_use("vista")
+    """The bundle every tool panel hands the shared controls, for Windows, in Dark."""
+    return appearance.build_bundle(ttk.Style(tk_root), appearance.DARK, platform="win32", root=tk_root)
 
 
 def book() -> BookJob:

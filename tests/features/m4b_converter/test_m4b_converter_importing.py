@@ -130,14 +130,14 @@ def names(panel) -> list[str]:
 
 def test_the_panel_composes_the_shared_foundation(make_panel):
     panel = make_panel()
-    from act.ui import job_ui
+    from act.ui import import_ui, main_thread
     from act.core.importing.import_coordination import ImportCoordinator
     from act.core.importing.importing import ImportedFileManager
 
-    assert isinstance(panel.importer, job_ui.ImportAdapter)
+    assert isinstance(panel.importer, import_ui.ImportAdapter)
     assert isinstance(panel.manager, ImportedFileManager)
     assert isinstance(panel._coordinator, ImportCoordinator)
-    assert isinstance(panel._pump, job_ui.MainThreadPump)
+    assert isinstance(panel._pump, main_thread.MainThreadPump)
     assert panel.importer.manager is panel.manager
 
 

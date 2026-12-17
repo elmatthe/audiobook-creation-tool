@@ -815,10 +815,12 @@ def test_a_themeless_bundle_produces_unstyled_widgets(fresh_root):
 
 
 def test_style_lookup_degrades_to_empty_without_a_style_map():
-    assert preferences_ui._style({}, "primary_button") == ""
-    assert preferences_ui._style(None, "primary_button") == ""
-    assert preferences_ui._style({"styles": {"primary_button": "ACT.Primary.TButton"}},
-                                 "primary_button") == "ACT.Primary.TButton"
+    """The one lookup (``act.ui.widgets``); the dialog's own copy of it went in v0.9.0 P05-F."""
+    assert not hasattr(preferences_ui, "_style") and not hasattr(preferences_ui, "_action_style")
+    style_name = preferences_ui.ui_widgets.style_name
+    assert style_name({}, "primary_button") == ""
+    assert style_name(None, "primary_button") == ""
+    assert style_name({"styles": {"primary_button": "Compact.Green.TButton"}}, "primary_button") == "Compact.Green.TButton"
 
 
 def test_metric_lookup_degrades_to_the_fallback():
@@ -829,7 +831,7 @@ def test_metric_lookup_degrades_to_the_fallback():
 @windows_only
 def test_every_windows_widget_names_an_act_style(fresh_root, monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
-    theme = ui_theme.apply_theme(fresh_root, ttk.Style(fresh_root))
+    theme = appearance.build_bundle(ttk.Style(fresh_root), appearance.DARK, platform="win32", root=fresh_root)
     dialog = make_dialog(fresh_root, theme=theme)
 
     def walk(widget):
@@ -844,7 +846,7 @@ def test_every_windows_widget_names_an_act_style(fresh_root, monkeypatch):
         except tk.TclError:
             continue
         if name:
-            assert name.startswith(ui_theme.WINDOWS_STYLE_PREFIX + "."), name
+            assert name.startswith(appearance.STYLE_PREFIX + "."), name
             styled += 1
     assert styled > 10, "the Windows dialog should be built from the design system"
 
@@ -853,7 +855,7 @@ def test_every_windows_widget_names_an_act_style(fresh_root, monkeypatch):
 def test_building_the_dialog_leaves_the_generic_styles_untouched(fresh_root, monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     style = ttk.Style(fresh_root)
-    theme = ui_theme.apply_theme(fresh_root, style)
+    theme = appearance.build_bundle(style, appearance.DARK, platform="win32", root=fresh_root)
 
     def snapshot():
         return {n: (style.layout(n), style.configure(n), style.map(n),
@@ -889,7 +891,7 @@ def test_the_windows_dialog_fits_inside_the_supported_minimum(fresh_root, monkey
     so the themed path is asserted explicitly.
     """
     monkeypatch.setattr(sys, "platform", "win32")
-    theme = ui_theme.apply_theme(fresh_root, ttk.Style(fresh_root))
+    theme = appearance.build_bundle(ttk.Style(fresh_root), appearance.DARK, platform="win32", root=fresh_root)
     dialog = make_dialog(fresh_root, theme=theme)
     dialog.update_idletasks()
     width, height = dialog.winfo_reqwidth(), dialog.winfo_reqheight()
@@ -900,7 +902,7 @@ def test_the_windows_dialog_fits_inside_the_supported_minimum(fresh_root, monkey
 @windows_only
 def test_the_windows_warning_dialog_fits_inside_the_supported_minimum(fresh_root, monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
-    theme = ui_theme.apply_theme(fresh_root, ttk.Style(fresh_root))
+    theme = appearance.build_bundle(ttk.Style(fresh_root), appearance.DARK, platform="win32", root=fresh_root)
     warning = preferences_ui.ConfigWarningDialog(
         fresh_root, "• config.toml — logging.max_sessions: must be between 1 and 1000", theme
     )
@@ -913,7 +915,7 @@ def test_the_windows_warning_dialog_fits_inside_the_supported_minimum(fresh_root
 def test_every_primary_action_is_reachable_at_the_minimum(fresh_root, monkeypatch):
     """Save, Reset and Close must all be inside the bounded form, not below it."""
     monkeypatch.setattr(sys, "platform", "win32")
-    theme = ui_theme.apply_theme(fresh_root, ttk.Style(fresh_root))
+    theme = appearance.build_bundle(ttk.Style(fresh_root), appearance.DARK, platform="win32", root=fresh_root)
     dialog = make_dialog(fresh_root, theme=theme)
     # Browse is deliberately disabled until a custom folder is chosen, so put
     # the dialog in the state where every action is meant to be live.

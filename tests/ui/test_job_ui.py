@@ -1,7 +1,7 @@
 """The Tk boundary — v0.6.0 Drop 3 (Plan 3), Phase 8.
 
-``shared/job_ui.py`` is the only module in this drop that may touch Tk, so this is the
-only test module that builds widgets. Everything it asserts is about the *boundary*
+The adapters (one ``shared/job_ui.py``; ``act.ui.main_thread``, ``import_ui`` and ``job_ui`` since v0.9.0 P05-F) are the
+only modules in this drop that may touch Tk, so this is the only test module that builds widgets. Everything it asserts is about the *boundary*
 rather than about behaviour that was already proved somewhere else: Phases 1–7 own
 what the manager, the coordinator, the controller, the event stream and the estimator
 do, and those suites are unchanged. What is new here is whether a widget can be
@@ -42,7 +42,7 @@ tk = pytest.importorskip("tkinter")
 from tkinter import font as tkfont  # noqa: E402
 from tkinter import ttk  # noqa: E402
 
-from act.ui import appearance, job_ui, theme as ui_theme  # noqa: E402
+from act.ui import appearance, import_ui, job_ui, main_thread, widgets as ui_widgets  # noqa: E402
 from act.core.importing.import_coordination import (  # noqa: E402
     ImportCoordinator,
     ImportOutcome,
@@ -100,8 +100,8 @@ from source_probe import RETAINED_SCRIPT_SOURCES, application_python_files, prod
 #: never used to *create* a race.
 WAIT = 5.0
 
-#: Generic ttk styles the five unconverted production panels render with. Phase 8 may
-#: not create, reconfigure or re-lay-out one of them.
+#: Generic ttk styles: what a widget that names none is drawn by. Phase 8 may not
+#: create, reconfigure or re-lay-out one of them.
 GENERIC_STYLES = (
     "TFrame", "TLabel", "TButton", "TEntry", "TCheckbutton", "TNotebook",
     "TNotebook.Tab", "Horizontal.TProgressbar", "Vertical.TScrollbar", "TSeparator",
@@ -130,7 +130,7 @@ def parent(tk_root):
 
 @pytest.fixture
 def pump(parent):
-    made = job_ui.MainThreadPump(parent)
+    made = main_thread.MainThreadPump(parent)
     yield made
     if not made.closed:
         made.close()
@@ -138,23 +138,13 @@ def pump(parent):
 
 @pytest.fixture
 def windows_theme(tk_root):
-    """The Windows ``ACT.*`` bundle, asked for through the theme's own seam."""
-    style = ttk.Style(tk_root)
-    theme = ui_theme.apply_theme(tk_root, style, platform="win32")
-    yield theme
-    restore = ttk.Style(tk_root)
-    if "vista" in restore.theme_names():
-        restore.theme_use("vista")
+    """The bundle every tool panel hands the shared controls, for Windows, in Dark."""
+    return appearance.build_bundle(ttk.Style(tk_root), appearance.DARK, platform="win32", root=tk_root)
 
 
 @pytest.fixture
 def compact_theme(tk_root):
-    """The v0.6.6 ``act.ui.appearance`` compact bundle, forced to Light on win32.
-
-    A second, deliberately different bundle *shape* from ``windows_theme`` above —
-    ``mode == "compact"`` rather than ``"windows"`` — so a test can prove
-    ``job_ui.style_tk_widget`` dispatches on that shape rather than assuming one.
-    """
+    """The same bundle in Light: what a panel is handed after the toggle."""
     style = ttk.Style(tk_root)
     return appearance.build_bundle(style, appearance.LIGHT, platform="win32", root=tk_root)
 
@@ -273,7 +263,7 @@ class Publisher:
 
     @property
     def pull(self):
-        return job_ui.queue_pull(self.queue)
+        return main_thread.queue_pull(self.queue)
 
 
 def run_snapshot(manager: ImportedFileManager | None = None, snapshot_id: str = "run-1"):
@@ -310,27 +300,27 @@ def on_thread(call, *args, **kwargs):
 
 
 def test_the_guard_remembers_the_thread_that_built_it():
-    guard = job_ui.MainThreadGuard()
+    guard = main_thread.MainThreadGuard()
     assert guard.thread_id == threading.get_ident()
     assert guard.is_current
     guard.require("here")  # no exception on the owning thread
 
     _result, error = on_thread(guard.require, "elsewhere")
-    assert isinstance(error, job_ui.MainThreadError)
+    assert isinstance(error, main_thread.MainThreadError)
     assert "elsewhere" in str(error)
-    assert isinstance(error, job_ui.JobUiError)
+    assert isinstance(error, main_thread.UiContractError)
 
 
 def test_a_guard_can_be_told_which_thread_owns_tk():
-    guard = job_ui.MainThreadGuard(thread_id=threading.get_ident() + 1)
+    guard = main_thread.MainThreadGuard(thread_id=threading.get_ident() + 1)
     assert not guard.is_current
-    with pytest.raises(job_ui.MainThreadError):
+    with pytest.raises(main_thread.MainThreadError):
         guard.require("anything")
 
 
 def test_every_adapter_records_the_thread_that_constructed_it(parent, pump):
     manager = ImportedFileManager()
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     bar = job_ui.JobControlBar(parent)
     status = job_ui.JobStatusView(parent)
     views = job_ui.SummaryDetailsView(parent)
@@ -342,34 +332,34 @@ def test_a_worker_cannot_mutate_the_list_and_does_not_reach_tk_first(parent, tmp
     """The rejection has to happen *before* a widget is read, not after."""
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     before = listing.rows()
 
     for action in (listing.refresh, listing.clear, listing.remove_selected,
                    listing.move_up, listing.move_down, listing.apply_button_states,
                    listing.focus, listing.close):
         _result, error = on_thread(action)
-        assert isinstance(error, job_ui.MainThreadError), action.__name__
+        assert isinstance(error, main_thread.MainThreadError), action.__name__
 
     assert listing.rows() == before, "a refused call changed the widget anyway"
     assert manager.count == 3
 
 
 def test_a_worker_cannot_read_a_tk_variable_or_schedule_a_callback(parent, pump):
-    bar = job_ui.ImportOptionsBar(parent, catalog())
+    bar = import_ui.ImportOptionsBar(parent, catalog())
 
     _result, error = on_thread(bar.options)
-    assert isinstance(error, job_ui.MainThreadError)
+    assert isinstance(error, main_thread.MainThreadError)
     _result, error = on_thread(bar.selected_type_ids)
-    assert isinstance(error, job_ui.MainThreadError)
+    assert isinstance(error, main_thread.MainThreadError)
 
     # ``after`` is unreachable from a worker: the only door to it raises first.
     _result, error = on_thread(pump.schedule, 10, lambda: None)
-    assert isinstance(error, job_ui.MainThreadError)
+    assert isinstance(error, main_thread.MainThreadError)
     _result, error = on_thread(pump.tick)
-    assert isinstance(error, job_ui.MainThreadError)
+    assert isinstance(error, main_thread.MainThreadError)
     _result, error = on_thread(pump.start)
-    assert isinstance(error, job_ui.MainThreadError)
+    assert isinstance(error, main_thread.MainThreadError)
     assert pump.pending is None and pump.scheduled_count == 0
 
 
@@ -409,13 +399,13 @@ def test_worker_communication_is_a_queue_and_nothing_else(parent, pump):
 
 
 def test_a_pump_needs_something_that_can_schedule():
-    with pytest.raises(job_ui.JobUiError):
-        job_ui.MainThreadPump(object())
+    with pytest.raises(main_thread.UiContractError):
+        main_thread.MainThreadPump(object())
 
 
 def test_a_pump_rejects_a_meaningless_interval(parent):
-    with pytest.raises(job_ui.JobUiError):
-        job_ui.MainThreadPump(parent, interval_ms=0)
+    with pytest.raises(main_thread.UiContractError):
+        main_thread.MainThreadPump(parent, interval_ms=0)
 
 
 def test_an_empty_drain_is_legal_and_does_nothing(pump):
@@ -526,7 +516,7 @@ def test_scheduling_after_close_is_refused_quietly(pump):
 
 def test_a_destroyed_widget_stops_the_chain_instead_of_raising(tk_root):
     holder = ttk.Frame(tk_root)
-    made = job_ui.MainThreadPump(holder)
+    made = main_thread.MainThreadPump(holder)
     made.start()
     assert made.pending is not None
     holder.destroy()
@@ -546,7 +536,7 @@ def test_stopping_after_the_widget_is_gone_still_cancels_the_timer(tk_root):
     Tk reports a background error for a command that no longer exists. So a
     pump whose widget has gone must still cancel its timer where it lives."""
     holder = ttk.Frame(tk_root)
-    made = job_ui.MainThreadPump(holder)
+    made = main_thread.MainThreadPump(holder)
     made.start()
     handle = made.pending
     assert handle is not None
@@ -580,7 +570,7 @@ def test_the_pump_never_asks_a_queue_how_big_it_is():
     Checked as a *call*, not as a substring: the prose is entitled to explain why the
     module does not use it.
     """
-    tree = ast.parse(Path(job_ui.__file__).read_text(encoding="utf-8"))
+    tree = ast.parse(Path(main_thread.__file__).read_text(encoding="utf-8"))
     called = {
         node.func.attr for node in ast.walk(tree)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
@@ -602,7 +592,7 @@ def test_the_pump_never_asks_a_queue_how_big_it_is():
 
 def test_the_queue_pull_seam_reports_empty_as_none():
     source: queue.SimpleQueue = queue.SimpleQueue()
-    pull = job_ui.queue_pull(source)
+    pull = main_thread.queue_pull(source)
     assert pull() is None
     source.put("first")
     source.put("second")
@@ -617,12 +607,12 @@ def test_the_queue_pull_seam_reports_empty_as_none():
 
 
 def test_the_list_refuses_anything_that_is_not_the_approved_manager(parent):
-    with pytest.raises(job_ui.JobUiError):
-        job_ui.ImportedFileList(parent, object())
+    with pytest.raises(main_thread.UiContractError):
+        import_ui.ImportedFileList(parent, object())
 
 
 def test_an_empty_list_shows_a_count_and_offers_only_what_it_can_do(parent):
-    listing = job_ui.ImportedFileList(parent, ImportedFileManager())
+    listing = import_ui.ImportedFileList(parent, ImportedFileManager())
     assert listing.rows() == ()
     assert listing.count == 0 and listing.selected_count == 0
     assert listing.count_label.cget("text") == "0 files imported"
@@ -636,7 +626,7 @@ def test_the_rows_follow_the_manager_order_and_count_updates(parent, tmp_path):
     manager = ImportedFileManager()
     paths = book(tmp_path, "01.mp3", "02.mp3", "10.mp3")
     fill(manager, *paths)
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
 
     assert listing.rows() == ("1. 01.mp3", "2. 02.mp3", "3. 10.mp3")
     assert listing.count == 3
@@ -647,7 +637,7 @@ def test_the_rows_follow_the_manager_order_and_count_updates(parent, tmp_path):
 def test_extended_selection_is_available_and_reported_by_occurrence_id(parent, tmp_path):
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     assert str(listing.listbox.cget("selectmode")) == "extended"
 
     first, _second, third = listing.order
@@ -661,7 +651,7 @@ def test_extended_selection_is_available_and_reported_by_occurrence_id(parent, t
 def test_the_selection_survives_a_rebuild_by_id_and_not_by_index(parent, tmp_path):
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     first, second, _third = listing.order
 
     listing.select((second,))
@@ -674,7 +664,7 @@ def test_the_selection_survives_a_rebuild_by_id_and_not_by_index(parent, tmp_pat
 def test_a_selection_of_a_vanished_occurrence_is_dropped_not_guessed(parent, tmp_path):
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     first = listing.order[0]
     listing.select((first,))
     listing.remove_selected()
@@ -689,7 +679,7 @@ def test_two_deliberate_duplicates_of_one_path_are_two_rows(parent, tmp_path):
     only = touch(tmp_path / "01.mp3", "audio")
     fill(manager, only)
     fill(manager, only, allow_duplicates=True)
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
 
     assert len(listing.rows()) == 2
     first, second = listing.order
@@ -702,7 +692,7 @@ def test_two_deliberate_duplicates_of_one_path_are_two_rows(parent, tmp_path):
 def test_move_up_and_down_offer_themselves_only_where_they_can_move(parent, tmp_path):
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     first, second, third = listing.order
 
     listing.select((first,))
@@ -719,7 +709,7 @@ def test_move_up_and_down_offer_themselves_only_where_they_can_move(parent, tmp_
 def test_a_selected_block_moves_together_and_keeps_its_order(parent, tmp_path):
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path, "01.mp3", "02.mp3", "03.mp3", "04.mp3"))
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     _first, second, third, _fourth = listing.order
 
     listing.select((second, third))
@@ -733,7 +723,7 @@ def test_remove_and_clear_change_the_list_and_never_a_source_file(parent, tmp_pa
     paths = book(tmp_path)
     fill(manager, *paths)
     before = snapshot_tree(tmp_path)
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
 
     listing.select((listing.order[0],))
     listing.remove_selected()
@@ -748,7 +738,7 @@ def test_remove_and_clear_change_the_list_and_never_a_source_file(parent, tmp_pa
 
 def test_add_files_and_add_folder_are_wired_to_their_callbacks(parent):
     pressed: list[str] = []
-    listing = job_ui.ImportedFileList(
+    listing = import_ui.ImportedFileList(
         parent, ImportedFileManager(),
         on_add_files=lambda: pressed.append("files"),
         on_add_folder=lambda: pressed.append("folder"))
@@ -763,7 +753,7 @@ def test_a_locked_list_answers_nothing_and_offers_nothing(parent, tmp_path):
     pressed: list[str] = []
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(
+    listing = import_ui.ImportedFileList(
         parent, manager, on_add_files=lambda: pressed.append("files"))
     listing.select(listing.order)
 
@@ -793,7 +783,7 @@ def test_the_list_is_keyboard_reachable_and_follows_the_widgets_own_selection(
     """
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     parent.pack(fill="both", expand=True)
     listing.frame.pack(fill="both", expand=True)
     tk_root.update_idletasks()
@@ -851,7 +841,7 @@ def test_ctrl_a_selects_every_row_and_syncs_the_manager(parent, tmp_path, keyboa
     """
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     assert "<Control-Key-a>" in listing.listbox.bind()  # Tk's own canonical spelling
     _mapped(keyboard_root, parent, listing.frame, focus=listing.listbox)
 
@@ -864,7 +854,7 @@ def test_ctrl_a_selects_every_row_and_syncs_the_manager(parent, tmp_path, keyboa
 def test_delete_and_backspace_remove_the_selection(parent, tmp_path, keyboard_root):
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     _mapped(keyboard_root, parent, listing.frame, focus=listing.listbox)
     first = listing.order[0]
 
@@ -881,7 +871,7 @@ def test_delete_and_backspace_remove_the_selection(parent, tmp_path, keyboard_ro
 def test_alt_up_and_alt_down_move_the_selected_block(parent, tmp_path, keyboard_root):
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path, "01.mp3", "02.mp3", "03.mp3", "04.mp3"))
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     _mapped(keyboard_root, parent, listing.frame, focus=listing.listbox)
     _first, second, third, _fourth = listing.order
 
@@ -899,7 +889,7 @@ def test_a_locked_list_ignores_every_shortcut(parent, tmp_path, keyboard_root):
     """The keyboard contract routes to the same guarded methods the buttons call."""
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     _mapped(keyboard_root, parent, listing.frame, focus=listing.listbox)
     listing.select(listing.order)
     listing.set_locked(True)
@@ -913,7 +903,7 @@ def test_bind_list_shortcuts_reaches_a_bespoke_listbox_directly(parent, keyboard
     """A dense tool's own track list is not an :class:`ImportedFileList` at all.
 
     §4's keyboard contract is still reusable there: a bare ``Listbox`` gets exactly
-    the same bindings by calling :func:`job_ui.bind_list_shortcuts` directly, with no
+    the same bindings by calling :func:`ui_widgets.bind_list_shortcuts` directly, with no
     manager and no occurrence ids in sight — only rows, exactly what a bespoke list
     already has.
     """
@@ -922,7 +912,7 @@ def test_bind_list_shortcuts_reaches_a_bespoke_listbox_directly(parent, keyboard
         listbox.insert("end", row)
     _mapped(keyboard_root, parent, listbox, focus=listbox)
     calls: list[str] = []
-    job_ui.bind_list_shortcuts(
+    ui_widgets.bind_list_shortcuts(
         listbox, on_move_up=lambda: calls.append("up"),
         on_move_down=lambda: calls.append("down"),
         on_remove=lambda: calls.append("remove"))
@@ -945,7 +935,7 @@ def test_bind_list_shortcuts_omits_unsupplied_callbacks(parent):
     """No callback, no binding — a caller that omits ``on_remove`` keeps Delete free
     for whatever else the panel wants it to do."""
     listbox = tk.Listbox(parent)
-    job_ui.bind_list_shortcuts(listbox, on_move_up=lambda: None)
+    ui_widgets.bind_list_shortcuts(listbox, on_move_up=lambda: None)
     assert not listbox.bind("<Delete>")
     assert not listbox.bind("<BackSpace>")
     assert not listbox.bind("<Alt-Down>")
@@ -956,7 +946,7 @@ def test_a_selection_change_reaches_the_callback(parent, tmp_path):
     seen: list[tuple[str, ...]] = []
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager, on_selection_change=seen.append)
+    listing = import_ui.ImportedFileList(parent, manager, on_selection_change=seen.append)
     listing.listbox.selection_set(1)
     listing.sync_selection()
     assert seen == [(listing.order[1],)]
@@ -965,7 +955,7 @@ def test_a_selection_change_reaches_the_callback(parent, tmp_path):
 def test_a_closed_list_stops_following_the_widget(parent, tmp_path):
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     listing.close()
     listing.listbox.selection_set(0)
     assert listing.sync_selection() == ()
@@ -976,7 +966,7 @@ def test_a_closed_list_stops_answering_and_close_is_idempotent(parent, tmp_path)
     pressed: list[str] = []
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(
+    listing = import_ui.ImportedFileList(
         parent, manager, on_add_files=lambda: pressed.append("files"))
     listing.close()
     listing.close()
@@ -992,7 +982,7 @@ def test_a_closed_list_stops_answering_and_close_is_idempotent(parent, tmp_path)
 def test_a_rebuild_after_an_external_revision_change_shows_the_new_list(parent, tmp_path):
     manager = ImportedFileManager()
     fill(manager, touch(tmp_path / "01.mp3"))
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     assert listing.rows() == ("1. 01.mp3",)
 
     revision = manager.revision
@@ -1008,12 +998,12 @@ def test_a_rebuild_after_an_external_revision_change_shows_the_new_list(parent, 
 
 
 def test_the_options_bar_refuses_anything_that_is_not_a_catalog(parent):
-    with pytest.raises(job_ui.JobUiError):
-        job_ui.ImportOptionsBar(parent, object())
+    with pytest.raises(main_thread.UiContractError):
+        import_ui.ImportOptionsBar(parent, object())
 
 
 def test_every_supplied_type_starts_selected_and_the_defaults_are_off(parent):
-    bar = job_ui.ImportOptionsBar(parent, catalog())
+    bar = import_ui.ImportOptionsBar(parent, catalog())
     assert bar.selected_type_ids() == frozenset({"mp3", "m4b"})
     captured = bar.options()
     assert captured.selected_type_ids == frozenset({"mp3", "m4b"})
@@ -1023,7 +1013,7 @@ def test_every_supplied_type_starts_selected_and_the_defaults_are_off(parent):
 
 
 def test_any_combination_of_types_is_representable_including_none(parent):
-    bar = job_ui.ImportOptionsBar(parent, catalog())
+    bar = import_ui.ImportOptionsBar(parent, catalog())
     assert bar.set_types(("mp3",)) == frozenset({"mp3"})
     assert bar.options().selected_type_ids == frozenset({"mp3"})
     assert bar.set_types(()) == frozenset()
@@ -1033,14 +1023,14 @@ def test_any_combination_of_types_is_representable_including_none(parent):
 
 def test_the_catalog_is_supplied_and_never_invented(parent):
     narrow = SupportedTypeCatalog((SupportedType("epub", "EPUB", (".epub",)),))
-    bar = job_ui.ImportOptionsBar(parent, narrow)
+    bar = import_ui.ImportOptionsBar(parent, narrow)
     assert tuple(bar.type_vars) == ("epub",)
     assert bar.options().selected_type_ids == frozenset({"epub"})
 
 
 def test_hidden_and_duplicate_options_are_captured_as_frozen_values(parent):
     changes: list[ImportOptions] = []
-    bar = job_ui.ImportOptionsBar(
+    bar = import_ui.ImportOptionsBar(
         parent, catalog(), on_change=changes.append,
         include_hidden_folders=True, allow_duplicate_files=True)
     captured = bar.options()
@@ -1058,7 +1048,7 @@ def test_hidden_and_duplicate_options_are_captured_as_frozen_values(parent):
 
 
 def test_locking_the_options_disables_every_control(parent):
-    bar = job_ui.ImportOptionsBar(parent, catalog())
+    bar = import_ui.ImportOptionsBar(parent, catalog())
     controls = (*bar.type_buttons.values(), bar.check_hidden, bar.check_duplicates,
                 bar.check_subfolders)
     bar.set_locked(True)
@@ -1075,18 +1065,18 @@ def test_locking_the_options_disables_every_control(parent):
 
 
 def test_the_include_subfolders_control_exists_and_is_labelled(parent):
-    bar = job_ui.ImportOptionsBar(parent, catalog())
+    bar = import_ui.ImportOptionsBar(parent, catalog())
     assert str(bar.check_subfolders.cget("text")) == "Include subfolders"
 
 
 def test_include_subfolders_starts_checked(parent):
     """Default on, because every existing adopter recurses today."""
-    bar = job_ui.ImportOptionsBar(parent, catalog())
+    bar = import_ui.ImportOptionsBar(parent, catalog())
     assert bar.options().include_subfolders is True
 
 
 def test_include_subfolders_is_captured_as_a_frozen_value(parent):
-    bar = job_ui.ImportOptionsBar(parent, catalog())
+    bar = import_ui.ImportOptionsBar(parent, catalog())
     captured = bar.options()
     bar.set_include_subfolders(False)
     assert bar.options().include_subfolders is False
@@ -1094,13 +1084,13 @@ def test_include_subfolders_is_captured_as_a_frozen_value(parent):
 
 
 def test_the_constructor_can_start_it_unchecked(parent):
-    bar = job_ui.ImportOptionsBar(parent, catalog(), include_subfolders=False)
+    bar = import_ui.ImportOptionsBar(parent, catalog(), include_subfolders=False)
     assert bar.options().include_subfolders is False
 
 
 def test_clicking_include_subfolders_reports_the_frozen_value(parent):
     changes: list[ImportOptions] = []
-    bar = job_ui.ImportOptionsBar(parent, catalog(), on_change=changes.append)
+    bar = import_ui.ImportOptionsBar(parent, catalog(), on_change=changes.append)
     bar.check_subfolders.invoke()
     assert changes and changes[-1].include_subfolders is False
     bar.check_subfolders.invoke()
@@ -1108,7 +1098,7 @@ def test_clicking_include_subfolders_reports_the_frozen_value(parent):
 
 
 def test_include_subfolders_is_independent_of_the_other_options(parent):
-    bar = job_ui.ImportOptionsBar(parent, catalog())
+    bar = import_ui.ImportOptionsBar(parent, catalog())
     bar.set_include_subfolders(False)
     captured = bar.options()
     assert captured.include_subfolders is False
@@ -1120,7 +1110,7 @@ def test_include_subfolders_is_independent_of_the_other_options(parent):
 
 
 def test_locking_disables_include_subfolders_specifically(parent):
-    bar = job_ui.ImportOptionsBar(parent, catalog())
+    bar = import_ui.ImportOptionsBar(parent, catalog())
     bar.set_locked(True)
     assert not enabled(bar.check_subfolders)
     bar.set_locked(False)
@@ -1133,27 +1123,27 @@ def test_locking_disables_include_subfolders_specifically(parent):
 
 
 def test_the_clear_action_reads_clear_all(parent):
-    listing = job_ui.ImportedFileList(parent, ImportedFileManager())
+    listing = import_ui.ImportedFileList(parent, ImportedFileManager())
     assert str(listing.buttons["clear"].cget("text")) == "Clear All"
 
 
 def test_the_clear_action_key_is_unchanged():
     """The label moved; the key is API and must not."""
-    keys = [key for key, _label in job_ui.ImportedFileList.ACTIONS]
+    keys = [key for key, _label in import_ui.ImportedFileList.ACTIONS]
     assert "clear" in keys and "clear_all" not in keys
-    assert dict(job_ui.ImportedFileList.ACTIONS)["clear"] == "Clear All"
+    assert dict(import_ui.ImportedFileList.ACTIONS)["clear"] == "Clear All"
 
 
 def test_the_clear_method_names_are_unchanged():
-    assert callable(job_ui.ImportedFileList.clear)
+    assert callable(import_ui.ImportedFileList.clear)
     assert callable(ImportedFileManager.clear)
-    assert not hasattr(job_ui.ImportedFileList, "clear_all")
+    assert not hasattr(import_ui.ImportedFileList, "clear_all")
     assert not hasattr(ImportedFileManager, "clear_all")
 
 
 def test_clear_all_button_state_still_keys_off_clear(parent, tmp_path):
     manager = ImportedFileManager()
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     assert listing.button_states()["clear"] is False
     assert not enabled(listing.buttons["clear"])
 
@@ -1165,7 +1155,7 @@ def test_clear_all_button_state_still_keys_off_clear(parent, tmp_path):
 
 def test_clear_all_still_delegates_transactionally_to_the_manager(parent, tmp_path):
     manager = ImportedFileManager()
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     fill(manager, *book(tmp_path, "a.mp3", "b.mp3"))
     listing.refresh()
     assert len(manager.snapshot().occurrence_ids) == 2
@@ -1179,7 +1169,7 @@ def test_clear_all_still_delegates_transactionally_to_the_manager(parent, tmp_pa
 
 def test_locking_still_disables_clear_all(parent, tmp_path):
     manager = ImportedFileManager()
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     fill(manager, *book(tmp_path, "a.mp3"))
     listing.refresh()
     listing.set_locked(True)
@@ -1194,8 +1184,8 @@ def test_locking_still_disables_clear_all(parent, tmp_path):
 
 
 def test_the_status_bar_reports_the_live_count_and_never_an_estimate(parent):
-    bar = job_ui.ImportStatusBar(parent)
-    assert bar.text == job_ui.ImportStatusBar.IDLE_TEXT
+    bar = import_ui.ImportStatusBar(parent)
+    assert bar.text == import_ui.ImportStatusBar.IDLE_TEXT
     assert bar.cancel_enabled is False
 
     bar.set_scanning(1)
@@ -1209,19 +1199,19 @@ def test_the_status_bar_reports_the_live_count_and_never_an_estimate(parent):
 
 def test_cancel_import_is_its_own_button_and_reaches_its_own_callback(parent):
     pressed: list[str] = []
-    bar = job_ui.ImportStatusBar(parent, on_cancel=lambda: pressed.append("import"))
+    bar = import_ui.ImportStatusBar(parent, on_cancel=lambda: pressed.append("import"))
     bar.set_scanning(3)
     bar.button_cancel.invoke()
     assert pressed == ["import"]
 
     bar.set_cancelling()
-    assert bar.text == job_ui.ImportStatusBar.CANCELLING_TEXT
+    assert bar.text == import_ui.ImportStatusBar.CANCELLING_TEXT
     assert bar.cancel_enabled is False
 
 
 def test_a_closed_status_bar_cannot_cancel_anything(parent):
     pressed: list[str] = []
-    bar = job_ui.ImportStatusBar(parent, on_cancel=lambda: pressed.append("import"))
+    bar = import_ui.ImportStatusBar(parent, on_cancel=lambda: pressed.append("import"))
     bar.close()
     bar.cancel()
     assert pressed == []
@@ -1237,7 +1227,7 @@ def adapter_for(parent, pump, manager=None, **kwargs):
     kwargs.setdefault("catalog", catalog())
     kwargs.setdefault("effective_config", make_config())
     kwargs.setdefault("id_factory", IdFactory("a-"))
-    return job_ui.ImportAdapter(parent, pump=pump, manager=manager, **kwargs)
+    return import_ui.ImportAdapter(parent, pump=pump, manager=manager, **kwargs)
 
 
 def coordinator_for(manager, **kwargs):
@@ -1248,12 +1238,12 @@ def coordinator_for(manager, **kwargs):
 
 
 def test_the_adapter_needs_a_pump_and_a_manager_for_a_supplied_coordinator(parent, pump):
-    with pytest.raises(job_ui.JobUiError):
-        job_ui.ImportAdapter(parent, catalog=catalog(),
+    with pytest.raises(main_thread.UiContractError):
+        import_ui.ImportAdapter(parent, catalog=catalog(),
                              effective_config=make_config(), pump=object())
     manager = ImportedFileManager()
-    with pytest.raises(job_ui.JobUiError):
-        job_ui.ImportAdapter(parent, catalog=catalog(), effective_config=make_config(),
+    with pytest.raises(main_thread.UiContractError):
+        import_ui.ImportAdapter(parent, catalog=catalog(), effective_config=make_config(),
                              pump=pump, coordinator=coordinator_for(manager))
 
 
@@ -1273,7 +1263,7 @@ def test_add_files_with_no_selection_starts_nothing(parent, pump):
     adapter = adapter_for(parent, pump, manager, choose_files=lambda: ())
     assert adapter.add_files() is None
     assert manager.count == 0
-    assert adapter.status.text == job_ui.ImportStatusBar.IDLE_TEXT
+    assert adapter.status.text == import_ui.ImportStatusBar.IDLE_TEXT
 
 
 def test_add_folder_scans_the_roots_in_the_order_they_were_chosen(parent, pump, tmp_path):
@@ -1406,7 +1396,7 @@ def test_cancel_import_stops_the_scan_and_touches_no_job_controller(parent, pump
         assert adapter.status.cancel_enabled is True
 
         assert adapter.cancel_import() is True
-        assert adapter.status.text == job_ui.ImportStatusBar.CANCELLING_TEXT
+        assert adapter.status.text == import_ui.ImportStatusBar.CANCELLING_TEXT
         assert controller.state is JobState.RUNNING, "Cancel Import is not Cancel Job"
         assert controller.cancel_acknowledged is False
     finally:
@@ -1598,16 +1588,16 @@ def test_the_lock_group_applies_the_approved_matrix_and_nothing_else(parent):
 
 def test_the_lock_group_refuses_a_state_that_is_not_one(parent):
     group = job_ui.LockGroup()
-    with pytest.raises(job_ui.JobUiError):
+    with pytest.raises(main_thread.UiContractError):
         group.apply("running")
-    with pytest.raises(job_ui.JobUiError):
+    with pytest.raises(main_thread.UiContractError):
         group.register("inputs", ttk.Entry(parent))
 
 
 def test_a_composite_component_locks_as_one_unit(parent, tmp_path):
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager)
+    listing = import_ui.ImportedFileList(parent, manager)
     group = job_ui.LockGroup()
     group.register(ControlKind.IMPORTED_INPUT, listing)
 
@@ -1649,7 +1639,7 @@ def test_an_unfinished_run_is_never_rounded_up_to_a_hundred_per_cent(parent):
 
 def test_the_status_view_refuses_anything_that_is_not_a_progress_view(parent):
     view = job_ui.JobStatusView(parent)
-    with pytest.raises(job_ui.JobUiError):
+    with pytest.raises(main_thread.UiContractError):
         view.apply("half done")
 
 
@@ -1765,9 +1755,9 @@ def job_adapter(parent, pump, publisher=None, **kwargs):
 
 
 def test_the_job_adapter_needs_a_pump_and_a_matching_stream(parent, pump):
-    with pytest.raises(job_ui.JobUiError):
+    with pytest.raises(main_thread.UiContractError):
         job_ui.JobAdapter(parent, run_id="run-1", pump=object())
-    with pytest.raises(job_ui.JobUiError):
+    with pytest.raises(main_thread.UiContractError):
         job_ui.JobAdapter(parent, run_id="run-1", pump=pump,
                           stream=JobEventStream("run-2"))
 
@@ -2199,7 +2189,7 @@ def test_the_adapter_decides_no_retry_placement(parent, pump):
 
 def test_set_result_refuses_anything_that_is_not_a_run_result(parent, pump):
     adapter = job_adapter(parent, pump)
-    with pytest.raises(job_ui.JobUiError):
+    with pytest.raises(main_thread.UiContractError):
         adapter.set_result("finished")
 
 
@@ -2271,7 +2261,7 @@ def test_closing_during_an_unfinished_job_is_quiet_and_final(parent, pump, state
 
 def test_a_destroyed_widget_tree_does_not_take_the_adapter_down(tk_root):
     holder = ttk.Frame(tk_root)
-    made = job_ui.MainThreadPump(holder)
+    made = main_thread.MainThreadPump(holder)
     publisher = Publisher()
     adapter = job_ui.JobAdapter(holder, run_id="run-1", pump=made,
                                 pull=publisher.pull)
@@ -2287,7 +2277,7 @@ def test_a_destroyed_widget_tree_does_not_take_the_adapter_down(tk_root):
 def test_registering_inputs_and_options_locks_them_through_the_matrix(parent, pump, tmp_path):
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    importer = job_ui.ImportedFileList(parent, manager)
+    importer = import_ui.ImportedFileList(parent, manager)
     option = ttk.Checkbutton(parent, text="Split by chapter")
     publisher = Publisher()
     adapter = job_adapter(parent, pump, publisher)
@@ -2340,7 +2330,7 @@ def test_the_windows_branch_dresses_the_adapters_in_act_styles_only(
     ]
     for widget in named:
         style = str(widget.cget("style"))
-        assert style.startswith("ACT."), (widget, style)
+        assert style.startswith("Compact."), (widget, style)
 
 
 def test_the_native_branch_asks_for_no_style_at_all(parent, pump, tmp_path):
@@ -2356,9 +2346,9 @@ def test_the_native_branch_asks_for_no_style_at_all(parent, pump, tmp_path):
                    *job.controls.buttons.values()):
         assert str(widget.cget("style")) == "", widget
 
-    assert job_ui.style_name(None, "button") == ""
-    assert job_ui.style_name({"mode": "aqua"}, "button") == ""
-    assert job_ui.style_name({"styles": {"button": 7}}, "button") == ""
+    assert ui_widgets.style_name(None, "button") == ""
+    assert ui_widgets.style_name({"mode": "aqua"}, "button") == ""
+    assert ui_widgets.style_name({"styles": {"button": 7}}, "button") == ""
 
 
 def test_the_views_keep_one_readable_line_however_hard_they_are_squeezed(
@@ -2418,9 +2408,9 @@ def test_building_the_adapters_leaks_into_no_generic_style(
 
 
 def test_the_shared_progress_indicator_is_reused_unstyled(parent, windows_theme):
-    """§5.2: reuse it, and keep it exactly as the five unconverted panels see it."""
+    """§5.2: reuse it, unstyled; a panel that wants its colours dresses it itself (the TTS panel does)."""
     view = job_ui.JobStatusView(parent, theme=windows_theme)
-    assert isinstance(view.indicator, ui_theme.ProgressIndicator)
+    assert isinstance(view.indicator, ui_widgets.ProgressIndicator)
     assert str(view.indicator.bar.cget("style")) == ""
     assert str(view.indicator.frame.cget("style")) == ""
     assert str(view.indicator.label.cget("style")) == ""
@@ -2430,28 +2420,21 @@ def test_the_classic_tk_widgets_are_coloured_through_the_sanctioned_helper(
         parent, windows_theme, tmp_path):
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager, theme=windows_theme)
+    listing = import_ui.ImportedFileList(parent, manager, theme=windows_theme)
     views = job_ui.SummaryDetailsView(parent, theme=windows_theme)
     colors = windows_theme["colors"]
 
     assert listing.listbox.cget("background") == colors["field"]
     assert listing.listbox.cget("selectbackground") == colors["selection"]
-    assert views.summary_text.cget("background") == colors["elevated"]
+    assert views.summary_text.cget("background") == colors["field"]
 
 
 def test_the_classic_tk_widgets_also_follow_a_compact_bundle(
         parent, compact_theme, tmp_path):
-    """v0.6.6 Phase 2: the same helper, the other bundle shape.
-
-    ``ui_theme.style_tk_widget`` gates on ``mode == "windows"`` and silently no-ops
-    for anything else, including ``act.ui.appearance``'s compact bundle. This proves
-    ``job_ui.style_tk_widget`` — the dispatching wrapper both components now call —
-    routes a compact bundle to ``appearance.style_tk_widget`` instead, so the Activity
-    log and the imported-file list are not silently left unstyled under Light/Dark.
-    """
+    """v0.6.6 Phase 2: the Activity log and the imported-file list are not left unstyled in Light either."""
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager, theme=compact_theme)
+    listing = import_ui.ImportedFileList(parent, manager, theme=compact_theme)
     views = job_ui.SummaryDetailsView(parent, theme=compact_theme)
     colors = compact_theme["colors"]
 
@@ -2465,13 +2448,13 @@ def test_the_classic_tk_widgets_also_follow_a_compact_bundle(
 def test_style_tk_widget_still_no_ops_on_a_themeless_bundle(parent):
     """Every existing caller that passes ``None``/``{}`` keeps its exact behaviour."""
     listbox = tk.Listbox(parent)
-    assert job_ui.style_tk_widget(listbox, None, "list") == {}
-    assert job_ui.style_tk_widget(listbox, {}, "list") == {}
+    assert appearance.style_tk_widget(listbox, None, "list") == {}
+    assert appearance.style_tk_widget(listbox, {}, "list") == {}
 
 
 def test_apply_appearance_recolors_the_listbox_in_place(
         parent, windows_theme, compact_theme, tmp_path):
-    """The one thing a ``Compact.*``/``ACT.*`` style-name mutation cannot reach.
+    """The one thing a ttk style's own refresh cannot reach.
 
     Built under one bundle, then told about a change to the other — exactly the
     live-refresh path an adopting panel's own appearance listener drives — and the
@@ -2479,7 +2462,7 @@ def test_apply_appearance_recolors_the_listbox_in_place(
     """
     manager = ImportedFileManager()
     fill(manager, *book(tmp_path))
-    listing = job_ui.ImportedFileList(parent, manager, theme=windows_theme)
+    listing = import_ui.ImportedFileList(parent, manager, theme=windows_theme)
     listing.select((listing.order[0],))
     assert listing.listbox.cget("background") == windows_theme["colors"]["field"]
 
@@ -2672,7 +2655,7 @@ def test_an_externally_owned_view_is_rendered_into_and_never_closed(parent, pump
     assert view.summary == ("kept", "Running.")
     adapter.close()
     assert view.closed is False
-    with pytest.raises(job_ui.JobUiError):
+    with pytest.raises(main_thread.UiContractError):
         job_ui.JobAdapter(parent, run_id="run-2", pump=pump, views="not a view")
 
 
@@ -2694,7 +2677,7 @@ def test_the_context_callable_owns_the_stage_line(parent, pump, tmp_path):
     pump.tick()
     assert ("one", item_ids[0]) in seen
     assert adapter.status.stage_text == f"Book one — {item_ids[0]}"
-    with pytest.raises(job_ui.JobUiError):
+    with pytest.raises(main_thread.UiContractError):
         job_ui.JobAdapter(parent, run_id="run-2", pump=pump, context="not callable")
 
 
@@ -2714,9 +2697,9 @@ def test_set_result_accepts_a_composed_result_that_answers_has_retryable(parent,
     class Wrong:
         has_retryable = "yes"
 
-    with pytest.raises(job_ui.JobUiError):
+    with pytest.raises(main_thread.UiContractError):
         adapter.set_result(Wrong())
-    with pytest.raises(job_ui.JobUiError):
+    with pytest.raises(main_thread.UiContractError):
         adapter.set_result("finished")
 
 

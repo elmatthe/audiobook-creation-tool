@@ -254,8 +254,17 @@ MEDIA_SPLITS = {
     "act/media/m4b/tags.py": "shared/metadata.py",
     "act/features/m4b_converter/processing.py": "m4b/m4b_execution.py",
 }
-SPLIT_FROM_A_MOVED_MODULE = BOOTSTRAP_MODULES + ("act/core/job_reporting.py", "act/core/links.py", *MEDIA_SPLITS)
+#: v0.9.0 P05-F: the window layer's four, each with the file most of its code came from (``widgets`` also has the small helpers
+#: of ``shared/job_ui.py``).
+UI_SPLITS = {
+    "act/ui/destination_hints.py": "shared/output_paths.py",
+    "act/ui/import_ui.py": "shared/job_ui.py",
+    "act/ui/main_thread.py": "shared/job_ui.py",
+    "act/ui/widgets.py": "shared/ui_theme.py",
+}
+SPLIT_FROM_A_MOVED_MODULE = BOOTSTRAP_MODULES + ("act/core/job_reporting.py", "act/core/links.py", *MEDIA_SPLITS, *UI_SPLITS)
 MOVED_NODE_PATHS.update(MEDIA_SPLITS)
+MOVED_NODE_PATHS.update(UI_SPLITS)
 MOVED_NODE_PATHS["act/core/job_reporting.py"] = "shared/job_control.py"
 #: v0.9.0 P05-D: what a link is, out of ``act/core/output_paths.py`` (and the copy in ``maintenance``), one rule.
 MOVED_NODE_PATHS["act/core/links.py"] = "shared/output_paths.py"
@@ -263,8 +272,8 @@ MOVED_NODE_PATHS["act/core/links.py"] = "shared/output_paths.py"
 
 def node_id(relative: str) -> str:
     """A test id for one source file: its pre-move id (:func:`pre_move_id`), except a module split out of a moved one, which
-    is named by its own path (P05-B made one file several, P05-C and P05-E others; one pre-move id cannot name each of
-    them, so pytest would number them)."""
+    is named by its own path (P05-B made one file several, P05-C, P05-E and P05-F others; one pre-move id cannot name each
+    of them, so pytest would number them)."""
     return relative if relative in SPLIT_FROM_A_MOVED_MODULE else pre_move_id(relative)
 
 

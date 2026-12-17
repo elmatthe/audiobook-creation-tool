@@ -1126,8 +1126,8 @@ def test_every_browser_entry_point_is_fenced_to_the_owner_thread(make_panel, tmp
     worker.join(WAIT)
     assert not worker.is_alive()
     assert len(failures) == 4
-    job_ui = __import__("act.ui.job_ui", fromlist=["x"])
-    assert all(isinstance(exc, job_ui.MainThreadError) for exc in failures)
+    main_thread = __import__("act.ui.main_thread", fromlist=["x"])
+    assert all(isinstance(exc, main_thread.MainThreadError) for exc in failures)
 
 
 # --------------------------------------------------------------------------- #
@@ -1212,7 +1212,7 @@ def test_every_style_keyword_resolves_through_style_name_not_a_literal():
     leave large unstyled regions inside a Dark shell, so Cover's own chrome is
     now styled throughout — what this checks instead is that every single
     ``style=`` keyword this module writes, anywhere, calls
-    ``job_ui.style_name(...)`` rather than naming a literal style string. A
+    ``ui_widgets.style_name(...)`` rather than naming a literal style string. A
     literal would be exactly the "generic-style leakage" §5.2 elsewhere in this
     project forbids: a hardcoded ``"TButton"`` cannot degrade to native
     rendering on aqua the way ``style_name(theme, "button")`` does, and a
@@ -1252,7 +1252,7 @@ def test_no_hardcoded_color_literal_reaches_a_classic_tk_widget():
     the thumbnail canvas was ``background="white"`` and its selection tiles
     were painted with two literal hex strings, both invisible/wrong once the
     panel could be Dark. Every classic Tk widget's color must come from the
-    live ``colors`` dict (``self._colors``/``job_ui.style_tk_widget``), never a
+    live ``colors`` dict (``self._colors``/``appearance.style_tk_widget``), never a
     literal, so a future edit cannot reintroduce a fixed-color patch by hand.
     """
     for node in ast.walk(panel_tree()):

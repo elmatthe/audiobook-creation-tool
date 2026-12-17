@@ -42,7 +42,7 @@ import button_role_inventory as roles
 # ``act.core.paths`` must be imported at collection: the session-scoped log
 # sandbox in ``conftest.py`` redirects only modules already imported, and the
 # real launcher built below logs through it.
-from act.ui import appearance, theme as ui_theme
+from act.ui import appearance, theme as ui_theme, widgets as ui_widgets
 from act.media.ffmpeg import utils as ffmpeg_utils
 from act.core import paths  # noqa: F401
 from act.core.jobs import JobState
@@ -266,7 +266,7 @@ def test_a_dark_bundle_reaches_the_whole_interior(make_panel, tk_root):
         assert widget.cget("foreground") == colors["text"], str(widget)
     selector = panel.navigator.selector
     popdown = selector.tk.eval(f"ttk::combobox::PopdownWindow {selector}")
-    if ui_theme.is_aqua(selector):
+    if ui_widgets.is_aqua(selector):
         # Aqua Tk 9: the drop-down is a native menu that follows the window's own appearance (v0.8.x P1B);
         # there is no Tk list to colour. Everywhere else the list keeps the bundle's field colour.
         assert selector.tk.call("winfo", "class", f"{popdown}.menu") == "Menu"

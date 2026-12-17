@@ -44,9 +44,9 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from act.ui import appearance, tk_objects
+from act.ui import appearance, destination_hints, tk_objects, widgets as ui_widgets
 from act.runtime.maintenance import cleanup_state, maintenance
-from act.core import config, output_paths, paths, settings
+from act.core import config, paths, settings
 from act.runtime.env import env_paths, integrity as venv_integrity
 
 DIALOG_TITLE = "Preferences & Data"
@@ -90,25 +90,6 @@ _SOURCE_TEXT = {
 # --------------------------------------------------------------------------- #
 # Theme access that degrades safely off Windows
 # --------------------------------------------------------------------------- #
-
-
-def _style(theme, name: str) -> str:
-    """The ``Compact.*`` style for *name*, or ``""`` where the map does not exist.
-
-    An empty style string resolves the platform's generic ttk style when a
-    caller supplies no appearance bundle.
-    """
-    styles = (theme or {}).get("styles") or {}
-    return styles.get(name, "")
-
-
-def _action_style(theme, action: str) -> str:
-    """The outlined role style for a stable button *action* (v0.8.1).
-
-    The role lives in ``appearance.BUTTON_ACTION_ROLES``; ``""`` where the theme
-    has no style map, exactly like :func:`_style`.
-    """
-    return _style(theme, appearance.button_style_key(action)) or _style(theme, "button")
 
 
 def _metric(theme, name: str, fallback):
@@ -198,19 +179,19 @@ class PreferencesDialog(tk.Toplevel):
         # these are the pixels that keep the whole bounded form inside 920x600.
         pad = gap_md
 
-        outer = ttk.Frame(self, style=_style(t, "window"), padding=pad)
+        outer = ttk.Frame(self, style=ui_widgets.style_name(t, "window"), padding=pad)
         outer.pack(fill="both", expand=True)
         outer.columnconfigure(0, weight=1)
 
-        header = ttk.Frame(outer, style=_style(t, "window"))
+        header = ttk.Frame(outer, style=ui_widgets.style_name(t, "window"))
         header.grid(row=0, column=0, sticky="ew", pady=(0, gap_md))
         header.columnconfigure(1, weight=1)
-        ttk.Label(header, text=DIALOG_TITLE, style=_style(t, "title")).grid(
+        ttk.Label(header, text=DIALOG_TITLE, style=ui_widgets.style_name(t, "title")).grid(
             row=0, column=0, sticky="w"
         )
         ttk.Label(
             header, text="Saved to your settings — config.toml is never modified.",
-            style=_style(t, "secondary_label"), anchor="e",
+            style=ui_widgets.style_name(t, "secondary_label"), anchor="e",
         ).grid(row=0, column=1, sticky="e")
 
         self._build_output_section(outer, row=1)
@@ -218,27 +199,27 @@ class PreferencesDialog(tk.Toplevel):
         self._build_cleanup_section(outer, row=3)
 
         # -- status + close ------------------------------------------------ #
-        footer = ttk.Frame(outer, style=_style(t, "window"))
+        footer = ttk.Frame(outer, style=ui_widgets.style_name(t, "window"))
         footer.grid(row=4, column=0, sticky="ew", pady=(gap_md, 0))
         footer.columnconfigure(0, weight=1)
         self._status_label = ttk.Label(
-            footer, textvariable=self.var_status, style=_style(t, "secondary_label"),
+            footer, textvariable=self.var_status, style=ui_widgets.style_name(t, "secondary_label"),
             wraplength=self.WRAP - 90, justify="left",
         )
         self._status_label.grid(row=0, column=0, sticky="w", padx=(0, gap_sm))
         self.button_close = ttk.Button(
-            footer, text="Close", style=_action_style(t, "close"), command=self.close
+            footer, text="Close", style=ui_widgets.action_style(t, "close"), command=self.close
         )
         self.button_close.grid(row=0, column=1, sticky="e")
 
     def _card(self, parent, row: int, title: str, *, last: bool = False):
         t = self.theme
-        card = ttk.Frame(parent, style=_style(t, "card"),
+        card = ttk.Frame(parent, style=ui_widgets.style_name(t, "card"),
                          padding=_metric(t, "card_pad", 14))
         card.grid(row=row, column=0, sticky="ew",
                   pady=(0, 0 if last else _metric(t, "gap_sm", 8)))
         card.columnconfigure(0, weight=1)
-        ttk.Label(card, text=title, style=_style(t, "heading")).grid(
+        ttk.Label(card, text=title, style=ui_widgets.style_name(t, "heading")).grid(
             row=0, column=0, columnspan=2, sticky="w"
         )
         return card
@@ -249,24 +230,24 @@ class PreferencesDialog(tk.Toplevel):
         card = self._card(parent, row, "Output location")
 
         ttk.Label(
-            card, textvariable=self.var_effective, style=_style(t, "label"),
+            card, textvariable=self.var_effective, style=ui_widgets.style_name(t, "label"),
             wraplength=self.WRAP, justify="left",
         ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(gap_sm, 0))
         ttk.Label(
-            card, textvariable=self.var_source, style=_style(t, "secondary_label"),
+            card, textvariable=self.var_source, style=ui_widgets.style_name(t, "secondary_label"),
             wraplength=self.WRAP, justify="left",
         ).grid(row=2, column=0, columnspan=3, sticky="w", pady=(1, gap_sm))
 
         self.radio_default = ttk.Radiobutton(
             card, text="Use the default Downloads location",
             variable=self.var_mode, value="default",
-            style=_style(t, "radiobutton"), command=self._on_mode_change,
+            style=ui_widgets.style_name(t, "radiobutton"), command=self._on_mode_change,
         )
         self.radio_default.grid(row=3, column=0, columnspan=3, sticky="w")
 
         self.radio_custom = ttk.Radiobutton(
             card, text="Use a custom folder", variable=self.var_mode, value="custom",
-            style=_style(t, "radiobutton"), command=self._on_mode_change,
+            style=ui_widgets.style_name(t, "radiobutton"), command=self._on_mode_change,
         )
         self.radio_custom.grid(row=4, column=0, columnspan=3, sticky="w", pady=(1, gap_sm))
 
@@ -274,14 +255,14 @@ class PreferencesDialog(tk.Toplevel):
         # than three stacked rows is most of what keeps the Windows build —
         # larger fonts and button padding than the native macOS one — inside the
         # 920x600 supported minimum without a scroll region.
-        self.entry_path = ttk.Entry(card, textvariable=self.var_path, style=_style(t, "entry"))
+        self.entry_path = ttk.Entry(card, textvariable=self.var_path, style=ui_widgets.style_name(t, "entry"))
         self.entry_path.grid(row=5, column=0, sticky="ew", padx=(0, gap_sm))
         self.button_browse = ttk.Button(
-            card, text="Browse…", style=_action_style(t, "browse"), command=self.browse
+            card, text="Browse…", style=ui_widgets.action_style(t, "browse"), command=self.browse
         )
         self.button_browse.grid(row=5, column=1, sticky="e", padx=(0, gap_sm))
         self.button_save = ttk.Button(
-            card, text="Save", style=_action_style(t, "save"),
+            card, text="Save", style=ui_widgets.action_style(t, "save"),
             command=self.save_output_base,
         )
         self.button_save.grid(row=5, column=2, sticky="e")
@@ -290,7 +271,7 @@ class PreferencesDialog(tk.Toplevel):
             card,
             text="A full path, or one starting with ~. Relative paths and environment "
                  "variables are not accepted.",
-            style=_style(t, "secondary_label"), wraplength=self.WRAP, justify="left",
+            style=ui_widgets.style_name(t, "secondary_label"), wraplength=self.WRAP, justify="left",
         ).grid(row=6, column=0, columnspan=3, sticky="w", pady=(gap_sm, 0))
 
     def _build_reset_section(self, parent, row: int) -> None:
@@ -302,7 +283,7 @@ class PreferencesDialog(tk.Toplevel):
         # The action sits on the heading row, so the card costs two rows rather
         # than three (see the note on the output row above).
         self.button_reset = ttk.Button(
-            card, text="Reset Preferences…", style=_action_style(t, "reset"),
+            card, text="Reset Preferences…", style=ui_widgets.action_style(t, "reset"),
             command=self.reset_preferences,
         )
         self.button_reset.grid(row=0, column=1, sticky="e")
@@ -312,7 +293,7 @@ class PreferencesDialog(tk.Toplevel):
             # Every saved preference, named (v0.7.2, ACT72-042: the appearance was reset too but went unmentioned).
             text="Clears saved preferences only — last tool, remembered folders, any custom output "
                  "location and Light/Dark (back to Light). Nothing you downloaded or produced is removed.",
-            style=_style(t, "secondary_label"), wraplength=self.WRAP, justify="left",
+            style=ui_widgets.style_name(t, "secondary_label"), wraplength=self.WRAP, justify="left",
         ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(gap_sm, 0))
 
     def _build_cleanup_section(self, parent, row: int) -> None:
@@ -332,18 +313,18 @@ class PreferencesDialog(tk.Toplevel):
 
         # Beside Clear Downloaded Data on its row, so the bounded form gains no height (v0.7.0 D3).
         self.button_repair = ttk.Button(
-            card, text=REPAIR_BUTTON_LABEL, style=_action_style(t, "repair"),
+            card, text=REPAIR_BUTTON_LABEL, style=ui_widgets.action_style(t, "repair"),
             command=self.repair_environment,
         )
         self.button_repair.grid(row=1, column=2, sticky="e", padx=(gap_sm, 0), pady=(row_gap, 0))
 
         self.button_cleanup = ttk.Button(
-            card, text=CLEANUP_BUTTON_LABEL, style=_action_style(t, "clear_data"),
+            card, text=CLEANUP_BUTTON_LABEL, style=ui_widgets.action_style(t, "clear_data"),
             command=self.open_cleanup,
         )
         self.button_cleanup.grid(row=1, column=0, sticky="w", pady=(row_gap, 0))
         self.label_cleanup_placeholder = ttk.Label(
-            card, text=CLEANUP_PLACEHOLDER_TEXT, style=_style(t, "secondary_label"),
+            card, text=CLEANUP_PLACEHOLDER_TEXT, style=ui_widgets.style_name(t, "secondary_label"),
             wraplength=self.WRAP - 160, justify="left",
         )
         self.label_cleanup_placeholder.grid(row=1, column=1, sticky="w",
@@ -380,7 +361,7 @@ class PreferencesDialog(tk.Toplevel):
             "error": "danger_label",
         }.get(kind, "secondary_label")
         try:
-            self._status_label.configure(style=_style(self.theme, style_name))
+            self._status_label.configure(style=ui_widgets.style_name(self.theme, style_name))
         except tk.TclError:
             pass
 
@@ -460,7 +441,7 @@ class PreferencesDialog(tk.Toplevel):
         # Only now, with the new base genuinely in force, may the already-built
         # tool panels be told. Every failure path above returns first, so a
         # rejected or unsaved value can never reach a panel's display.
-        output_paths.refresh_destination_hints()
+        destination_hints.refresh()
         self._set_status(success_message, "success")
         return True
 
@@ -488,7 +469,7 @@ class PreferencesDialog(tk.Toplevel):
 
         self.refresh_from_config()
         # The default base is back in force, so the built panels must say so.
-        output_paths.refresh_destination_hints()
+        destination_hints.refresh()
         self._set_status("Preferences reset. Defaults are back in force.", "success")
         if self.theme.get("mode") == "compact":
             # The interpreter's root owns the Aqua role-button images and element generation; a style
@@ -693,21 +674,21 @@ class CleanupDialog(tk.Toplevel):
         gap_sm = _metric(t, "gap_sm", 8)
         gap_md = _metric(t, "gap_md", 12)
 
-        outer = ttk.Frame(self, style=_style(t, "window"), padding=gap_md)
+        outer = ttk.Frame(self, style=ui_widgets.style_name(t, "window"), padding=gap_md)
         outer.pack(fill="both", expand=True)
         outer.columnconfigure(0, weight=1)
         outer.rowconfigure(2, weight=1)
 
         ttk.Label(outer, text=maintenance.CLEANUP_DIALOG_TITLE,
-                  style=_style(t, "title")).grid(row=0, column=0, sticky="w")
+                  style=ui_widgets.style_name(t, "title")).grid(row=0, column=0, sticky="w")
         ttk.Label(
-            outer, text=maintenance.CLEANUP_INTRO, style=_style(t, "secondary_label"),
+            outer, text=maintenance.CLEANUP_INTRO, style=ui_widgets.style_name(t, "secondary_label"),
             wraplength=self.WRAP, justify="left",
         ).grid(row=1, column=0, sticky="w", pady=(2, gap_md))
 
         # The one region allowed to grow: four rows today, and a local scroll
         # rather than a scrolling dialog if a later plan adds more.
-        self.item_frame = ttk.Frame(outer, style=_style(t, "card"),
+        self.item_frame = ttk.Frame(outer, style=ui_widgets.style_name(t, "card"),
                                     padding=_metric(t, "card_pad", 14))
         self.item_frame.grid(row=2, column=0, sticky="nsew")
         self.item_frame.columnconfigure(0, weight=1)
@@ -715,23 +696,23 @@ class CleanupDialog(tk.Toplevel):
         for index, item in enumerate(self.items):
             self._build_row(self.item_frame, index * 2, item)
 
-        footer = ttk.Frame(outer, style=_style(t, "window"))
+        footer = ttk.Frame(outer, style=ui_widgets.style_name(t, "window"))
         footer.grid(row=3, column=0, sticky="ew", pady=(gap_md, 0))
         footer.columnconfigure(0, weight=1)
 
         self.label_status = ttk.Label(
-            footer, textvariable=self.var_status, style=_style(t, "secondary_label"),
+            footer, textvariable=self.var_status, style=ui_widgets.style_name(t, "secondary_label"),
             wraplength=self.WRAP - 220, justify="left",
         )
         self.label_status.grid(row=0, column=0, sticky="w", padx=(0, gap_sm))
         self.button_cancel = ttk.Button(
-            footer, text=maintenance.CANCEL_BUTTON_LABEL, style=_action_style(t, "cancel"),
+            footer, text=maintenance.CANCEL_BUTTON_LABEL, style=ui_widgets.action_style(t, "cancel"),
             command=self.close,
         )
         self.button_cancel.grid(row=0, column=1, sticky="e", padx=(0, gap_sm))
         self.button_review = ttk.Button(
             footer, text=maintenance.REVIEW_BUTTON_LABEL,
-            style=_action_style(t, "review"), command=self.review_selection,
+            style=ui_widgets.action_style(t, "review"), command=self.review_selection,
             state="disabled",
         )
         self.button_review.grid(row=0, column=2, sticky="e")
@@ -749,21 +730,21 @@ class CleanupDialog(tk.Toplevel):
         self._vars[item.asset_id] = var
         check = ttk.Checkbutton(
             parent, text=item.display_name, variable=var,
-            style=_style(t, "checkbutton"), command=self._on_selection_change,
+            style=ui_widgets.style_name(t, "checkbutton"), command=self._on_selection_change,
         )
         check.grid(row=row, column=0, sticky="w", pady=(gap_sm if row else 0, 0))
         if not item.selectable:
             check.configure(state="disabled")
 
         state = ttk.Label(parent, text=item.state_text,
-                          style=_style(t, "secondary_label"))
+                          style=ui_widgets.style_name(t, "secondary_label"))
         state.grid(row=row, column=1, sticky="e", padx=(gap_sm, gap_sm),
                    pady=(gap_sm if row else 0, 0))
-        size = ttk.Label(parent, text=item.size_text, style=_style(t, "label"))
+        size = ttk.Label(parent, text=item.size_text, style=ui_widgets.style_name(t, "label"))
         size.grid(row=row, column=2, sticky="e", pady=(gap_sm if row else 0, 0))
 
         detail = ttk.Label(
-            parent, text=self._detail_text(item), style=_style(t, "secondary_label"),
+            parent, text=self._detail_text(item), style=ui_widgets.style_name(t, "secondary_label"),
             wraplength=self.WRAP - 40, justify="left",
         )
         detail.grid(row=row + 1, column=0, columnspan=3, sticky="w", padx=(20, 0))
@@ -881,7 +862,7 @@ class CleanupDialog(tk.Toplevel):
             kind, "secondary_label"
         )
         try:
-            self.label_status.configure(style=_style(self.theme, style_name))
+            self.label_status.configure(style=ui_widgets.style_name(self.theme, style_name))
         except tk.TclError:
             pass
 
@@ -1107,27 +1088,27 @@ class CleanupConfirmationDialog(tk.Toplevel):
         pad = _metric(t, "gap_md", 12)
         gap_sm = _metric(t, "gap_sm", 8)
 
-        outer = ttk.Frame(self, style=_style(t, "window"), padding=pad)
+        outer = ttk.Frame(self, style=ui_widgets.style_name(t, "window"), padding=pad)
         outer.pack(fill="both", expand=True)
 
         ttk.Label(outer, text=maintenance.CONFIRM_TITLE,
-                  style=_style(t, "heading")).pack(anchor="w", pady=(0, gap_sm))
+                  style=ui_widgets.style_name(t, "heading")).pack(anchor="w", pady=(0, gap_sm))
         self.label_message = ttk.Label(
-            outer, text=body, style=_style(t, "label"),
+            outer, text=body, style=ui_widgets.style_name(t, "label"),
             wraplength=self.WRAP, justify="left",
         )
         self.label_message.pack(anchor="w")
 
-        actions = ttk.Frame(outer, style=_style(t, "window"))
+        actions = ttk.Frame(outer, style=ui_widgets.style_name(t, "window"))
         actions.pack(fill="x", pady=(pad, 0))
         self.btn_confirm = ttk.Button(
             actions, text=maintenance.confirmation_button_label(count),
-            style=_action_style(t, "confirm_destructive"), command=self.confirm,
+            style=ui_widgets.action_style(t, "confirm_destructive"), command=self.confirm,
         )
         self.btn_confirm.pack(side="right")
         self.btn_cancel = ttk.Button(
             actions, text=maintenance.CANCEL_BUTTON_LABEL,
-            style=_action_style(t, "cancel"), command=self.cancel,
+            style=ui_widgets.action_style(t, "cancel"), command=self.cancel,
         )
         self.btn_cancel.pack(side="right", padx=(0, gap_sm))
 
@@ -1212,27 +1193,27 @@ class ConfigWarningDialog(tk.Toplevel):
         gap_sm = _metric(t, "gap_sm", 8)
         gap_md = _metric(t, "gap_md", 12)
 
-        outer = ttk.Frame(self, style=_style(t, "window"), padding=pad)
+        outer = ttk.Frame(self, style=ui_widgets.style_name(t, "window"), padding=pad)
         outer.pack(fill="both", expand=True)
 
         ttk.Label(outer, text="Some settings could not be used",
-                  style=_style(t, "heading")).pack(anchor="w")
+                  style=ui_widgets.style_name(t, "heading")).pack(anchor="w")
         ttk.Label(
             outer,
             text="The application started normally using safe default values. "
                  "You can carry on; fix these when convenient.",
-            style=_style(t, "secondary_label"), wraplength=460, justify="left",
+            style=ui_widgets.style_name(t, "secondary_label"), wraplength=460, justify="left",
         ).pack(anchor="w", pady=(gap_sm, gap_md))
         self.label_summary = ttk.Label(
-            outer, text=summary, style=_style(t, "label"), wraplength=460, justify="left"
+            outer, text=summary, style=ui_widgets.style_name(t, "label"), wraplength=460, justify="left"
         )
         self.label_summary.pack(anchor="w")
         ttk.Label(
             outer, text="Full technical details are in the session log.",
-            style=_style(t, "secondary_label"), wraplength=460, justify="left",
+            style=ui_widgets.style_name(t, "secondary_label"), wraplength=460, justify="left",
         ).pack(anchor="w", pady=(gap_md, gap_md))
 
-        ttk.Button(outer, text="Continue", style=_action_style(t, "continue"),
+        ttk.Button(outer, text="Continue", style=ui_widgets.action_style(t, "continue"),
                    command=self.destroy).pack(anchor="e")
 
         self.bind("<Escape>", lambda _e: self.destroy())
@@ -1311,26 +1292,26 @@ class CleanupResultDialog(tk.Toplevel):
         gap_sm = _metric(t, "gap_sm", 8)
         gap_md = _metric(t, "gap_md", 12)
 
-        outer = ttk.Frame(self, style=_style(t, "window"), padding=pad)
+        outer = ttk.Frame(self, style=ui_widgets.style_name(t, "window"), padding=pad)
         outer.pack(fill="both", expand=True)
 
         self.heading_text = maintenance.result_heading(result)
-        ttk.Label(outer, text=self.heading_text, style=_style(t, "heading")).pack(
+        ttk.Label(outer, text=self.heading_text, style=ui_widgets.style_name(t, "heading")).pack(
             anchor="w"
         )
         self.body_text = maintenance.result_body(result)
         self.label_body = ttk.Label(
-            outer, text=self.body_text, style=_style(t, "label"),
+            outer, text=self.body_text, style=ui_widgets.style_name(t, "label"),
             wraplength=self.WRAP, justify="left",
         )
         self.label_body.pack(anchor="w", pady=(gap_sm, gap_md))
         ttk.Label(
             outer, text=maintenance.RESULT_LOG_LINE,
-            style=_style(t, "secondary_label"), wraplength=self.WRAP, justify="left",
+            style=ui_widgets.style_name(t, "secondary_label"), wraplength=self.WRAP, justify="left",
         ).pack(anchor="w", pady=(0, gap_md))
 
         self.button_close = ttk.Button(outer, text="Continue",
-                                       style=_action_style(t, "continue"),
+                                       style=ui_widgets.action_style(t, "continue"),
                                        command=self.destroy)
         self.button_close.pack(anchor="e")
         self.button_close.focus_set()

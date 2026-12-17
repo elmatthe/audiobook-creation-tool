@@ -767,7 +767,7 @@ def detail_lines(source: "Iterable[JobEvent]") -> tuple[str, ...]:
 class ProgressMode(Enum):
     """How a run's progress may honestly be shown.
 
-    These are the three states :class:`~act.ui.theme.ProgressIndicator` already
+    These are the three states :class:`~act.ui.widgets.ProgressIndicator` already
     has — an empty bar, a counted bar and an animated one. Phase 7 decides *which*;
     Phase 8 calls the widget. No second progress implementation exists.
     """

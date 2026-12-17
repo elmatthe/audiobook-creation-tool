@@ -23,9 +23,10 @@ from tkinter import ttk  # noqa: E402
 import tk_gate  # noqa: E402
 
 from act.media import image_capabilities
-from act.ui import theme as ui_theme  # noqa: E402
+from act.ui import appearance  # noqa: E402
 from act.core.jobs import ControlKind  # noqa: E402
-from act.ui.job_ui import LockGroup, MainThreadError  # noqa: E402
+from act.ui.job_ui import LockGroup  # noqa: E402
+from act.ui.main_thread import MainThreadError  # noqa: E402
 
 from act.media.artwork import m4b as m4b_artwork  # noqa: E402
 from act.ui import artwork_picker as art_ui  # noqa: E402
@@ -53,12 +54,8 @@ def parent(tk_root):
 
 @pytest.fixture
 def windows_theme(tk_root):
-    style = ttk.Style(tk_root)
-    theme = ui_theme.apply_theme(tk_root, style, platform="win32")
-    yield theme
-    restore = ttk.Style(tk_root)
-    if "vista" in restore.theme_names():
-        restore.theme_use("vista")
+    """The bundle every tool panel hands the shared controls, for Windows, in Dark."""
+    return appearance.build_bundle(ttk.Style(tk_root), appearance.DARK, platform="win32", root=tk_root)
 
 
 def png(path: Path, size=(120, 90)) -> Path:
@@ -236,10 +233,10 @@ def test_validation_accepts_a_decodable_file_and_reports_a_refusal(tmp_path):
 # --------------------------------------------------------------------------- #
 
 
-def test_windows_asks_for_act_styles_and_native_asks_for_none(parent, windows_theme):
+def test_windows_asks_for_the_bundles_styles_and_native_asks_for_none(parent, windows_theme):
     themed = make(parent, Calls(), theme=windows_theme, shared=True)
-    assert str(themed.frame.cget("style")).startswith("ACT.")
-    assert str(themed.btn_choose.cget("style")).startswith("ACT.")
+    assert str(themed.frame.cget("style")).startswith("Compact.")
+    assert str(themed.btn_choose.cget("style")).startswith("Compact.")
     themed.close()
     native = make(parent, Calls(), theme={"mode": "aqua", "metrics": {}}, natural_buttons=True)
     assert str(native.frame.cget("style")) == ""

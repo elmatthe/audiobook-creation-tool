@@ -441,7 +441,9 @@ def _leave_collected_tk_objects() -> None:
         real = cls.__del__
 
         def finalise(self):
-            if _collected_on_a_worker() and armed(self):
+            # None: the interpreter is exiting and has already emptied this module. No collection runs on a worker then, so
+            # what something still holds is left to its own finaliser, which answers for it.
+            if _collected_on_a_worker is not None and _collected_on_a_worker() and armed(self):
                 _DEFERRED.append((interpreter(self), kind, str(vars(self).get("_name") or vars(self).get("name")), commands(self)))
                 disarm(self)
                 return

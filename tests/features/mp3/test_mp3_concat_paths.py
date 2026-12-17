@@ -309,7 +309,7 @@ def test_the_combine_output_still_goes_through_the_shared_run_directory():
     assert "reserve_run_directory" in source
     assert "next_available_folder" not in source
     assert "BASE_OUTPUT_DIRNAME" not in source
-    assert "destination_hint(TOOL_KEY)" in source
+    assert "destination_hints.display(self, TOOL_KEY)" in source
 
 
 def test_the_listfile_lives_inside_the_operation_directory(tmp_path):

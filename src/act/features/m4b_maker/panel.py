@@ -64,7 +64,7 @@ Maker-specific visual system:
   Activity                       -- the one Summary | Detailed log with Clear
                                     Log, below
 
-Every widget asks ``job_ui.style_name`` of the ``appearance_bundle`` for its
+Every widget asks ``ui_widgets.style_name`` of the ``appearance_bundle`` for its
 compact style (native control inheritance on Aqua), and a live Light/Dark
 toggle recolors the few classic Tk widgets in place. No colour, font or metric
 is declared here. Nothing scrolls the whole tool: the track list, the Chapter
@@ -119,15 +119,22 @@ from tkinter import ttk, filedialog, messagebox
 
 # Make the scripts/ root importable so `shared.*` resolves whether this tool is
 # run standalone (python m4b/maker/m4b_maker.py) or imported by the launcher.
-from act.ui import appearance
+from act.ui import (
+    appearance,
+    artwork_picker as m4b_artwork_ui,
+    destination_hints,
+    import_ui,
+    job_ui,
+    main_thread,
+    theme as ui_theme,
+    widgets as ui_widgets,
+)
 from act.core import config as shared_config
 from act.core import job_reporting
-from act.ui import job_ui
 from act.core import logging_setup
 from act.core import output_paths
 from act.core import paths
 from act.core import settings
-from act.ui import theme as ui_theme
 from act.core.book_workspace import (
     BookDisposition,
     SharedMetadata,
@@ -162,8 +169,8 @@ from act.core.importing.importing import (
 )
 from act.core.job_reporting import JobEventKind, ProgressMode, ProgressView
 from act.core.jobs import JobAction, JobState, TERMINAL_STATES
-from act.ui.job_ui import MainThreadGuard, MainThreadPump, action_style, style_name
-from act.ui import artwork_picker as m4b_artwork_ui
+from act.ui.main_thread import MainThreadGuard, MainThreadPump
+from act.ui.widgets import action_style, style_name
 from act.core import preparation as prep
 from act.features.m4b_maker import batch
 from act.features.m4b_maker import plan as mp
@@ -622,8 +629,7 @@ class M4BMakerUI(ttk.Frame):
         self._replacing: tuple | None = None
 
         # Where the next standard run will go, shown read-only.
-        self.var_outdir = tk.StringVar(value=output_paths.destination_hint(TOOL_KEY))
-        output_paths.register_destination_hint(TOOL_KEY, self.var_outdir)
+        self.var_outdir = destination_hints.display(self, TOOL_KEY)
 
         self._build(theme)
         # Registered only once every widget it recolors exists; ``close``
@@ -716,7 +722,7 @@ class M4BMakerUI(ttk.Frame):
             top, text=CLEAR_IMPORTS_LABEL, style=self._action_style("clear_imports"),
             command=self.clear_all_imports)
         self.btn_clear_imports.grid(row=0, column=1, sticky="w", padx=(4, 0))
-        self.import_status = job_ui.ImportStatusBar(
+        self.import_status = import_ui.ImportStatusBar(
             top, theme=bundle, on_cancel=self.cancel_import)
         self._outdir_trace = None
         if hints["import_band_layout"] == "compact":
@@ -870,18 +876,18 @@ class M4BMakerUI(ttk.Frame):
         self.track_list.configure(yscrollcommand=track_scroll.set)
         self.track_list.grid(row=0, column=0, sticky="nsew")
         track_scroll.grid(row=0, column=1, sticky="ns")
-        job_ui.style_tk_widget(self.track_list, bundle, "list")
+        appearance.style_tk_widget(self.track_list, bundle, "list")
         # The frozen ordered-list keyboard contract (§4) -- the same primitive
         # the shared ImportedFileList binds on its own listbox. Bound on this
         # listbox only, so a focused Entry or the Chapter Titles box keeps its
         # own text-editing keys; and each key goes through the same run lock
         # the buttons do, so a shortcut cannot edit what a run has locked.
-        job_ui.bind_list_shortcuts(
+        ui_widgets.bind_list_shortcuts(
             self.track_list,
             on_move_up=lambda: self._track_key(self.move_up),
             on_move_down=lambda: self._track_key(self.move_down),
             on_remove=lambda: self._track_key(self.remove_selected_tracks))
-        ui_theme.enable_mousewheel(self.track_list)
+        ui_widgets.enable_mousewheel(self.track_list)
 
         track_buttons = ttk.Frame(middle, style=st("surface"))
         track_buttons.grid(row=2, column=0, sticky="ew", pady=(4, 0))
@@ -915,8 +921,8 @@ class M4BMakerUI(ttk.Frame):
         self.chapter_text.configure(yscrollcommand=chapter_scroll.set)
         self.chapter_text.grid(row=0, column=0, sticky="nsew")
         chapter_scroll.grid(row=0, column=1, sticky="ns")
-        job_ui.style_tk_widget(self.chapter_text, bundle, "text")
-        ui_theme.enable_mousewheel(self.chapter_text)
+        appearance.style_tk_widget(self.chapter_text, bundle, "text")
+        ui_widgets.enable_mousewheel(self.chapter_text)
         self.chapter_text.bind("<KeyRelease>", self.on_chapter_edit)
         # v0.8.2 Checkpoint 2 (the MP3 Tool's R1-1): a paste, a drop or an input method changes the box without a key
         # release. Tk's modified flag reports every change, so the model hears of it on the next event-loop turn;
@@ -1057,7 +1063,7 @@ class M4BMakerUI(ttk.Frame):
                 # The shared compact bundle, exactly as Cover's, TTS's, the
                 # Converter's and the MP3 Tool's job areas use it.
                 theme=bundle,
-                pull=job_ui.queue_pull(event_q),
+                pull=main_thread.queue_pull(event_q),
                 estimator=estimator,
                 bridge=self._bridge,
                 item_ids=item_ids,
@@ -1156,7 +1162,7 @@ class M4BMakerUI(ttk.Frame):
                 str(label.cget("style")) or "TLabel", "font")
             font = tkfont.Font(font=described or "TkDefaultFont")
             # The label's own padding is not room for text (the last glyph was cut).
-            width = ui_theme.text_room(label, font.measure)
+            width = ui_widgets.text_room(label, font.measure)
         except tk.TclError:
             return
         text = full
@@ -1193,8 +1199,8 @@ class M4BMakerUI(ttk.Frame):
         self.appearance_bundle = bundle
         if self._closed:
             return
-        job_ui.style_tk_widget(self.track_list, bundle, "list")
-        job_ui.style_tk_widget(self.chapter_text, bundle, "text")
+        appearance.style_tk_widget(self.track_list, bundle, "list")
+        appearance.style_tk_widget(self.chapter_text, bundle, "text")
         self.log.apply_appearance(bundle)
         appearance.style_combobox_popdown(self.navigator.selector, bundle)
 
@@ -1445,7 +1451,7 @@ class M4BMakerUI(ttk.Frame):
 
     def _settle_import_dir(self, outcome: ImportOutcome) -> None:
         """Remember the import dialog's folder once its selection committed; forget it otherwise."""
-        accepted = job_ui.import_choice_accepted(outcome)
+        accepted = import_ui.import_choice_accepted(outcome)
         if accepted is None:
             return
         folder, self._pending_input_dir = self._pending_input_dir, None
@@ -1469,7 +1475,7 @@ class M4BMakerUI(ttk.Frame):
         return str(chosen or "")
 
     def _ask_confirm(self, title: str, message: str) -> bool:
-        return job_ui.ask_confirm(self, title, message)
+        return ui_widgets.ask_confirm(self, title, message)
 
     def _confirm_broad_root(self, roots) -> bool:
         listed = "\n".join(str(entry) for entry in roots)

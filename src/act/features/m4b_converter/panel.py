@@ -64,16 +64,14 @@ from tkinter import ttk, filedialog, messagebox
 
 # Make the scripts/ root importable so `shared.*` resolves whether this tool is
 # run standalone (python m4b/converter/m4b_converter.py) or imported by the launcher.
-from act.ui import appearance
+from act.ui import appearance, destination_hints, import_ui, job_ui, main_thread, widgets as ui_widgets
 from act.core import config as shared_config
 from act.media.ffmpeg import utils as ffmpeg_utils
 from act.core import job_reporting, jobs as job_control
-from act.ui import job_ui
 from act.core import output_paths
 from act.core import paths
 from act.core import settings
 from act.runtime.process import subprocess_utils as sp
-from act.ui import theme as ui_theme
 from act.core.cancellation import ConversionCancelled
 from act.core.importing.import_coordination import ImportCoordinator
 from act.core.importing.importing import (
@@ -428,7 +426,7 @@ class M4BConverterUI(ttk.Frame):
                 ttk.Style(parent), appearance.get_appearance(),
                 root=parent.winfo_toplevel())
         self.appearance_bundle = appearance_bundle
-        super().__init__(parent, style=job_ui.style_name(appearance_bundle, "window"))
+        super().__init__(parent, style=ui_widgets.style_name(appearance_bundle, "window"))
         appearance.register_listener(self._on_appearance_changed)
 
         # Cancellation / worker plumbing (mirrors the TTS tool's pattern).
@@ -475,10 +473,8 @@ class M4BConverterUI(ttk.Frame):
         # itself is reserved atomically when a validated conversion starts
         # (v0.6.0 Drop 2 Phase 4), so building this panel creates nothing and
         # promises no run number. The base is changed in Preferences & Data.
-        self.var_outdir = tk.StringVar(value=output_paths.destination_hint(TOOL_KEY))
-        # Preferences & Data can change the base while this panel is alive; the
-        # shared registry re-points this display the moment that happens.
-        output_paths.register_destination_hint(TOOL_KEY, self.var_outdir)
+        # It follows Preferences & Data for as long as this panel lives.
+        self.var_outdir = destination_hints.display(self, TOOL_KEY)
         self._last_run_dir: Path | None = None
         # v0.8.2 application closeout (C): a failed or cancelled run's empty run folder is given back (kept while Retry Failed can use it).
         self._run_folders = output_paths.SettledRunFolder(TOOL_KEY)
@@ -494,7 +490,7 @@ class M4BConverterUI(ttk.Frame):
         # One pump owns every scheduled callback here: the import poller
         # rides its `schedule` seam and the conversion worker's queue is
         # registered as a drain, so there is no second `after` loop.
-        self._pump = job_ui.MainThreadPump(self)
+        self._pump = main_thread.MainThreadPump(self)
         self.import_catalog = build_catalog()
         self._manager = ImportedFileManager(id_factory=id_factory)
         self._coordinator = ImportCoordinator(
@@ -541,7 +537,7 @@ class M4BConverterUI(ttk.Frame):
         st = self._style
         self._needs: dict | None = None
         self._layout_mode: str | None = None
-        self._is_aqua = ui_theme.is_aqua(self)  # v0.8.2 Revision 51: _wide_keeps_the_list
+        self._is_aqua = ui_widgets.is_aqua(self)  # v0.8.2 Revision 51: _wide_keeps_the_list
         self._inputs_locked = False
         self.workflow = ttk.Frame(self, style=st("window"))
         self.sources_section = ttk.LabelFrame(
@@ -568,7 +564,7 @@ class M4BConverterUI(ttk.Frame):
         sources.rowconfigure(0, weight=1)
         # The folder an import dialog chose, held until its import settles (v0.8.1).
         self._pending_input_dir: str | None = None
-        self.importer = job_ui.ImportAdapter(
+        self.importer = import_ui.ImportAdapter(
             sources,
             catalog=self.import_catalog,
             effective_config=self._effective_config,
@@ -852,7 +848,7 @@ class M4BConverterUI(ttk.Frame):
     def _settle_import_dir(self, outcome) -> None:
         """The importer's outcome hook: remember the import dialog's folder once its selection
         committed, forget it otherwise (v0.8.1: a declined or rejected selection is never remembered)."""
-        accepted = job_ui.import_choice_accepted(outcome)
+        accepted = import_ui.import_choice_accepted(outcome)
         if accepted is None:
             return
         folder, self._pending_input_dir = self._pending_input_dir, None
@@ -862,7 +858,7 @@ class M4BConverterUI(ttk.Frame):
     def _confirm_broad_root(self, roots) -> bool:
         """Asked before a scan thread exists, so declining starts no worker."""
         listed = "\n".join(str(entry) for entry in roots)
-        return job_ui.ask_confirm(
+        return ui_widgets.ask_confirm(
             self,
             "Scan a very broad folder?",
             "This covers a whole drive or your home folder:\n\n"
@@ -871,7 +867,7 @@ class M4BConverterUI(ttk.Frame):
 
     def _confirm_large_result(self, outcome) -> bool:
         """Answered after the scan and before anything is committed."""
-        return job_ui.ask_confirm(
+        return ui_widgets.ask_confirm(
             self,
             "Add a large number of audiobooks?",
             f"{outcome.proposed_count:,} audiobooks are ready to be added.\n\n"
@@ -970,7 +966,7 @@ class M4BConverterUI(ttk.Frame):
             pump=self._pump,
             # The shared compact bundle, exactly as Cover's and TTS's controls use it.
             theme=bundle,
-            pull=job_ui.queue_pull(self._event_q),
+            pull=main_thread.queue_pull(self._event_q),
             estimator=self._estimator,
             bridge=self._bridge,
             item_ids=item_ids,
@@ -991,15 +987,15 @@ class M4BConverterUI(ttk.Frame):
         # indicator stays generic for every panel that has not adopted the
         # compact system, but here an unstyled native frame would be a light
         # island in Dark. Aqua names inherit native controls.
-        self.progress.frame.configure(style=job_ui.style_name(bundle, "card"))
-        self.progress.bar.configure(style=job_ui.style_name(bundle, "progressbar"),
+        self.progress.frame.configure(style=ui_widgets.style_name(bundle, "card"))
+        self.progress.bar.configure(style=ui_widgets.style_name(bundle, "progressbar"),
                                     length=PROGRESS_BAR_LENGTH)
-        self.progress.label.configure(style=job_ui.style_name(bundle, "secondary_label"))
+        self.progress.label.configure(style=ui_widgets.style_name(bundle, "secondary_label"))
         # Long run text wraps, never widens Output & Run.
         for label in (self.jobs.status.label_stage, self.jobs.status.label_status):
             label.configure(wraplength=STATUS_WRAP)
         self.jobs.status.label_status.configure(
-            style=job_ui.style_name(bundle, "secondary_label"))
+            style=ui_widgets.style_name(bundle, "secondary_label"))
         self._arrange_job_controls()
         self.jobs.register_inputs(self.importer)
         self.jobs.register_options(self)
@@ -2246,11 +2242,11 @@ class M4BConverterUI(ttk.Frame):
 
     def _style(self, key: str) -> str:
         """The shared compact style for *key* (native control inheritance on Aqua)."""
-        return job_ui.style_name(self.appearance_bundle, key)
+        return ui_widgets.style_name(self.appearance_bundle, key)
 
     def _action_style(self, action: str) -> str:
         """The outlined role style for a stable button action (v0.8.1)."""
-        return job_ui.action_style(self.appearance_bundle, action)
+        return ui_widgets.action_style(self.appearance_bundle, action)
 
     def _on_appearance_changed(self, bundle: dict) -> None:
         """Re-color the few classic Tk widgets a ttk style mutation cannot reach.
@@ -2290,7 +2286,7 @@ class M4BConverterUI(ttk.Frame):
                         self.activity):
             section.configure(padding=padding)
         gap = 3 if narrow else 4
-        for index, (key, _label) in enumerate(job_ui.ImportedFileList.ACTIONS):
+        for index, (key, _label) in enumerate(import_ui.ImportedFileList.ACTIONS):
             row, column = divmod(index, 3)
             self.importer.list.buttons[key].grid_configure(
                 row=row, column=column, padx=(0 if column == 0 else 4, 0),
@@ -2418,7 +2414,7 @@ class M4BConverterUI(ttk.Frame):
         panel too small even for that drops Activity beneath the workflow.
         On macOS (v0.8.2 Revision 51) the vertical workflow also needs
         ``_wide_keeps_the_list``, which reads the live window's minimum
-        (``ui_theme.height_in_minimum_window``); elsewhere it is a pure function
+        (``ui_widgets.height_in_minimum_window``); elsewhere it is a pure function
         of the size.
         """
         room_w = width - 2 * OUTER_PAD
@@ -2442,7 +2438,7 @@ class M4BConverterUI(ttk.Frame):
         list). The list is the workflow's elastic row in both: it keeps its floor and takes the column's spare height."""
         _, wide_floor = self._workflow_needs("wide")
         _, split_floor = self._workflow_needs("split")
-        minimum = ui_theme.height_in_minimum_window(self, height)
+        minimum = ui_widgets.height_in_minimum_window(self, height)
         wide = (height - 2 * OUTER_PAD) - wide_floor - self._needs["list_give"]
         split = (minimum - 2 * OUTER_PAD) - split_floor - self._needs["list_give_split"]
         return wide >= split

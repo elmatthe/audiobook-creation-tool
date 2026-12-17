@@ -65,7 +65,7 @@ no Metadata-specific visual system:
                          job area
   Activity            -- the one Summary | Detailed log with Clear Log, below
 
-Every widget asks ``job_ui.style_name`` of the ``appearance_bundle`` for its
+Every widget asks ``ui_widgets.style_name`` of the ``appearance_bundle`` for its
 compact style (native control inheritance on Aqua), and a live Light/Dark
 toggle recolors the few classic Tk widgets in place. No colour, font or metric
 is declared here. Nothing scrolls the whole tool: the Chapter Titles box and
@@ -120,17 +120,24 @@ from tkinter import ttk, filedialog, messagebox
 
 # Make the scripts/ root importable so `shared.*` resolves whether this tool is
 # run standalone (python m4b/metadata/m4b_metadata_editor.py) or imported by the launcher.
-from act.ui import appearance
+from act.ui import (
+    appearance,
+    artwork_picker as m4b_artwork_ui,
+    destination_hints,
+    import_ui,
+    job_ui,
+    main_thread,
+    theme as ui_theme,
+    widgets as ui_widgets,
+)
 from act.core import config as shared_config
 from act.core import job_reporting
-from act.ui import job_ui
 from act.core import logging_setup
 from act.core import output_paths
 from act.core import paths
 from act.core import settings
 from act.core.importing import source_readback
 from act.runtime.process import subprocess_utils as sp
-from act.ui import theme as ui_theme
 from act.core.book_workspace import (
     BookDisposition,
     SharedMetadata,
@@ -163,8 +170,8 @@ from act.core.importing.importing import (
 )
 from act.core.job_reporting import JobEventKind, ProgressMode, ProgressView
 from act.core.jobs import JobAction, JobState, TERMINAL_STATES
-from act.ui.job_ui import MainThreadGuard, MainThreadPump, action_style, style_name
-from act.ui import artwork_picker as m4b_artwork_ui
+from act.ui.main_thread import MainThreadGuard, MainThreadPump
+from act.ui.widgets import action_style, style_name
 from act.core import preparation as prep
 from act.features.m4b_metadata import batch
 from act.features.m4b_metadata import plan as mp
@@ -595,8 +602,7 @@ class M4BMetadataEditorUI(ttk.Frame):
         self._replacing: tuple | None = None
 
         # Where the next run will go, shown read-only.
-        self.var_outdir = tk.StringVar(value=output_paths.destination_hint(TOOL_KEY))
-        output_paths.register_destination_hint(TOOL_KEY, self.var_outdir)
+        self.var_outdir = destination_hints.display(self, TOOL_KEY)
 
         self._build(theme)
         # Registered only once every widget it recolors exists; ``close``
@@ -688,7 +694,7 @@ class M4BMetadataEditorUI(ttk.Frame):
             top, text=CLEAR_IMPORTS_LABEL, style=self._action_style("clear_imports"),
             command=self.clear_all_imports)
         self.btn_clear_imports.grid(row=0, column=2, sticky="w", padx=(4, 0))
-        self.import_status = job_ui.ImportStatusBar(
+        self.import_status = import_ui.ImportStatusBar(
             top, theme=bundle, on_cancel=self.cancel_import)
         self._outdir_trace = None
         if hints["import_band_layout"] == "compact":
@@ -806,7 +812,7 @@ class M4BMetadataEditorUI(ttk.Frame):
             self.source_label.bind("<Configure>", self._fit_source, add="+")
             self._source_trace = self.var_source.trace_add(
                 "write", lambda *_a: self._fit_source())
-            self._source_hover = ui_theme.HoverText(self.source_label, self.var_source.get)
+            self._source_hover = ui_widgets.HoverText(self.source_label, self.var_source.get)
         else:
             self.source_label = ttk.Label(readback, textvariable=self.var_source, anchor="w",
                                           style=st("secondary_label"))
@@ -849,8 +855,8 @@ class M4BMetadataEditorUI(ttk.Frame):
         self.chapter_text.configure(yscrollcommand=chapter_scroll.set)
         self.chapter_text.grid(row=0, column=0, sticky="nsew")
         chapter_scroll.grid(row=0, column=1, sticky="ns")
-        job_ui.style_tk_widget(self.chapter_text, bundle, "text")
-        ui_theme.enable_mousewheel(self.chapter_text)
+        appearance.style_tk_widget(self.chapter_text, bundle, "text")
+        ui_widgets.enable_mousewheel(self.chapter_text)
         self.chapter_text.bind("<KeyRelease>", self.on_chapter_edit)
         # v0.8.2 Checkpoint 2 (the MP3 Tool's R1-1): a paste, a drop or an input method changes the box without a key
         # release. Tk's modified flag reports every change, so the model hears of it on the next event-loop turn;
@@ -994,7 +1000,7 @@ class M4BMetadataEditorUI(ttk.Frame):
                 # The shared compact bundle, exactly as Cover's, TTS's, the
                 # Converter's, the MP3 Tool's and the Maker's job areas use it.
                 theme=bundle,
-                pull=job_ui.queue_pull(event_q),
+                pull=main_thread.queue_pull(event_q),
                 estimator=estimator,
                 bridge=self._bridge,
                 item_ids=item_ids,
@@ -1093,7 +1099,7 @@ class M4BMetadataEditorUI(ttk.Frame):
                 str(label.cget("style")) or "TLabel", "font")
             font = tkfont.Font(font=described or "TkDefaultFont")
             # The label's own padding is not room for text (the last glyph was cut).
-            width = ui_theme.text_room(label, font.measure)
+            width = ui_widgets.text_room(label, font.measure)
         except tk.TclError:
             return
         text = full
@@ -1129,7 +1135,7 @@ class M4BMetadataEditorUI(ttk.Frame):
         self.appearance_bundle = bundle
         if self._closed:
             return
-        job_ui.style_tk_widget(self.chapter_text, bundle, "text")
+        appearance.style_tk_widget(self.chapter_text, bundle, "text")
         self.log.apply_appearance(bundle)
         appearance.style_combobox_popdown(self.navigator.selector, bundle)
 
@@ -1376,7 +1382,7 @@ class M4BMetadataEditorUI(ttk.Frame):
 
     def _settle_import_dir(self, outcome: ImportOutcome) -> None:
         """Remember the import dialog's folder once its selection committed; forget it otherwise."""
-        accepted = job_ui.import_choice_accepted(outcome)
+        accepted = import_ui.import_choice_accepted(outcome)
         if accepted is None:
             return
         folder, self._pending_input_dir = self._pending_input_dir, None
@@ -1394,7 +1400,7 @@ class M4BMetadataEditorUI(ttk.Frame):
             settings.set(KEY_COVER_DIR, folder)
 
     def _ask_confirm(self, title: str, message: str) -> bool:
-        return job_ui.ask_confirm(self, title, message)
+        return ui_widgets.ask_confirm(self, title, message)
 
     def _confirm_broad_root(self, roots) -> bool:
         listed = "\n".join(str(entry) for entry in roots)
@@ -1520,22 +1526,22 @@ class M4BMetadataEditorUI(ttk.Frame):
         label = self.source_label
         full = str(self.var_source.get())
         try:
-            measure = ui_theme.label_font(label).measure
-            width = ui_theme.text_room(label, measure)
+            measure = ui_widgets.label_font(label).measure
+            width = ui_widgets.text_room(label, measure)
         except tk.TclError:
             return
         text = full
         parts = self._source_parts
         if width > 1 and measure(full) > width:
-            text = ui_theme.fit_end(full, width, measure)
+            text = ui_widgets.fit_end(full, width, measure)
             if parts is not None:
                 name, folder, status = parts
                 tail = f")  — {status}"
-                shorter = ui_theme.fit_middle(folder, width, measure,
+                shorter = ui_widgets.fit_middle(folder, width, measure,
                                               prefix=f"Source: {name}  (", suffix=tail)
                 if measure(shorter) > width:
-                    shorter = ui_theme.fit_middle(name, width, measure, prefix="Source: ",
-                                                  suffix=f"  ({ui_theme.ELLIPSIS}{tail}")
+                    shorter = ui_widgets.fit_middle(name, width, measure, prefix="Source: ",
+                                                  suffix=f"  ({ui_widgets.ELLIPSIS}{tail}")
                 if measure(shorter) <= width:
                     text = shorter
         try:

@@ -622,3 +622,37 @@ def test_a_real_ui_module_leaves_nothing_armed(tmp_path):
     assert armed == 0, (
         f"{armed} Tk objects survived the run still able to call into Tcl "
         "from a finaliser on an arbitrary thread")
+
+
+_HELD_AT_EXIT = textwrap.dedent(
+    """
+    import sys, types
+    sys.path.insert(0, {support!r})
+    keeper = types.ModuleType("keeper")  # emptied after tk_gate, as an application module the suite loads first is
+    sys.modules["keeper"] = keeper
+    import tkinter as tk
+    import tk_gate
+    sys.held_to_the_end = (keeper, tk_gate)  # as pytest holds a suite's modules: only such a module is emptied at exit
+    tk_gate.install_thread_start_boundary()
+    root = tk_gate.shared_root(tk)
+    keeper.held = [("tts", tk.StringVar(root, value="shown"))]
+    tk_gate.finalise_tk_objects(tk)  # the module boundary: it is disarmed, and still held
+    assert tk_gate.armed_tk_objects(tk) == [], "nothing here may call into Tcl any more"
+    print("HELD", len(keeper.held))
+    """
+)
+
+
+def test_a_variable_still_held_at_exit_says_nothing_about_the_harness(tmp_path):
+    """v0.9.0 P05-F: about a thousand ``TypeError: 'NoneType' object is not callable`` ended each wide run.
+
+    The output displays' registry held one variable for every panel a test had built. The boundary had disarmed each, so
+    nothing was left to finish, but the interpreter empties this suite's modules in turn at exit, and the harness's own
+    finaliser then asked a name that was already ``None``. The registry lets go now; whatever else is ever held to the end is
+    left to Tkinter's finaliser, which does nothing for a disarmed variable and speaks for itself about an armed one.
+    """
+    child = tmp_path / "held_at_exit.py"
+    child.write_text(_HELD_AT_EXIT.format(support=str(Path(tk_gate.__file__).parent)), encoding="utf-8")
+    result = subprocess.run([sys.executable, str(child)], capture_output=True, text=True, timeout=BOUND * 4, cwd=tmp_path)
+    assert (result.returncode, result.stdout.strip()) == (0, "HELD 1"), result.stderr[-2000:]
+    assert result.stderr == ""

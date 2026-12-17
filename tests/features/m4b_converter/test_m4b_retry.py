@@ -1598,7 +1598,8 @@ def test_no_shared_production_module_knows_about_this_phase():
     """
     # The pre-move ``scripts/shared`` job_control, job_ui, output_paths, importing, subprocess_utils and metadata.
     src = REPO_ROOT / "src"
-    for name in ("act/core/jobs.py", "act/ui/job_ui.py", "act/core/output_paths.py",
+    for name in ("act/core/jobs.py", "act/ui/job_ui.py", "act/ui/import_ui.py", "act/ui/main_thread.py", "act/ui/widgets.py",
+                 "act/core/output_paths.py",
                  "act/core/importing/importing.py", "act/runtime/process/subprocess_utils.py",
                  "act/media/metadata.py", "act/media/m4b/tags.py", "act/media/m4b/chapter_titles.py"):
         tree = ast.parse((src / name).read_text(encoding="utf-8"))

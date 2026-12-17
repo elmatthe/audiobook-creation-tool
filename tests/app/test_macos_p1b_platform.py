@@ -33,7 +33,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOT = REPO_ROOT / "src"
 PACKAGE = SOURCE_ROOT / "act"
 
-from act.ui import appearance, job_ui, setup_panel as optional_setup_panel, theme as ui_theme
+from act.ui import appearance, setup_panel as optional_setup_panel, widgets as ui_widgets
 from act.core import output_paths  # noqa: E402
 from tk_gate import open_tk_root, tk_root_session  # noqa: E402
 from act.features.tts import publication, worker_limits  # noqa: E402
@@ -67,7 +67,7 @@ def cross_platform_root(request):
 
 def _touchpad(widget, dx: int, dy: int) -> None:
     """One ``<TouchpadScroll>`` as Tk 9 packs it: x in the high 16 bits, y in the low 16."""
-    widget.event_generate(ui_theme.TOUCHPAD_SCROLL, delta=((dx & 0xFFFF) << 16) | (dy & 0xFFFF), x=5, y=5)
+    widget.event_generate(ui_widgets.TOUCHPAD_SCROLL, delta=((dx & 0xFFFF) << 16) | (dy & 0xFFFF), x=5, y=5)
     widget.update()
 
 
@@ -75,20 +75,12 @@ def _touchpad(widget, dx: int, dy: int) -> None:
 #  Tk 9 scrolling
 # --------------------------------------------------------------------------- #
 def test_touchpad_support_follows_the_running_tk():
-    assert ui_theme.touchpad_scroll_supported() is (tk.TkVersion >= 9.0)
-
-
-@pytest.mark.parametrize("delta, units", [(120, -1), (-120, 1), (240, -2), (-360, 3), (130, -1), (-130, 1), (119, -1),
-                                          (-1, 1), (3, -1), (0, 0)])
-def test_wheel_units_equals_the_windows_formula_from_120_and_keeps_small_deltas_moving(delta, units):
-    assert ui_theme.wheel_units(delta) == units
-    if abs(delta) >= 120:
-        assert ui_theme.wheel_units(delta) == int(-delta / 120), "the Windows formula, exactly"
+    assert ui_widgets.touchpad_scroll_supported() is (tk.TkVersion >= 9.0)
 
 
 @native
 def test_a_touchpad_scroll_moves_a_text_a_canvas_and_a_listbox(root):
-    assert ui_theme.touchpad_scroll_supported(), "the app's own Python on a Mac has Aqua Tk 9"
+    assert ui_widgets.touchpad_scroll_supported(), "the app's own Python on a Mac has Aqua Tk 9"
     text = tk.Text(root, height=5)
     text.insert("1.0", "\n".join(f"line {n}" for n in range(300)))
     canvas = tk.Canvas(root, height=120, scrollregion=(0, 0, 300, 6000))
@@ -105,10 +97,10 @@ def test_a_touchpad_scroll_moves_a_text_a_canvas_and_a_listbox(root):
 
     for widget in (text, canvas, listbox):
         before = widget.yview()[0]
-        assert ui_theme.scroll_by_touchpad(widget, Event(-240)) is True  # fingers up: content moves on
+        assert ui_widgets.scroll_by_touchpad(widget, Event(-240)) is True  # fingers up: content moves on
         root.update()
         assert widget.yview()[0] > before, type(widget).__name__
-        assert ui_theme.scroll_by_touchpad(widget, Event(0)) is False
+        assert ui_widgets.scroll_by_touchpad(widget, Event(0)) is False
 
 
 @native
@@ -120,11 +112,11 @@ def test_the_hover_owner_claims_both_slots_on_tk9_and_gives_back_only_its_own(ro
     label.pack()
     frame.pack()
     root.update()
-    ui_theme.enable_mousewheel(canvas, hover_region=frame)
+    ui_widgets.enable_mousewheel(canvas, hover_region=frame)
     frame.event_generate("<Enter>")
     root.update()
     assert root.tk.call("bind", "all", "<MouseWheel>")
-    assert root.tk.call("bind", "all", ui_theme.TOUCHPAD_SCROLL)
+    assert root.tk.call("bind", "all", ui_widgets.TOUCHPAD_SCROLL)
     # Over a plain label inside the region, the trackpad scrolls the region's target.
     before = canvas.yview()[0]
     _touchpad(label, 0, -300)
@@ -132,7 +124,7 @@ def test_the_hover_owner_claims_both_slots_on_tk9_and_gives_back_only_its_own(ro
     frame.event_generate("<Unmap>")
     root.update()
     assert root.tk.call("bind", "all", "<MouseWheel>") == ""
-    assert root.tk.call("bind", "all", ui_theme.TOUCHPAD_SCROLL) == ""
+    assert root.tk.call("bind", "all", ui_widgets.TOUCHPAD_SCROLL) == ""
 
 
 @native
@@ -141,7 +133,7 @@ def test_a_text_inside_the_region_is_scrolled_once_by_its_own_class_binding(root
     text.insert("1.0", "\n".join(f"line {n}" for n in range(400)))
     text.pack()
     root.update()
-    ui_theme.enable_mousewheel(text)
+    ui_widgets.enable_mousewheel(text)
     text.event_generate("<Enter>")
     root.update()
     once = tk.Text(root, height=5)  # the same scroll on a Text with no owner: Tk's class binding alone
@@ -159,11 +151,11 @@ def test_the_cover_browser_canvas_answers_the_trackpad(root):
     from act.features.cover_image import panel as cover_resizer
 
     source = (PACKAGE / "features" / "cover_image" / "panel.py").read_text(encoding="utf-8")
-    assert "canvas.bind(ui_theme.TOUCHPAD_SCROLL, self._touchpad_handler(canvas), add=\"+\")" in source
+    assert "canvas.bind(ui_widgets.TOUCHPAD_SCROLL, self._touchpad_handler(canvas), add=\"+\")" in source
     canvas = tk.Canvas(root, height=100, scrollregion=(0, 0, 100, 5000))
     canvas.pack()
     root.update()
-    canvas.bind(ui_theme.TOUCHPAD_SCROLL, cover_resizer.CoverBrowser._touchpad_handler(canvas))
+    canvas.bind(ui_widgets.TOUCHPAD_SCROLL, cover_resizer.CoverBrowser._touchpad_handler(canvas))
     _touchpad(canvas, 0, -200)
     assert canvas.yview()[0] > 0
 
@@ -173,10 +165,10 @@ def test_the_cover_browser_canvas_answers_the_trackpad(root):
 # --------------------------------------------------------------------------- #
 def test_select_all_adds_command_only_where_tk_is_aqua(cross_platform_root, monkeypatch):
     root = cross_platform_root
-    monkeypatch.setattr(ui_theme, "is_aqua", lambda _w: False)
-    assert job_ui.select_all_sequences(root) == ("<Control-a>", "<Control-A>"), "Windows and Linux: unchanged"
-    monkeypatch.setattr(ui_theme, "is_aqua", lambda _w: True)
-    assert job_ui.select_all_sequences(root) == ("<Control-a>", "<Control-A>", "<Command-a>", "<Command-A>")
+    monkeypatch.setattr(ui_widgets, "is_aqua", lambda _w: False)
+    assert ui_widgets.select_all_sequences(root) == ("<Control-a>", "<Control-A>"), "Windows and Linux: unchanged"
+    monkeypatch.setattr(ui_widgets, "is_aqua", lambda _w: True)
+    assert ui_widgets.select_all_sequences(root) == ("<Control-a>", "<Control-A>", "<Command-a>", "<Command-A>")
 
 
 @native
@@ -186,7 +178,7 @@ def test_command_a_reaches_the_lists_own_select_all_on_aqua(root):
         listbox.insert("end", n)
     listbox.pack()
     calls = []
-    job_ui.bind_list_shortcuts(listbox, on_select_all=lambda: calls.append("all"))
+    ui_widgets.bind_list_shortcuts(listbox, on_select_all=lambda: calls.append("all"))
     root.update()
     listbox.focus_force()
     root.update()
@@ -278,7 +270,7 @@ def test_nothing_mac_is_registered_where_tk_is_not_aqua(cross_platform_root, mon
     import act.app.launcher as launcher
 
     root = cross_platform_root
-    monkeypatch.setattr(ui_theme, "is_aqua", lambda _w: False)
+    monkeypatch.setattr(ui_widgets, "is_aqua", lambda _w: False)
     app = launcher.LauncherApp.__new__(launcher.LauncherApp)
     app.root = root
     app.logger = launcher.logging_setup.get_logger()

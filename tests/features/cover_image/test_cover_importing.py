@@ -978,7 +978,7 @@ def test_every_import_entry_point_is_fenced_to_the_owner_thread(make_panel):
     worker.join(WAIT)
     assert not worker.is_alive()
     assert len(failures) == 3
-    assert all(isinstance(exc, __import__("act.ui.job_ui", fromlist=["x"]).MainThreadError)
+    assert all(isinstance(exc, __import__("act.ui.main_thread", fromlist=["x"]).MainThreadError)
                for exc in failures)
 
 

@@ -15,7 +15,7 @@ list, and nothing here rediscovers a folder.
 The panel also stopped being a closure. ``build_ui(parent)`` used to be a single
 function holding ~30 ``tk.*Var``s in scope, which gave the shared adapters nothing to
 attach a lifetime to. It is now :class:`TtsPanel`, a frame that owns its importer, its
-one :class:`~act.ui.job_ui.MainThreadPump`, and a ``close()`` that tears both down.
+one :class:`~act.ui.main_thread.MainThreadPump`, and a ``close()`` that tears both down.
 ``build_ui`` itself is unchanged from the launcher's point of view.
 
 **Provenance selects the processing path**, which is exactly the distinction the
@@ -131,16 +131,22 @@ from tkinter import filedialog, messagebox, ttk
 
 # Ensure the scripts/ root is importable so `tts.*` resolves whether this GUI is
 # run directly (python src/act/features/tts/panel.py) or imported by the launcher.
-from act.ui import appearance
+from act.ui import (
+    appearance,
+    destination_hints,
+    import_ui,
+    job_ui,
+    main_thread,
+    theme as ui_theme,
+    widgets as ui_widgets,
+)
 from act.core import config as shared_config
 from act.media.ffmpeg import utils as ffmpeg_utils
 from act.core import job_reporting, jobs as job_control
-from act.ui import job_ui
 from act.runtime.assets import nltk_store
 from act.core import output_paths
 from act.core import settings
 from act.runtime.process import subprocess_utils as sp
-from act.ui import theme as ui_theme
 
 #: Central tool identifier for the shared output services.
 TOOL_KEY = "tts"
@@ -1194,7 +1200,7 @@ class TtsPanel(ttk.Frame):
                 ttk.Style(parent), appearance.get_appearance(),
                 root=parent.winfo_toplevel())
         self.appearance_bundle = appearance_bundle
-        super().__init__(parent, style=job_ui.style_name(appearance_bundle, "window"))
+        super().__init__(parent, style=ui_widgets.style_name(appearance_bundle, "window"))
         appearance.register_listener(self._on_appearance_changed)
         ffmpeg_utils.configure_pydub()
 
@@ -1260,10 +1266,8 @@ class TtsPanel(ttk.Frame):
         # reserved atomically when a validated conversion starts, so building this
         # panel creates nothing and promises no run number. The base is changed in
         # Preferences & Data.
-        self.var_outdir = tk.StringVar(value=output_paths.destination_hint(TOOL_KEY))
-        # Preferences & Data can change the base while this panel is alive; the
-        # shared registry re-points this display the moment that happens.
-        output_paths.register_destination_hint(TOOL_KEY, self.var_outdir)
+        # It follows Preferences & Data for as long as this panel lives.
+        self.var_outdir = destination_hints.display(self, TOOL_KEY)
 
         self.bitrate_var = tk.StringVar(value="192k")
         self.voice_var = tk.StringVar(value=DEFAULT_SPEAKER)
@@ -1288,7 +1292,7 @@ class TtsPanel(ttk.Frame):
         # One pump owns this panel's whole scheduled-callback chain: the import
         # poller rides its `schedule` seam and the conversion worker's queue is
         # registered as a drain. There is no second `after` loop.
-        self._pump = job_ui.MainThreadPump(self)
+        self._pump = main_thread.MainThreadPump(self)
         self.import_catalog = build_catalog()
         self._manager = ImportedFileManager(id_factory=id_factory)
         self._coordinator = ImportCoordinator(
@@ -1376,7 +1380,7 @@ class TtsPanel(ttk.Frame):
         self.sources_section.rowconfigure(0, weight=1)
         # The folder an import dialog chose, held until its import settles (v0.8.1).
         self._pending_input_dir: str | None = None
-        self.importer = job_ui.ImportAdapter(
+        self.importer = import_ui.ImportAdapter(
             self.sources_section,
             catalog=self.import_catalog,
             effective_config=self._effective_config,
@@ -1667,11 +1671,11 @@ class TtsPanel(ttk.Frame):
 
     def _style(self, key: str) -> str:
         """The shared compact style for *key* (native control inheritance on Aqua)."""
-        return job_ui.style_name(self.appearance_bundle, key)
+        return ui_widgets.style_name(self.appearance_bundle, key)
 
     def _action_style(self, action: str) -> str:
         """The outlined role style for a stable button action (v0.8.1)."""
-        return job_ui.action_style(self.appearance_bundle, action)
+        return ui_widgets.action_style(self.appearance_bundle, action)
 
     def _tone(self, key: str, fallback: str) -> dict:
         """Keyword arguments for a toned caption (secondary, link, warning, danger).
@@ -1753,7 +1757,7 @@ class TtsPanel(ttk.Frame):
     def _settle_import_dir(self, outcome) -> None:
         """The importer's outcome hook: remember the import dialog's folder once its selection
         committed, forget it otherwise (v0.8.1: a declined or rejected selection is never remembered)."""
-        accepted = job_ui.import_choice_accepted(outcome)
+        accepted = import_ui.import_choice_accepted(outcome)
         if accepted is None:
             return
         folder, self._pending_input_dir = self._pending_input_dir, None
@@ -1763,7 +1767,7 @@ class TtsPanel(ttk.Frame):
     def _confirm_broad_root(self, roots) -> bool:
         """Asked before a scan thread exists, so declining starts no worker."""
         listed = "\n".join(str(entry) for entry in roots)
-        return job_ui.ask_confirm(
+        return ui_widgets.ask_confirm(
             self,
             "Scan a very broad folder?",
             "This covers a whole drive or your home folder:\n\n"
@@ -1772,7 +1776,7 @@ class TtsPanel(ttk.Frame):
 
     def _confirm_large_result(self, outcome) -> bool:
         """Answered after the scan and before anything is committed."""
-        return job_ui.ask_confirm(
+        return ui_widgets.ask_confirm(
             self,
             "Add a large number of files?",
             f"{outcome.proposed_count:,} files are ready to be added.\n\n"
@@ -1955,7 +1959,7 @@ class TtsPanel(ttk.Frame):
     def _drain_worker_queue(self) -> None:
         """Drain the conversion worker's queue. Registered once, on the pump.
 
-        The single :class:`~act.ui.job_ui.MainThreadPump` calls this on every tick,
+        The single :class:`~act.ui.main_thread.MainThreadPump` calls this on every tick,
         alongside the import poller and the job adapter's own drain, so exactly one
         Tk callback is ever outstanding. It carries the engine transcript, the
         measured timings and the settled result — never a state claim, which only a
@@ -2080,7 +2084,7 @@ class TtsPanel(ttk.Frame):
                 pump=self._pump,
                 # The shared compact bundle, exactly as Cover Image's controls use it.
                 theme=bundle,
-                pull=job_ui.queue_pull(event_q),
+                pull=main_thread.queue_pull(event_q),
                 estimator=estimator,
                 # The one session log this application already opens. Technical detail
                 # and failures reach it through the stream; milestones deliberately do
@@ -2107,11 +2111,11 @@ class TtsPanel(ttk.Frame):
             # compact system, but inside this one an unstyled native frame would be
             # a light island in Dark, and the status line sits on the section
             # surface rather than the window. Aqua names inherit native controls.
-            progress.frame.configure(style=job_ui.style_name(bundle, "card"))
-            progress.bar.configure(style=job_ui.style_name(bundle, "progressbar"))
-            progress.label.configure(style=job_ui.style_name(bundle, "secondary_label"))
+            progress.frame.configure(style=ui_widgets.style_name(bundle, "card"))
+            progress.bar.configure(style=ui_widgets.style_name(bundle, "progressbar"))
+            progress.label.configure(style=ui_widgets.style_name(bundle, "secondary_label"))
             jobs.status.label_status.configure(
-                style=job_ui.style_name(bundle, "secondary_label"))
+                style=ui_widgets.style_name(bundle, "secondary_label"))
             if self._is_aqua:
                 # v0.8.2 Revision 51: the run controls keep the outline roles the
                 # shared job bar gives them (Pause/Resume/Retry Failed yellow,
@@ -2284,8 +2288,8 @@ class TtsPanel(ttk.Frame):
         self.run_separator.grid_configure(pady=(4, 4) if narrow else (8, 8))
         self.entry_outdir.configure(width=SPLIT_OUTDIR_CHARS if narrow else OUTDIR_CHARS)
         gap = 3 if narrow else 6
-        per_row = 3 if narrow else len(job_ui.ImportedFileList.ACTIONS)
-        for index, (key, _label) in enumerate(job_ui.ImportedFileList.ACTIONS):
+        per_row = 3 if narrow else len(import_ui.ImportedFileList.ACTIONS)
+        for index, (key, _label) in enumerate(import_ui.ImportedFileList.ACTIONS):
             row, column = divmod(index, per_row)
             self.importer.list.buttons[key].grid_configure(
                 row=row, column=column, padx=(0 if column == 0 else 6, 0),

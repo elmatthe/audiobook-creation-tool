@@ -6,7 +6,7 @@ panel on the right. Each tool exposes ``build_ui(parent)`` and is built into its
 own container the first time it is selected, then shown/hidden on later
 selections so in-progress state (file lists, typed metadata) survives switching.
 
-Theming lives in ``shared/ui_theme.py`` and the shell is chosen from
+The shell's theming lives in ``act.ui.theme`` and the shell is chosen from
 ``theme["mode"]``:
 
 - ``aqua`` (macOS) — a native Finder-style shell: source-list sidebar, toolbar
@@ -17,16 +17,13 @@ Theming lives in ``shared/ui_theme.py`` and the shell is chosen from
 - ``classic`` (Linux/other) — the pre-v0.5.0 layout, byte-for-byte.
 
 **The content host is never styled.** ``self.content`` and each tool's
-container stay plain, unstyled ``ttk.Frame``s in every mode, so a panel that
-has not been converted inherits nothing from the shell and keeps rendering
-through the platform's generic ttk styles. A converted panel opts in by naming
-``ACT.*`` styles itself.
+container stay plain, unstyled ``ttk.Frame``s in every mode, so a panel
+inherits nothing from the shell.
 
-**Separately (v0.6.6 Phase 1),** ``shared/appearance.py`` owns one global
-remembered Light/Dark setting and its own ``Compact.*`` style family. The
-shell layouts and style families above are retained — app-owned dialogs (Preferences &
-Data, the launch-time warning/result dialogs) and, from later phases on,
-individual tool-panel interiors read ``self.appearance_bundle``. A single
+**Separately (v0.6.6),** ``act.ui.appearance`` owns one global remembered
+Light/Dark setting and the ``Compact.*`` style family every tool panel and
+app-owned dialog (Preferences & Data, the launch-time warning/result dialogs)
+draws from. The shell above does not follow it. A single
 status-bar toggle (``self.appearance_button``, beside Preferences & Data)
 flips it; :meth:`LauncherApp._on_appearance_changed` fans the refreshed bundle
 out to whichever owned dialog is open, in place, with no widget destroyed.
@@ -67,9 +64,7 @@ except (ImportError, ModuleNotFoundError) as _tk_err:  # Tk-less / headless Pyth
     )
     raise SystemExit(1)
 
-# Make the scripts/ root importable whether launched as `python src/act/app/launcher.py`
-# or imported. (sys.path[0] is already scripts/ when run directly; this is belt-and-braces.)
-from act.ui import appearance, preferences as preferences_ui, theme as ui_theme, tk_objects
+from act.ui import appearance, preferences as preferences_ui, theme as ui_theme, tk_objects, widgets as ui_widgets
 from act.media.ffmpeg import utils as ffmpeg_utils
 from act.core import logging_setup, paths
 from act.core import settings as app_settings
@@ -86,33 +81,11 @@ def _appearance_toggle_label(current_appearance: str) -> str:
     return "☀ Light mode" if current_appearance == appearance.DARK else "☾ Dark mode"
 
 
-def _aqua_footer_colors(widget: tk.Misc) -> dict[str, str]:
-    """The darwin footer's colours in the appearance its window shows now (ACT72-081, owner-approved).
-
-    Tk Aqua fills each native ``ttk.Button``'s rectangle with the window colour of the window's *current* appearance -- the
-    app's Light/Dark choice, which ``appearance.apply_native_appearance`` sets on the window -- and no ttk style reaches that
-    fill (measured). The rest of the shell keeps the colours ``ui_theme`` resolved from the system at start; the footer,
-    which holds the two native buttons, takes the window colour resolved now, so the buttons sit on their own colour in
-    either appearance. The status text and the link use the shell's own formulas, held to WCAG AA on that colour (Light's
-    system link colour measured 4.45:1 on Light's window colour). In a Dark window these are exactly the shell's Dark
-    palette (``ui_theme._apply_darwin``).
-    """
-    window = ui_theme._resolve_color(widget, "systemWindowBackgroundColor", "#ececec")
-    text = ui_theme._resolve_color(widget, "systemLabelColor", "#000000")
-    link = ui_theme._resolve_color(widget, "systemLinkColor", "#0068da")
-    return {
-        "window": window,
-        "secondary": ui_theme._readable_secondary(text, window, window, 0.45),
-        # The link, moved toward the label colour only as far as AA needs (Light: 1 %).
-        "link": ui_theme._readable_secondary(text, link, window, 1.0),
-    }
-
-
 @dataclass(frozen=True)
 class ToolSpec:
     key: str
     title: str
-    module: str  # importable module under scripts/, e.g. "act.features.tts.panel"
+    module: str  # e.g. "act.features.tts.panel"
     description: str
 
 
@@ -293,10 +266,9 @@ class LauncherApp:
         self.root.minsize(*self.theme["min_size"])
         self.font_heading = self.theme["font_heading"]
         self.font_button = self.theme["font_button"]
-        # The new compact Light/Dark system (v0.6.6 Phase 1) is fully separate
-        # from the shell style family above: shell layout remains
-        # ``ui_theme``'s, and this bundle governs app-owned dialogs
-        # (and, from later phases on, individual tool-panel interiors).
+        # The compact Light/Dark system (v0.6.6) is fully separate from the
+        # shell style family above: the shell stays ``ui_theme``'s, and this
+        # bundle governs the app-owned dialogs, as each panel's own does it.
         self.appearance_bundle = appearance.build_bundle(
             self.style, appearance.get_appearance(), root=self.root
         )
@@ -348,9 +320,9 @@ class LauncherApp:
             status, text=PREFERENCES_LABEL, command=self.open_preferences, takefocus=True
         )
         self.preferences_button.pack(side="right", padx=(0, 12))
-        # The v0.6.6 Phase 1 shell toggle, placed beside Preferences & Data per
+        # The v0.6.6 Light/Dark toggle, placed beside Preferences & Data per
         # the Frozen UI Contract. Toggling this never changes the shell above —
-        # only app-owned dialogs and, from later phases, tool-panel interiors.
+        # only the tool panels and the app-owned dialogs.
         self.appearance_button = ttk.Button(
             status, text=_appearance_toggle_label(self.appearance_bundle["appearance"]),
             command=self._toggle_appearance, takefocus=True,
@@ -361,8 +333,8 @@ class LauncherApp:
         """The v0.6.0 dark Windows shell — navigation rail, header, card, status.
 
         Every widget here names an ``ACT.*`` style from ``theme["styles"]``;
-        no generic style is configured and no value is hard-coded, so the five
-        unconverted panels are untouched (see ``shared/ui_theme.py``).
+        no generic style is configured and no value is hard-coded (see
+        ``act.ui.theme``).
 
         Nothing in this method uses a fixed pixel height: the header and status
         bar size themselves from their own fonts so 125% display scaling grows
@@ -451,8 +423,7 @@ class LauncherApp:
 
         # Deliberately the tight end of the spacing scale rather than
         # ``content_pad``: the rail plus this card frame already cost the tool
-        # panels 143px of width against the classic shell, and every one of
-        # those pixels is content the five unconverted panels cannot reflow.
+        # panels 143px of width against the classic shell.
         card_holder = ttk.Frame(column, style=s["window"])
         card_holder.pack(fill="both", expand=True, padx=m["gap_sm"],
                          pady=(m["gap_sm"], m["gap_sm"]))
@@ -462,9 +433,8 @@ class LauncherApp:
         card = ttk.Frame(card_holder, style=s["divider"])
         card.pack(fill="both", expand=True)
 
-        # Deliberately unstyled: the swappable content area keeps the generic
-        # ttk.Frame background so an unconverted panel renders exactly as it
-        # does on master, and the converted editor paints over it in Phase 3.
+        # Deliberately unstyled: each panel paints the whole of it from the
+        # appearance bundle.
         self.content = ttk.Frame(card)
         self.content.pack(fill="both", expand=True, padx=1, pady=1)
 
@@ -632,7 +602,7 @@ class LauncherApp:
         was not remembered and the orderly end of the app's FFmpeg children did not run. Registered only where Tk
         draws natively on macOS (decided by the running Tk, never by guessing the OS); nothing changes elsewhere.
         """
-        if not ui_theme.is_aqua(self.root):
+        if not ui_widgets.is_aqua(self.root):
             return
         try:
             self.root.createcommand("::tk::mac::Quit", self._on_close)
@@ -674,7 +644,7 @@ class LauncherApp:
         if self._footer is None:
             return
         try:
-            colors = _aqua_footer_colors(self.root)
+            colors = ui_theme.aqua_footer_colors(self.root)
             for surface in self._footer["surfaces"]:
                 surface.configure(bg=colors["window"])
             self._footer["status"].configure(bg=colors["window"], fg=colors["secondary"])
@@ -783,16 +753,16 @@ class LauncherApp:
             frame = ttk.Frame(container, padding=m["content_pad"], style=s["window"])
             frame.pack(fill="both", expand=True)
             ttk.Label(frame, text=f"{spec.title}", style=s["title"]).pack(anchor="w")
-            # ACT.Danger.TLabel sits on the card surface; this banner sits on
-            # the window background, so the danger tone is taken from the same
-            # token instead (still no literal, and no style is redefined).
+            # The danger tone is the bundle's own token, on the status style
+            # (no literal here, and no style is redefined).
             ttk.Label(frame, text="This tool could not be loaded.",
                       style=s["status_label"],
                       foreground=self.theme["colors"]["danger"],
                       ).pack(anchor="w", pady=(2, 0))
             txt = tk.Text(frame, wrap="word", height=18,
                           font=self.theme["fonts"]["mono"])
-            ui_theme.style_tk_widget(txt, self.theme, "log")
+            # The shell's own log look: its raised surface, with the quieter text.
+            appearance.style_tk_widget(txt, self.theme, "elevated", foreground=self.theme["colors"]["secondary"])
             txt.pack(fill="both", expand=True, pady=(m["gap_md"], 0))
         else:
             frame = ttk.Frame(container, padding=16)

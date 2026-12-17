@@ -1,9 +1,9 @@
 """The Tk adapter for the shared multi-book workspace — v0.6.3 Drop 1 (Plan 6), Phase 8,
 salvaged and extended by the focused MP3 continuation (Phase 2).
 
-This is the **one** Plan 6 module that may touch Tk, exactly as ``shared/job_ui.py``
-is Plan 3's. It owns pixels and callback routing; ``shared/book_workspace.py`` keeps
-owning every decision, and nothing here re-implements a rule that lives there.
+This is the **one** module that draws the Book workspace. It owns pixels and callback
+routing; :mod:`act.core.book_workspace` keeps owning every decision, and nothing here
+re-implements a rule that lives there.
 
 What lives here
 ---------------
@@ -53,14 +53,13 @@ operation and hands back the result.
 
 **No platform branch and no new theme token.** There is no ``sys.platform``, no
 ``os.name`` and no ``platform.system()`` anywhere in this file. Styles are asked for
-through ``job_ui.style_name``, which returns the registered ``ACT.*`` name on Windows
-and ``""`` — native appearance — on aqua and classic. No colour, font, metric or hex
-literal is declared here, and no Windows-only metric is read: aqua bundles have no
-``styles``, no ``fonts`` and a smaller ``metrics`` set, so this module reads none of
-them and lays out with plain padding the way ``job_ui`` already does. Every widget
-here is a ttk widget, which ttk styles by name, so ``ui_theme.style_tk_widget`` is
-not needed and not called — a consumer that adds a classic ``Text`` or ``Canvas``
-of its own uses it there, as the developer harness does.
+through :func:`act.ui.widgets.style_name`, which returns the name the caller's bundle
+registered, or ``""`` — native appearance — where it registered none. No colour, font,
+metric or hex literal is declared here, and no metric is read: a caller may hand over
+a bundle that has none, so this module lays out with plain padding the way ``job_ui``
+already does. Every widget here is a ttk widget, which ttk styles by name, so
+``appearance.style_tk_widget`` is not needed and not called — a consumer that adds a
+classic ``Text`` or ``Canvas`` of its own uses it there.
 """
 
 from __future__ import annotations
@@ -78,8 +77,9 @@ from act.core.book_workspace import (
     has_meaningful_work,
 )
 from act.core.jobs import ControlKind
-from act.ui import theme as ui_theme
-from act.ui.job_ui import JobUiError, MainThreadGuard, action_style, style_name
+from act.ui import widgets as ui_widgets
+from act.ui.main_thread import MainThreadGuard, UiContractError
+from act.ui.widgets import action_style, style_name
 
 __all__ = [
     "BookWorkspaceUiError",
@@ -88,47 +88,13 @@ __all__ = [
 ]
 
 
-class BookWorkspaceUiError(JobUiError):
+class BookWorkspaceUiError(UiContractError):
     """Raised when this adapter is used in a way its contract forbids.
 
-    A ``JobUiError`` subclass so a consumer that already handles the Plan 3 adapters'
-    errors handles these too, and a named type so a Plan 6 contract violation is
-    distinguishable from a Plan 3 one.
+    A :class:`~act.ui.main_thread.UiContractError`, so a consumer that already handles
+    the import and job adapters' errors handles these too, and a named type so a Book
+    workspace violation is distinguishable from theirs.
     """
-
-
-# --------------------------------------------------------------------------- #
-# Small widget helpers
-#
-# The same defensive shape ``job_ui`` uses: a destroyed widget is an answer, not a
-# crash. They are private because they are not a second widget framework.
-# --------------------------------------------------------------------------- #
-
-
-def _alive(widget: object) -> bool:
-    if widget is None:
-        return False
-    exists = getattr(widget, "winfo_exists", None)
-    if exists is None:
-        return False
-    try:
-        return bool(exists())
-    except tk.TclError:
-        return False
-
-
-def _configure(widget: object, **options: object) -> bool:
-    if not _alive(widget):
-        return False
-    try:
-        widget.configure(**options)  # type: ignore[attr-defined]
-    except tk.TclError:
-        return False
-    return True
-
-
-def _enable(widget: object, enabled: bool) -> bool:
-    return _configure(widget, state="normal" if enabled else "disabled")
 
 
 def _read(variable: object) -> str:
@@ -576,13 +542,13 @@ class BookNavigator:
 
     def _fit_label(self, _event: object = None) -> None:
         """Show as much of the heading as the label's width holds; the position stays whole."""
-        if self._closed or not self._fit_heading or not _alive(self.label):
+        if self._closed or not self._fit_heading or not ui_widgets.alive(self.label):
             return
         head, kept = self._heading_parts()
         try:
-            font = ui_theme.label_font(self.label)
-            width = ui_theme.text_room(self.label, font.measure)
-            text = ui_theme.fit_end(head, width, font.measure, suffix=kept)
+            font = ui_widgets.label_font(self.label)
+            width = ui_widgets.text_room(self.label, font.measure)
+            text = ui_widgets.fit_end(head, width, font.measure, suffix=kept)
             self.label.configure(text=text)
         except tk.TclError:
             pass
@@ -624,14 +590,14 @@ class BookNavigator:
             _write(self.position_variable, self.heading_text)
             self._fit_label()
             for action, offered in available.items():
-                _enable(self.buttons.get(action), offered and not self._locked)
+                ui_widgets.enable(self.buttons.get(action), offered and not self._locked)
             self._render_selector(available[self.SELECT])
         return available
 
     def _render_selector(self, offered: bool) -> None:
         """Rows from the snapshot, the current book highlighted, nothing remembered."""
         labels = self.selector_labels
-        if not _configure(self.selector, values=labels):
+        if not ui_widgets.configure(self.selector, values=labels):
             return
         position, _count = self._position
         try:
@@ -646,7 +612,7 @@ class BookNavigator:
     def _enable_selector(self, enabled: bool) -> bool:
         # A read-only combobox has three states, not two: "readonly" is its
         # enabled state, so the generic normal/disabled helper cannot be used.
-        return _configure(self.selector, state="readonly" if enabled else "disabled")
+        return ui_widgets.configure(self.selector, state="readonly" if enabled else "disabled")
 
     def _picked(self, _event: object = None) -> None:
         """The user opened the dropdown and chose a row. Resolve it to an id."""
@@ -725,7 +691,7 @@ class BookNavigator:
             return
         available = self.availability()
         for action, offered in available.items():
-            _enable(self.buttons.get(action), offered and not self._locked)
+            ui_widgets.enable(self.buttons.get(action), offered and not self._locked)
         self._enable_selector(available[self.SELECT] and not self._locked)
 
     def close(self) -> None:
@@ -735,7 +701,7 @@ class BookNavigator:
             return
         self._closed = True
         for button in self.buttons.values():
-            _enable(button, False)
+            ui_widgets.enable(button, False)
         self._enable_selector(False)
         # A dropped callback cannot be resurrected by a late press.
         self._callbacks = dict.fromkeys(self._callbacks, None)
@@ -1115,8 +1081,8 @@ class SharedMetadataSurface:
                     continue
                 _write(row.shared_variable, str(shared.values.get(name, "")))
                 _write(row.book_variable, str(configuration.get(name, "")))
-                _enable(row.shared_entry, True)
-                _enable(row.book_entry, row.book_enabled)
+                ui_widgets.enable(row.shared_entry, True)
+                ui_widgets.enable(row.book_entry, row.book_enabled)
         finally:
             self._suspended = False
         return frozenset(name for name in self.fields if name in overridden)
@@ -1158,8 +1124,8 @@ class SharedMetadataSurface:
             row.job_locked = value
             if self._closed:
                 continue
-            _enable(row.shared_entry, not value)
-            _enable(row.book_entry, row.book_enabled)
+            ui_widgets.enable(row.shared_entry, not value)
+            ui_widgets.enable(row.book_entry, row.book_enabled)
 
     def register_with(self, group: object, kind: ControlKind | None = None) -> None:
         """Register as a single unit with an existing ``job_ui.LockGroup``.
@@ -1190,8 +1156,8 @@ class SharedMetadataSurface:
                 pass
         self._traces.clear()
         for row in self._rows.values():
-            _enable(row.shared_entry, False)
-            _enable(row.book_entry, False)
+            ui_widgets.enable(row.shared_entry, False)
+            ui_widgets.enable(row.book_entry, False)
         self._on_shared_change = None
         self._on_book_change = None
 

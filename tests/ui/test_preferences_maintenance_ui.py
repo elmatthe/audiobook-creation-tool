@@ -35,7 +35,7 @@ from tkinter import ttk  # noqa: E402
 
 from act.core import config
 from act.runtime.maintenance import maintenance
-from act.ui import preferences as preferences_ui, theme as ui_theme  # noqa: E402
+from act.ui import appearance, preferences as preferences_ui, theme as ui_theme  # noqa: E402
 from act.core import settings as app_settings  # noqa: E402
 import tk_gate  # noqa: E402
 import source_probe  # noqa: E402
@@ -802,7 +802,7 @@ def test_a_themeless_bundle_produces_unstyled_widgets(fresh_root, tmp_path):
 @windows_only
 def test_every_windows_cleanup_widget_names_an_act_style(fresh_root, tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
-    theme = ui_theme.apply_theme(fresh_root, ttk.Style(fresh_root))
+    theme = appearance.build_bundle(ttk.Style(fresh_root), appearance.DARK, platform="win32", root=fresh_root)
     dialog = make_cleanup(fresh_root, fake_root(tmp_path), theme=theme)
     window = select(dialog, "application_logs").build_confirmation()
 
@@ -819,7 +819,7 @@ def test_every_windows_cleanup_widget_names_an_act_style(fresh_root, tmp_path, m
             except tk.TclError:
                 continue
             if name:
-                assert name.startswith(ui_theme.WINDOWS_STYLE_PREFIX + "."), name
+                assert name.startswith(appearance.STYLE_PREFIX + "."), name
                 styled += 1
     assert styled > 10
 
@@ -830,7 +830,7 @@ def test_building_the_cleanup_dialogs_leaves_generic_styles_untouched(
 ):
     monkeypatch.setattr(sys, "platform", "win32")
     style = ttk.Style(fresh_root)
-    theme = ui_theme.apply_theme(fresh_root, style)
+    theme = appearance.build_bundle(style, appearance.DARK, platform="win32", root=fresh_root)
 
     def sample():
         return {n: (style.layout(n), style.configure(n), style.map(n),
@@ -865,7 +865,7 @@ def test_the_windows_cleanup_dialog_fits_inside_the_supported_minimum(
 ):
     """The Windows build is the tall one; measuring only the unstyled one hides it."""
     monkeypatch.setattr(sys, "platform", "win32")
-    theme = ui_theme.apply_theme(fresh_root, ttk.Style(fresh_root))
+    theme = appearance.build_bundle(ttk.Style(fresh_root), appearance.DARK, platform="win32", root=fresh_root)
     dialog = make_cleanup(fresh_root, fake_root(tmp_path), theme=theme)
     dialog.apply_measured(maintenance.inventory(dialog._repo_root))
     dialog.update_idletasks()
@@ -879,7 +879,7 @@ def test_the_windows_confirmation_fits_with_everything_selected(
     fresh_root, tmp_path, monkeypatch
 ):
     monkeypatch.setattr(sys, "platform", "win32")
-    theme = ui_theme.apply_theme(fresh_root, ttk.Style(fresh_root))
+    theme = appearance.build_bundle(ttk.Style(fresh_root), appearance.DARK, platform="win32", root=fresh_root)
     fake = fake_root(tmp_path)
     dialog = make_cleanup(fresh_root, fake, theme=theme, measure=False)
     dialog.apply_measured(maintenance.inventory(fake))
@@ -904,7 +904,7 @@ def test_every_primary_cleanup_action_is_reachable_at_the_minimum(
     it rather than being displaced off the bottom edge.
     """
     monkeypatch.setattr(sys, "platform", "win32")
-    theme = ui_theme.apply_theme(fresh_root, ttk.Style(fresh_root))
+    theme = appearance.build_bundle(ttk.Style(fresh_root), appearance.DARK, platform="win32", root=fresh_root)
     dialog = make_cleanup(fresh_root, fake_root(tmp_path), theme=theme)
     dialog.apply_measured(maintenance.inventory(dialog._repo_root))
     dialog.update_idletasks()

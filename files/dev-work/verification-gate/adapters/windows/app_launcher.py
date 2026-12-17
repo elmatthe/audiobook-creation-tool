@@ -342,11 +342,10 @@ def main() -> int:
     exit_code = launcher.main()
     # main() has returned, so nothing on the main thread still holds the closed window.
     if force:
-        # These two lists happen to hold the closed root as well. Empty them, so what is tested is the application's own holder alone.
+        # This list happens to hold the closed root as well. Empty it, so what is tested is the application's own holder alone.
+        # (The output displays' registry did too, until v0.9.0 P05-F made each display end with its panel.)
         from act.ui import appearance
-        from act.core import output_paths
 
-        output_paths.forget_destination_hints()
         appearance._listeners.clear()
         if config.get("control_release_root"):
             launcher._ROOT = None  # a negative control: with the application's own holder gone too, the Phase 2 crash must be seen

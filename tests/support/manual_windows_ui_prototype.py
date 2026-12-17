@@ -48,7 +48,7 @@ if str(SCRIPTS_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_ROOT))
 
 from act.features.m4b_metadata import panel as m4b_metadata_editor  # noqa: E402
-from act.ui import theme as ui_theme  # noqa: E402
+from act.ui import appearance, theme as ui_theme  # noqa: E402
 
 #: Shown on the specimen sheet itself, so a screenshot of it can never be
 #: mistaken for shipped functionality.
@@ -199,7 +199,7 @@ def _build_specimen(root: tk.Tk, theme: dict) -> None:
     details = ttk.Frame(book, style=s["card"], padding=m["card_pad"])
     book.add(details, text="Details")
     log = tk.Text(details, height=10, wrap="none", font=f["mono"])
-    ui_theme.style_tk_widget(log, theme, "log")
+    appearance.style_tk_widget(log, theme, "log")
     log.pack(side="left", fill="both", expand=True)
     bar = ttk.Scrollbar(details, orient="vertical", style=s["vscrollbar"],
                         command=log.yview)
@@ -258,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
     root.minsize(*ui_theme.MIN_SIZE)
 
     if state == "specimen":
-        theme = ui_theme.apply_theme(root, ttk.Style(root))
+        theme = appearance.build_bundle(ttk.Style(root), appearance.DARK, root=root)
         _build_specimen(root, theme)
     else:
         _open_editor(root, state)

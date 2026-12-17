@@ -40,7 +40,6 @@ tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
 from act.ui import appearance  # noqa: E402
-from act.ui import job_ui  # noqa: E402
 
 from act.features.cover_image import panel as cr  # noqa: E402
 
@@ -341,6 +340,14 @@ def test_toggling_mid_run_leaves_the_running_resize_alone(make_panel, tk_root, o
     assert {path: hashlib.sha256(path.read_bytes()).hexdigest()
             for path in sources} == hashes
     _bundle(tk_root, appearance.LIGHT)
+
+
+def test_a_closed_panel_stops_listening_for_appearance_changes(make_panel):
+    """The five other tools' rule, which Cover Image alone did not follow (v0.9.0 P05-F): a closed panel is still called, and held."""
+    panel = make_panel()
+    assert panel._on_appearance_changed in appearance._listeners
+    panel.close()
+    assert panel._on_appearance_changed not in appearance._listeners
 
 
 def test_clear_log_clears_the_visible_activity_only(make_panel):

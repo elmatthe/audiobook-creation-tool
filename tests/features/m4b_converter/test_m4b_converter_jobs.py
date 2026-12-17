@@ -57,7 +57,7 @@ import tkinter as tk
 
 from act.core import config  # noqa: E402
 from act.core import job_reporting, jobs as jc  # noqa: E402
-from act.ui import job_ui  # noqa: E402
+from act.ui import job_ui, main_thread  # noqa: E402
 from act.core import output_paths  # noqa: E402
 
 from act.features.m4b_converter import panel as m4b_converter
@@ -523,7 +523,7 @@ def test_draining_from_another_thread_is_refused(make_panel):
     thread = RealThread(target=body)
     thread.start()
     thread.join(WAIT)
-    assert trouble and isinstance(trouble[0], job_ui.MainThreadError)
+    assert trouble and isinstance(trouble[0], main_thread.MainThreadError)
 
 
 def test_close_drops_the_job_drain_and_leaves_nothing_scheduled(make_panel):

@@ -1,4 +1,5 @@
-"""Headless-guarded smoke tests for shared/ui_theme.py.
+"""Headless-guarded smoke tests for the launcher's shell theme (``act.ui.theme``) and the shared widget behaviour
+(``act.ui.widgets``).
 
 ``apply_theme`` must apply without raising and hand back the fonts/metrics
 contract the launcher builds from. All three platform branches are exercised
@@ -6,9 +7,11 @@ where possible: the current platform's real branch, plus the win32 and
 Linux/other branches forced via a monkeypatched ``sys.platform``.
 
 The Windows branch (v0.6.0 Drop 1) additionally has to prove *isolation*: it
-registers a dark ``ACT.*`` design system on top of the native base theme
-without redefining any generic style, because five tool panels are not being
-converted and must keep rendering exactly as they do today.
+registers the dark shell's few ``ACT.*`` styles on top of the native base theme
+without redefining any generic style. What the tool panels draw with is
+``act.ui.appearance``'s, and ``test_appearance.py`` holds it. (The catalogue of
+every control under ``ACT.*`` went in v0.9.0 P05-F, with nothing using it since
+v0.6.6; its control tests moved to the live catalogue there.)
 """
 
 from __future__ import annotations
@@ -20,14 +23,14 @@ import pytest
 tk = pytest.importorskip("tkinter")
 from tkinter import ttk  # noqa: E402
 
-from act.ui import theme as ui_theme  # noqa: E402
+from act.ui import appearance, theme as ui_theme, widgets as ui_widgets  # noqa: E402
 import tk_gate  # noqa: E402
 
 REQUIRED_KEYS = {"mode", "family", "font_heading", "font_button",
                  "geometry", "min_size", "colors", "metrics"}
 
-#: Generic styles the five unconverted panels render with. Not one of them may
-#: be created, reconfigured or re-laid-out by the Windows branch.
+#: Every generic style. Not one of them may be created, reconfigured or re-laid-out
+#: by the Windows branch.
 GENERIC_STYLES = (
     "TFrame", "TLabel", "TButton", "TEntry", "TCombobox", "TSpinbox",
     "TCheckbutton", "TRadiobutton", "TLabelframe", "TLabelframe.Label",
@@ -117,7 +120,7 @@ def test_apply_theme_on_current_platform(tk_root):
         assert metrics["sidebar_width"] > 0 and metrics["row_height"] > 0
     elif sys.platform == "win32":
         assert theme["mode"] == "windows"
-        # The native base theme is kept so unconverted panels don't change.
+        # The native base theme is kept, so a generic widget stays native.
         assert theme["base_theme"] == "vista"
         assert style.theme_use() == "vista"
         assert theme["colors"] and theme["metrics"] and theme["styles"]
@@ -147,9 +150,8 @@ def test_windows_branch_bundle(windows_theme):
     assert theme["colors"] and theme["metrics"]
     assert theme["styles"] and theme["fonts"]
 
-    for key in ("title", "heading", "body", "small", "section", "button",
-                "status", "mono", "row"):
-        font = theme["fonts"][key]
+    assert set(theme["fonts"]) == {"title", "section", "body", "row", "status", "button", "mono"}
+    for key, font in theme["fonts"].items():
         assert isinstance(font, tuple) and isinstance(font[0], str)
         assert isinstance(font[1], int) and font[1] > 0, f"{key}: {font!r}"
 
@@ -167,44 +169,34 @@ def test_windows_colors_are_valid_and_readable(windows_theme):
             and len(value) == 7, f"{name} not '#rrggbb': {value!r}"
         int(value[1:], 16)  # parses as hex
 
-    # Every semantic role the plan requires is present.
+    # Every role the shell draws with is present.
     required_roles = {
-        "window", "surface", "elevated", "muted", "sidebar", "border",
-        "divider", "text", "secondary", "disabled", "accent", "accent_hover",
-        "accent_pressed", "focus", "success", "warning", "danger", "field",
-        "selection", "selection_text", "shared_bg", "shared_border",
-        "shared_header",
+        "window", "sidebar", "surface", "elevated", "border", "text", "secondary",
+        "disabled", "accent_soft", "focus", "danger", "selection", "selection_text",
+        "selection_inactive", "scroll_trough",
     }
     assert required_roles <= set(c)
 
-    surfaces = [c["window"], c["surface"], c["elevated"], c["muted"],
-                c["sidebar"], c["field"], c["shared_bg"]]
+    surfaces = [c["window"], c["surface"], c["elevated"], c["sidebar"], c["accent_soft"]]
     for bg in surfaces:
         assert _contrast(c["text"], bg) >= 7.0, f"primary text on {bg}"
         assert _contrast(c["secondary"], bg) >= 4.5, f"secondary text on {bg}"
-        # Disabled text is intentionally quiet but must still be perceivable,
-        # and keyboard focus must be visible against every background.
-        assert _contrast(c["disabled"], bg) >= 3.0, f"disabled text on {bg}"
+        # Keyboard focus must be visible against every background.
         assert _contrast(c["focus"], bg) >= 3.0, f"focus ring on {bg}"
+    for bg in (c["window"], c["surface"], c["elevated"], c["sidebar"]):
+        # Disabled text is intentionally quiet but must still be perceivable. (Nothing disabled is ever also selected.)
+        assert _contrast(c["disabled"], bg) >= 3.0, f"disabled text on {bg}"
 
-    for role in ("accent", "success", "warning", "danger"):
-        assert _contrast(c[role], c["surface"]) >= 4.5, role
-    assert _contrast(c["inverse"], c["accent"]) >= 4.5
+    assert _contrast(c["danger"], c["surface"]) >= 4.5
     assert _contrast(c["selection_text"], c["selection"]) >= 4.5
-    assert _contrast(c["shared_header"], c["shared_bg"]) >= 4.5
-    # The Shared Metadata surface has to read as distinct from a normal card.
-    assert c["shared_bg"] != c["surface"]
-    assert c["shared_border"] != c["border"]
 
 
 def test_windows_metrics_are_usable(windows_theme):
     _style, theme = windows_theme
     m = theme["metrics"]
 
-    required = {"sidebar_width", "row_height", "content_pad", "card_pad",
-                "field_pad", "button_pad", "border_width", "scroll_width",
-                "gap_sm", "gap_md", "gap_lg", "content_max_width",
-                "tree_row_height", "progress_thickness"}
+    required = {"sidebar_width", "row_padx", "row_gap", "sidebar_pad", "content_pad",
+                "status_pad", "button_pad", "nav_pad", "gap_xs", "gap_sm", "gap_md", "gap_lg"}
     assert required <= set(m)
 
     for name, value in m.items():
@@ -212,11 +204,6 @@ def test_windows_metrics_are_usable(windows_theme):
             assert value and all(isinstance(v, int) and v >= 0 for v in value), name
         else:
             assert isinstance(value, int) and value >= 0, f"{name}={value!r}"
-
-    # Sanity on the ones that drive layout at 1920x1080 / 125%.
-    assert m["sidebar_width"] >= 180
-    assert m["row_height"] >= 28
-    assert m["content_max_width"] > m["sidebar_width"]
 
     # Phase 3, maintainer-approved: the rail was narrowed 232 -> 180 because the
     # wider one cost the tool panels 110px of content width and clipped a
@@ -238,29 +225,28 @@ def test_windows_styles_are_namespaced_and_registered(windows_theme):
         layout = style.layout(name)
         assert layout, f"{name} has no layout"
 
-    # The natively-drawn widget classes must be laid out from the cloned ACT
-    # elements; if they fell back to the vista layout the dark fill would be
-    # silently ignored.
-    for key in ("button", "primary_button", "danger_button", "ghost_button",
-                "nav_button", "entry", "combobox", "spinbox", "checkbutton",
-                "muted_checkbutton", "shared_checkbutton", "radiobutton",
-                "notebook", "progressbar",
-                "vscrollbar", "hscrollbar", "treeview", "labelframe",
-                "shared_labelframe", "separator"):
-        name = theme["styles"][key]
-        root_element = style.layout(name)[0][0]
-        assert root_element.startswith("ACT.") \
-            or root_element in ("Checkbutton.padding", "Radiobutton.padding"), \
-            f"{name} falls back to a native element: {root_element}"
+    # The two buttons must be laid out from the cloned ACT elements; if they
+    # fell back to the vista layout the dark fill would be silently ignored.
+    for key in ("ghost_button", "nav_button"):
+        root_element = style.layout(theme["styles"][key])[0][0]
+        assert root_element.startswith("ACT."), root_element
 
-    # Sub-styles the widgets resolve on their own.
-    for name in ("ACT.TNotebook.Tab", "ACT.Treeview.Heading",
-                 "ACT.Treeview.Item", "ACT.Shared.TLabelframe.Label"):
-        assert style.layout(name)
+
+def test_the_shell_registers_what_it_draws_with_and_nothing_else(windows_theme):
+    """v0.9.0 P05-F removed the other 36 styles: none had a user since v0.6.6. A control's look is the appearance bundle's, so
+    a style added here again is either the shell's own or a second catalogue."""
+    import act.app.launcher as launcher
+
+    style, theme = windows_theme
+    source = open(launcher.__file__, encoding="utf-8").read()
+    for key in theme["styles"]:
+        assert f'["{key}"]' in source or f"['{key}']" in source, f"{key} is registered and the launcher never asks for it"
+    elements = {name for name in style.element_names() if name.startswith("ACT.")}
+    assert elements <= {f"ACT.{element}" for element in appearance.BUTTON_ELEMENTS}, elements
 
 
 def test_windows_styles_define_widget_states(windows_theme):
-    """Hover, pressed, selected, disabled, focus and danger are all defined."""
+    """Hover, pressed, selected, disabled and focus are all defined for the shell's two buttons."""
     style, theme = windows_theme
     c = theme["colors"]
     s = theme["styles"]
@@ -268,94 +254,27 @@ def test_windows_styles_define_widget_states(windows_theme):
     def bg(name, *state):
         return style.lookup(name, "background", list(state))
 
-    for key in ("button", "primary_button", "nav_button"):
+    for key in ("ghost_button", "nav_button"):
         name = s[key]
         normal = bg(name)
         assert normal, name
         assert bg(name, "active") != normal, f"{name} has no hover state"
         assert bg(name, "pressed") != normal, f"{name} has no pressed state"
-        # Disabled always dims the text; only the filled buttons also change
-        # their fill (a disabled sidebar row keeps the rail background).
+        # Disabled dims the text; the fill stays the surface it sits on.
         assert style.lookup(name, "foreground", ["disabled"]) == c["disabled"]
         assert style.lookup(name, "foreground", ["disabled"]) \
             != style.lookup(name, "foreground"), f"{name} disabled == normal"
         assert style.lookup(name, "focuscolor"), f"{name} has no focus color"
 
-    for key in ("button", "primary_button"):
-        name = s[key]
-        assert bg(name, "disabled") != bg(name), f"{name} has no disabled fill"
-
-    # Selection is how the launcher will mark the active tool.
+    # Selection is how the launcher marks the active tool.
     assert bg(s["nav_button"], "selected") == c["accent_soft"]
     assert bg(s["nav_button"], "selected") != bg(s["nav_button"])
 
-    # Danger role is distinct from the neutral button and reacts to hover.
-    danger = s["danger_button"]
-    assert style.lookup(danger, "foreground") == c["danger"]
-    assert bg(danger, "active") != bg(danger)
-
-    # Inputs: focus ring, disabled fill, selection colors.
-    for key in ("entry", "combobox", "spinbox"):
-        name = s[key]
-        assert style.lookup(name, "fieldbackground") == c["field"]
-        assert style.lookup(name, "bordercolor", ["focus"]) == c["focus"]
-        assert style.lookup(name, "fieldbackground", ["disabled"]) \
-            == c["field_disabled"]
-        assert style.lookup(name, "foreground", ["disabled"]) == c["disabled"]
-
-    # Toggles: the indicator changes on selected/disabled.
-    for key in ("checkbutton", "radiobutton", "muted_checkbutton",
-                "shared_checkbutton"):
-        name = s[key]
-        base = style.lookup(name, "indicatorbackground")
-        assert style.lookup(name, "indicatorbackground", ["selected"]) != base
-        assert style.lookup(name, "indicatorbackground", ["disabled"]) != base
-
-    # Lists and tabs carry a selected state too.
-    assert style.lookup(s["treeview"], "background", ["selected"]) == c["selection"]
-    assert style.lookup("ACT.TNotebook.Tab", "background", ["selected"]) \
-        != style.lookup("ACT.TNotebook.Tab", "background")
-    assert style.lookup(s["vscrollbar"], "background", ["active"]) \
-        == c["scroll_thumb_hover"]
-
-
-def test_shared_metadata_surface_family(windows_theme):
-    """The Shared Metadata surface has its own frame/label/toggle styles.
-
-    Phase 1 shipped the labelframe and its header; Phase 3 needed to put plain
-    labels, sub-frames and a checkbutton on that surface too. Those deliberately
-    do *not* borrow the "muted" family: ``muted`` and ``shared_bg`` happen to be
-    the same colour today, and a converted panel must not silently depend on
-    two independent tokens staying equal.
-    """
-    style, theme = windows_theme
-    c, s = theme["colors"], theme["styles"]
-
-    for key in ("shared_surface", "shared_label", "shared_secondary",
-                "shared_checkbutton", "shared_labelframe", "shared_header"):
-        assert key in s, key
-        assert s[key].startswith("ACT."), s[key]
-        assert style.layout(s[key]), f"{s[key]} has no layout"
-        assert style.lookup(s[key], "background") == c["shared_bg"], key
-
-    assert style.lookup(s["shared_label"], "foreground") == c["text"]
-    assert style.lookup(s["shared_secondary"], "foreground") == c["secondary"]
-    assert style.lookup(s["shared_header"], "foreground") == c["shared_header"]
-    assert style.lookup(s["shared_label"], "foreground", ["disabled"]) \
-        == c["disabled"]
-    assert style.lookup(s["shared_checkbutton"], "indicatorbackground",
-                        ["selected"]) == c["accent"]
-
-    # Distinct from a normal card, which is the entire point of the surface.
-    assert style.lookup(s["card"], "background") != c["shared_bg"]
-    assert style.lookup(s["shared_labelframe"], "bordercolor") \
-        == c["shared_border"] != c["border"]
-
 
 def test_windows_theme_does_not_replace_generic_styles(tk_root, monkeypatch):
-    """The five unconverted panels must render exactly as they do today.
+    """A widget that names no style is the platform's own, whatever the shell registers.
 
-    Snapshot every generic style the panels use, apply the Windows branch,
+    Snapshot every generic style, apply the Windows branch,
     and require the layouts, configured options, resolved colors and state
     maps to be byte-identical afterwards.
     """
@@ -386,7 +305,7 @@ def test_windows_theme_application_is_repeatable(tk_root, monkeypatch):
     second = ui_theme.apply_theme(tk_root, style)
     third = ui_theme.apply_theme(tk_root, style)
     assert first == second == third
-    assert style.layout(first["styles"]["primary_button"])
+    assert style.layout(first["styles"]["nav_button"])
 
 
 def test_windows_branch_survives_missing_native_theme(tk_root, monkeypatch):
@@ -406,7 +325,7 @@ def test_windows_branch_survives_missing_native_theme(tk_root, monkeypatch):
         assert theme["colors"] and theme["metrics"] and theme["styles"]
         # The design system is still usable on the fallback base theme.
         real = ttk.Style(tk_root)
-        assert real.layout(theme["styles"]["primary_button"])
+        assert real.layout(theme["styles"]["nav_button"])
     finally:
         restore = ttk.Style(tk_root)
         if "vista" in restore.theme_names():
@@ -422,106 +341,15 @@ def test_windows_widgets_build_with_act_styles(tk_root, monkeypatch):
 
     host = ttk.Frame(tk_root, style=s["window"])
     try:
-        for key in ("label", "title", "heading", "subheading", "section",
-                    "secondary_label", "status_label", "link_label",
-                    "success_label", "warning_label", "danger_label",
-                    "sidebar_label", "muted_label", "shared_header",
-                    "shared_label", "shared_secondary"):
+        for key in ("title", "status_label", "sidebar_label"):
             ttk.Label(host, text=key, style=s[key]).pack()
-        for key in ("button", "primary_button", "danger_button",
-                    "ghost_button", "nav_button"):
+        for key in ("ghost_button", "nav_button"):
             ttk.Button(host, text=key, style=s[key]).pack()
-        for key in ("surface", "card", "elevated", "muted", "shared_surface",
-                    "sidebar", "divider", "toolbar"):
+        for key in ("sidebar", "divider", "toolbar"):
             ttk.Frame(host, style=s[key]).pack()
-        ttk.Entry(host, style=s["entry"]).pack()
-        ttk.Combobox(host, style=s["combobox"], values=["a"]).pack()
-        ttk.Spinbox(host, style=s["spinbox"], from_=1, to=5).pack()
-        ttk.Checkbutton(host, text="c", style=s["checkbutton"]).pack()
-        ttk.Checkbutton(host, text="m", style=s["muted_checkbutton"]).pack()
-        ttk.Checkbutton(host, text="s", style=s["shared_checkbutton"]).pack()
-        ttk.Radiobutton(host, text="r", style=s["radiobutton"]).pack()
-        ttk.Labelframe(host, text="g", style=s["labelframe"]).pack()
-        ttk.Labelframe(host, text="Shared", style=s["shared_labelframe"]).pack()
-        nb = ttk.Notebook(host, style=s["notebook"])
-        nb.add(ttk.Frame(nb, style=s["surface"]), text="Summary")
-        nb.add(ttk.Frame(nb, style=s["surface"]), text="Details")
-        nb.pack()
-        ttk.Progressbar(host, style=s["progressbar"], value=40).pack()
-        ttk.Scrollbar(host, style=s["vscrollbar"], orient="vertical").pack()
-        ttk.Scrollbar(host, style=s["hscrollbar"], orient="horizontal").pack()
-        tree = ttk.Treeview(host, style=s["treeview"], height=2)
-        tree.heading("#0", text="File")
-        tree.insert("", "end", text="row")
-        tree.pack()
-        ttk.Separator(host, style=s["separator"], orient="horizontal").pack()
         tk_root.update_idletasks()
     finally:
         host.destroy()
-
-
-# ---------------------------------------------------------------------------
-# Classic Tk token helper
-# ---------------------------------------------------------------------------
-
-def test_style_tk_widget_applies_tokens(tk_root, monkeypatch):
-    """Canvas/Listbox/Text get the tokens; unsupported options are dropped."""
-    monkeypatch.setattr(sys, "platform", "win32")
-    theme = ui_theme.apply_theme(tk_root, ttk.Style(tk_root))
-    c = theme["colors"]
-
-    listbox = tk.Listbox(tk_root)
-    text = tk.Text(tk_root, height=2)
-    canvas = tk.Canvas(tk_root)
-    frame = tk.Frame(tk_root)
-    try:
-        applied = ui_theme.style_tk_widget(listbox, theme, "list")
-        assert listbox.cget("background") == c["field"]
-        assert listbox.cget("foreground") == c["text"]
-        assert listbox.cget("selectbackground") == c["selection"]
-        # Listbox has no insertion cursor: that option must be dropped, not
-        # raise, so one call works for every classic widget.
-        assert "insertbackground" not in applied
-
-        ui_theme.style_tk_widget(text, theme, "log")
-        assert text.cget("background") == c["elevated"]
-        assert text.cget("insertbackground") == c["text"]
-
-        ui_theme.style_tk_widget(canvas, theme, "canvas")
-        assert canvas.cget("background") == c["surface"]
-
-        ui_theme.style_tk_widget(frame, theme, "divider")
-        assert frame.cget("background") == c["border"]
-
-        # Overrides win over the role defaults.
-        ui_theme.style_tk_widget(canvas, theme, "canvas",
-                                 background=c["muted"], highlightthickness=1)
-        assert canvas.cget("background") == c["muted"]
-        assert int(canvas.cget("highlightthickness")) == 1
-
-        with pytest.raises(ValueError):
-            ui_theme.style_tk_widget(canvas, theme, "not-a-role")
-    finally:
-        for w in (listbox, text, canvas, frame):
-            w.destroy()
-
-
-def test_style_tk_widget_is_a_noop_without_a_windows_bundle(tk_root, monkeypatch):
-    """Panels may call it unconditionally: non-Windows themes change nothing."""
-    monkeypatch.setattr(sys, "platform", "linux")
-    classic = ui_theme.apply_theme(tk_root, ttk.Style(tk_root))
-    assert classic["colors"] is None
-
-    canvas = tk.Canvas(tk_root)
-    try:
-        before = canvas.cget("background")
-        assert ui_theme.style_tk_widget(canvas, classic, "canvas") == {}
-        assert canvas.cget("background") == before
-        # Role validation still happens, so typos surface on every platform.
-        with pytest.raises(ValueError):
-            ui_theme.style_tk_widget(canvas, classic, "nope")
-    finally:
-        canvas.destroy()
 
 
 # ---------------------------------------------------------------------------
@@ -540,14 +368,14 @@ def test_enable_mousewheel_wires_without_raising(tk_root):
     """
     wrap = ttk.Frame(tk_root)
     canvas = tk.Canvas(wrap)
-    ui_theme.enable_mousewheel(canvas, hover_region=wrap)
+    ui_widgets.enable_mousewheel(canvas, hover_region=wrap)
     assert "<Enter>" in wrap.bind()
     assert "<Leave>" in wrap.bind()
     assert "%d" in wrap.bind("<Leave>")
 
     # hover_region defaults to the scroll target itself
     lb = tk.Listbox(tk_root)
-    ui_theme.enable_mousewheel(lb)
+    ui_widgets.enable_mousewheel(lb)
     assert "<Enter>" in lb.bind() and "<Leave>" in lb.bind()
 
     wrap.destroy()
@@ -563,7 +391,7 @@ def test_progress_indicator(tk_root):
     returns to idle. (Thread-safety is a usage rule — every call below is
     main-thread, matching how the tools' queue drains invoke it.)
     """
-    ind = ui_theme.ProgressIndicator(tk_root)
+    ind = ui_widgets.ProgressIndicator(tk_root)
     assert isinstance(ind.frame, ttk.Frame)
     assert str(ind.bar.cget("mode")) == "determinate"
     assert ind.label.cget("text") == ""
@@ -608,8 +436,8 @@ def test_progress_indicator(tk_root):
 
 
 def test_progress_indicator_default_style_is_untouched(tk_root):
-    """The shared indicator stays generic — five panels use it unconverted."""
-    ind = ui_theme.ProgressIndicator(tk_root)
+    """The shared indicator names no style of its own: a panel gives it the bundle's."""
+    ind = ui_widgets.ProgressIndicator(tk_root)
     assert str(ind.bar.cget("style")) == ""
     assert str(ind.frame.cget("style")) == ""
     assert str(ind.label.cget("style")) == ""
@@ -743,7 +571,7 @@ def _hover_region(parent):
     wrap.pack()
     canvas = tk.Canvas(wrap)
     canvas.pack(fill="both", expand=True)
-    ui_theme.enable_mousewheel(canvas, hover_region=wrap)
+    ui_widgets.enable_mousewheel(canvas, hover_region=wrap)
     return wrap, canvas
 
 
@@ -947,7 +775,7 @@ def test_a_wheel_turned_over_the_region_or_its_controls_moves_it_and_stops_once_
     child.pack(side="top")
     canvas = tk.Canvas(wrap, height=50, scrollregion=(0, 0, 100, 2000), yscrollincrement=20)
     canvas.pack(fill="both", expand=True)
-    ui_theme.enable_mousewheel(canvas, hover_region=wrap)
+    ui_widgets.enable_mousewheel(canvas, hover_region=wrap)
     mapped_root.update()
     assert canvas.yview()[0] == 0.0
     wrap.event_generate("<Enter>")
@@ -995,12 +823,12 @@ def test_height_in_minimum_window_is_the_panel_less_what_the_window_grew_by():
     window = _Window(842, 800)
     panel = _Panel(726, window)
     for asked in (300, 726, 1400):  # a sweep: the answer depends on the window, never on the size asked about
-        assert ui_theme.height_in_minimum_window(panel, asked) == 684
-    assert ui_theme.height_in_minimum_window(_Panel(684, _Window(800, 800)), 999) == 684  # at the minimum itself
+        assert ui_widgets.height_in_minimum_window(panel, asked) == 684
+    assert ui_widgets.height_in_minimum_window(_Panel(684, _Window(800, 800)), 999) == 684  # at the minimum itself
     # Below its own minimum (the platform refused the size) nothing is added back.
-    assert ui_theme.height_in_minimum_window(_Panel(600, _Window(700, 800)), 999) == 600
+    assert ui_widgets.height_in_minimum_window(_Panel(600, _Window(700, 800)), 999) == 600
     # No minimum declared, not laid out yet, or no window at all: judged at the height asked about.
-    assert ui_theme.height_in_minimum_window(_Panel(726, _Window(842, 1)), 777) == 777
-    assert ui_theme.height_in_minimum_window(_Panel(1, _Window(842, 800)), 777) == 777
-    assert ui_theme.height_in_minimum_window(_Panel(726, _Window(1, 800)), 777) == 777
-    assert ui_theme.height_in_minimum_window(object(), 777) == 777
+    assert ui_widgets.height_in_minimum_window(_Panel(726, _Window(842, 1)), 777) == 777
+    assert ui_widgets.height_in_minimum_window(_Panel(1, _Window(842, 800)), 777) == 777
+    assert ui_widgets.height_in_minimum_window(_Panel(726, _Window(1, 800)), 777) == 777
+    assert ui_widgets.height_in_minimum_window(object(), 777) == 777

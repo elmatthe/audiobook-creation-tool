@@ -34,7 +34,7 @@ import pytest
 
 import tk_gate  # noqa: E402
 from act.core import paths  # noqa: E402,F401  (the log sandbox redirects only modules already imported)
-from act.ui import appearance, theme as ui_theme
+from act.ui import appearance, theme as ui_theme, widgets as ui_widgets
 from act.core import jobs as job_control  # noqa: E402
 
 MINIMUM = "1120x800"
@@ -128,7 +128,7 @@ def _font_of(label):
 def _fits(label) -> bool:
     """The label's shown text fits the room it really has for text (its width less its padding)."""
     font = _font_of(label)
-    return font.measure(str(label.cget("text"))) <= ui_theme.text_room(label, font.measure)
+    return font.measure(str(label.cget("text"))) <= ui_widgets.text_room(label, font.measure)
 
 
 def _inside(inner, outer) -> bool:
@@ -196,7 +196,7 @@ def test_the_book_counter_is_never_cut_beside_a_long_title(shell, tk_root, geome
     assert shown.endswith("  (1 of 1)"), shown
     assert _fits(nav.label), shown
     if shown != nav.heading_text:
-        assert ui_theme.ELLIPSIS in shown, "a shortened title says so"
+        assert ui_widgets.ELLIPSIS in shown, "a shortened title says so"
 
 
 # --------------------------------------------------------------------------- #
@@ -217,7 +217,7 @@ def test_the_metadata_source_line_fits_and_keeps_its_status(shell, tk_root, geom
         assert shown.endswith(f"— {status}"), "what reading the file said is never cut"
         assert shown.startswith("Source: "), shown
         if shown != full:
-            assert ui_theme.ELLIPSIS in shown
+            assert ui_widgets.ELLIPSIS in shown
             assert panel._source_hover.text() == full, "the whole line is available on hover"
         else:
             assert panel._source_hover.text() == "", "nothing to add when the whole line is shown"
@@ -258,7 +258,7 @@ def test_the_makers_run_status_fits_one_line(shell, tk_root, geometry):
     assert status.status_text == long_status, "the whole line is kept (it is also the Summary's last line)"
     if panel.density == "tight":
         assert _fits(status.label_status), status.status_shown
-        assert status.status_shown.endswith(ui_theme.ELLIPSIS) or status.status_shown == long_status
+        assert status.status_shown.endswith(ui_widgets.ELLIPSIS) or status.status_shown == long_status
 
 
 def test_coverss_details_columns_can_be_scrolled_into_view(shell, tk_root):

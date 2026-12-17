@@ -5,11 +5,12 @@ Three layers of coverage, in the order this module has them:
 * pure settings-persistence logic (no Tk at all) — default, round-trip,
   toggle, and the invalid-value guards;
 * the two palettes, held to the same WCAG contrast bar
-  ``test_ui_theme.py`` holds the ``ACT.*`` palette to;
-* the live ``ttk.Style`` registration — isolation from every generic style
-  *and* from ``ACT.*`` (both families clone the same ``clam`` elements under
-  different prefixes and must never collide), plus the state-preserving
-  refresh path a live toggle depends on.
+  ``test_ui_theme.py`` holds the launcher's shell palette to;
+* the live ``ttk.Style`` registration — every control's layout, states and
+  Shared surface in both appearances, isolation from every generic style
+  *and* from the shell's ``ACT.*`` (both families clone the same ``clam``
+  elements under different prefixes and must never collide), plus the
+  state-preserving refresh path a live toggle depends on.
 
 Every test redirects the settings layer at a temporary file, exactly as
 ``test_settings.py`` does, so no test can touch the maintainer's real
@@ -131,7 +132,7 @@ def test_darwin_bundle_drives_native_window_appearance(monkeypatch, value, nativ
 
     root = Window()
     monkeypatch.setattr(appearance, "_default_font_size", lambda _root: 13)
-    monkeypatch.setattr(appearance, "_mac_font_family", lambda _root: "Helvetica Neue")
+    monkeypatch.setattr(appearance, "mac_font_family", lambda _root: "Helvetica Neue")
     # The four outlined role buttons need a real Tk (images); test_button_roles
     # covers them. Here every other Aqua style must stay native.
     monkeypatch.setattr(appearance, "_register_aqua_role_buttons", lambda *_args: None)
@@ -199,7 +200,7 @@ def test_the_setting_never_touches_config_toml(tmp_path):
 
 
 # --------------------------------------------------------------------------- #
-# Palettes — structure and the same WCAG bar ui_theme.py's palette holds to
+# Palettes — structure and the same WCAG bar the shell's palette holds to
 # --------------------------------------------------------------------------- #
 
 
@@ -270,7 +271,7 @@ def test_light_and_dark_are_actually_different_palettes():
 # --------------------------------------------------------------------------- #
 
 #: Generic styles that must never be created, reconfigured or re-laid-out —
-#: the same discipline ``ui_theme.py``'s ``ACT.*`` family holds itself to.
+#: the same discipline the shell's ``ACT.*`` family holds itself to.
 GENERIC_STYLES = (
     "TFrame", "TLabel", "TButton", "TEntry", "TCombobox", "TSpinbox",
     "TCheckbutton", "TRadiobutton", "TLabelframe", "TLabelframe.Label",
@@ -279,11 +280,11 @@ GENERIC_STYLES = (
     "TSeparator",
 )
 
-#: A representative sample of ``ACT.*`` styles. Must never be touched by this
-#: module — the two families clone the same ``clam`` elements independently.
+#: The shell's ``ACT.*`` styles. Must never be touched by this module — the two
+#: families clone the same ``clam`` elements independently.
 ACT_SAMPLE = (
-    "ACT.TButton", "ACT.Primary.TButton", "ACT.TEntry", "ACT.TFrame",
-    "ACT.TLabel", "ACT.Heading.TLabel",
+    "ACT.Nav.TButton", "ACT.Ghost.TButton", "ACT.Window.TFrame", "ACT.Sidebar.TFrame",
+    "ACT.Title.TLabel", "ACT.Status.TLabel",
 )
 
 
@@ -343,6 +344,7 @@ def test_compact_and_act_coexist_without_collision(tk_root):
     style = ttk.Style(tk_root)
     ui_theme.apply_theme(tk_root, style, platform="win32")
     act_before = _snapshot(style, ACT_SAMPLE)
+    assert all(layout and configured for layout, configured, *_rest in act_before.values()), act_before
 
     appearance.build_bundle(style, "dark", platform="win32", root=tk_root)
 
@@ -356,7 +358,100 @@ def test_compact_and_act_coexist_without_collision(tk_root):
     ui_theme.apply_theme(tk_root, style, platform="win32")
     compact_after = _snapshot(style, [f"{appearance.STYLE_PREFIX}.TButton",
                                        f"{appearance.STYLE_PREFIX}.TEntry"])
-    assert compact_before == compact_after, "ui_theme re-application altered Compact.*"
+    assert compact_before == compact_after, "re-applying the shell altered Compact.*"
+
+
+@pytest.fixture(params=[appearance.LIGHT, appearance.DARK])
+def controls(request, tk_root):
+    """(style, bundle) of the catalogue every tool panel draws with, in each appearance.
+
+    These four tests held the Windows-only ``ACT.*`` catalogue until v0.9.0 P05-F removed it; nothing had asked them of the
+    catalogue that replaced it.
+    """
+    style = ttk.Style(tk_root)
+    return style, appearance.build_bundle(style, request.param, platform="win32", root=tk_root)
+
+
+def test_every_control_is_laid_out_from_the_cloned_elements(controls):
+    """A style that fell back to the vista layout would silently ignore its fill."""
+    style, bundle = controls
+    for key, name in bundle["styles"].items():
+        assert style.layout(name), f"{key} -> {name} has no layout"
+    for key in ("button", "button_green", "button_red", "button_blue", "button_yellow", "primary_button", "danger_button",
+                "ghost_button", "nav_button", "entry", "combobox", "spinbox", "checkbutton", "muted_checkbutton",
+                "shared_checkbutton", "radiobutton", "notebook", "progressbar", "vscrollbar", "hscrollbar", "treeview",
+                "labelframe", "shared_labelframe", "separator"):
+        root_element = style.layout(bundle["styles"][key])[0][0]
+        assert root_element.startswith("Compact.") or root_element in ("Checkbutton.padding", "Radiobutton.padding"), (
+            f"{key} falls back to a native element: {root_element}")
+    # Sub-styles the widgets resolve on their own.
+    for name in ("Compact.TNotebook.Tab", "Compact.Treeview.Heading", "Compact.Treeview.Item", "Compact.Shared.TLabelframe.Label"):
+        assert style.layout(name)
+
+
+def test_every_control_defines_its_states(controls):
+    """Hover, pressed, selected, disabled and focus, for what a person can act on."""
+    style, bundle = controls
+    c, s = bundle["colors"], bundle["styles"]
+
+    def look(key, option, *state):
+        return style.lookup(s[key], option, list(state))
+
+    # (Not ``ghost_button``: nothing draws with it, and in Light its hover fill is the window's own colour.)
+    for key in ("button", "button_green", "button_red", "button_blue", "button_yellow", "nav_button"):
+        normal = look(key, "background")
+        assert normal, key
+        assert look(key, "background", "active") != normal, f"{key} has no hover state"
+        assert look(key, "background", "pressed") != normal, f"{key} has no pressed state"
+        assert look(key, "foreground", "disabled") == c["disabled"] != look(key, "foreground"), f"{key} disabled == normal"
+        assert look(key, "focuscolor"), f"{key} has no focus color"
+    for key in ("entry", "combobox", "spinbox"):
+        assert look(key, "fieldbackground") == c["field"]
+        assert look(key, "bordercolor", "focus") == c["focus"]
+        assert look(key, "fieldbackground", "disabled") == c["field_disabled"]
+        assert look(key, "foreground", "disabled") == c["disabled"]
+    for key in ("checkbutton", "radiobutton", "muted_checkbutton", "shared_checkbutton"):
+        base = look(key, "indicatorbackground")
+        assert look(key, "indicatorbackground", "selected") != base, key
+        assert look(key, "indicatorbackground", "disabled") != base, key
+    assert look("treeview", "background", "selected") == c["selection"]
+    assert style.lookup("Compact.TNotebook.Tab", "background", ["selected"]) != style.lookup("Compact.TNotebook.Tab", "background")
+    assert look("vscrollbar", "background", "active") == c["scroll_thumb_hover"]
+
+
+def test_the_shared_metadata_surface_has_its_own_styles(controls):
+    """Its frame, labels, toggle and group are drawn on ``shared_bg`` and never borrow another family's token."""
+    style, bundle = controls
+    c, s = bundle["colors"], bundle["styles"]
+    for key in ("shared_surface", "shared_label", "shared_secondary", "shared_checkbutton", "shared_labelframe", "shared_header"):
+        assert style.lookup(s[key], "background") == c["shared_bg"], key
+    assert style.lookup(s["shared_label"], "foreground") == c["text"]
+    assert style.lookup(s["shared_secondary"], "foreground") == c["secondary"]
+    assert style.lookup(s["shared_header"], "foreground") == c["shared_header"]
+    assert style.lookup(s["shared_label"], "foreground", ["disabled"]) == c["disabled"]
+    assert style.lookup(s["shared_checkbutton"], "indicatorbackground", ["selected"]) == c["accent"]
+    # Distinct from a normal card, which is the entire point of the surface.
+    assert style.lookup(s["card"], "background") != c["shared_bg"]
+    assert style.lookup(s["shared_labelframe"], "bordercolor") == c["shared_border"] != c["border"]
+
+
+def test_every_style_builds_on_a_real_widget(controls, tk_root):
+    """Every registered style resolves on the widget class it is for, without raising."""
+    _style, bundle = controls
+    made = {"TFrame": ttk.Frame, "TLabel": ttk.Label, "TButton": ttk.Button, "TEntry": ttk.Entry, "TCombobox": ttk.Combobox,
+            "TSpinbox": ttk.Spinbox, "TCheckbutton": ttk.Checkbutton, "TRadiobutton": ttk.Radiobutton, "TLabelframe": ttk.Labelframe,
+            "TNotebook": ttk.Notebook, "TProgressbar": ttk.Progressbar, "TScrollbar": ttk.Scrollbar, "Treeview": ttk.Treeview,
+            "TSeparator": ttk.Separator}
+    host = ttk.Frame(tk_root, style=bundle["styles"]["window"])
+    try:
+        for key, name in bundle["styles"].items():
+            options = {"orient": "horizontal" if "Horizontal" in name else "vertical"} if name.endswith("TScrollbar") else {}
+            widget = made[name.rsplit(".", 1)[-1]](host, style=name, **options)
+            widget.pack()
+            assert str(widget.cget("style")) == name, key
+        tk_root.update_idletasks()
+    finally:
+        host.destroy()
 
 
 def test_refresh_in_place_changes_color_without_a_new_style_name(tk_root):
@@ -410,14 +505,30 @@ def test_style_tk_widget_rejects_an_unknown_role(tk_root):
 
 
 def test_style_tk_widget_colors_a_classic_widget(tk_root):
-    bundle = {"colors": appearance.DARK_COLORS}
-    listbox = tk.Listbox(tk_root)
+    """Canvas/Listbox/Text get the tokens; unsupported options are dropped."""
+    c = appearance.DARK_COLORS
+    bundle = {"colors": c}
+    listbox, text, canvas = tk.Listbox(tk_root), tk.Text(tk_root, height=2), tk.Canvas(tk_root)
     try:
         applied = appearance.style_tk_widget(listbox, bundle, "list")
-        assert applied
-        assert listbox.cget("background") == appearance.DARK_COLORS["field"]
+        assert listbox.cget("background") == c["field"]
+        assert listbox.cget("foreground") == c["text"]
+        assert listbox.cget("selectbackground") == c["selection"]
+        # Listbox has no insertion cursor: that option must be dropped, not
+        # raise, so one call works for every classic widget.
+        assert applied and "insertbackground" not in applied
+
+        appearance.style_tk_widget(text, bundle, "elevated", foreground=c["secondary"])
+        assert text.cget("background") == c["elevated"]
+        assert text.cget("insertbackground") == c["text"]
+        assert text.cget("foreground") == c["secondary"], "an override wins over the role"
+
+        appearance.style_tk_widget(canvas, bundle, "surface", background=c["muted"], highlightthickness=1)
+        assert canvas.cget("background") == c["muted"]
+        assert int(canvas.cget("highlightthickness")) == 1
     finally:
-        listbox.destroy()
+        for widget in (listbox, text, canvas):
+            widget.destroy()
 
 
 # --------------------------------------------------------------------------- #

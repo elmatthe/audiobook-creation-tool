@@ -10,7 +10,7 @@
   the release packager builds its archives from an explicit ``scripts/`` scope, and
   nothing in the product imports it.
 - It adds no behaviour. Every widget below is a *production* adapter from
-  ``shared/job_ui.py``, driven by the *production* manager, coordinator, controller,
+  ``act.ui.import_ui`` and ``act.ui.job_ui``, driven by the *production* manager, coordinator, controller,
   reporter, event stream and estimator. Nothing is patched, stubbed or bypassed.
 
 Why it exists
@@ -67,7 +67,7 @@ SCRIPTS_ROOT = REPO_ROOT / "src"
 if str(SCRIPTS_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_ROOT))
 
-from act.ui import job_ui, theme as ui_theme  # noqa: E402
+from act.ui import appearance, import_ui, job_ui, main_thread, theme as ui_theme, widgets as ui_widgets  # noqa: E402
 from act.core.cancellation import ConversionCancelled  # noqa: E402
 from act.core.config import get_effective  # noqa: E402
 from act.core.importing.importing import (  # noqa: E402
@@ -308,26 +308,26 @@ class Harness:
         self.controller: JobController | None = None
         self.runs = 0
 
-        self.theme = ui_theme.apply_theme(root, ttk.Style(root))
+        self.theme = appearance.build_bundle(ttk.Style(root), appearance.get_appearance(), root=root)
         root.title("Plan 3 manual harness — developer only")
-        root.geometry(self.theme.get("geometry", "1024x720"))
-        root.minsize(*self.theme.get("min_size", (920, 600)))
+        root.geometry(ui_theme.DEFAULT_GEOMETRY)
+        root.minsize(*ui_theme.MIN_SIZE)
 
-        shell = ttk.Frame(root, style=job_ui.style_name(self.theme, "window"))
+        shell = ttk.Frame(root, style=ui_widgets.style_name(self.theme, "window"))
         shell.pack(fill="both", expand=True, padx=12, pady=12)
         shell.columnconfigure(0, weight=1)
         shell.rowconfigure(1, weight=1)
         shell.rowconfigure(3, weight=1)
 
         banner = ttk.Label(
-            shell, style=job_ui.style_name(self.theme, "warning_label"),
+            shell, style=ui_widgets.style_name(self.theme, "warning_label"),
             text=("DEVELOPER HARNESS — not a tool, not shipped. Fixture root:\n"
                   f"{fixture}"))
         banner.grid(row=0, column=0, sticky="w", pady=(0, 8))
 
-        self.pump = job_ui.MainThreadPump(root)
+        self.pump = main_thread.MainThreadPump(root)
         self.manager = ImportedFileManager()
-        self.importer = job_ui.ImportAdapter(
+        self.importer = import_ui.ImportAdapter(
             shell,
             catalog=CATALOG,
             effective_config=get_effective(),
@@ -342,24 +342,24 @@ class Harness:
         )
         self.importer.frame.grid(row=1, column=0, sticky="nsew")
 
-        tools = ttk.Frame(shell, style=job_ui.style_name(self.theme, "card"))
+        tools = ttk.Frame(shell, style=ui_widgets.style_name(self.theme, "card"))
         tools.grid(row=2, column=0, sticky="w", pady=(10, 0))
         self.button_start = ttk.Button(
             tools, text="Start fake job", command=self.start_job,
-            style=job_ui.style_name(self.theme, "primary_button"))
+            style=ui_widgets.style_name(self.theme, "primary_button"))
         self.button_start.grid(row=0, column=0)
         ttk.Button(tools, text="Record source tree", command=self.record_tree,
-                   style=job_ui.style_name(self.theme, "button")
+                   style=ui_widgets.style_name(self.theme, "button")
                    ).grid(row=0, column=1, padx=(6, 0))
         ttk.Button(tools, text="Compare source tree", command=self.compare_tree,
-                   style=job_ui.style_name(self.theme, "button")
+                   style=ui_widgets.style_name(self.theme, "button")
                    ).grid(row=0, column=2, padx=(6, 0))
         self.var_tree = tk.StringVar(master=tools, value="No source snapshot recorded.")
         ttk.Label(tools, textvariable=self.var_tree,
-                  style=job_ui.style_name(self.theme, "secondary_label")
+                  style=ui_widgets.style_name(self.theme, "secondary_label")
                   ).grid(row=0, column=3, padx=(12, 0))
 
-        self.job_host = ttk.Frame(shell, style=job_ui.style_name(self.theme, "surface"))
+        self.job_host = ttk.Frame(shell, style=ui_widgets.style_name(self.theme, "surface"))
         self.job_host.grid(row=3, column=0, sticky="nsew", pady=(10, 0))
         self.job_host.rowconfigure(0, weight=1)
         self.job_host.columnconfigure(0, weight=1)
@@ -372,22 +372,22 @@ class Harness:
     # -- dialogs, all on the main thread ----------------------------------- #
 
     def _choose_files(self) -> tuple[str, ...]:
-        return job_ui.ask_files(
+        return import_ui.ask_files(
             self.root, "Add files (fixture root only)",
             (("Supported", "*.mp3 *.m4b *.m4a *.txt"), ("All files", "*.*")))
 
     def _choose_folder(self) -> tuple[str, ...]:
-        return job_ui.ask_folder(self.root, "Add folder (fixture root only)")
+        return import_ui.ask_folder(self.root, "Add folder (fixture root only)")
 
     def _confirm_broad_root(self, roots) -> bool:
         listed = "\n".join(str(entry) for entry in roots)
-        return job_ui.ask_confirm(
+        return ui_widgets.ask_confirm(
             self.root, "Scan a very broad folder?",
             f"This covers a whole drive or your home folder:\n\n{listed}\n\n"
             "Scan it anyway?")
 
     def _confirm_large_result(self, outcome) -> bool:
-        return job_ui.ask_confirm(
+        return ui_widgets.ask_confirm(
             self.root, "Add a large number of files?",
             f"{outcome.proposed_count:,} files are ready to be added.\n\nAdd them?")
 
@@ -433,7 +433,7 @@ class Harness:
         self.controller = JobController(run_id, listener=reporter.state_changed)
         estimator = EtaEstimator(run_id, clock=time.monotonic)
         self._build_job_adapter(
-            run_id=run_id, pull=job_ui.queue_pull(events), estimator=estimator,
+            run_id=run_id, pull=main_thread.queue_pull(events), estimator=estimator,
             item_ids=snapshot.item_ids)
 
         # Every third item fails, so failure collection and Retry Failed are reachable.

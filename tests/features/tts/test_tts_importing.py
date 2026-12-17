@@ -333,7 +333,7 @@ def test_the_panel_registers_exactly_one_destination_display(make_panel):
     panel = make_panel()
     assert panel.var_outdir.get()
     assert PANEL_SOURCE.read_text(encoding="utf-8").count(
-        "register_destination_hint") == 1
+        "destination_hints.display(self, TOOL_KEY)") == 1
 
 
 # --------------------------------------------------------------------------- #
@@ -381,7 +381,7 @@ def test_the_worker_is_handed_no_tk_object_and_no_live_import_state(
     the thread boundary.
     """
     from act.core.importing import importing as shared_importing
-    from act.ui import job_ui
+    from act.ui import import_ui, job_ui, main_thread
 
     chosen = sources(tmp_path / "books", "one.txt")
     panel = make_panel(choose_files=lambda: chosen)
@@ -396,7 +396,7 @@ def test_the_worker_is_handed_no_tk_object_and_no_live_import_state(
     params = captured["params"]
     assert isinstance(params, dict)
     forbidden = (tk.Variable, tk.Misc, shared_importing.ImportedFileManager,
-                 job_ui.ImportAdapter, job_ui.JobAdapter, job_ui.MainThreadPump)
+                 import_ui.ImportAdapter, job_ui.JobAdapter, main_thread.MainThreadPump)
     for key, value in params.items():
         assert not isinstance(value, forbidden), (key, type(value))
     for item in params["items"]:
@@ -446,7 +446,7 @@ def test_the_manager_snapshot_is_captured_before_the_worker_starts(
 
 
 def test_every_import_entry_point_is_fenced_to_the_owner_thread(make_panel):
-    from act.ui import job_ui
+    from act.ui import main_thread
 
     panel = make_panel()
     failures: list[Exception] = []
@@ -464,7 +464,7 @@ def test_every_import_entry_point_is_fenced_to_the_owner_thread(make_panel):
     worker.join(WAIT)
     assert not worker.is_alive()
     assert len(failures) == 3
-    assert all(isinstance(exc, job_ui.MainThreadError) for exc in failures)
+    assert all(isinstance(exc, main_thread.MainThreadError) for exc in failures)
 
 
 # --------------------------------------------------------------------------- #
@@ -1512,7 +1512,8 @@ def test_the_panel_composes_the_importer_and_the_pump():
     modules = imported_modules()
     assert "act.core.importing.importing" in modules
     assert "act.core.importing.import_coordination" in modules
-    assert "act.ui.job_ui" in modules
+    for adapter in ("act.ui.job_ui", "act.ui.import_ui", "act.ui.main_thread"):
+        assert adapter in modules, adapter
 
 
 def test_the_panel_reimplements_none_of_the_shared_foundation():

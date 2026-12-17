@@ -91,16 +91,14 @@ from tkinter import font as tkfont
 
 # Make the scripts/ root importable so `shared.*` resolves whether this tool is
 # run standalone or imported by the launcher.
-from act.ui import appearance
+from act.ui import appearance, destination_hints, import_ui, job_ui, main_thread, widgets as ui_widgets
 from act.core import config as shared_config
 from act.media import image_capabilities
 from act.core import job_reporting, jobs as job_control
-from act.ui import job_ui
 from act.core import output_paths
 from act.core import paths
 from act.core import settings
 from act.runtime.process import subprocess_utils as sp
-from act.ui import theme as ui_theme
 from act.core.cancellation import ConversionCancelled
 from act.core.importing.import_coordination import ImportCoordinator
 from act.core.importing.importing import (
@@ -299,14 +297,14 @@ def build_replacement_dialog(parent, title: str, message: str, confirm_label: st
         except tk.TclError:
             pass
 
-    body = ttk.Frame(win, padding=16, style=job_ui.style_name(theme, "window"))
+    body = ttk.Frame(win, padding=16, style=ui_widgets.style_name(theme, "window"))
     body.pack(fill=tk.BOTH, expand=True)
     label = ttk.Label(body, text=message, wraplength=460, justify="left",
-                      style=job_ui.style_name(theme, "label"))
+                      style=ui_widgets.style_name(theme, "label"))
     label.pack(anchor="w")
     win.label_message = label
 
-    actions = ttk.Frame(body, style=job_ui.style_name(theme, "window"))
+    actions = ttk.Frame(body, style=ui_widgets.style_name(theme, "window"))
     actions.pack(anchor="e", pady=(16, 0))
 
     def cancel(*_a):
@@ -318,10 +316,10 @@ def build_replacement_dialog(parent, title: str, message: str, confirm_label: st
         win.destroy()
 
     btn_cancel = ttk.Button(actions, text="Cancel", command=cancel,
-                            style=job_ui.action_style(theme, "cancel"))
+                            style=ui_widgets.action_style(theme, "cancel"))
     btn_cancel.pack(side=tk.RIGHT)
     btn_confirm = ttk.Button(actions, text=confirm_label, command=confirm,
-                             style=job_ui.action_style(theme, "confirm_destructive"))
+                             style=ui_widgets.action_style(theme, "confirm_destructive"))
     btn_confirm.pack(side=tk.RIGHT, padx=(0, 8))
     # Exposed so a headless test can drive the dialog without a display server.
     win.btn_cancel = btn_cancel
@@ -930,7 +928,7 @@ class CoverBrowser:
         parent: tk.Misc,
         manager: ImportedFileManager,
         *,
-        pump: job_ui.MainThreadPump,
+        pump: main_thread.MainThreadPump,
         thread_id: int | None = None,
         runner=None,
         viewport=None,
@@ -941,7 +939,7 @@ class CoverBrowser:
         on_selection_change=None,
         theme: dict | None = None,
     ) -> None:
-        self._guard = job_ui.MainThreadGuard(thread_id)
+        self._guard = main_thread.MainThreadGuard(thread_id)
         self._manager = manager
         self._pump = pump
         self._theme = theme
@@ -979,9 +977,9 @@ class CoverBrowser:
         # A plain frame, not a bordered box of its own: since v0.6.6 the browser
         # lives inside the panel's "1. Sources" section, and TTS -- the visual
         # reference -- never nests one bordered section inside another.
-        self.frame = ttk.Frame(parent, style=job_ui.style_name(theme, "surface"))
+        self.frame = ttk.Frame(parent, style=ui_widgets.style_name(theme, "surface"))
 
-        switch = ttk.Frame(self.frame, style=job_ui.style_name(theme, "surface"))
+        switch = ttk.Frame(self.frame, style=ui_widgets.style_name(theme, "surface"))
         switch.pack(side=tk.TOP, fill=tk.X, pady=(0, 4))
         # The three labelled choices name themselves; a separate "View:"
         # caption would only make this row -- and so Sources -- wider.
@@ -991,11 +989,11 @@ class CoverBrowser:
             button = ttk.Radiobutton(
                 switch, text=label, value=view_id, variable=self.var_view,
                 command=lambda chosen=view_id: self.set_view(chosen),
-                style=job_ui.style_name(theme, "radiobutton"))
+                style=ui_widgets.style_name(theme, "radiobutton"))
             button.pack(side=tk.LEFT, padx=(0 if index == 0 else 10, 0))
             self.view_buttons[view_id] = button
 
-        self.body = ttk.Frame(self.frame, style=job_ui.style_name(theme, "surface"))
+        self.body = ttk.Frame(self.frame, style=ui_widgets.style_name(theme, "surface"))
         self.body.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
         self.body.rowconfigure(0, weight=1)
         self.body.columnconfigure(0, weight=1)
@@ -1008,14 +1006,14 @@ class CoverBrowser:
             self.details.heading(key, text=heading)
             self.details.column(key, width=width, stretch=(key == "folder"))
         self.details_xbar = None
-        if ui_theme.is_aqua(self.frame):
+        if ui_widgets.is_aqua(self.frame):
             # v0.8.x P1B remediation (ACT72-078): at the Aqua 1120x800 minimum
             # the Sources column shows Filename, Dimensions and a sliver of
             # Format; File size and Folder could not be reached at all. The
             # five columns now scroll sideways there. Windows is unchanged.
             self.details_xbar = ttk.Scrollbar(
                 self.details.master, orient="horizontal", command=self.details.xview,
-                style=job_ui.style_name(theme, "hscrollbar"))
+                style=ui_widgets.style_name(theme, "hscrollbar"))
             self.details_xbar.grid(row=1, column=0, sticky="ew")
             self.details.configure(xscrollcommand=self.details_xbar.set)
 
@@ -1039,7 +1037,7 @@ class CoverBrowser:
     # -- construction helpers ---------------------------------------------- #
 
     def _page(self, view_id: str) -> ttk.Frame:
-        page = ttk.Frame(self.body, style=job_ui.style_name(self._theme, "surface"))
+        page = ttk.Frame(self.body, style=ui_widgets.style_name(self._theme, "surface"))
         page.grid(row=0, column=0, sticky="nsew")
         page.rowconfigure(0, weight=1)
         page.columnconfigure(0, weight=1)
@@ -1056,10 +1054,10 @@ class CoverBrowser:
         page = self._page(view_id)
         tree = ttk.Treeview(page, columns=list(columns), show="headings",
                             selectmode="none", height=height,
-                            style=job_ui.style_name(self._theme, "treeview"))
+                            style=ui_widgets.style_name(self._theme, "treeview"))
         tree.grid(row=0, column=0, sticky="nsew")
         bar = ttk.Scrollbar(page, orient="vertical", command=tree.yview,
-                            style=job_ui.style_name(self._theme, "vscrollbar"))
+                            style=ui_widgets.style_name(self._theme, "vscrollbar"))
         bar.grid(row=0, column=1, sticky="ns")
         tree.configure(yscrollcommand=self._scroll_reporter(bar))
         return tree
@@ -1067,10 +1065,10 @@ class CoverBrowser:
     def _tile_canvas(self, view_id: str) -> tk.Canvas:
         page = self._page(view_id)
         canvas = tk.Canvas(page, highlightthickness=0, takefocus=True)
-        job_ui.style_tk_widget(canvas, self._theme, "field")
+        appearance.style_tk_widget(canvas, self._theme, "field")
         canvas.grid(row=0, column=0, sticky="nsew")
         bar = ttk.Scrollbar(page, orient="vertical", command=canvas.yview,
-                            style=job_ui.style_name(self._theme, "vscrollbar"))
+                            style=ui_widgets.style_name(self._theme, "vscrollbar"))
         bar.grid(row=0, column=1, sticky="ns")
         canvas.configure(yscrollcommand=self._scroll_reporter(bar))
         # ``ttk.Treeview`` gets <MouseWheel> from its Tk *class* bindings, which is
@@ -1087,14 +1085,14 @@ class CoverBrowser:
                         add="+")
         # Tk 9 (macOS) sends a two-finger trackpad scroll as <TouchpadScroll>,
         # never as <MouseWheel>; Tk 8.6 has no such event (v0.8.x P1B).
-        if ui_theme.touchpad_scroll_supported():
-            canvas.bind(ui_theme.TOUCHPAD_SCROLL, self._touchpad_handler(canvas), add="+")
+        if ui_widgets.touchpad_scroll_supported():
+            canvas.bind(ui_widgets.TOUCHPAD_SCROLL, self._touchpad_handler(canvas), add="+")
         return canvas
 
     @staticmethod
     def _touchpad_handler(canvas):
         def handle(event):
-            ui_theme.scroll_by_touchpad(canvas, event)
+            ui_widgets.scroll_by_touchpad(canvas, event)
             return "break"
         return handle
 
@@ -1175,7 +1173,7 @@ class CoverBrowser:
     # -- reading ------------------------------------------------------------ #
 
     @property
-    def guard(self) -> job_ui.MainThreadGuard:
+    def guard(self) -> main_thread.MainThreadGuard:
         return self._guard
 
     @property
@@ -1340,7 +1338,7 @@ class CoverBrowser:
         self._colors = (theme or {}).get("colors") or {}
         if self._closed:
             return
-        job_ui.style_tk_widget(self.canvas, theme, "field")
+        appearance.style_tk_widget(self.canvas, theme, "field")
         self._render_tiles()
 
     def _render_rows(self, snapshot) -> None:
@@ -2159,7 +2157,7 @@ class CoverResizerUI(ttk.Frame):
                 ttk.Style(parent), appearance.get_appearance(),
                 root=parent.winfo_toplevel())
         self.appearance_bundle = appearance_bundle
-        super().__init__(parent, style=job_ui.style_name(self.appearance_bundle, "window"))
+        super().__init__(parent, style=ui_widgets.style_name(self.appearance_bundle, "window"))
         appearance.register_listener(self._on_appearance_changed)
 
         self._closed = False
@@ -2204,10 +2202,8 @@ class CoverResizerUI(ttk.Frame):
         # Where the next run will go, shown read-only. The numbered run folder
         # is reserved when a validated resize starts, so building this panel
         # creates nothing. The base is changed in Preferences & Data.
-        self.var_outdir = tk.StringVar(value=output_paths.destination_hint(TOOL_KEY))
-        # Preferences & Data can change the base while this panel is alive; the
-        # shared registry re-points this display the moment that happens.
-        output_paths.register_destination_hint(TOOL_KEY, self.var_outdir)
+        # It follows Preferences & Data for as long as this panel lives.
+        self.var_outdir = destination_hints.display(self, TOOL_KEY)
         self._last_run_dir = None
         self._run_folder: Path | None = None  # this run's own numbered folder (closeout C)
 
@@ -2215,7 +2211,7 @@ class CoverResizerUI(ttk.Frame):
         # One pump owns this panel's whole scheduled-callback chain: the import
         # poller rides its `schedule` seam and the processing worker's queue is
         # registered as a drain. There is no second `after` loop.
-        self._pump = job_ui.MainThreadPump(self)
+        self._pump = main_thread.MainThreadPump(self)
         self.import_catalog = build_catalog()
         self._manager = ImportedFileManager(id_factory=id_factory)
         self._coordinator = ImportCoordinator(
@@ -2258,20 +2254,20 @@ class CoverResizerUI(ttk.Frame):
         bundle = self.appearance_bundle
         self._needs: dict | None = None
         self._layout_mode: str | None = None
-        self._is_aqua = ui_theme.is_aqua(self)  # v0.8.2 Revision 51: _choose_layout
-        self.workflow = ttk.Frame(self, style=job_ui.style_name(bundle, "window"))
+        self._is_aqua = ui_widgets.is_aqua(self)  # v0.8.2 Revision 51: _choose_layout
+        self.workflow = ttk.Frame(self, style=ui_widgets.style_name(bundle, "window"))
         self.sources_section = ttk.LabelFrame(
             self.workflow, text="1. Sources", padding=SECTION_PADDING,
-            style=job_ui.style_name(bundle, "labelframe"))
+            style=ui_widgets.style_name(bundle, "labelframe"))
         self.options_section = ttk.LabelFrame(
             self.workflow, text="2. Resize Options", padding=SECTION_PADDING,
-            style=job_ui.style_name(bundle, "labelframe"))
+            style=ui_widgets.style_name(bundle, "labelframe"))
         self.run_section = ttk.LabelFrame(
             self.workflow, text="3. Output & Run", padding=SECTION_PADDING,
-            style=job_ui.style_name(bundle, "labelframe"))
+            style=ui_widgets.style_name(bundle, "labelframe"))
         self.activity = ttk.LabelFrame(
             self, text="Activity", padding=SECTION_PADDING,
-            style=job_ui.style_name(bundle, "labelframe"))
+            style=ui_widgets.style_name(bundle, "labelframe"))
 
         # ---- 1. Sources --------------------------------------------------- #
         sources = self.sources_section
@@ -2279,7 +2275,7 @@ class CoverResizerUI(ttk.Frame):
         sources.rowconfigure(0, weight=1)
         # The folder an import dialog chose, held until its import settles (v0.8.1).
         self._pending_input_dir: str | None = None
-        self.importer = job_ui.ImportAdapter(
+        self.importer = import_ui.ImportAdapter(
             sources,
             catalog=self.import_catalog,
             effective_config=self._effective_config,
@@ -2334,7 +2330,7 @@ class CoverResizerUI(ttk.Frame):
         # actions the buttons call. Select-all keeps the browser's own anchored
         # behaviour, which it already bound on every view.
         for view in (self.browser.details, self.browser.simple, self.browser.canvas):
-            job_ui.bind_list_shortcuts(
+            ui_widgets.bind_list_shortcuts(
                 view,
                 on_select_all=lambda: self.browser.key("select_all"),
                 on_move_up=imported.move_up,
@@ -2349,12 +2345,12 @@ class CoverResizerUI(ttk.Frame):
         options = self.options_section
         options.columnconfigure(1, weight=1)
         ttk.Label(options, text="Target size (square, px)",
-                  style=job_ui.style_name(bundle, "label")).grid(
+                  style=ui_widgets.style_name(bundle, "label")).grid(
             row=0, column=0, sticky="w")
         self.var_size = tk.IntVar(value=TARGET_SIZE)
         self.entry_size = ttk.Spinbox(
             options, from_=MIN_SIZE, to=MAX_SIZE, textvariable=self.var_size, width=6,
-            increment=64, style=job_ui.style_name(bundle, "spinbox"),
+            increment=64, style=ui_widgets.style_name(bundle, "spinbox"),
         )
         self.entry_size.grid(row=0, column=1, sticky="w", padx=(8, 0))
 
@@ -2363,12 +2359,12 @@ class CoverResizerUI(ttk.Frame):
             options,
             text="Keep full image\n(letterbox into square, no cropping)",
             variable=self.var_letterbox,
-            style=job_ui.style_name(bundle, "checkbutton"),
+            style=ui_widgets.style_name(bundle, "checkbutton"),
         )
         self.chk_letterbox.grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         ttk.Separator(options, orient=tk.HORIZONTAL,
-                      style=job_ui.style_name(bundle, "separator")).grid(
+                      style=ui_widgets.style_name(bundle, "separator")).grid(
             row=2, column=0, columnspan=2, sticky="ew", pady=(4, 3))
 
         # --- source-side mode (Decision 10A) ---------------------------------
@@ -2381,7 +2377,7 @@ class CoverResizerUI(ttk.Frame):
             text=SOURCE_SIDE_LABEL,
             variable=self.var_source_side,
             command=self._on_source_side_change,
-            style=job_ui.style_name(bundle, "checkbutton"),
+            style=ui_widgets.style_name(bundle, "checkbutton"),
         )
         self.chk_source_side.grid(row=3, column=0, columnspan=2, sticky="w")
 
@@ -2391,7 +2387,7 @@ class CoverResizerUI(ttk.Frame):
             text="Create numbered copies",
             variable=self.var_source_action,
             value=ACTION_NUMBERED,
-            style=job_ui.style_name(bundle, "radiobutton"),
+            style=ui_widgets.style_name(bundle, "radiobutton"),
         )
         self.rb_numbered.grid(row=4, column=0, columnspan=2, sticky="w", padx=(20, 0))
         self.rb_replace = ttk.Radiobutton(
@@ -2399,7 +2395,7 @@ class CoverResizerUI(ttk.Frame):
             text="Replace original files",
             variable=self.var_source_action,
             value=ACTION_REPLACE,
-            style=job_ui.style_name(bundle, "radiobutton"),
+            style=ui_widgets.style_name(bundle, "radiobutton"),
         )
         self.rb_replace.grid(row=5, column=0, columnspan=2, sticky="w", padx=(20, 0))
         self._on_source_side_change()
@@ -2407,25 +2403,25 @@ class CoverResizerUI(ttk.Frame):
         # ---- 3. Output & Run ---------------------------------------------- #
         run = self.run_section
         run.columnconfigure(1, weight=1)
-        ttk.Label(run, text="Output", style=job_ui.style_name(bundle, "label")).grid(
+        ttk.Label(run, text="Output", style=ui_widgets.style_name(bundle, "label")).grid(
             row=0, column=0, sticky="w")
         self.entry_outdir = ttk.Entry(
             run, textvariable=self.var_outdir, state="readonly", width=24,
-            style=job_ui.style_name(bundle, "entry"),
+            style=ui_widgets.style_name(bundle, "entry"),
         )
         self.entry_outdir.grid(row=0, column=1, sticky="ew", padx=(8, 0))
         self.output_note = ttk.Label(
             run,
             text="Each resize gets its own numbered run folder here. "
                  "Change the location in Preferences & Data.",
-            style=job_ui.style_name(bundle, "secondary_label"),
+            style=ui_widgets.style_name(bundle, "secondary_label"),
             justify=tk.LEFT,
             wraplength=OUTPUT_NOTE_WRAP,
         )
         self.output_note.grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 0))
 
         ttk.Separator(run, orient=tk.HORIZONTAL,
-                      style=job_ui.style_name(bundle, "separator")).grid(
+                      style=ui_widgets.style_name(bundle, "separator")).grid(
             row=2, column=0, columnspan=2, sticky="ew", pady=(4, 4))
 
         # Resize Covers is the primary action: it leads the run row and is the
@@ -2433,18 +2429,18 @@ class CoverResizerUI(ttk.Frame):
         # Cancel and Retry Failed belong to the shared control bar beside it,
         # which offers each of them exactly when the approved availability
         # rules say it is meaningful.
-        self.run_row = ttk.Frame(run, style=job_ui.style_name(bundle, "surface"))
+        self.run_row = ttk.Frame(run, style=ui_widgets.style_name(bundle, "surface"))
         self.run_row.grid(row=3, column=0, columnspan=2, sticky="ew")
         self.run_row.columnconfigure(0, weight=1)
         self.btn_convert = ttk.Button(
             self.run_row, text="Resize Covers", command=self.start_resize,
-            default="active", width=14, style=job_ui.action_style(bundle, "run"))
+            default="active", width=14, style=ui_widgets.action_style(bundle, "run"))
         self.btn_convert.grid(row=0, column=0, sticky="w")
         # The shared run controls and status view (progress, stage, ETA),
         # directly beneath the primary action. The adapter is rebuilt for each
         # run -- one run, one event stream, one estimate -- so this container
         # holds its place in the layout.
-        self.job_area = ttk.Frame(self.run_row, style=job_ui.style_name(bundle, "surface"))
+        self.job_area = ttk.Frame(self.run_row, style=ui_widgets.style_name(bundle, "surface"))
         self.job_area.grid(row=1, column=0, sticky="ew", pady=(4, 0))
         self.job_area.columnconfigure(0, weight=1)
 
@@ -2456,20 +2452,20 @@ class CoverResizerUI(ttk.Frame):
         act = self.activity
         act.columnconfigure(0, weight=1)
         act.rowconfigure(1, weight=1)
-        bar = ttk.Frame(act, style=job_ui.style_name(bundle, "surface"))
+        bar = ttk.Frame(act, style=ui_widgets.style_name(bundle, "surface"))
         bar.grid(row=0, column=0, sticky="ew", pady=(0, 4))
         bar.columnconfigure(0, weight=1)
         self.activity_note = ttk.Label(
             bar,
             text="Summary: progress and results.  Detailed: every step.",
-            style=job_ui.style_name(bundle, "secondary_label"),
+            style=ui_widgets.style_name(bundle, "secondary_label"),
             justify=tk.LEFT,
             wraplength=ACTIVITY_NOTE_MIN_WRAP,
         )
         self.activity_note.grid(row=0, column=0, sticky="w")
         self.btn_clear_log = ttk.Button(
             bar, text="Clear Log", command=self.clear_log,
-            style=job_ui.action_style(bundle, "clear_log"))
+            style=ui_widgets.action_style(bundle, "clear_log"))
         self.btn_clear_log.grid(row=0, column=1, sticky="e", padx=(8, 0))
         self.log = job_ui.SummaryDetailsView(
             act, theme=bundle, height=LOG_HEIGHT, width=LOG_WIDTH_CHARS,
@@ -2570,7 +2566,7 @@ class CoverResizerUI(ttk.Frame):
                 run_id=run_id,
                 pump=self._pump,
                 theme=bundle,
-                pull=job_ui.queue_pull(event_q),
+                pull=main_thread.queue_pull(event_q),
                 estimator=estimator,
                 item_ids=item_ids,
                 on_pause=self.pause,
@@ -2594,10 +2590,10 @@ class CoverResizerUI(ttk.Frame):
             # has not adopted the compact system, but inside this one an unstyled
             # native frame would be a light island in Dark. Aqua's names inherit
             # native control layouts, with the same semantic surface colors.
-            progress.frame.configure(style=job_ui.style_name(bundle, "card"))
-            progress.bar.configure(style=job_ui.style_name(bundle, "progressbar"),
+            progress.frame.configure(style=ui_widgets.style_name(bundle, "card"))
+            progress.bar.configure(style=ui_widgets.style_name(bundle, "progressbar"),
                                    length=PROGRESS_BAR_LENGTH)
-            progress.label.configure(style=job_ui.style_name(bundle, "secondary_label"))
+            progress.label.configure(style=ui_widgets.style_name(bundle, "secondary_label"))
             # Same rule as the import status: long run text wraps, never widens.
             # The status line sits on the section surface, so it takes the same
             # secondary-label style as its neighbours rather than the shared
@@ -2605,7 +2601,7 @@ class CoverResizerUI(ttk.Frame):
             for label in (jobs.status.label_stage, jobs.status.label_status):
                 label.configure(wraplength=STATUS_WRAP)
             jobs.status.label_status.configure(
-                style=job_ui.style_name(bundle, "secondary_label"))
+                style=ui_widgets.style_name(bundle, "secondary_label"))
             jobs.render()
             # Registered after the adapter's own render (as TTS does since v0.8.2 CP4): a run's job area first applies
             # the lock matrix at the run's first state, so a run accepted from a locked preparation is never unlocked
@@ -2751,7 +2747,7 @@ class CoverResizerUI(ttk.Frame):
     def _settle_import_dir(self, outcome) -> None:
         """The importer's outcome hook: remember the import dialog's folder once its selection
         committed, forget it otherwise (v0.8.1: a declined or rejected selection is never remembered)."""
-        accepted = job_ui.import_choice_accepted(outcome)
+        accepted = import_ui.import_choice_accepted(outcome)
         if accepted is None:
             return
         folder, self._pending_input_dir = self._pending_input_dir, None
@@ -2761,7 +2757,7 @@ class CoverResizerUI(ttk.Frame):
     def _confirm_broad_root(self, roots) -> bool:
         """Asked before a scan thread exists, so declining starts no worker."""
         listed = "\n".join(str(entry) for entry in roots)
-        return job_ui.ask_confirm(
+        return ui_widgets.ask_confirm(
             self,
             "Scan a very broad folder?",
             "This covers a whole drive or your home folder:\n\n"
@@ -2770,7 +2766,7 @@ class CoverResizerUI(ttk.Frame):
 
     def _confirm_large_result(self, outcome) -> bool:
         """Answered after the scan and before anything is committed."""
-        return job_ui.ask_confirm(
+        return ui_widgets.ask_confirm(
             self,
             "Add a large number of images?",
             f"{outcome.proposed_count:,} images are ready to be added.\n\n"
@@ -3321,7 +3317,7 @@ class CoverResizerUI(ttk.Frame):
 
         This is the same body the panel's own ``after(150, ...)`` chain used to
         run; what changed is that it no longer reschedules itself. The single
-        :class:`~act.ui.job_ui.MainThreadPump` calls it on every tick, alongside
+        :class:`~act.ui.main_thread.MainThreadPump` calls it on every tick, alongside
         the import poller, so exactly one Tk callback is ever outstanding.
         """
         self._release_painted()
@@ -3434,7 +3430,7 @@ class CoverResizerUI(ttk.Frame):
         or, narrow, one option per row beneath the file types.
         """
         per_row = 2 if narrow else 3
-        for index, key in enumerate(key for key, _label in job_ui.ImportedFileList.ACTIONS):
+        for index, key in enumerate(key for key, _label in import_ui.ImportedFileList.ACTIONS):
             row, column = divmod(index, per_row)
             self.importer.list.buttons[key].grid_configure(
                 row=row, column=column, padx=(0 if column == 0 else 4, 0),
@@ -3561,7 +3557,7 @@ class CoverResizerUI(ttk.Frame):
         small for all three puts Activity underneath (``stacked``). On macOS
         (v0.8.2 Revision 51) Sources on top also needs the browser to keep its
         height in the minimum window, read from the live window
-        (``ui_theme.height_in_minimum_window``); elsewhere it is a pure function
+        (``ui_widgets.height_in_minimum_window``); elsewhere it is a pure function
         of the size.
         """
         room_w = width - 2 * OUTER_PAD
@@ -3578,7 +3574,7 @@ class CoverResizerUI(ttk.Frame):
                 # never shrinks a list -- Sources on top only once the browser is
                 # at least as tall as its own column gives it in the minimum
                 # window. A maximized Mac window adds mostly width.
-                minimum = ui_theme.height_in_minimum_window(self, height)
+                minimum = ui_widgets.height_in_minimum_window(self, height)
                 comfortable = (self._browser_height(mode, height)
                                >= self._browser_height("columns", minimum))
             if fits and comfortable:
@@ -3738,6 +3734,7 @@ class CoverResizerUI(ttk.Frame):
         if self._closed:
             return
         self._closed = True
+        appearance.unregister_listener(self._on_appearance_changed)
         # v0.8.2 Checkpoint 5: a preparation still going stops at its next checkpoint and releases its own empty run
         # folder; a plan it already offered is taken back here and released off Tk, so nothing it planned can start
         # after the panel closed. Close never waits for the preparation worker.

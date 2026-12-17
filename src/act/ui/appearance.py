@@ -1,32 +1,29 @@
 """The v0.6.6 shared Light/Dark appearance system: one remembered setting, one
 compact cross-platform ttk style catalogue, and a state-preserving refresh path.
 
-This is deliberately **separate** from ``shared/ui_theme.py``. That module owns
-the launcher's outer shell chrome (the dark/navy Windows design and the native
-aqua Finder chrome) and the ``ACT.*`` style family, both of which the v0.6.6
-Frozen UI Contract keeps "substantially unchanged". This module owns the new
-**compact Tkinter/ttk visual system** that individual tool panels and app-owned
-dialogs adopt in later phases, under one global remembered ``"light"``/``"dark"``
-setting — a decision orthogonal to platform, unlike ``ui_theme``'s per-platform
-branching.
+This is deliberately **separate** from ``act.ui.theme``. That module owns the
+launcher's outer shell chrome (the dark/navy Windows design and the native
+aqua Finder chrome), which the v0.6.6 Frozen UI Contract keeps "substantially
+unchanged" and which does not follow the setting. This module owns the
+**compact Tkinter/ttk visual system** every tool panel and app-owned dialog
+draws from, under one global remembered ``"light"``/``"dark"`` setting — a
+decision orthogonal to platform, unlike the shell's per-platform branching.
 
 Persistence goes through ``act.core.settings`` under the key ``"appearance"`` —
 never ``config.toml`` — exactly as the frozen contract requires. ``"light"`` is
 the default for a first run or an unrecognised stored value, so a corrupted or
 hand-edited setting degrades to the documented default rather than raising.
 
-Why a second clam-clone under a new prefix, not a reuse of ``ACT.*``
-----------------------------------------------------------------------
-Windows' native ``vista`` base theme (kept so any still-unconverted panel
-renders unchanged) ignores ``-background``/``-foreground`` on its native
-elements, exactly as documented in ``ui_theme.py``. ``ACT.*`` already solves
-this by cloning ``clam``'s recolorable elements under its own prefix — but
-``ACT.*`` carries one fixed dark palette and is the identity of the *old*
-Windows-only conversion this plan retires. The compact system needs **two**
-palettes (light/dark) available on **every** platform, so it clones the same
-``clam`` elements again under ``Compact.*`` — a namespace fully disjoint from
-``ACT.*`` and from every generic style name. Nothing here ever touches
-``ACT.*``, a generic ``TButton``/``TFrame``/etc., or ``style.theme_use()``.
+Why the styles clone ``clam`` elements
+---------------------------------------
+Windows' native ``vista`` base theme ignores ``-background``/``-foreground`` on
+its native elements, so a palette does not stick to them. The recolorable
+``clam`` elements are cloned into the live theme under ``Compact.*`` instead
+(:func:`clone_elements`) — a namespace disjoint from the shell's few ``ACT.*``
+styles and from every generic style name. Nothing here ever touches ``ACT.*``,
+a generic ``TButton``/``TFrame``/etc., or ``style.theme_use()``. (The first
+Windows-only catalogue of every control under ``ACT.*``, which this one
+replaced panel by panel in v0.6.6, was removed in v0.9.0 P05-F.)
 
 On macOS, the controls retain their native Aqua layouts and metrics. Their
 window's native appearance is explicitly set to match the app preference;
@@ -74,7 +71,7 @@ _VALID = (LIGHT, DARK)
 DEFAULT_APPEARANCE = LIGHT
 
 #: Every ttk style this module registers begins with this prefix. Disjoint
-#: from ``ui_theme.WINDOWS_STYLE_PREFIX`` ("ACT") and from every generic name.
+#: from ``theme.WINDOWS_STYLE_PREFIX`` ("ACT") and from every generic name.
 STYLE_PREFIX = "Compact"
 
 
@@ -212,9 +209,8 @@ METRICS: dict[str, object] = {
     "content_pad": 10, "status_pad": (10, 4),
 }
 
-#: Semantic name -> registered ttk style name, mirroring
-#: ``ui_theme._WINDOWS_STYLES``'s vocabulary so an app-owned dialog written
-#: against that convention needs no new lookup pattern.
+#: Semantic name -> registered ttk style name: the vocabulary every panel and
+#: app-owned dialog asks by (``act.ui.widgets.style_name``).
 _STYLES: dict[str, str] = {
     "window": f"{STYLE_PREFIX}.Window.TFrame",
     "surface": f"{STYLE_PREFIX}.TFrame",
@@ -359,11 +355,12 @@ _AQUA_STYLE_PREFIX = "CompactAqua"
 _AQUA_STYLES = {key: name.replace(STYLE_PREFIX + ".", _AQUA_STYLE_PREFIX + ".", 1)
                 for key, name in _STYLES.items()}
 
-#: ``clam`` elements cloned under this module's own prefix. Same source
-#: elements ``ui_theme`` clones for ``ACT.*`` — cloning is per-target-name, so
-#: the two prefixes coexist without conflict.
+#: What a recolorable flat button needs (the shell's two buttons clone these as well).
+BUTTON_ELEMENTS: tuple[str, ...] = ("Button.border", "Button.focus")
+
+#: ``clam`` elements cloned under this module's own prefix.
 _CLONED_ELEMENTS: tuple[str, ...] = (
-    "Button.border", "Button.focus", "Entry.field", "Combobox.field",
+    *BUTTON_ELEMENTS, "Entry.field", "Combobox.field",
     "Combobox.downarrow", "Spinbox.field", "Spinbox.uparrow",
     "Spinbox.downarrow", "Checkbutton.indicator", "Radiobutton.indicator",
     "Notebook.client", "Notebook.tab", "Horizontal.Progressbar.trough",
@@ -378,14 +375,20 @@ _CLONED_ELEMENTS: tuple[str, ...] = (
 
 _P = STYLE_PREFIX  # keeps the layout tables readable
 
-#: Layouts for the Compact styles — the same clam shapes ``ui_theme`` uses,
-#: with this module's own cloned-element names.
-_LAYOUTS: dict[str, list] = {
-    f"{_P}.TButton": [
-        (f"{_P}.Button.border", {"sticky": "nswe", "border": "1", "children": [
-            (f"{_P}.Button.focus", {"sticky": "nswe", "children": [
+
+def button_layout(prefix: str) -> list:
+    """clam's button shape, with the two elements :data:`BUTTON_ELEMENTS` cloned under *prefix*."""
+    return [
+        (f"{prefix}.Button.border", {"sticky": "nswe", "border": "1", "children": [
+            (f"{prefix}.Button.focus", {"sticky": "nswe", "children": [
                 ("Button.padding", {"sticky": "nswe", "children": [
-                    ("Button.label", {"sticky": "nswe"})]})]})]})],
+                    ("Button.label", {"sticky": "nswe"})]})]})]})]
+
+
+#: Layouts for the Compact styles. The shapes are clam's; only the element
+#: names are this module's own clones.
+_LAYOUTS: dict[str, list] = {
+    f"{_P}.TButton": button_layout(_P),
     f"{_P}.TEntry": [
         (f"{_P}.Entry.field", {"sticky": "nswe", "border": "1", "children": [
             ("Entry.padding", {"sticky": "nswe", "children": [
@@ -454,8 +457,8 @@ _LAYOUTS: dict[str, list] = {
     f"{_P}.TSeparator": [(f"{_P}.Separator.separator", {"sticky": "nswe"})],
 }
 
-# Same ttk style-resolution reason ``ui_theme`` documents: a variant with no
-# layout of its own falls back to the native generic style, not its base.
+# ttk resolves a style name by stripping leading components, so a variant with no
+# layout of its own falls back to the native generic style, not to its base.
 for _variant, _base in (
     (f"{_P}.Red.TButton", f"{_P}.TButton"),
     (f"{_P}.Green.TButton", f"{_P}.TButton"),
@@ -472,7 +475,8 @@ for _variant, _base in (
 del _variant, _base
 
 
-def _classic_font_family(platform: str) -> str:
+def classic_font_family(platform: str) -> str:
+    """The app's font family on a platform whose system font is not asked for by alias (the shell's too)."""
     if platform == "win32":
         return "Segoe UI"
     if platform == "darwin":
@@ -480,7 +484,12 @@ def _classic_font_family(platform: str) -> str:
     return "TkDefaultFont"
 
 
-def _mac_font_family(root: tk.Misc) -> str:
+def mac_font_family(root: tk.Misc) -> str:
+    """San Francisco via the system-font alias, else Helvetica Neue (the shell's too).
+
+    SF Pro Text/Display are NOT installed as named font families on macOS (verified live on macOS 26 / Tk 9.0.3), so
+    the alias is the sanctioned way to get SF; the fallback is for older Tk builds that don't resolve it.
+    """
     try:
         probe = tkfont.Font(root=root, family=".AppleSystemUIFont", size=13)
         if probe.actual("family") == ".AppleSystemUIFont":
@@ -532,19 +541,20 @@ def _fonts(family: str, body: int = _FALLBACK_BODY_SIZE, platform: str | None = 
     }
 
 
-def _clone_elements(style: ttk.Style) -> None:
-    """Clone the recolorable clam elements under ``Compact.*``, once.
+def clone_elements(style: ttk.Style, prefix: str, elements: tuple[str, ...]) -> None:
+    """Clone recolorable clam *elements* into the live theme under *prefix*, once.
 
     Tolerant of a repeated call (``element_create`` raises "Duplicate element"
-    the second time) and of a missing source element on an exotic Tk build,
-    for the same reasons ``ui_theme._clone_elements`` is.
+    the second time) and of a missing source element on an exotic Tk build:
+    the style that needs it simply fails to lay out and is skipped, which the
+    tests detect rather than the user.
     """
     try:
         existing = set(style.element_names())
     except tk.TclError:
         existing = set()
-    for element in _CLONED_ELEMENTS:
-        target = f"{STYLE_PREFIX}.{element}"
+    for element in elements:
+        target = f"{prefix}.{element}"
         if target in existing:
             continue
         try:
@@ -661,7 +671,7 @@ def _ensure_indicator_elements(style: ttk.Style, c: dict) -> None:
 
 def _register_ttk_styles(style: ttk.Style, c: dict, m: dict, f: dict) -> None:
     """Define every ``Compact.*`` style. No generic style is touched."""
-    _clone_elements(style)
+    clone_elements(style, STYLE_PREFIX, _CLONED_ELEMENTS)
     _ensure_indicator_elements(style, c)
 
     for name, layout in _LAYOUTS.items():
@@ -1207,7 +1217,7 @@ def build_bundle(style: ttk.Style, appearance: str | None = None, *,
 
     Never calls ``style.theme_use()`` and never touches ``ACT.*`` or a generic
     style name — the base theme a caller already applied (via
-    ``ui_theme.apply_theme``) is left exactly as it was.
+    ``theme.apply_theme``) is left exactly as it was.
 
     Calling this again with the same ``style`` object is the state-preserving
     refresh path: every ``Compact.*`` style is reconfigured in place, so any
@@ -1224,10 +1234,10 @@ def build_bundle(style: ttk.Style, appearance: str | None = None, *,
     body = _default_font_size(root)
 
     if branch == "darwin":
-        family = _mac_font_family(root) if root is not None else "Helvetica Neue"
+        family = mac_font_family(root) if root is not None else "Helvetica Neue"
         styles = _register_aqua_styles(style, colors)
     else:
-        family = _classic_font_family(branch)
+        family = classic_font_family(branch)
         _register_ttk_styles(style, colors, METRICS, _fonts(family, body, branch))
         styles = dict(_STYLES)
 
@@ -1265,11 +1275,12 @@ _TK_WIDGET_ROLES: dict[str, tuple[str, str]] = {
 
 
 def style_tk_widget(widget, bundle: dict, role: str = "surface", **overrides):
-    """Color a classic Tk widget from *bundle* — the ``ui_theme`` pattern,
-    generalised to every platform since ``colors`` is always populated here.
+    """Color a classic Tk widget ttk cannot style (``Canvas``, ``Listbox``, ``Text``) from *bundle*.
 
-    A no-op (returns ``{}``) when *bundle* carries no ``colors``, so a caller
-    may call this unconditionally regardless of how the bundle was built.
+    The one sanctioned way to do that: a panel carries no colour literal of its
+    own. Options the widget does not support are dropped, ``overrides`` win over
+    the role's, and what was applied is returned. A no-op (``{}``) when *bundle*
+    carries no ``colors``, so a caller may call it whatever it was handed.
     """
     colors = (bundle or {}).get("colors")
     if not colors:

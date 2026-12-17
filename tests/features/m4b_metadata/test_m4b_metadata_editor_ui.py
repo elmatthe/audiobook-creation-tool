@@ -1232,7 +1232,7 @@ def test_manual_fixture_is_developer_only_and_unreachable_at_runtime():
     assert all("manual_windows_ui_prototype" not in spec.module for spec in launcher.TOOLS)
     app_source = FIXTURE_PATH.parents[2] / "src" / "act"
     assert not list(app_source.rglob("manual_windows_ui_prototype.py"))
-    assert "from act.ui import theme as ui_theme" in source
+    assert "from act.ui import appearance, theme as ui_theme" in source
     assert "from act.features.m4b_metadata import panel as m4b_metadata_editor" in source
 
 
@@ -1271,11 +1271,11 @@ def test_manual_fixture_specimen_builds_from_production_primitives(tk_root):
     top = tk.Toplevel(tk_root)
     top.withdraw()
     try:
-        theme = ui_theme.apply_theme(top, ttk.Style(top))
+        theme = appearance.build_bundle(ttk.Style(top), appearance.DARK, platform="win32", root=top)
         fixture._build_specimen(top, theme)
         top.update_idletasks()
         used = {_style_of(w) for w in _walk(top)} - {""}
-        assert used and all(n.startswith("ACT.") for n in used), sorted(used)
+        assert used and all(n.startswith("Compact.") for n in used), sorted(used)
         notebooks = [w for w in _walk(top) if isinstance(w, ttk.Notebook)]
         assert len(notebooks) == 1
         commanded = [str(w) for w in _walk(top)

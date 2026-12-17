@@ -12,7 +12,7 @@
 - It adds no behaviour. Every widget below is the *production* Phase 8 adapter from
   ``shared/book_workspace_ui.py``, driven by the *production* Phase 1-4 model
   operations from ``shared/book_workspace.py``. Nothing is patched, stubbed or
-  bypassed, and the confirmation dialog is the real ``job_ui.ask_confirm``.
+  bypassed, and the confirmation dialog is the real ``ui_widgets.ask_confirm``.
 
 Why it exists
 -------------
@@ -69,7 +69,7 @@ _UNIVERSAL = Path(__file__).resolve().parents[2] / "src"
 if str(_UNIVERSAL) not in sys.path:
     sys.path.insert(0, str(_UNIVERSAL))
 
-from act.ui import job_ui, theme as ui_theme  # noqa: E402
+from act.ui import appearance, theme as ui_theme, widgets as ui_widgets  # noqa: E402
 from act.core.book_workspace import (  # noqa: E402
     BookJob,
     SharedMetadata,
@@ -153,16 +153,16 @@ class Harness:
                  layout: str = "columns") -> None:
         self.root = root
         self.ids = IdFactory("harness-")
-        self.theme = ui_theme.apply_theme(root, ttk.Style(root))
+        self.theme = appearance.build_bundle(ttk.Style(root), appearance.get_appearance(), root=root)
 
         root.title("Plan 6 — shared multi-book workspace (developer harness)")
-        root.geometry(self.theme.get("geometry", ui_theme.DEFAULT_GEOMETRY))
-        root.minsize(*self.theme.get("min_size", ui_theme.MIN_SIZE))
+        root.geometry(ui_theme.DEFAULT_GEOMETRY)
+        root.minsize(*ui_theme.MIN_SIZE)
 
         self._workspace = self._starting_workspace(books)
         self._suspend_chapters = False
 
-        container = ttk.Frame(root, style=job_ui.style_name(self.theme, "card"))
+        container = ttk.Frame(root, style=ui_widgets.style_name(self.theme, "card"))
         container.pack(fill="both", expand=True, padx=12, pady=12)
         container.columnconfigure(0, weight=1)
         # Row 4 is the diagnostic log, and it is the only row that expands: at
@@ -173,7 +173,7 @@ class Harness:
         ttk.Label(
             container,
             text="Plan 6 foundation — no production panel adopts this yet.",
-            style=job_ui.style_name(self.theme, "section"),
+            style=ui_widgets.style_name(self.theme, "section"),
         ).grid(row=0, column=0, sticky="w", pady=(0, 8))
 
         self.navigator = BookNavigator(
@@ -194,41 +194,41 @@ class Harness:
         # reading of this layout in which it looks global.
         self.chapters = ttk.Labelframe(
             container, text="Chapter Titles",
-            style=job_ui.style_name(self.theme, "labelframe"))
+            style=ui_widgets.style_name(self.theme, "labelframe"))
         self.chapters.grid(row=3, column=0, sticky="ew", pady=(12, 0))
         self.chapters.columnconfigure(0, weight=1)
         ttk.Label(self.chapters, text="One chapter title per line.",
-                  style=job_ui.style_name(self.theme, "secondary_label")).grid(
+                  style=ui_widgets.style_name(self.theme, "secondary_label")).grid(
             row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
         self.chapter_text = tk.Text(self.chapters, height=5, wrap="none",
                                     undo=True)
         chapter_scroll = ttk.Scrollbar(
             self.chapters, orient="vertical", command=self.chapter_text.yview,
-            style=job_ui.style_name(self.theme, "vscrollbar"))
+            style=ui_widgets.style_name(self.theme, "vscrollbar"))
         self.chapter_text.configure(yscrollcommand=chapter_scroll.set)
         self.chapter_text.grid(row=1, column=0, sticky="ew")
         chapter_scroll.grid(row=1, column=1, sticky="ns")
         # An editable per-book field, so it takes the ordinary field colours. Using
         # the Shared role merely to make it dark would say "global", which is the
         # one thing this control is not.
-        ui_theme.style_tk_widget(self.chapter_text, self.theme, role="text")
+        appearance.style_tk_widget(self.chapter_text, self.theme, role="text")
         self.chapter_text.bind("<KeyRelease>", self.on_chapter_edit)
 
         # The one variable-length collection here is this log, so it is the only
         # thing that scrolls. The bounded Plan 6 content above never does.
-        log_frame = ttk.Frame(container, style=job_ui.style_name(self.theme, "card"))
+        log_frame = ttk.Frame(container, style=ui_widgets.style_name(self.theme, "card"))
         log_frame.grid(row=4, column=0, sticky="nsew", pady=(12, 0))
         log_frame.columnconfigure(0, weight=1)
         log_frame.rowconfigure(1, weight=1)
         ttk.Label(log_frame, text="What the model did",
-                  style=job_ui.style_name(self.theme, "section")).grid(
+                  style=ui_widgets.style_name(self.theme, "section")).grid(
             row=0, column=0, sticky="w")
         self.log = tk.Text(log_frame, height=8, wrap="none")
         scroll = ttk.Scrollbar(log_frame, orient="vertical", command=self.log.yview)
         self.log.configure(yscrollcommand=scroll.set, state="disabled")
         self.log.grid(row=1, column=0, sticky="nsew")
         scroll.grid(row=1, column=1, sticky="ns")
-        ui_theme.style_tk_widget(self.log, self.theme, role="log")
+        appearance.style_tk_widget(self.log, self.theme, role="log")
 
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.render()
@@ -348,7 +348,7 @@ class Harness:
         """
         if meaningful:
             self.say("remove: this book has work in it — asking first")
-            confirmed = job_ui.ask_confirm(
+            confirmed = ui_widgets.ask_confirm(
                 self.root, "Remove book",
                 "This book has imported files or edited settings.\n\n"
                 "Remove it anyway?")

@@ -7,24 +7,29 @@ actually use until the panel was rebuilt. The run itself was always correct —
 ``reserve_run_directory`` re-reads the effective configuration at operation
 start — but a user must not be shown a stale destination.
 
-The fix is one shared registry in ``output_paths``: a panel registers the
-read-only variable it already owns, and a successful preference change re-points
-every live registration. No panel duplicates the resolution rules, no panel is
-rebuilt, and nothing about reservation changes.
+``act.ui.destination_hints`` keeps every panel's display current (v0.9.0 P05-F; a
+registry in ``output_paths`` before): it gives a panel the variable it shows, a
+successful preference change sets every live one again, and a display ends with its
+panel. *Where* a run goes stays ``output_paths``' one pure answer. No panel duplicates
+the resolution rules, no panel is rebuilt, and nothing about reservation changes.
 """
 
 from __future__ import annotations
 
 import ast
+import gc
+import importlib
 import sys
+import weakref
 from pathlib import Path
+from tkinter import ttk
 
 import pytest
 
 tk = pytest.importorskip("tkinter")
 
 from act.core import config, output_paths
-from act.ui import preferences as preferences_ui  # noqa: E402
+from act.ui import destination_hints, preferences as preferences_ui  # noqa: E402
 from act.core import settings as app_settings  # noqa: E402
 import tk_gate  # noqa: E402
 
@@ -54,15 +59,14 @@ def tk_root():
 
 
 @pytest.fixture(autouse=True)
-def isolated_state(tmp_path):
+def isolated_state(tmp_path, monkeypatch):
     app_settings.use_path(tmp_path / "runtime-data" / "settings.json")
     config.invalidate()
     config.reset_launch_warning_guard()
-    output_paths.forget_destination_hints()
+    monkeypatch.setattr(destination_hints, "_displays", [])  # only this test's own displays
     try:
         yield tmp_path
     finally:
-        output_paths.forget_destination_hints()
         app_settings.use_path(None)
         config.invalidate()
         config.reset_launch_warning_guard()
@@ -85,13 +89,8 @@ def make_dialog(root, *, answer=True, chosen=None):
 
 
 def panels(root):
-    """Stand in for the six built panels: one registered display each."""
-    made = {}
-    for key in TOOL_KEYS:
-        var = tk.StringVar(master=root, value=output_paths.destination_hint(key))
-        output_paths.register_destination_hint(key, var)
-        made[key] = var
-    return made
+    """Stand in for the six built panels: one display each, owned by a frame of its own."""
+    return {key: destination_hints.display(ttk.Frame(root), key) for key in TOOL_KEYS}
 
 
 def expected(base: Path, key: str) -> str:
@@ -108,61 +107,94 @@ def test_a_registered_display_follows_the_effective_base(tk_root, tmp_path):
     target = tmp_path / "Ré'sumé outputs Ñ"
     target.mkdir()
     config.set_output_base(target)
-    output_paths.refresh_destination_hints()
+    destination_hints.refresh()
     for key, var in shown.items():
         assert var.get() == expected(target, key), key
 
 
 def test_refresh_reports_how_many_displays_it_updated(tk_root):
     panels(tk_root)
-    assert output_paths.refresh_destination_hints() == len(TOOL_KEYS)
+    assert destination_hints.refresh() == len(TOOL_KEYS)
 
 
 def test_an_unregistered_variable_is_never_touched(tk_root):
     loose = tk.StringVar(master=tk_root, value="untouched")
     panels(tk_root)
-    output_paths.refresh_destination_hints()
+    destination_hints.refresh()
     assert loose.get() == "untouched"
 
 
 def test_an_unknown_tool_key_is_refused(tk_root):
     """A typo fails at build time, not by silently never refreshing."""
-    var = tk.StringVar(master=tk_root)
     with pytest.raises(output_paths.UnknownToolError):
-        output_paths.register_destination_hint("not_a_tool", var)
-    assert output_paths.refresh_destination_hints() == 0
-
-
-class _DeadDisplay:
-    """A display whose widget has gone: assignment raises, as Tk's would."""
-
-    def __init__(self):
-        self.attempts = 0
-
-    def set(self, value):
-        self.attempts += 1
-        raise tk.TclError('can\'t set "x": variable does not exist')
+        destination_hints.display(ttk.Frame(tk_root), "not_a_tool")
+    assert destination_hints.refresh() == 0
 
 
 def test_a_dead_display_is_pruned_rather_than_raising(tk_root):
-    doomed = _DeadDisplay()
-    output_paths.register_destination_hint("tts", doomed)
-    survivor = tk.StringVar(master=tk_root, value="")
-    output_paths.register_destination_hint("mp3_tool", survivor)
+    """A variable that can no longer be set (its interpreter has gone) raises; Preferences has just saved and must not hear of it."""
+    doomed = destination_hints.display(ttk.Frame(tk_root), "tts")
+    attempts = []
 
-    assert output_paths.refresh_destination_hints() == 1
+    def refused(value):
+        attempts.append(value)
+        raise tk.TclError('can\'t set "x": variable does not exist')
+
+    doomed.set = refused
+    survivor = destination_hints.display(ttk.Frame(tk_root), "mp3_tool")
+    survivor.set("")
+
+    assert destination_hints.refresh() == 1
     assert survivor.get() == expected(config.get_effective().output.base_directory, "mp3_tool")
-    assert doomed.attempts == 1
+    assert len(attempts) == 1
     # dropped, so it is never tried again
-    assert output_paths.refresh_destination_hints() == 1
-    assert doomed.attempts == 1
+    assert destination_hints.refresh() == 1
+    assert len(attempts) == 1
 
 
-def test_registering_the_same_variable_twice_updates_it_once(tk_root):
-    var = tk.StringVar(master=tk_root)
-    output_paths.register_destination_hint("tts", var)
-    output_paths.register_destination_hint("tts", var)
-    assert output_paths.refresh_destination_hints() == 1
+def test_a_display_ends_with_its_panel_and_is_not_kept_alive(tk_root, tmp_path):
+    """The v0.9.0 P05-F defect: a Tk variable does not end with the widget that showed it, so setting a closed panel's
+    went on succeeding and the registry held it for the life of the process."""
+    panel, other = ttk.Frame(tk_root), ttk.Frame(tk_root)
+    gone, kept = destination_hints.display(panel, "tts"), destination_hints.display(other, "mp3_tool")
+    at_close, held = gone.get(), weakref.ref(gone)
+
+    panel.destroy()
+    target = tmp_path / "after the panel closed"
+    target.mkdir()
+    config.set_output_base(target)
+    assert destination_hints.refresh() == 1
+    assert gone.get() == at_close, "a closed panel is never written to"
+    assert kept.get() == expected(target, "mp3_tool")
+
+    del gone, panel
+    gc.collect()
+    assert held() is None, "nothing here keeps a closed panel's variable"
+
+
+def test_a_display_ends_when_the_widget_around_its_panel_goes(tk_root):
+    """How the launcher's window ends every panel at once; and one panel's end is not another's."""
+    window = tk.Toplevel(tk_root)
+    container = ttk.Frame(window)
+    first, second = ttk.Frame(container), ttk.Frame(container)
+    for key, owner in (("tts", first), ("cover", second), ("mp3_tool", window)):
+        destination_hints.display(owner, key)
+    first.destroy()
+    assert destination_hints.refresh() == 2, "a toplevel hears its children's end and keeps its own display"
+    container.destroy()
+    assert destination_hints.refresh() == 1
+    window.destroy()
+    assert destination_hints.refresh() == 0
+
+
+def test_two_panels_of_one_tool_each_keep_their_own_display(tk_root):
+    """Each owner's registration is its own, whatever tool it names: ending one leaves the other."""
+    one, two = ttk.Frame(tk_root), ttk.Frame(tk_root)
+    destination_hints.display(one, "tts")
+    destination_hints.display(two, "tts")
+    assert destination_hints.refresh() == 2
+    one.destroy()
+    assert destination_hints.refresh() == 1
 
 
 def test_the_registry_uses_the_shared_resolution_not_its_own(tk_root, tmp_path):
@@ -171,7 +203,7 @@ def test_the_registry_uses_the_shared_resolution_not_its_own(tk_root, tmp_path):
     target = tmp_path / "base"
     target.mkdir()
     config.set_output_base(target)
-    output_paths.refresh_destination_hints()
+    destination_hints.refresh()
     for key, var in shown.items():
         assert var.get() == output_paths.destination_hint(key), key
 
@@ -337,8 +369,31 @@ def test_opening_preferences_twice_still_yields_one_dialog(tk_root):
 @pytest.mark.parametrize("key", TOOL_KEYS)
 def test_every_panel_registers_its_display(key):
     source = PANEL_SOURCES[key].read_text(encoding="utf-8")
-    assert "register_destination_hint" in source, key
-    assert "destination_hint(TOOL_KEY)" in source, key
+    assert source.count("self.var_outdir = destination_hints.display(self, TOOL_KEY)") == 1, key
+    assert source.count("self.var_outdir = ") == 1, "one variable, never replaced by one nothing refreshes"
+
+
+@pytest.mark.parametrize("key", TOOL_KEYS)
+def test_a_real_panel_follows_preferences_and_leaves_with_its_window(tk_root, tmp_path, key):
+    """The panel itself, not a stand-in: built, the base saved through Preferences, then closed."""
+    module = importlib.import_module("act." + PANEL_SOURCES[key].relative_to(UNIVERSAL / "act").with_suffix("").as_posix().replace("/", "."))
+    holder = ttk.Frame(tk_root)
+    ui = module.build_ui(holder)
+    try:
+        assert ui.var_outdir.get() == expected(config.get_effective().output.base_directory, key)
+        target = tmp_path / "chosen while it was open"
+        target.mkdir()
+        dialog = make_dialog(tk_root)
+        dialog.var_mode.set("custom")
+        dialog.var_path.set(str(target))
+        assert dialog.save_output_base() is True
+        dialog.destroy()
+        assert ui.var_outdir.get() == expected(target, key)
+        assert list(target.iterdir()) == [], "a display promises nothing on disk"
+    finally:
+        ui.close()
+        holder.destroy()
+    assert destination_hints._displays == []
 
 
 @pytest.mark.parametrize("key", TOOL_KEYS)
@@ -352,8 +407,8 @@ def test_no_panel_recomputes_the_output_base_itself(key):
 
 def test_preferences_refreshes_through_the_shared_helper_only():
     source = (UNIVERSAL / "act/ui/preferences.py").read_text(encoding="utf-8")
-    assert "refresh_destination_hints" in source
-    assert "destination_hint(" not in source.replace("refresh_destination_hints(", "")
+    assert "destination_hints.refresh()" in source
+    assert "destination_hint(" not in source and "output_paths" not in source
 
 
 def test_preferences_refreshes_on_both_success_paths_and_nowhere_else():
@@ -365,7 +420,7 @@ def test_preferences_refreshes_on_both_success_paths_and_nowhere_else():
             continue
         for node in ast.walk(function):
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "refresh_destination_hints"):
+                    and ast.unparse(node.func) == "destination_hints.refresh"):
                 owners.append(function.name)
     assert sorted(owners) == ["_commit", "reset_preferences"]
 
@@ -391,14 +446,14 @@ def test_the_launcher_still_owns_panel_lifecycle():
 
 @pytest.mark.parametrize("key", TOOL_KEYS)
 def test_registration_added_no_styling_or_layout_change(key):
-    """Registration is one statement beside an existing variable, nothing more.
+    """Registration is the one statement that makes the variable, nothing more.
 
     No panel names ``ACT.*`` styles: the M4B Metadata editor (Plan 1), the MP3
     Tool and the M4B Maker, once converted, left them for the shared compact
     system at v0.6.6 Phases 6-8.
     """
     source = PANEL_SOURCES[key].read_text(encoding="utf-8")
-    assert source.count("register_destination_hint") == 1, key
+    assert source.count("destination_hints.") == 1, key
     assert "ACT." not in source, key
 
 
@@ -416,5 +471,13 @@ def test_the_registry_creates_nothing_on_disk(tk_root, tmp_path):
     target.mkdir()
     config.set_output_base(target)
     panels(tk_root)
-    output_paths.refresh_destination_hints()
+    destination_hints.refresh()
     assert list(target.iterdir()) == []
+
+
+def test_where_a_run_goes_stays_free_of_tk_and_of_who_shows_it():
+    """``output_paths`` answers; it neither keeps a display nor knows there are any (v0.9.0 P05-F)."""
+    source = (UNIVERSAL / "act/core/output_paths.py").read_text(encoding="utf-8")
+    assert "def destination_hint(" in source
+    for gone in ("_HINT_DISPLAYS", "register_destination_hint", "refresh_destination_hints", "forget_destination_hints", "tkinter", "act.ui import"):
+        assert gone not in source, gone

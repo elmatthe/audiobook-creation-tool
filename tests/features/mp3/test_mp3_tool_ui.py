@@ -33,11 +33,11 @@ from tkinter import ttk  # noqa: E402
 import tk_gate  # noqa: E402
 
 from act.core import book_workspace
-from act.ui import job_ui, theme as ui_theme  # noqa: E402
+from act.ui import import_ui, job_ui, main_thread, theme as ui_theme  # noqa: E402
 from act.core.book_workspace import SharedMetadata, has_meaningful_work  # noqa: E402
 from act.ui.book_workspace_ui import BookNavigator, SharedMetadataSurface  # noqa: E402
 from act.core.jobs import JobState  # noqa: E402
-from act.ui.job_ui import MainThreadError  # noqa: E402
+from act.ui.main_thread import MainThreadError  # noqa: E402
 
 from act.features.mp3 import panel as mp3_tool, workflow as wf  # noqa: E402
 
@@ -224,9 +224,9 @@ def test_the_panel_composes_the_plan6_and_plan3_foundations(make_panel):
     assert isinstance(panel.controls, job_ui.JobControlBar)
     assert isinstance(panel.status, job_ui.JobStatusView)
     assert isinstance(panel.log, job_ui.SummaryDetailsView)
-    assert isinstance(panel.import_status, job_ui.ImportStatusBar)
+    assert isinstance(panel.import_status, import_ui.ImportStatusBar)
     assert isinstance(panel.lock_group, job_ui.LockGroup)
-    assert isinstance(panel._pump, job_ui.MainThreadPump)
+    assert isinstance(panel._pump, main_thread.MainThreadPump)
     assert isinstance(panel.workspace, book_workspace.WorkspaceSnapshot)
     assert isinstance(panel.store, wf.ObservationStore)
 
@@ -866,9 +866,9 @@ def test_the_track_list_carries_the_ordered_list_keyboard_contract(
         make_panel, keyboard_root, tmp_path):
     """v0.6.6 Phase 2 §4: Ctrl+A, Delete/BackSpace, Alt+Up/Down on this bespoke list.
 
-    ``track_list`` is a plain ``Listbox``, not a ``act.ui.job_ui.ImportedFileList``,
+    ``track_list`` is a plain ``Listbox``, not a ``act.ui.import_ui.ImportedFileList``,
     so the shared keyboard contract only reaches it because the panel calls
-    ``job_ui.bind_list_shortcuts`` directly — this proves that wiring, on the real
+    ``ui_widgets.bind_list_shortcuts`` directly — this proves that wiring, on the real
     dense-tool widget, the way the plan's Phase 2 manual gate expects.
     """
     a, b, c = tracks(tmp_path / "F", "01 One.mp3", "02 Two.mp3", "03 Three.mp3")

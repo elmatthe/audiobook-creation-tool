@@ -109,7 +109,7 @@ if config.get("lifeline"):
 sys.path.insert(0, config["source_root"])
 from act.ui import appearance
 from act.media.ffmpeg import health as ffmpeg_health
-from act.core import output_paths, paths
+from act.core import paths
 from act.runtime.process import subprocess_utils
 
 runtime = work / "runtime"
@@ -220,9 +220,8 @@ code = launcher.main()
 note(phase="main-returned", code=code)
 record = {"main_returned": code}
 if config["arm"] == "forced":
-    # As the journeys' forced arm: the two lists that happen to hold the closed root are emptied, so the application's own
+    # As the journeys' forced arm: the list that happens to hold the closed root is emptied, so the application's own
     # holder is all that stands between a collection on a worker and the Tcl_AsyncDelete crash.
-    output_paths.forget_destination_hints()
     appearance._listeners.clear()
     passes, unraisable = [], []
 
