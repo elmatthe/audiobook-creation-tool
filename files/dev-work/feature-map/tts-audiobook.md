@@ -11,8 +11,11 @@ chooses a voice, bitrate and worker count (Voice & Audio), and presses Start (Ou
 engines' own output appear in Activity. Each run writes into its own numbered folder under
 `TTS-Audiobook-Outputs`. A file added directly is narrated by the Edge chapter engine and lands flat; a file found under
 an added folder is narrated by the Edge chunked route and mirrors its folder. Kokoro and (v0.8.0)
-OmniVoice voices use the same run, queue and output rules, with their own synthesis (described in the tts-engines section). The panel lives in
-`src/act/features/tts/panel.py` (`TtsPanel`, `_RunContext`, `RunPublisher`); the Edge routes in
+OmniVoice voices use the same run, queue and output rules, with their own synthesis (described in the tts-engines section). The panel is five
+modules (v0.9.0 P06-F): `src/act/features/tts/panel.py` (the window, `TtsPanel`, and the Tk side of a Start), `plan.py` (the frozen run options
+and the destination planner), `preparation.py` (the worker side of a Start: `prepare_start`, `reserve_run`, `plan_run`), `dispatch.py` (which
+engine converts one item: `convert_item`) and `worker.py` (one attempt's pool, `RunContext`, `RunPublisher`, `QueueWriter`); the four load no Tk.
+A Start prepares through the shared `src/act/core/preparation.py`. The Edge routes are in
 `src/act/features/tts/edge/` and `src/act/features/tts/edge/batch_convert.py`; run safety in `publication.py`, `worker_limits.py`,
 `disk_assembly.py`, `ffmpeg_watch.py`, `edge_requests.py` and `edge_failures.py`; naming in `output_names.py`; text in
 `pdf_extractor.py` and `src/act/features/tts/speech/`; the voice list in `voice_registry.py`.

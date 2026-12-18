@@ -93,6 +93,8 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P06-F (2026-12-18):** no feature added or removed (270; 267 required), no required test id removed. `coverage.json` names the TTS panel's moved symbols under `plan.py`, `preparation.py`, `dispatch.py` and `worker.py` (66 symbols; the retired private hand-off classes `_Preparation` and `_PreparationMessage` are the shared `act/core/preparation.py`'s `Preparation` and `PreparationMessage`), and adds `test_tts_package.py` to `ACT.TTS.RUN`, `PREPARATION`, `DIRECT` and `LOCAL-ROUTE`. The TTS feature map names the five modules by their real paths.
+
 **v0.9.0 P06-E (2026-12-18):** no feature added or removed (270; 267 required), no required test id removed. `coverage.json` names the Editor's
 moved symbols under `preparation.py` (`ACT.METADATA.RUN-START`, `PREPARATION`), drops `_remembered_dir` (`ACT.METADATA.REMEMBERED-FOLDERS`) and
 adds `test_metadata_package.py` to those two; `ACT.METADATA.REMOVE-SERIES-NUMBERING` gains two required tests (an album-implied series name

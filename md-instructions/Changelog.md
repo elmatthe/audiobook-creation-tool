@@ -31,6 +31,16 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P06-F TTS Audiobook refactor (2026-12-18).** Decisions: 2026-12-18 "v0.9.0 P06-F".
+
+**Developers**
+- The TTS Audiobook's panel is five modules: `features/tts/plan.py` (the frozen run options and the destination planner), `preparation.py` (the worker
+  side of a Start; no Tk; the one module that reserves its run folder), `dispatch.py` (which engine converts one item), `worker.py` (one attempt's pool,
+  its reporting and its settlement) and `panel.py` (4,221 lines before, 2,721 now). A Start prepares through the shared `act.core.preparation`; the tool's
+  private copy of it is gone. Two unused worker-limit aliases and an unreachable timing fallback were removed. The tool looks, behaves, narrates and
+  writes the same files as before (Edge, Kokoro and OmniVoice, 20 voices; real Kokoro and OmniVoice narration checked at ordinary integrity).
+  P06-E's native Windows confirmation was run. The restricted-Windows `tts.kokoro-local` journey is still the documented FAIL.
+
 **P06-E M4B Metadata Editor refactor (2026-12-18).** Decisions: 2026-12-18 "v0.9.0 P06-E".
 
 **Fixed**

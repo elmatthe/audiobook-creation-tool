@@ -6,6 +6,92 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P06-F (TTS Audiobook refactor, with P06-E's owed native Windows confirmation) — 2026-12-18, Claude Code (Sonnet 5.5, confirmed from
+  the session's own model, reasoning effort High) on HOME-PC (Windows 11), branch `feature/p06f-tts-refactoring`. STOP for independent planning
+  review; not self-accepted. Verdict: PASS at its scope (a TTS and shared regression and the consolidated close-during-work qualification; no full
+  gate), with the restricted-Windows `tts.kokoro-local` journey kept as the documented FAIL.** Start `d59ee7d` (tree `4afb9cbd`); implementation
+  `8f043cf` (tree `bbdf3749`, the gate's own tree digest `38ad9c73`), then the documents commit that follows (it changes no source). Agent-run, not
+  independently reviewed. No sub-agent; the only skill used was `agent-skills:code-simplification`; no MCP server was needed.
+  - **Recorded from planning.** P06-E ACCEPTED WITH QUALIFICATIONS; P06-D's native macOS confirmation accepted; overall accepted progress **60%**;
+    P06 **83.3%** (A to E); P06-E's native Windows confirmation was owed (done here); P06-F awaits review, P06 is not closed and P07 is not begun.
+  - **What changed** ([Decisions](Decisions.md), 2026-12-18 "v0.9.0 P06-F"). (1) The panel is five modules: `plan.py` 383 (`TOOL_KEY`, the frozen
+    run options, `plan_destinations`), `preparation.py` 165 (`RunInputs`, `PreparedRun`, `reserve_run`, `release_run`, `plan_run`,
+    `start_refusal`, `prepare_start`; no Tk, never imports the panel, the one module that reserves the run folder), `dispatch.py` 212
+    (`convert_item` and the engine helpers), `worker.py` 802 (`run_attempt`, `RunContext`, `RunPublisher`, `QueueWriter`) and `panel.py` 2,721
+    (4,221 before: 1,500 fewer, 35.5%). One direction: `plan` <- `preparation`, `dispatch`; `dispatch` <- `worker`; `panel` imports `plan`,
+    `preparation` and `worker`. `tests/features/tts/test_tts_package.py` holds it (62 tests, a fresh interpreter imports the four windowless
+    modules without Tk). (2) A Start prepares through `act.core.preparation` (`prepare_start` -> `prepare`); the tool's private `_Preparation`,
+    `_PreparationMessage` and `prepare_run` are gone. It keeps its 0.25 s planning-progress cadence, its wording and fault text, and the voice's
+    second look after planning (a `Refusal(warning=True)`: "Voice unavailable", nothing synthesised). Paint-before-planning, the bounded paint
+    wait, exactly-once offer/adopt/withdraw, one terminal message, empty-only release and no synthesis before adoption are the shared service's and
+    unchanged; `act/core/preparation.py` is byte-identical. (3) Dead code removed: the two `*_BACKEND_SAFE_WORKERS` aliases, `_default_timing_
+    preset` and the unreachable `current_voice_entry is None` branches, and the one test of that fallback. (4) No engine, voice, publication,
+    cancel, pause, resume, retry, settings or macOS behaviour changed; no shared production code changed; D11b and D11c unchanged.
+  - **P06-E's native Windows confirmation (on the unchanged P06-E source `d59ee7d`).** Regression `metadata` + `shared` PASS: 4,673 passed, 169
+    skipped within policy, 864 s, tree unchanged (`2026-12-18_063908_regression_b9db`). The five Editor journeys and
+    `launcher.six-tools-at-three-sizes` PASS. Root `.bat`: the window in 2.36 s, closed by its close button in 0.06 s, every process gone in 0.36 s,
+    `settings.json` byte-identical (e45cf26c…7fb82c), no errors in the session log. Real Editor processing through the real panel with real
+    worker threads and FFmpeg-made M4Bs: Remove Series Numbering on a book whose series name is only its album publishes with album, title, cover,
+    chapters and the audio's md5 unchanged, an explicit "Saga" series name is kept, sources unchanged; with P06-D's `processing.py` the same test
+    is red (observed, then restored byte-identical). The refusal of a stripped explicit name is
+    `test_validation_still_refuses_a_remove_that_lost_an_explicit_series_name` (passed in the regression). Save, Clear All Tags, Confirmation
+    declined, Unreadable file and the two close journeys are the journeys above; Pause, Cancel, Retry, Auto-number and publication through the
+    Editor's own maintained tests. The consolidated close-during-work qualification is below.
+  - **Starting-source baselines (before any change).** The same fifteen journeys, the stand-in drive three times and real Kokoro narration were
+    recorded on `d59ee7d` and compared with the final source (below); `files/dev-work/p06f/` keeps both.
+  - **Evidence on the final source (`8f043cf`).** Regression `tts` + `shared` **PASS**, 9,220 passed, 326 skipped each within its policy rule, 1,773 s,
+    1,503 requested scope items all executed, tree unchanged, coverage inventory 270 features (`2026-12-18_075229_regression_d509`).
+    `qualification --scenario close-during-work` **PASS** (9 checks, 5 runs, `2026-12-18_082800_qualification_356c`; run once, covering the Editor and TTS
+    close paths). Fifteen native journeys through the gate's own runner at Low integrity (real mouse and keyboard): 14 PASS
+    (`metadata.save-tags-then-clear`, `metadata.confirmation-declined`, `metadata.unreadable-file`, `shutdown.metadata-close-during-work`,
+    `shutdown.metadata-close-forced-landing`, `launcher.six-tools-at-three-sizes`, `tts.edge-replay-direct-file`, `tts.edge-replay-folder-mixed`,
+    `tts.service-failure-then-retry`, `tts.cancel-during-narration`, `tts.pause-at-file-boundary`, `tts.pdf-without-text`,
+    `shutdown.tts-close-during-work`, `shutdown.tts-close-forced-landing`) and **`tts.kokoro-local` FAIL, kept** (below). The stand-in drive (real
+    `TtsPanel`, real Tk window, real threads; 300 direct files and a mixed run to Retry Failed, Cancel, Pause/Resume, close during work, local
+    engines, six refusals, the widget tree at 920x600, 1120x800, 1280x900 and 1600x1000 with 73 widgets each): **ten scenarios, identical facts in
+    all six runs** (three at the start, three final). Performance, start against final (three runs each; seconds): panel import 0.345 to 0.390 against
+    0.357 to 0.364; first panel build 0.134 to 0.168 against 0.130 to 0.153; Start returns 0.0045 to 0.0093 against 0.0042 to 0.0082; press to
+    adoption of 300 files 0.408 to 0.426 against 0.415 to 0.428; queue run 3.94 to 4.10 against 4.06 to 4.09; longest Tk gap 0.024 to 0.033
+    against 0.020 to 0.033; Cancel to settled 0.170 to 0.221 against 0.169 to 0.178; close during work 0.009 to 0.014 against 0.010 to 0.012: no
+    regression. **Real narration at ordinary integrity** (the real engine environments, pinned models and FFmpeg; nothing downloaded, installed
+    or repaired; settings and outputs redirected; read back with a separate FFmpeg): Kokoro, start and final: the same file (113,804 bytes, mono
+    24 kHz, 160 kbit/s, 5.61 s, RMS 0.0483), mid-synthesis Cancel CANCELLED in 0.147 and 0.149 s, nothing left, no engine or FFmpeg process after;
+    OmniVoice (already installed and healthy; nothing acquired; no deferred preview generated), final only: `story-OmniVoice - Female 1.mp3`, mono
+    24 kHz, 160 kbit/s, 5.12 s, RMS 0.0973, 47.2 s with the first model load, Cancel 2.4 s, nothing left, the engine's data folder unchanged. The
+    root `.bat` on the final source: 2.23 s to the window, closed in 0.06 s, processes gone in 0.38 s, `settings.json` identical, no errors.
+    `quick` on the documents commit: every check PASS (policy, source identity, interpreter, error mode, docnames, docs, JSON, deps, config,
+    import smoke, coverage inventory 270 features, tree unchanged) **except `doc-links`**: 4 links in `Briefing.md` to
+    `files/plans/ACT-v0.8.2-Phase9A-Review.md`, a file the owner's uncommitted working-tree deletion removed (recorded as ` D` in
+    `files/dev-work/p06f/owner-local-status-before.txt` before any work; the file exists at HEAD and at the start `d59ee7d`, and none of the four
+    lines was touched here). Not restored and the check not weakened; it clears when the owner's deletion is committed or the links retired.
+    Mutation: the control is green and 7 of 7 mutants of the new boundaries are caught (Tk into `dispatch`, the voice's second look skipped, a
+    stale plan not given back, the cancel check wrapped, an unknown engine falling through to Edge, a closed publisher still publishing, a second
+    planner in the panel); one first attempt (an import only) changed no guarded fact and was replaced.
+  - **Failures, corrections, retests.** 27 source-text guards failed after the move, in four runs of the TTS tests and the guard set, all because they
+    read `panel.py` for code that had moved (12, then 3, then 9, then 3): the cancel-check chain, the reserving module, the adopter lists, the
+    settlement ordering, the EPUB-retirement list, the local-engine helpers, the destination-display count and others; each repointed by exact
+    path with its assertion kept (two exceptions, Decisions items 6 and 7), and every module that read the panel was rerun whole. No behaviour test failed. The
+    coverage inventory first named the moved symbols and the four new modules; repointed (66 symbols), 0 problems. My first stand-in drive showed a
+    23 s press-to-adoption and a false "synthesised after refusal": a Tk `Variable.__del__` finalising on the worker thread while the harness pumped
+    `update()` and a stale stand-in counter; both are harness artifacts (`gc.collect()` after closing a panel; the counter cleared), not application
+    behaviour (0.3 to 0.43 s confirmed).
+  - **The `tts.kokoro-local` FAIL.** The journey's application is born at Low integrity; Kokoro's engine-lock check there is refused
+    (`EngineBusy ... (Permission denied); nothing was changed`), no MP3 is made and the test's `IndexError` follows. Same record at the start and the
+    final source; ordinary-integrity Kokoro narrates (above). Kept as a FAIL, not waived, not generalised; release disposition is P08's.
+  - **Verification limits.** No full gate. The journeys and the `.bat` close use real input (clicks and keys at Low integrity; the close button's
+    own message); the drives, the Editor's processing test and the real-engine runs command the widgets and the panel directly, so they show what the
+    code does, not that a hand can reach it. No person looked at the screen: the TTS layout and appearance stay the owner's to approve. OmniVoice has
+    no start-source comparison. `files/runtime-data/logs` gained the launch and session logs the `.bat` check writes. The macOS-only tests that read
+    the moved code were repointed and cannot run here.
+  - **Remaining macOS obligations (P06-F).** On HOME-MacOS at the P06-F commit: `verify.py --mode regression --component tts --component shared`
+    (it carries the repointed macOS-only guards and `test_tts_package.py`), the TTS journeys, `--platform macos --scenario macos-close-during-work`,
+    the root `.command`, and a real Kokoro narration through the panel. Nothing in the change is platform-specific.
+  - **Recommended P06 closeout sequence.** (1) Independent review of P06-F and of this Windows evidence. (2) The native macOS confirmation above.
+    (3) A single P06 closeout review (A to F: five package guards, the shared preparation hand-off in five tools, the two retained qualifications on
+    the Converter's length allowance and `aac_at`), after which overall progress may move; only then P07.
+  - **Evidence (ignored):** `files/dev-work/p06f/` (tools, start and final drive manifests and logs, journeys, the Kokoro and OmniVoice results,
+    mutation results, the P06-E Windows confirmation summaries; no generated media).
+  - **Next action:** STOP for independent planning review of P06-F. P06 is not closed; P07 is not authorized and not started.
 - **v0.9.0 P06-E (M4B Metadata Editor refactor, with P06-D's owed native macOS confirmation) — 2026-12-18, Claude Code (Sonnet 5.5, confirmed
   from the session's own model) on HOME-MacOS (Apple M4 Pro, macOS 27.0.1), branch `feature/p06e-m4b-metadata-refactoring`. STOP for independent
   planning review; not self-accepted. Verdict: PASS at its scope (no full gate).** Start `a1f0bff` (tree `7e0d0befee342eedb4162271edf1a67e4904be6c`);

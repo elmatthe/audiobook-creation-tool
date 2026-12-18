@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-18 — v0.9.0 P06-F: P06-E ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 83.3%); the TTS Audiobook's panel is five modules, `plan.py` (the frozen run options and the destination planner), `preparation.py` (the worker side of a Start; no Tk, never imports the panel; it alone reserves the run folder, so the guards that named `panel.py` for that now name `preparation.py`), `dispatch.py` (which engine converts one item), `worker.py` (one attempt's pool, its reporting and its settlement) and `panel.py`; the tool's private copy of the preparation hand-off is gone and a Start rides `act.core.preparation` with the tool's own 0.25 s cadence, wording, fault text and the voice's second look; `RunPublisher`, `QueueWriter` and `RunContext` stay feature-local; no engine, voice, publication, cancel, pause, retry or settings change, no shared production code changed, D11b and D11c unchanged; P06-E's owed native Windows confirmation was run and is recorded; the restricted Windows Kokoro journey stays the documented FAIL (engine-lock refusal at Low integrity) and was not waived; P06-F awaits review
 - 2026-12-18 — v0.9.0 P06-E: P06-D ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 66.7%); the M4B Metadata Editor's worker side of an action press is `preparation.py` (no Tk, never imports the panel; it alone reserves the Editor's run folder, so the guards that named `panel.py` for that now name `preparation.py`), `TOOL_KEY` and `ACTION_LABELS` have one owner (`plan.py`), the Editor's source read-back and `_PendingImport` stay in the panel, D11b and D11c unchanged; Remove Series Numbering no longer fails a Book whose series name is only album-implied (validation asks for the name only when the source carries it); P06-D's native macOS confirmation was run and is recorded (seeking route, real xHE-AAC through `aac_at`; `aac_at`'s error reporting still not shown); a stale macOS-only P06-D guard test repointed at the Converter's worker; P06-E awaits review
 - 2026-12-17 — v0.9.0 P06-D: P06-C ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 50%); the M4B Converter's worker side is `worker.py` (no Tk, never imports the panel; the one module that reserves its run folder); `naming`, `commands` and `continuous` moved from `act.media.m4b` into the feature, the rest stay as format facts and process primitives; no bridge left.
 - 2026-12-17 — v0.9.0 P06-C: P06-B ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 33.3%); the M4B Maker's worker side of a Build is `preparation.py` (no Tk, never imports the panel; it alone reserves the Maker's run folder, so the two guards that named `panel.py` for that now name `preparation.py`), `TOOL_KEY` has one owner (`plan.py`), D11b unchanged; P06-A's Cover and P06-B's MP3 macOS confirmations were run and are recorded; P06-C awaits review
@@ -214,6 +215,105 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-18 — v0.9.0 P06-F the TTS Audiobook's plan, preparation, run worker and engine dispatch are modules of their own; its preparation uses the shared hand-off
+
+**Recorded from planning (the owner's P06-F assignment).** P06-E is ACCEPTED WITH QUALIFICATIONS (independently inspected; the Editor's package,
+the album-implied Remove Series Numbering correction and P06-D's native macOS confirmation accepted; its own native Windows confirmation owed).
+Overall 60%; P06 83.3% (A to E). P06-F authorized on HOME-PC, to be owned start to finish, with the owed Windows confirmation consolidated into
+it. The assignment named Sonnet 5.5 and required the actual model to be established first: it was, from the session itself (`claude-sonnet-5-5`,
+reasoning effort High), and no other model was used, no sub-agent spawned, nothing escalated.
+
+**Decision (Claude Code, P06-F; awaiting review).**
+1. **What the panel was.** One 4,221-line file held the window and its layout, the frozen run options, the destination planner, the preparation
+   worker with a private near-copy of the shared hand-off (`_Preparation`, `_PreparationMessage`, `prepare_run`), the queue run (`_RunContext`,
+   `RunPublisher`, `QueueWriter`, `conversion_worker`), the engine ladder inside `convert_one` and the engine helpers. Four seams were clear
+   (what a run is; what a Start does off the Tk thread; which engine converts an item; one attempt's pool and its reporting), so those four left
+   and the rest stayed. `panel.py` 2,721 lines (1,500 fewer, 35.5%), `plan.py` 383, `preparation.py` 165, `dispatch.py` 212, `worker.py` 802
+   (4,283 together: 62 more than before, the four module headers and docstrings). Moved code is verbatim except where a docstring says so.
+2. **One direction.** `plan` imports nothing of the package; `preparation` and `dispatch` import `plan`; `worker` imports `dispatch`; `panel` imports
+   `plan`, `preparation` and `worker`. The four load no Tk, `act.ui` or the panel, and a fresh interpreter imports them without Tk. Held by
+   `tests/features/tts/test_tts_package.py` (62 tests: the family, the direction, no Tk, no provisioning or setup imports, exactly one reserving
+   module, the shared hand-off not copied, `TOOL_KEY` plan-only, `RunPublisher`/`QueueWriter`/`RunContext` owned by `worker`, only the panel a
+   process entry), each rule with a mutation control.
+3. **The preparation rides the shared hand-off.** `act.core.preparation` (`Preparation`, `PreparationMessage`, `Refusal`, `prepare`) is what Cover
+   Image, the MP3 Tool, the Maker and the Editor already use; TTS's private copy is deleted. `preparation.prepare_start` calls `prepare` with the
+   tool's own build step: `reserve_run` (the one reservation, through `output_paths`), `plan_run` (`plan.plan_destinations` with every
+   containment and link check, then the voice's second look: a voice whose files went away stops the run as a `Refusal(warning=True)`, which the
+   panel words as "Voice unavailable" with nothing synthesised), `release_run`, and `start_refusal` (the output folder's refusals, as the press
+   worded them). The tool keeps its own 0.25 s planning-progress cadence (the shared hand-off's is 0.1 s), its wording and its fault text; the
+   dialog titles ("Voice unavailable", "Output folder", "Conversion not started") stay literals in the panel because the coverage inventory
+   indexes dialogs by them. Preserved by the shared service and by tests: the paint-before-planning wait, the bounded paint wait, the inline-test-
+   thread behaviour, exactly-once offer/adopt/withdraw under one lock, one terminal message, empty-only release, frozen output and voice
+   settings, and no synthesis before adoption. `act/core/preparation.py` is byte-identical to the start.
+4. **The run worker stays one piece.** `worker.run_attempt(params, log_q)` is what `TtsPanel.conversion_worker` (kept as a thin method: the seam the
+   tests and the thread factory name) calls; `RunContext`, `RunPublisher`, `QueueWriter`, the ETA categories and the stop bounds moved with it.
+   `RunPublisher` (several producers, one ordering authority, a closed authority publishes nothing) and `QueueWriter` are TTS's own contract, not
+   a second `JobReporter`; they were not generalised.
+5. **Dispatch.** `dispatch.convert_item(item, params, log_q, log, cancel_check)` is the ladder (Edge direct file, Edge folder, Kokoro, OmniVoice, and
+   a refusal for any other engine, so nothing falls back to Edge silently). The run takes `controller.cancel_check` once (`RunContext`) and hands
+   it unwrapped through `convert_item` to every route and publication call, as before; the guard that pins this now reads those three places.
+6. **Dead code removed with its evidence.** `EDGE_BACKEND_SAFE_WORKERS` and `KOKORO_BACKEND_SAFE_WORKERS` (aliases nothing read; the reasoning
+   lives in `worker_limits` and Decisions 2026-09-26), `_default_timing_preset` and the `current_voice_entry is None` branches of `run_job` and
+   `_freeze_run` (unreachable: a voice of `None` is refused before them and would fail on `.display_label` first), and the one test that pinned
+   the fallback preset (`test_the_panels_fallback_preset_carries_no_closing_pause`; the real voice's closing-pause test stays).
+7. **Guards and coverage followed the code by exact path, every assertion kept** except the two named in items 6 and 7: `test_output_paths`,
+   `test_m4b_structural_authority` and `test_tool_output_integration` (the reserving module is `preparation.py`; `prepare_start` replaces
+   `prepare_run`), `test_plan3_boundaries` and its mirror (adopters 27 to 29: `plan.py` and `worker.py`; `worker.py` is a worker-side adopter and
+   the cancellation caller), `test_ffmpeg_cancel` (the settlement asks containment before any clean end, now in `worker.py`), the EPUB-retirement
+   guards (`PRODUCTION_TTS_SOURCES`), `test_cancel_semantics` (the cancel-check chain above), `test_tts_preparation`'s worker-side guard (the
+   planner is now checked for Tk names only: its `mapping.update` is a dict's, which the panel-attribute list cannot tell from a widget's) and 25
+   other test files, through `tests/support/source_probe.py` (`TTS_PANEL_MODULES`, `tts_source`, `tts_definition`). The macOS-only tests that read the
+   moved code (`test_macos_p2_kokoro_real`, `test_macos_p5i_r3_remediation2` to `6`) were repointed statically and **have not run**; their native
+   confirmation is owed on macOS. `coverage.json` points 66 symbols at their new modules (270 features, 267 required, none added or removed);
+   `test_tts_package.py` is selected by `ACT.TTS.RUN`, `PREPARATION`, `DIRECT` and `LOCAL-ROUTE`.
+8. D11b stays authoritative (nothing here adds a cross-process work-area recovery on macOS); D11c is unchanged; the process-entry prologue, the
+   `act.*` namespace and the engine and voice rosters are untouched. No shared production code changed.
+
+**P06-E's native Windows confirmation (owed, done here on the unchanged P06-E source `d59ee7d`).** `verify.py --mode regression --component metadata
+--component shared`: PASS, 4,673 passed, 169 skipped within policy, tree unchanged, `2026-12-18_063908_regression_b9db`. The five Editor journeys
+and `launcher.six-tools-at-three-sizes` PASS, and the root `.bat` started the app, closed it by its close button in 0.06 s with every process gone in
+0.36 s and `settings.json` byte-identical. Real Editor processing (real worker threads, real FFmpeg media, the real panel): an album-implied
+series name is published by Remove Series Numbering with album, title, cover, chapters and audio unchanged; an explicit "Saga" name is kept;
+sources untouched; the same test with P06-D's `processing.py` fails (red), so it observes the correction. The explicit-name refusal is
+`test_validation_still_refuses_a_remove_that_lost_an_explicit_series_name` (passed in the regression). The Windows `close-during-work`
+qualification was run **once**, at the final P06-F source, consolidating the Editor and TTS (below).
+
+**Verification on the final source (`8f043cf`).** (1) `verify.py --mode regression --component tts --component shared`: PASS, 9,220 passed, 326
+skipped within policy, 1,773 s, tree unchanged, `2026-12-18_075229_regression_d509`. (2) `--mode qualification --scenario close-during-work`:
+PASS, 9 checks, 5 runs, `2026-12-18_082800_qualification_356c`. (3) Fifteen native journeys through the gate's own runner at Low integrity (real
+mouse and keyboard): 14 PASS and `tts.kokoro-local` FAIL, as at the start. (4) A real `TtsPanel` in a real Tk window with real worker threads and
+stand-in engines, ten scenarios (300 direct files, a mixed folder run, Retry Failed, Cancel, Pause and Resume, close during work, the local
+engines, the refusals, the widget tree at four sizes): three runs at the start and three at the final source have **identical facts** in all ten;
+timings are within run-to-run noise (panel import 0.345 to 0.390 s at the start, 0.357 to 0.364 s final; first panel build 0.134 to 0.168 and 0.130
+to 0.153 s; Start returns in 4.5 to 9.3 ms and 4.2 to 8.2 ms; press to adoption of 300 files 0.408 to 0.426 and 0.415 to 0.428 s; the queue run
+3.94 to 4.10 and 4.06 to 4.09 s; longest Tk gap 24 to 33 ms and 20 to 33 ms; Cancel to settled 0.170 to 0.221 and 0.169 to 0.178 s; close
+during work 8.6 to 14 and 10 to 12 ms). (5) Real Kokoro narration at ordinary integrity (the real engine environment, pinned model and FFmpeg,
+nothing downloaded; settings and outputs redirected): the same MP3 at the start and the final source (113,804 bytes, mono 24 kHz, 160 kbit/s,
+5.61 s decoded by a separate FFmpeg, RMS 0.0483), a real mid-synthesis Cancel ends CANCELLED in 0.147 and 0.149 s with nothing left, no engine
+or FFmpeg process after. Real OmniVoice narration (already installed and healthy; nothing acquired; no preview generated) at the final source
+only: `story-OmniVoice - Female 1.mp3`, mono 24 kHz, 160 kbit/s, 5.12 s, RMS 0.0973, 47.2 s including the first model load; Cancel 2.4 s, nothing
+left, the engine's data folder unchanged; there is no start-source comparison (a start copy would be a second checkout). (6) Seven mutations of
+the new boundaries, each with a no-change control: Tk imported into `dispatch`, the voice's second look skipped, a stale plan's folder not given
+back, the cancel check wrapped, an unknown engine falling through to Edge, a closed publisher still publishing and a second planner defined in
+the panel are all caught (the first attempt at the last, an import only, changed nothing and stayed green: it was not a mutation of the guard and
+was replaced). Owner `settings.json` hash unchanged throughout; protected refs and the `v0.8.2` archives unchanged.
+
+**The Windows Kokoro journey stays a FAIL.** `tts.kokoro-local` runs the application born at Low integrity (so that the owner's dialog history is
+contained), and there Kokoro's engine-lock check is refused: `EngineBusy: whether the Kokoro voice engine is in use could not be checked
+(Permission denied); nothing was changed`. It is the same record at the start and the final source, produces no MP3 (the test's `IndexError` is that
+consequence), and is the documented restricted-Windows condition. The same code at ordinary integrity narrates (above), so the refactor did not cause
+it. It is not waived and not generalised; its release disposition belongs to P08.
+
+**Alternatives weighed.** Keeping the private hand-off (a second implementation to keep in step with the shared one, with the tool's only real
+differences being cadence, wording and the voice's look, all expressible as the build step). Moving `RunPublisher` and `QueueWriter` into
+`act.core` (they are TTS's contract and no other tool's; a premature framework). Splitting the Tk side of preparation out of the panel (it drives
+widgets and dialogs; it would be a module that imports the panel's state). Removing `conversion_worker` (the seam the tests and the thread factory
+use; it is three lines). A forwarding module for the engine helpers (no).
+
+**Why.** The worker side, the plan and the engine ladder lived in the panel's file, so only reading could show that they touched no widget; modules
+that load no Tk and never import the panel show it by construction, and the shared hand-off has one implementation to get right. Every observable
+fact (outputs, names, states, dialogs, widget tree, real audio) is the same as at the start.
 
 ## 2026-12-18 — v0.9.0 P06-E the M4B Metadata Editor's worker side is a module; its tool key and action labels have one owner; Remove Series Numbering no longer fails an album-implied series name
 

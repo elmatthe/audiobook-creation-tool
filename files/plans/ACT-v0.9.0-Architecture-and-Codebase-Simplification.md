@@ -19,6 +19,10 @@ owner chose Option A in principle, approving no specific removal; its replacemen
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
 nothing retired; not yet reviewed.**
 
+**Latest status, 2026-12-18 (P06-F): P06-E ACCEPTED WITH QUALIFICATIONS (its native Windows confirmation done in P06-F); overall 60%, P06 83.3% (5 of 6
+accepted). P06-F is done and awaits independent review (section 12, P06); P06 is not closed and P07 is not authorized. The paragraph below is the
+status before that.**
+
 **Latest status, 2026-12-18 (P06-E): P06-D ACCEPTED WITH QUALIFICATIONS (its native macOS confirmation done in P06-E's E2); P06-C's Windows
 confirmation accepted and complete; overall 60%, P06 66.7% (4 of 6). P06-E is done and awaits independent review (section 12, P06); P06-F is not
 authorized. The paragraph below is the status before that.**
@@ -398,7 +402,7 @@ final names in the Feature Map.
 | `m4b_converter/` | `m4b/converter/{m4b_converter,m4b_plan,m4b_destinations,m4b_metadata}.py` | `features/m4b_converter/{panel,plan,destinations,metadata}.py` |
 | `m4b_maker/` | `m4b/maker/{m4b_maker,_workflow,_plan,_batch,_processing}.py` | `features/m4b_maker/{panel,workflow,plan,batch,processing}.py` |
 | `m4b_metadata/` | `m4b/metadata/{m4b_metadata_editor,_workflow,_plan,_batch,_processing}.py` | `features/m4b_metadata/{panel,workflow,plan,batch,processing}.py` |
-| `tts/` | `tts/epub2tts_gui.py` (4,615, D in P06-F: panel vs queue/dispatch), `voice_registry.py`, `voice_install.py`, `output_names.py`, `publication.py`, `worker_limits.py`, `pdf_extractor.py`, `speech/` (+`data/`) | `features/tts/` (`panel.py` keeps the GPL provenance notice of `epub2tts_gui`), `voices.py`, `voice_install.py`, `output_names.py`, `publication.py`, `worker_limits.py`, `pdf_extractor.py`, `speech/` |
+| `tts/` | `tts/epub2tts_gui.py` (4,615; P06-F: panel, plan, preparation, dispatch, worker), `voice_registry.py`, `voice_install.py`, `output_names.py`, `publication.py`, `worker_limits.py`, `pdf_extractor.py`, `speech/` (+`data/`) | `features/tts/` (`panel.py` keeps the GPL provenance notice of `epub2tts_gui`), `voices.py`, `voice_install.py`, `output_names.py`, `publication.py`, `worker_limits.py`, `pdf_extractor.py`, `speech/` |
 | `tts/` Edge | `batch_convert.py`, `edge_failures.py`, `edge_requests.py`, `epub2tts_edge/` | `features/tts/edge/` |
 | `tts/` local engines | `kokoro_synth.py`, `local_engine_host.py`, `local_engine_worker.py`, `omnivoice_runtime.py`, `omnivoice_synth.py`, `omnivoice_setup.py`, `omnivoice_worker.py`, `omnivoice_manifest.json`, `clone_references.py`, `data/clone_references.json`; `local_synthesis.py` (the shared part of `qwen3_synth.py`, P01-B) | `features/tts/engines/` (`kokoro.py`, `local_host.py`, `local_worker.py`, `omnivoice/{runtime,synth,setup,worker}.py` + `manifest.json`, `clone_references.py` + `clone_references.json`, `local_synthesis.py`) |
 | Reference recordings | `files/Cloned-Voice-Uploads/OmniVoice/*.wav` (6, tracked by exact name) | `act/resources/voices/omnivoice/` (shipped inside `src/`; the release allowlist then needs no separate asset list) |
@@ -952,6 +956,16 @@ album-implied (Decisions 2026-12-18). P06-D's native macOS confirmation is done 
 a real xHE-AAC book through `aac_at`, ten journeys, `close-during-work`): no Converter defect (one stale macOS-only guard test repointed). `m4b` and `shared` regressions, the Editor's
 journeys, `macos-close-during-work`, the root `.command` and a real mouse-and-keyboard session PASS on macOS; no full gate; implementation `48940da`,
 `1cc2132` and `48740af`. For P06-F: keep the direction and the package guards, split only at clear seams.
+
+**P06-F DONE 2026-12-18 (Claude Code, Sonnet 5.5, HOME-PC, branch `feature/p06f-tts-refactoring`; awaiting review).** The TTS Audiobook's panel is five
+modules: `panel.py` 2,721 lines (4,221 before), `plan.py` 383 (the frozen run options and the destination planner), `preparation.py` 165 (the worker side
+of a Start, no Tk, the one module that reserves its run folder), `dispatch.py` 212 (which engine converts one item) and `worker.py` 802 (one attempt's
+pool, its reporting and its settlement); a Start prepares through the shared `act.core.preparation`, whose private TTS copy is gone. No engine, voice,
+publication, cancel, pause, retry or settings change; no shared production code changed. The stand-in drive's ten scenarios are identical at the start and
+the end; real Kokoro and OmniVoice narration at ordinary integrity succeed; `tts` + `shared` regression, `close-during-work` and 14 of 15 journeys PASS
+and `tts.kokoro-local` stays the documented restricted-Windows FAIL (engine-lock refusal at Low integrity). P06-E's native Windows confirmation is done.
+Owed: P06-F's native macOS confirmation, then one P06 closeout review; implementation `8f043cf`.
+
 
 ### P07 — Developer experience consolidation
 
