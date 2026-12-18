@@ -999,7 +999,8 @@ def test_the_tts_settlement_asks_containment_before_any_clean_end():
 
     from source_probe import UNIVERSAL
 
-    tree = ast.parse((UNIVERSAL / "act/features/tts/panel.py").read_text(encoding="utf-8"))
+    # v0.9.0 P06-F: the run's settlement moved with the rest of the worker side, to ``worker.py``.
+    tree = ast.parse((UNIVERSAL / "act/features/tts/worker.py").read_text(encoding="utf-8"))
     settle = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "settle"
                   and any(isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "settle_children"
                           for c in ast.walk(n)))

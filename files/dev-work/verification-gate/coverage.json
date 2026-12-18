@@ -68,9 +68,14 @@
       },
       "source": [
         {
+          "path": "src/act/features/tts/plan.py",
+          "symbols": [
+            "build_catalog"
+          ]
+        },
+        {
           "path": "src/act/features/tts/panel.py",
           "symbols": [
-            "build_catalog",
             "TtsPanel._choose_files",
             "TtsPanel._choose_folder",
             "TtsPanel._confirm_broad_root",
@@ -166,16 +171,26 @@
             "TtsPanel._freeze_run",
             "TtsPanel._start_frozen",
             "TtsPanel._launch",
-            "freeze_tts_options",
             "TtsPanel.conversion_worker",
-            "_RunContext.execute",
-            "_RunContext.run_all_items",
-            "_RunContext.record_failure",
-            "_RunContext.settle",
-            "_RunContext.settle_fatal",
-            "_RunContext.finish",
             "TtsPanel._settle",
             "TtsPanel._finish_idle"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/plan.py",
+          "symbols": [
+            "freeze_tts_options"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/worker.py",
+          "symbols": [
+            "RunContext.execute",
+            "RunContext.run_all_items",
+            "RunContext.record_failure",
+            "RunContext.settle",
+            "RunContext.settle_fatal",
+            "RunContext.finish"
           ]
         },
         {
@@ -196,7 +211,8 @@
         "tests/features/tts/test_tts_importing.py",
         "tests/features/tts/test_tts_reporting_order.py",
         "tests/core/test_plan4_lifecycle_races.py",
-        "tests/core/test_tool_output_integration.py"
+        "tests/core/test_tool_output_integration.py",
+        "tests/features/tts/test_tts_package.py"
       ],
       "journeys": [
         "tts.edge-replay-direct-file"
@@ -247,21 +263,30 @@
       },
       "source": [
         {
-          "path": "src/act/features/tts/panel.py",
+          "path": "src/act/features/tts/preparation.py",
           "symbols": [
             "voice_readiness",
             "PreparedRun",
-            "_Preparation",
-            "_Preparation.checkpoint",
-            "_Preparation.offer",
-            "_Preparation.adopt",
-            "_Preparation.withdraw",
-            "_Preparation.wait_until_painted",
-            "_PreparationMessage",
-            "prepare_run",
+            "prepare_start"
+          ]
+        },
+        {
+          "path": "src/act/core/preparation.py",
+          "symbols": [
+            "Preparation",
+            "Preparation.checkpoint",
+            "Preparation.offer",
+            "Preparation.adopt",
+            "Preparation.withdraw",
+            "Preparation.wait_until_painted",
+            "PreparationMessage"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/panel.py",
+          "symbols": [
             "_AttemptNotStarted",
             "_default_thread",
-            "plan_destinations",
             "TtsPanel.run_job",
             "TtsPanel._start_frozen",
             "TtsPanel._readiness_question",
@@ -278,8 +303,19 @@
             "TtsPanel._retire_adapter",
             "TtsPanel.cancel_job",
             "TtsPanel.close",
-            "TtsPanel.retry_failed",
-            "_RunContext.settle_unstarted"
+            "TtsPanel.retry_failed"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/plan.py",
+          "symbols": [
+            "plan_destinations"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/worker.py",
+          "symbols": [
+            "RunContext.settle_unstarted"
           ]
         },
         {
@@ -310,7 +346,8 @@
         "tests/features/tts/test_tts_jobs.py",
         "tests/features/tts/test_tts_importing.py",
         "tests/features/tts/test_tts_output_names.py",
-        "tests/core/test_plan4_lifecycle_races.py"
+        "tests/core/test_plan4_lifecycle_races.py",
+        "tests/features/tts/test_tts_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -421,7 +458,12 @@
         {
           "path": "src/act/features/tts/panel.py",
           "symbols": [
-            "TtsPanel.run_job",
+            "TtsPanel.run_job"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/dispatch.py",
+          "symbols": [
             "convert_with_edge_engine"
           ]
         },
@@ -460,7 +502,8 @@
         "tests/features/tts/test_edge_direct_pcm_assembly.py",
         "tests/features/tts/test_edge_direct_concurrency.py",
         "tests/features/tts/test_tts_text_bom.py",
-        "tests/features/tts/test_segmentation_source_span.py"
+        "tests/features/tts/test_segmentation_source_span.py",
+        "tests/features/tts/test_tts_package.py"
       ],
       "journeys": [
         "tts.edge-replay-direct-file"
@@ -532,9 +575,14 @@
           ]
         },
         {
-          "path": "src/act/features/tts/panel.py",
+          "path": "src/act/features/tts/worker.py",
           "symbols": [
-            "_RunContext.run_all_items",
+            "RunContext.run_all_items"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/plan.py",
+          "symbols": [
             "plan_destinations"
           ]
         }
@@ -637,9 +685,9 @@
           ]
         },
         {
-          "path": "src/act/features/tts/panel.py",
+          "path": "src/act/features/tts/worker.py",
           "symbols": [
-            "_RunContext.record_failure"
+            "RunContext.record_failure"
           ]
         }
       ],
@@ -709,9 +757,14 @@
         {
           "path": "src/act/features/tts/panel.py",
           "symbols": [
-            "TtsPanel.cancel_job",
-            "_RunContext.run_all_items",
-            "_RunContext.settle"
+            "TtsPanel.cancel_job"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/worker.py",
+          "symbols": [
+            "RunContext.run_all_items",
+            "RunContext.settle"
           ]
         },
         {
@@ -1150,8 +1203,13 @@
           "path": "src/act/features/tts/panel.py",
           "symbols": [
             "TtsPanel.pause",
-            "TtsPanel.resume",
-            "_RunContext.run_all_items"
+            "TtsPanel.resume"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/worker.py",
+          "symbols": [
+            "RunContext.run_all_items"
           ]
         },
         {
@@ -1254,8 +1312,13 @@
           "path": "src/act/features/tts/panel.py",
           "symbols": [
             "TtsPanel.retry_failed",
-            "TtsPanel._launch",
-            "_RunContext.filter_resumable"
+            "TtsPanel._launch"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/worker.py",
+          "symbols": [
+            "RunContext.filter_resumable"
           ]
         }
       ],
@@ -1664,9 +1727,14 @@
           ]
         },
         {
+          "path": "src/act/features/tts/dispatch.py",
+          "symbols": [
+            "convert_with_edge_engine"
+          ]
+        },
+        {
           "path": "src/act/features/tts/panel.py",
           "symbols": [
-            "convert_with_edge_engine",
             "TtsPanel._freeze_run"
           ]
         }
@@ -1725,9 +1793,14 @@
       },
       "source": [
         {
+          "path": "src/act/features/tts/worker.py",
+          "symbols": [
+            "RunContext.filter_resumable"
+          ]
+        },
+        {
           "path": "src/act/features/tts/panel.py",
           "symbols": [
-            "_RunContext.filter_resumable",
             "TtsPanel._freeze_run"
           ]
         }
@@ -1786,7 +1859,7 @@
           ]
         },
         {
-          "path": "src/act/features/tts/panel.py",
+          "path": "src/act/features/tts/plan.py",
           "symbols": [
             "plan_destinations",
             "_pair",
@@ -1937,9 +2010,9 @@
           ]
         },
         {
-          "path": "src/act/features/tts/panel.py",
+          "path": "src/act/features/tts/worker.py",
           "symbols": [
-            "_RunContext.run_all_items",
+            "RunContext.run_all_items",
             "QueueWriter.file_scope"
           ]
         },
@@ -2134,9 +2207,19 @@
         {
           "path": "src/act/features/tts/panel.py",
           "symbols": [
-            "TtsPanel._freeze_run",
+            "TtsPanel._freeze_run"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/dispatch.py",
+          "symbols": [
             "convert_with_edge_engine",
-            "convert_with_kokoro",
+            "convert_with_kokoro"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/plan.py",
+          "symbols": [
             "mp3_bitrate_note",
             "mp3_bitrate_ceiling_kbps",
             "SPEECH_SAMPLE_RATE"
@@ -2236,9 +2319,14 @@
           "symbols": [
             "TtsPanel._on_voice_selected",
             "TtsPanel._freeze_run",
-            "EDGE_RATE",
-            "edge_rate_problem",
             "TtsPanel.run_job"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/plan.py",
+          "symbols": [
+            "EDGE_RATE",
+            "edge_rate_problem"
           ]
         },
         {
@@ -2947,14 +3035,24 @@
       },
       "source": [
         {
-          "path": "src/act/features/tts/panel.py",
+          "path": "src/act/features/tts/plan.py",
           "symbols": [
             "needs_sentence_data",
-            "sentence_data_question",
+            "sentence_data_question"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/panel.py",
+          "symbols": [
             "TtsPanel._sentence_data_ready_or_installed",
             "TtsPanel._fetch_sentence_data",
-            "TtsPanel._download_sentence_data",
-            "_RunContext.execute"
+            "TtsPanel._download_sentence_data"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/worker.py",
+          "symbols": [
+            "RunContext.execute"
           ]
         },
         {
@@ -3187,7 +3285,7 @@
           "symbols": []
         },
         {
-          "path": "src/act/features/tts/panel.py",
+          "path": "src/act/features/tts/plan.py",
           "symbols": [
             "speech_prep_run_lines",
             "speech_prep_kwargs"
@@ -3269,15 +3367,20 @@
             "TtsPanel._drain_worker_queue",
             "TtsPanel._record_timing",
             "TtsPanel._install_jobs",
-            "TtsPanel._on_state",
+            "TtsPanel._on_state"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/worker.py",
+          "symbols": [
             "QueueWriter",
             "QueueWriter.write",
             "QueueWriter.file_scope",
             "QueueWriter.flush_all",
             "RunPublisher",
             "RunPublisher.state_changed",
-            "_RunContext.advance",
-            "_RunContext.record_success"
+            "RunContext.advance",
+            "RunContext.record_success"
           ]
         },
         {
@@ -3558,9 +3661,14 @@
           ]
         },
         {
-          "path": "src/act/features/tts/panel.py",
+          "path": "src/act/features/tts/worker.py",
           "symbols": [
-            "_RunContext.run_all_items",
+            "RunContext.run_all_items"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/dispatch.py",
+          "symbols": [
             "_convert_with_local_engine",
             "convert_with_edge_engine"
           ]
@@ -3760,9 +3868,14 @@
           "symbols": [
             "TtsPanel.close",
             "TtsPanel.destroy",
-            "RunPublisher.close",
             "main",
             "build_ui"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/worker.py",
+          "symbols": [
+            "RunPublisher.close"
           ]
         }
       ],
@@ -4058,11 +4171,16 @@
       },
       "source": [
         {
-          "path": "src/act/features/tts/panel.py",
+          "path": "src/act/features/tts/dispatch.py",
           "symbols": [
             "convert_with_kokoro",
-            "_convert_with_local_engine",
-            "_RunContext.run_all_items"
+            "_convert_with_local_engine"
+          ]
+        },
+        {
+          "path": "src/act/features/tts/worker.py",
+          "symbols": [
+            "RunContext.run_all_items"
           ]
         }
       ],
@@ -4076,7 +4194,8 @@
         "tests/features/tts/test_tts_worker_concurrency.py",
         "tests/features/tts/test_tts_importing.py",
         "tests/features/tts/test_cancel_semantics.py",
-        "tests/features/tts/test_omnivoice_gui.py"
+        "tests/features/tts/test_omnivoice_gui.py",
+        "tests/features/tts/test_tts_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -4140,9 +4259,14 @@
           ]
         },
         {
+          "path": "src/act/features/tts/plan.py",
+          "symbols": [
+            "kokoro_speed_problem"
+          ]
+        },
+        {
           "path": "src/act/features/tts/panel.py",
           "symbols": [
-            "kokoro_speed_problem",
             "TtsPanel.run_job",
             "TtsPanel._freeze_run"
           ]
@@ -4395,9 +4519,14 @@
           ]
         },
         {
+          "path": "src/act/features/tts/dispatch.py",
+          "symbols": [
+            "convert_with_omnivoice"
+          ]
+        },
+        {
           "path": "src/act/features/tts/panel.py",
           "symbols": [
-            "convert_with_omnivoice",
             "omnivoice_status"
           ]
         },
@@ -29153,7 +29282,7 @@
           ]
         },
         {
-          "path": "src/act/features/tts/panel.py",
+          "path": "src/act/features/tts/plan.py",
           "symbols": [
             "sentence_data_question"
           ]

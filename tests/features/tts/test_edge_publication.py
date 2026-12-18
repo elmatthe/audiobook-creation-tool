@@ -32,6 +32,7 @@ from act.core.cancellation import ConversionCancelled
 from act.features.tts.edge import batch_convert, edge_failures
 from act.features.tts import output_names, publication, worker_limits
 from act.features.tts import panel as panel_module
+from act.features.tts import dispatch as tts_dispatch
 from act.features.tts.edge import epub2tts_edge as engine
 from act.features.tts.edge import runner
 
@@ -879,7 +880,7 @@ def test_the_panel_direct_route_refuses_a_taken_name_before_any_synthesis(tmp_pa
     monkeypatch.setattr(runner, "run_conversion_job", lambda *a, **k: pytest.fail("nothing to synthesise for"))
 
     with pytest.raises(FileExistsError):
-        panel_module.convert_with_edge_engine(direct_item(source, destination), direct_params(False), None, lambda: False)
+        tts_dispatch.convert_with_edge_engine(direct_item(source, destination), direct_params(False), None, lambda: False)
     assert destination.read_bytes() == b"appeared after planning"
 
 
@@ -897,7 +898,7 @@ def test_the_panel_direct_route_refuses_a_name_taken_during_synthesis(tmp_path, 
 
     monkeypatch.setattr(runner, "run_conversion_job", conversion)
     with pytest.raises(FileExistsError):
-        panel_module.convert_with_edge_engine(direct_item(source, destination), direct_params(False), None, lambda: False)
+        tts_dispatch.convert_with_edge_engine(direct_item(source, destination), direct_params(False), None, lambda: False)
     assert destination.read_bytes() == b"appeared during synthesis"
     assert stage_files(destination.parent) == []
 
@@ -919,7 +920,7 @@ def test_the_panel_direct_route_interrupted_across_volumes_leaves_nothing(tmp_pa
     monkeypatch.setattr(runner, "run_conversion_job", conversion)
     monkeypatch.setattr(publication, "_copy_chunk", dying_copy)
     with pytest.raises(publication.PublicationError):
-        panel_module.convert_with_edge_engine(direct_item(source, destination), direct_params(False), None, lambda: False)
+        tts_dispatch.convert_with_edge_engine(direct_item(source, destination), direct_params(False), None, lambda: False)
     assert not destination.exists()
     assert stage_files(destination.parent) == []
 
@@ -936,7 +937,7 @@ def test_the_panel_direct_route_overwrite_true_replaces_atomically(tmp_path, mon
         return str(produced)
 
     monkeypatch.setattr(runner, "run_conversion_job", conversion)
-    panel_module.convert_with_edge_engine(direct_item(source, destination), direct_params(True), None, lambda: False)
+    tts_dispatch.convert_with_edge_engine(direct_item(source, destination), direct_params(True), None, lambda: False)
     assert destination.read_bytes() == b"new"
 
 
@@ -1153,7 +1154,7 @@ def test_cancel_during_publication_publishes_nothing_and_leaves_no_partial(tmp_p
 
     monkeypatch.setattr(publication, "_copy_chunk", copy)
     with pytest.raises(ConversionCancelled):
-        panel_module.convert_with_edge_engine(direct_item(source, destination), direct_params(False), None, cancelled.is_set)
+        tts_dispatch.convert_with_edge_engine(direct_item(source, destination), direct_params(False), None, cancelled.is_set)
 
     assert cancelled.is_set()
     assert not any(during)

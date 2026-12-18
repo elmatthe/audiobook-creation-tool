@@ -25,10 +25,13 @@ from pathlib import Path
 
 import pytest
 
+import source_probe
+
 tk = pytest.importorskip("tkinter")
 
 from act.core import output_paths as op  # noqa: E402
 from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import plan as run_plan  # noqa: E402
 from act.features.tts import output_names as on  # noqa: E402
 from act.features.tts import voices as vr  # noqa: E402
 
@@ -352,7 +355,7 @@ def test_planning_never_chooses_an_input_or_an_existing_file(make_panel, output_
     panel.importer.add_files()
     files = run_attempt(panel)["snapshot"].files
 
-    planned = panel_module.plan_destinations(files, folder, label=STEFFAN)
+    planned = run_plan.plan_destinations(files, folder, label=STEFFAN)
     destinations = [entry.destination for entry in planned.values()]
     assert sorted(d.name for d in destinations) == [f"one-{STEFFAN}-1.mp3", f"one-{STEFFAN}-2.mp3"]
     for destination in destinations:
@@ -367,9 +370,9 @@ def test_the_panel_plans_with_the_machine_budget_unless_one_is_given(make_panel,
     files = run_attempt(panel)["snapshot"].files
     run = tmp_path / ("r" * (183 - len(str(tmp_path)) - 1))  # a deep run folder; nothing long is created on disk
     assert len(str(run)) == 183
-    roomy = panel_module.plan_destinations(files, run, label=STEFFAN,
+    roomy = run_plan.plan_destinations(files, run, label=STEFFAN,
                                            budget=on.NameBudget(path_limit=None, directory_limit=None, windows=True))
-    planned = panel_module.plan_destinations(files, run, label=STEFFAN, budget=WINDOWS_SHORT)
+    planned = run_plan.plan_destinations(files, run, label=STEFFAN, budget=WINDOWS_SHORT)
     (full,), (entry,) = roomy.values(), planned.values()
     assert full.destination.name == f"Chapter Chapter Chapter Chapter Chapter Chapter Chapter Chapter-{STEFFAN}.mp3"
     assert len(str(entry.destination)) + HEADROOM == 259
@@ -450,30 +453,28 @@ def test_a_cloned_voice_retry_keeps_its_frozen_label_after_a_rename(
 
 
 def test_the_label_is_frozen_with_the_other_run_options():
-    options = panel_module.freeze_tts_options(
+    options = run_plan.freeze_tts_options(
         speaker="s", backend="kokoro", voice_id="af_heart", label="Kokoro Female (Default) - Heart (en-US)",
         rate="+0%", resume=False, overwrite=False, bitrate="128k", workers=1, kokoro_speed=1.0, end_pause=0,
         paragraph_pause=1, pause_kw={})
     assert options["label"] == "Kokoro Female (Default) - Heart (en-US)"
     with pytest.raises(TypeError):
-        panel_module.freeze_tts_options(  # a run cannot be frozen without the label that names its files
+        run_plan.freeze_tts_options(  # a run cannot be frozen without the label that names its files
             speaker="s", backend="kokoro", voice_id="af_heart", rate="+0%", resume=False, overwrite=False,
             bitrate="128k", workers=1, kokoro_speed=1.0, end_pause=0, paragraph_pause=1, pause_kw={})
 
 
 def test_destinations_are_planned_from_the_frozen_label_not_the_live_dropdown():
-    # v0.8.2 Checkpoint 4: planning runs on the preparation worker (``prepare_run``), from the label its
-    # ``_Preparation`` took from the frozen snapshot at the press -- never from the dropdown.
-    tree = ast.parse((SCRIPTS / "act/features/tts/panel.py").read_text(encoding="utf-8"))
-    worker = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "prepare_run")
+    # v0.8.2 Checkpoint 4: planning runs on the preparation worker, from the label the press froze with the run -- never from the
+    # dropdown. v0.9.0 P06-F: that is ``preparation.plan_run``, and the label is ``RunInputs.label`` (the frozen snapshot's).
+    worker = source_probe.tts_definition("plan_run")
     call = next(n for n in ast.walk(worker)
-                if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "plan_destinations")
+                if isinstance(n, ast.Call) and ast.unparse(n.func) == "run_plan.plan_destinations")
     label = next(k.value for k in call.keywords if k.arg == "label")
-    assert ast.unparse(label) == "preparation.label"
-    record = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "_Preparation")
-    init = next(n for n in record.body if isinstance(n, ast.FunctionDef) and n.name == "__init__")
-    assigned = {ast.unparse(n.targets[0]): ast.unparse(n.value) for n in ast.walk(init) if isinstance(n, ast.Assign)}
-    assert assigned["self.label"] == "str(snapshot.tool_options['label'])"
+    assert ast.unparse(label) == "inputs.label"
+    record = source_probe.tts_definition("RunInputs")
+    prop = next(n for n in record.body if isinstance(n, ast.FunctionDef) and n.name == "label")
+    assert ast.unparse(prop.body[-1]) == "return str(self.snapshot.tool_options['label'])"
     assert "selected_voice_label" not in ast.unparse(worker) + ast.unparse(record)
 
 

@@ -1053,8 +1053,9 @@ def test_every_tool_panel_consumes_the_shared_service():
     tool_modules = [
         "act/features/cover_image/panel.py", "act/features/m4b_converter/worker.py",
         "act/features/m4b_maker/preparation.py", "act/features/m4b_metadata/preparation.py",
-        "act/features/mp3/panel.py", "act/features/tts/panel.py",
+        "act/features/mp3/panel.py", "act/features/tts/preparation.py",
     ]
+    # v0.9.0 P06-F: TTS's likewise, by its preparation module (``preparation.reserve_run``, which loads no Tk), started by the panel.
     # v0.9.0 P06-C: the Maker's reservation is made by its preparation worker, which the panel starts and which loads no Tk.
     # v0.9.0 P06-E: the Editor's likewise, by its preparation worker (``preparation.py``).
     # v0.9.0 P06-D: the Converter's likewise, by its worker module (``worker.py``), which the panel starts on a thread.

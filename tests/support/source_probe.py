@@ -287,8 +287,13 @@ METADATA_SPLITS = {relative: "m4b/metadata/m4b_metadata_editor.py" for relative 
 #: (:func:`converter_source`).
 CONVERTER_PANEL_MODULES = tuple(f"act/features/m4b_converter/{name}.py" for name in ("panel", "worker"))
 CONVERTER_SPLITS = {relative: "m4b/converter/m4b_converter.py" for relative in CONVERTER_PANEL_MODULES[1:]}
+#: v0.9.0 P06-F: what was ``act/features/tts/panel.py`` (relative to ``src``): the panel and the four modules that need no window -- what a run
+#: is and where each file goes (``plan``), the worker side of a Start (``preparation``), which engine converts an item (``dispatch``) and one
+#: attempt's pool, reporting and settlement (``worker``). A guard about "the TTS panel's source" reads all five (:func:`tts_source`).
+TTS_PANEL_MODULES = tuple(f"act/features/tts/{name}.py" for name in ("panel", "plan", "preparation", "worker", "dispatch"))
+TTS_SPLITS = {relative: "tts/epub2tts_gui.py" for relative in TTS_PANEL_MODULES[1:]}
 SPLIT_FROM_A_MOVED_MODULE = BOOTSTRAP_MODULES + ("act/core/job_reporting.py", "act/core/links.py", *MEDIA_SPLITS, *UI_SPLITS, *COVER_SPLITS,
-                                                *MP3_SPLITS, *MAKER_SPLITS, *METADATA_SPLITS, *CONVERTER_SPLITS)
+                                                *MP3_SPLITS, *MAKER_SPLITS, *METADATA_SPLITS, *CONVERTER_SPLITS, *TTS_SPLITS)
 MOVED_NODE_PATHS.update(MEDIA_SPLITS)
 MOVED_NODE_PATHS.update(UI_SPLITS)
 MOVED_NODE_PATHS.update(COVER_SPLITS)
@@ -296,6 +301,7 @@ MOVED_NODE_PATHS.update(MP3_SPLITS)
 MOVED_NODE_PATHS.update(MAKER_SPLITS)
 MOVED_NODE_PATHS.update(METADATA_SPLITS)
 MOVED_NODE_PATHS.update(CONVERTER_SPLITS)
+MOVED_NODE_PATHS.update(TTS_SPLITS)
 MOVED_NODE_PATHS["act/core/job_reporting.py"] = "shared/job_control.py"
 #: v0.9.0 P05-D: what a link is, out of ``act/core/output_paths.py`` (and the copy in ``maintenance``), one rule.
 MOVED_NODE_PATHS["act/core/links.py"] = "shared/output_paths.py"
@@ -333,6 +339,25 @@ def converter_source(modules: "tuple[str, ...]" = CONVERTER_PANEL_MODULES) -> st
     """The source text that was the Converter panel's one file: every module of :data:`CONVERTER_PANEL_MODULES` (or the
     *modules* named), in order."""
     return "\n".join((UNIVERSAL / relative).read_text(encoding="utf-8") for relative in modules)
+
+
+def tts_source(modules: "tuple[str, ...]" = TTS_PANEL_MODULES) -> str:
+    """The source text that was the TTS panel's one file: every module of :data:`TTS_PANEL_MODULES` (or the *modules* named), in order."""
+    return "\n".join((UNIVERSAL / relative).read_text(encoding="utf-8") for relative in modules)
+
+
+def tts_definition(name: str, owner: "str | None" = None) -> ast.AST:
+    """The one function or class *name* of the TTS panel's family (with *owner*, that class's method), wherever
+    :data:`TTS_PANEL_MODULES` defines it. Exactly one module does, or this fails: a guard never reads the wrong copy."""
+    found = []
+    for relative in TTS_PANEL_MODULES:
+        for node in module(relative).body:
+            if owner is None and isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name == name:
+                found.append(node)
+            elif owner is not None and isinstance(node, ast.ClassDef) and node.name == owner:
+                found.extend(sub for sub in node.body if isinstance(sub, ast.FunctionDef) and sub.name == name)
+    assert len(found) == 1, f"{name}: {len(found)} definitions in the TTS panel's modules"
+    return found[0]
 
 
 def cover_definition(name: str, owner: "str | None" = None) -> ast.AST:

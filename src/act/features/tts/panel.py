@@ -37,7 +37,7 @@ acknowledged it at a checkpoint and cleaned up, never that a button was pressed.
 Several threads have something to report — the Tk thread while a button moves the
 controller, the conversion worker, and every file-worker pool thread (v0.6.5 Phase 6
 onward: direct and folder items alike) that reaches a checkpoint — so they all report
-through one :class:`RunPublisher`. It holds a single
+through one :class:`~act.features.tts.worker.RunPublisher`. It holds a single
 lock across the whole of minting and publishing, which is what makes the order events
 reach the adapter's queue the order the shared reporter numbered them.
 
@@ -73,6 +73,12 @@ isolation unchanged. They receive ``controller.cancel_check`` through the same
 cancellation inside a conversion is as responsive as it has always been. Pause is a
 coarser thing by design and happens only **between source files** — never inside a
 chapter, a synthesis chunk, a network call or a PDF extraction.
+
+v0.9.0 P06-F: what is not the window moved out of this module, unchanged, into four that load no Tk, no ``act.ui`` and not
+this panel: ``plan`` (what a run is, frozen, and where each file goes), ``preparation`` (the worker side of Start, on the
+shared ``act.core.preparation``), ``worker`` (the run's pool of file workers, its reporting and its settlement) and
+``dispatch`` (which engine converts an item). What remains is the window: the widgets and their layout, the voice's status,
+the press and its validation, the Tk side of the preparation and of the job controls, and the teardown.
 """
 
 from __future__ import annotations
@@ -103,15 +109,10 @@ if Path(act.__file__).resolve() != _SRC / "act" / "__init__.py":
     raise SystemExit(f"ACT cannot start: act was imported from {act.__file__}, not from {_SRC / 'act'}.")
 # --- end of the ACT script-entry prologue ---
 
-import contextlib
-import io
-import math
 import os
 import queue
-import re
 import threading
 import time
-from dataclasses import dataclass
 try:
     import tkinter as tk
 except (ImportError, ModuleNotFoundError) as _tk_err:  # Tk-less / headless Python
@@ -124,8 +125,6 @@ except (ImportError, ModuleNotFoundError) as _tk_err:  # Tk-less / headless Pyth
         f"(details: {_tk_err})\n"
     )
     raise SystemExit(1)
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
@@ -145,77 +144,35 @@ from act.media.ffmpeg import utils as ffmpeg_utils
 from act.core import job_reporting, jobs as job_control
 from act.runtime.assets import nltk_store
 from act.core import output_paths
+from act.core import preparation as prep
 from act.core import settings
 from act.runtime.process import subprocess_utils as sp
-
-#: Central tool identifier for the shared output services.
-TOOL_KEY = "tts"
 
 # settings.json key (v0.8.1): where the Add Files / Add Folder dialogs open. Only the
 # dialog location is remembered; the output folder is not per-tool state.
 KEY_INPUT_DIR = "tts.input_dir"
-from act.core.cancellation import ConversionCancelled
 from act.core.importing.import_coordination import ImportCoordinator
-from act.core.importing.importing import (
-    ImportedFileManager,
-    SupportedType,
-    SupportedTypeCatalog,
-    planning_groups,
-)
-from act.core.job_reporting import ProgressMode, ProgressView, TimingSample
-from act.core.jobs import FailureLog, FailureRecord, JobAction, JobState, RunResult, capture_run
-from act.core.output_paths import plan_flat, plan_mirrored, plan_multi_root
-from act.core.paths import RESOURCES_DIR
-from act.features.tts.edge import edge_failures
-from act.features.tts import output_names
+from act.core.importing.importing import ImportedFileManager
+from act.core.job_reporting import ProgressMode, ProgressView
+from act.core.jobs import JobAction, JobState, capture_run
+from act.features.tts import plan as run_plan
+from act.features.tts import preparation as tts_prep
+from act.features.tts import worker as tts_worker
+from act.features.tts import worker_limits
 from act.features.tts.audio import ffmpeg_watch
 from act.features.tts.engines import local_host as local_engine_host
-from act.features.tts import publication, worker_limits
-from act.core import work_area
 from act.features.tts.speech import pipeline as speech_pipeline
-from act.features.tts.edge.epub2tts_edge import (
-    DEFAULT_CHAPTER_PAUSE_MS,
-    DEFAULT_END_OF_BOOK_PAUSE_MS,
-    DEFAULT_PARAGRAPH_PAUSE_MS,
-    DEFAULT_SENTENCE_PAUSE_MS,
-    DEFAULT_SPEAKER,
-    DEFAULT_TITLE_PAUSE_MS,
-    DEFAULT_TRIM_SILENCE_DB,
-    ensure_punkt,
-)
-from act.runtime import engine_policy
+from act.features.tts.edge.epub2tts_edge import DEFAULT_SPEAKER
 from act.features.tts.voices import (
     default_voice_label,
     get_voice,
     display_labels,
-    require_voice,
     unavailable_voice_message,
     voice_refusal,
 )
 
 #: How long ``close()`` waits for a conversion worker to unwind.
 WORKER_JOIN_TIMEOUT = 5.0
-#: v0.8.x P5-I-R3 (macOS): after a Cancel, how long the run waits for its items in progress to stop, measured from the
-#: click: each engine's T_stop (plan section 11.2.1, C2). An item still running then is never waited for again: the run
-#: fails, naming it, instead of staying "Cancelling" for ever (and is never reported CANCELLED). Windows waits as
-#: released (no Windows behaviour change).
-ITEM_STOP_S = {"edge": 2.5, "kokoro": 2.0, "omnivoice": 4.0}
-#: ... for an engine not in the table: the largest bound.
-ITEM_STOP_DEFAULT_S = 5.0
-#: A local-engine worker's stop bound (C2: Kokoro -- immediate SIGKILL, 2 s).
-LOCAL_ENGINE_STOP_S = 2.0
-
-
-def _ffmpeg_step_bound() -> float:
-    """One FFmpeg step's stop bound (plan section 11.2.1, C2)."""
-    return sp.FFMPEG_STOP_S
-
-
-def _items_wait_bounded() -> bool:
-    """Whether a cancelled run's wait for its items is bounded (macOS); Windows waits for every item, as released."""
-    return sys.platform != "win32"
-#: How often the run looks at its pool while items are in progress.
-POOL_LOOK_S = 0.1
 
 #: Visible rows in the imported-file list before it scrolls locally.
 IMPORTER_LIST_HEIGHT = 6
@@ -304,70 +261,9 @@ WRAP_WHILE_MEASURING = 220
 #: has never run still shows its Pause/Cancel/Retry row, uniformly disabled.
 IDLE_RUN_ID = "tts-idle"
 
-#: The one stage name this tool reports. Every progress event, every current-item
-#: event and every failure record carries it, so Summary and Details agree.
-STAGE_CONVERT = "converting"
-
-#: The two work categories the rolling estimate keeps apart. A whole book through
-#: the chapter/pause engine and one file through the chunked batch worker are not
-#: comparable units, and :class:`~act.core.job_reporting.EtaEstimator` clears its history
-#: when the category changes rather than averaging two different kinds of work.
-ETA_CATEGORY_DIRECT = "direct-conversion"
-ETA_CATEGORY_FOLDER = "folder-conversion"
-
-#: The queue message carrying one settled :class:`~act.core.jobs.RunResult`.
-RESULT_MESSAGE = "result"
-
-#: The queue message carrying one finished file's measured duration.
-TIMING_MESSAGE = "timing"
-
-
-# --------------------------------------------------------------------------- #
-# v0.6.5 Phase 6 (P14) -- requested vs. effective file-worker concurrency
-#
-# ``Workers = X`` is a requested WHOLE-FILE concurrency level, never permission
-# to parallelize the chunks inside one source file: one worker owns one file
-# and processes that file's synthesis units sequentially/in order, exactly as
-# every engine call below already does on its own. v0.7.1: the effective count
-# comes from ``act.features.tts.worker_limits`` -- min(requested, queued files, engine
-# ceiling, Edge service ceiling, processors, free memory for the queued files'
-# sizes) -- and is never silently ignored: the run log always states requested
-# vs. effective, and which limit applied.
-# --------------------------------------------------------------------------- #
-
-#: Hard backend-safety ceilings (the values live in ``act.features.tts.worker_limits``). Edge's
-#: is the online service ceiling; Kokoro's is a correctness/resource
-#: constraint, not a tuning choice.
-#:
-#: Kokoro (v0.6.5 Phase 9 fresh-review finding): ``kokoro_synth._get_pipeline``
-#: caches one ``KPipeline`` per lang_code and every voice of that language
-#: shares it (all five production voices share just two pipelines -- lang "a"
-#: for af_heart/af_bella/am_michael, lang "b" for bf_emma/bm_george). That
-#: pipeline's out-of-vocabulary fallback G2P (``misaki.espeak.EspeakFallback``,
-#: used by every English voice) calls ``phonemizer.backend.EspeakBackend``,
-#: whose own vendored source (``phonemizer/backend/espeak/api.py``) states the
-#: underlying espeak-ng library is "not designed to be wrapped nor to be used
-#: in multithreaded/multiprocess contexts (massive use of global variables)"
-#: -- true even per-instance, since the isolation that module gives each
-#: *instance* (a private ``dlopen`` copy) does not make one instance's own
-#: calls reentrant. The Phase 6 "overlap proof" for Kokoro
-#: (``test_tts_worker_concurrency.py``) only proved the executor dispatches
-#: concurrently with ``kokoro_file_to_mp3`` stubbed out; it never exercised
-#: the real pipeline, so this hazard was never actually ruled out. Any
-#: out-of-vocabulary word (a real book's proper nouns, foreign terms, etc.)
-#: hits this fallback, so two Kokoro files converting at once can race the
-#: same shared, non-reentrant C library. Capped to 1 until a Phase-6-style
-#: isolation proof is done for real (own pipeline per worker, or a lock
-#: around the G2P call) -- see Decisions.md, 2026-09-26.
-EDGE_BACKEND_SAFE_WORKERS = worker_limits.EDGE_SERVICE_CEILING
-KOKORO_BACKEND_SAFE_WORKERS = worker_limits.LOCAL_ENGINE_CEILINGS["kokoro"]
 
 #: The panel's own Workers box accepts 1 to this; the run then uses what the machine, the engine and the queue allow.
 MAX_REQUESTED_WORKERS = 100
-
-#: The queue message telling the main thread how many files the run converts at once (the ETA divides by it).
-PARALLELISM_MESSAGE = "parallelism"
-
 
 #: What the engine line says when an OmniVoice voice is selected (v0.8.0).
 OMNIVOICE_ENGINE_LABEL = "OmniVoice (Local AI)"
@@ -415,96 +311,6 @@ def _source_signatures(snapshot) -> tuple:
 
 #: v0.7.0: the consent for the Edge voices' English sentence data (``act.runtime.assets.nltk_store``).
 SENTENCE_DATA_TITLE = "English sentence data"
-
-
-#: The only rate form the Edge service takes: a sign, a whole number and a percent sign (edge_tts 7.3.1 checks exactly
-#: ``^[+-]\d+%$`` and refuses anything else, for every request of a folder-imported Edge file).
-EDGE_RATE = re.compile(r"[+-]\d+%")
-
-
-def edge_rate_problem(rate: str, imported) -> str:
-    """Why the Edge speech rate cannot be used for this queue, or ``""``. v0.7.2 Phase 5, ACT72-044.
-
-    Only folder-imported files send a rate (directly added Edge files keep Edge's natural pace), so a queue of direct
-    files never needs one. Asked at Start, before anything is frozen or reserved: a malformed rate used to reserve a
-    run folder and then fail every folder-imported Edge file, one service refusal at a time.
-    """
-    if all(entry.mirroring_root is None for entry in imported.files):
-        return ""
-    if EDGE_RATE.fullmatch(rate):
-        return ""
-    return (f"The Edge speech rate {rate!r} is not one the Edge voices accept. Type a sign, a whole number and %, "
-            "for example +10% or -5% (+0% is normal speed). Nothing was started.")
-
-
-#: Every voice family makes 24 kHz speech: Edge's service format and the local engines' model rate (each measured on
-#: the app's real output, v0.7.2 Phase 6). Nothing here resamples it.
-SPEECH_SAMPLE_RATE = 24000
-
-
-def mp3_bitrate_ceiling_kbps(sample_rate: int) -> int:
-    """The highest bit rate an MP3 at *sample_rate* can have: MPEG-1 Layer III (32, 44.1 and 48 kHz) 320 kbit/s,
-    MPEG-2 (16, 22.05 and 24 kHz) 160, MPEG-2.5 (8, 11.025 and 12 kHz) 64."""
-    if sample_rate >= 32000:
-        return 320
-    if sample_rate >= 16000:
-        return 160
-    return 64
-
-
-def mp3_bitrate_note(requested: str, sample_rate: int = SPEECH_SAMPLE_RATE) -> str:
-    """What to tell the person when *requested* is above what MP3 allows at the speech's sample rate, or ``""``.
-
-    v0.7.2 Phase 6, ACT72-021: a 24 kHz voice asked for 192k or 320k was encoded at MPEG-2 Layer III's 160 kbit/s
-    ceiling with no word to the user. The encoding is unchanged (no resampling); the person is told what the files get.
-    """
-    try:
-        kbps = int(str(requested).strip().lower().removesuffix("k"))
-    except ValueError:
-        return ""
-    ceiling = mp3_bitrate_ceiling_kbps(sample_rate)
-    if kbps <= ceiling:
-        return ""
-    return (f"MP3 bitrate {requested}: the voices make {sample_rate / 1000:g} kHz speech, and an MP3 at that rate can "
-            f"be at most {ceiling} kbit/s, so the files are written at {ceiling}k.")
-
-
-#: The Kokoro speeds the panel offers (its spinbox's range; 1.0 is normal speed).
-KOKORO_SPEED_MIN = 0.5
-KOKORO_SPEED_MAX = 2.0
-
-
-def kokoro_speed_problem(text: str) -> str:
-    """Why a typed Kokoro speed cannot be used, or ``""``. v0.7.2 Phase 6, ACT72-047.
-
-    The spinbox limits only its arrows: a typed 0, a negative number, ``nan`` or ``inf`` reached the engine unchecked,
-    and a word silently became 1.0. Asked at Start, before anything is frozen or reserved, like the Edge speech rate.
-    """
-    raw = str(text).strip()
-    try:
-        speed = float(raw)
-    except ValueError:
-        speed = None
-    if speed is not None and math.isfinite(speed) and KOKORO_SPEED_MIN <= speed <= KOKORO_SPEED_MAX:
-        return ""
-    return (f"The Kokoro speed {raw!r} cannot be used. Type a number from {KOKORO_SPEED_MIN} to {KOKORO_SPEED_MAX} "
-            "(1.0 is normal speed). Nothing was started.")
-
-
-def needs_sentence_data(imported) -> bool:
-    """Whether an Edge run of this queue (an ``ImportedFileSnapshot``) uses the sentence data: a directly added file
-    takes the rich engine, which splits sentences with NLTK; a folder-derived file takes the batch route, which does
-    not. The Kokoro and OmniVoice voices never use it."""
-    return any(entry.mirroring_root is None for entry in imported.files)
-
-
-def sentence_data_question(detail: str) -> str:
-    return (f"The Edge voices split text into sentences with the app's English sentence data, and {detail}.\n\n"
-            f"Download it now? It is {nltk_store.DOWNLOAD_SIZE_TEXT} from {nltk_store.SOURCE_TEXT}, kept inside this "
-            f"folder in {nltk_store.folder_text()}. Nothing else is downloaded.\n\n"
-            "Choose No to stop: this conversion is not started.")
-
-
 def _default_local_assets(backend: str, voice_id: str) -> tuple[bool, str]:
     """Whether a Kokoro voice's model files are installed (``act.features.tts.voice_install``); one hop, patchable."""
     from act.features.tts import voice_install
@@ -559,227 +365,8 @@ def _default_install_dialog(panel, component: str, reason: str) -> dict:
     return outcome
 
 
-@dataclass(frozen=True)
-class PlannedOutput:
-    """One occurrence's frozen place in the run: where it came from, where it goes.
-
-    ``direct`` is provenance, not preference: a file the user pointed at takes the
-    rich chapter/pause engine and flat placement, a file found under an imported
-    folder takes the chunked batch worker and mirrored placement. It is decided
-    once, when the run is planned, and a retry re-uses this value rather than
-    asking the imported list again.
-    """
-
-    source: Path
-    destination: Path
-    direct: bool
-
-
-def build_catalog() -> SupportedTypeCatalog:
-    """The two input types this tool accepts, and the only two (drop §4.1).
-
-    There is no EPUB entry, no EPUB extension and no probe behind this: PDF and
-    TXT are unconditional, so the offered set is the same on every machine.
-    """
-    return SupportedTypeCatalog((
-        SupportedType("pdf", "PDF document", (".pdf",)),
-        SupportedType("txt", "Text file", (".txt",)),
-    ))
-
-
-def _default_timing_preset() -> dict:
-    """Defensive fallback matching voice_registry's own Edge defaults.
-
-    Used only if the selected label somehow matches no registered voice,
-    which should not happen — the dropdown only ever offers registered
-    labels (readonly combobox, values from ``display_labels()``).
-    """
-    return {
-        "sentencepause": str(DEFAULT_SENTENCE_PAUSE_MS),
-        "paragraphpause": str(DEFAULT_PARAGRAPH_PAUSE_MS),
-        "title_ms": str(DEFAULT_TITLE_PAUSE_MS),
-        "chapter_ms": str(DEFAULT_CHAPTER_PAUSE_MS),
-        "end_pause": str(DEFAULT_END_OF_BOOK_PAUSE_MS),
-        "trim_dbfs": str(int(DEFAULT_TRIM_SILENCE_DB)),
-        "trim_edge_chunks": True,
-        "rate": "+0%",
-        "kokoro_speed": "1.0",
-    }
-
-
-def _identity_buckets(snapshot):
-    """Split a snapshot's occurrence ids the way :func:`planning_groups` splits paths.
-
-    Returns ``(direct_ids, grouped_ids)`` — individually added occurrences in queue
-    order, then folder-derived occurrences grouped by root and ordered by the root
-    order the user imported in, which is exactly the shared function's own rule. The
-    caller cross-checks the two against each other, so this cannot quietly drift into
-    a second grouping.
-    """
-    direct: list[str] = []
-    buckets: dict[str, list[str]] = {}
-    order: list[tuple[int, str]] = []
-    for entry in snapshot.files:
-        if entry.mirroring_root is None:
-            direct.append(entry.occurrence_id)
-            continue
-        key = entry.source_root.root_id
-        if key not in buckets:
-            buckets[key] = []
-            order.append((entry.source_root.order, key))
-        buckets[key].append(entry.occurrence_id)
-    order.sort()
-    return tuple(direct), tuple(tuple(buckets[key]) for _order, key in order)
-
-
-def _pair(occurrence_ids, plan, sources, lookup, *, direct: bool) -> dict:
-    """Attach one planned destination to each occurrence, or refuse.
-
-    The identity walk and the path walk above are independent, so they are verified
-    against each other rather than trusted: if the ids and the paths ever stopped
-    lining up, a run would synthesise one occurrence's book into another's file, and
-    that has to be a loud error rather than a quiet mix-up.
-    """
-    if len(occurrence_ids) != len(plan.items):
-        raise output_paths.UnsafePathError(
-            "the output plan does not cover every imported file",
-            f"{len(occurrence_ids)} occurrences, {len(plan.items)} planned outputs",
-        )
-    mapping: dict[str, PlannedOutput] = {}
-    for occurrence_id, item, source in zip(occurrence_ids, plan.items, sources):
-        if lookup[occurrence_id] != source:
-            raise output_paths.UnsafePathError(
-                "an imported file was matched to another file's destination",
-                f"{lookup[occurrence_id]} vs {source}",
-            )
-        mapping[occurrence_id] = PlannedOutput(
-            source=item.source, destination=item.destination, direct=direct)
-    return mapping
-
-
-def plan_destinations(snapshot, run_root: Path, *, label: str, planner=None,
-                      budget=None, checkpoint=None) -> dict:
-    """Where every occurrence of *snapshot* writes inside *run_root*.
-
-    v0.7.0 P02B: every route — Edge direct and folder, Kokoro, OmniVoice —
-    names its file ``<source-stem>-<label>.mp3`` (:mod:`act.features.tts.output_names`), where
-    *label* is the display label the run froze. The engine does not change the name.
-
-    :func:`~act.core.importing.importing.planning_groups` is the only bridge from the imported
-    queue to Plan 2, and the three approved planners are the only things that decide
-    a destination: directly chosen files land flat (Decision 31A), one folder root
-    mirrors its relative parents (Decision 7A), and several roots each get their own
-    collision-safe container (Decision 41A).
-
-    All of them share one :class:`~act.core.output_paths.DestinationPlanner`, so a flat
-    file and a mirrored file can never be planned onto the same path, and ``Book.pdf``
-    chosen twice becomes two destinations rather than one overwritten one. Nothing is
-    created here: this reserves no directory and opens no file.
-
-    Returns ``occurrence_id -> PlannedOutput``. Keying on identity rather than on the
-    path is what Phase 7's retry contract needs: two deliberate duplicates share a path
-    and an identity but not an occurrence id, and it is the occurrence id that decides
-    which of their two destinations a retried item goes back to.
-
-    v0.8.2 Checkpoint 4: called on the TTS preparation worker, never on Tk. *checkpoint*, when given, is called once
-    per source in each naming pass (:func:`~act.features.tts.output_names.plan_named`): the worker's cooperative Cancel and its
-    progress count. It changes no name.
-    """
-    root = Path(run_root)
-    tracker = output_paths.DestinationPlanner(root) if planner is None else planner
-    groups = planning_groups(snapshot)
-    direct_ids, grouped_ids = _identity_buckets(snapshot)
-    lookup = {entry.occurrence_id: entry.path for entry in snapshot.files}
-
-    named = {"label": label, "planner": tracker, "budget": budget, "checkpoint": checkpoint}
-
-    mapping: dict[str, PlannedOutput] = {}
-    if groups.direct:
-        plan = output_names.plan_named(plan_flat, root, groups.direct, **named)
-        mapping.update(_pair(direct_ids, plan, groups.direct, lookup, direct=True))
-    if groups.grouped:
-        if groups.needs_multi_root:
-            plan = output_names.plan_named(plan_multi_root, root, groups.grouped, **named)
-        else:
-            source_root, group_sources = groups.grouped[0]
-            plan = output_names.plan_named(plan_mirrored, root, group_sources, source_root,
-                                           **named)
-        flattened_ids = tuple(entry for group in grouped_ids for entry in group)
-        flattened_sources = tuple(
-            entry for _root, group in groups.grouped for entry in group)
-        mapping.update(
-            _pair(flattened_ids, plan, flattened_sources, lookup, direct=False))
-    return mapping
-
-
-#: Where an owner's optional ``glossary.user.json`` and ``modes.user.json`` live (ignored by Git, survives updates).
-SPEECH_USER_DIR = RESOURCES_DIR / "speech"
-
-
-def speech_prep_run_lines(snapshot) -> list[str]:
-    """What the run's Details say about speech preparation once per attempt: nothing while it is off."""
-    if snapshot is None:
-        return []
-    lines = [f"Speech preparation: {note}" for note in snapshot.notes]
-    if snapshot.enabled:
-        exceptions = snapshot.exceptions()
-        lines.insert(0, f"Speech preparation v1 (ruleset {snapshot.ruleset_version}, "
-                        f"version {snapshot.speech_prep_version[:12]}, {len(snapshot.glossary)} glossary entries, "
-                        f"{len(exceptions)} of {len(snapshot.cells)} cells not expanded)")
-    return lines
-
-
-def speech_prep_kwargs(params) -> dict:
-    """``speech_prep=`` for an engine call only when it is on, so an "off" run makes exactly the calls it made before."""
-    snapshot = params.get("speech_prep")
-    return {"speech_prep": snapshot} if snapshot is not None and snapshot.enabled else {}
-
-
-def freeze_tts_options(
-    *, speaker: str, backend: str, voice_id: str, label: str, rate: str, resume: bool,
-    overwrite: bool, bitrate: str, workers: int, kokoro_speed: float,
-    end_pause: int, paragraph_pause: int, pause_kw: dict,
-    speech_prep: "speech_pipeline.SpeechPrepSnapshot | None" = None,
-) -> dict:
-    """Everything about a run that changes what it produces, as plain frozen values.
-
-    Deliberately small and deliberately opaque to the shared foundation: Plan 2 stays
-    the only owner of what a destination *means*, so nothing here is a path. These are
-    the settings the worker reads instead of reading a widget, and the settings a
-    retry re-uses instead of reading today's widget.
-
-    ``backend`` and ``voice_id`` are the run's engine identity, and they are the
-    *only* thing that decides which engine synthesises it. They are explicit fields
-    rather than something inferred from ``speaker`` or matched out of a display
-    label, because a display label is a name shown to a person and names change —
-    the maintainer may rename a voice without any run behaving differently.
-
-    ``label`` is the display label chosen when the run was accepted, kept by value
-    (v0.7.0 P02B). It is only ever text in the output file names; it selects nothing.
-
-    ``speech_prep`` is the run's speech-preparation snapshot (Plan 01B 4.7): the mode cells and the validated glossary
-    themselves, by value, so a glossary edited mid-run or before Retry Failed cannot reach this run.
-    """
-    return {
-        "speech_prep": speech_pipeline.OFF if speech_prep is None else speech_prep,
-        "speaker": str(speaker),
-        "backend": str(backend),
-        "voice_id": str(voice_id),
-        "label": str(label),
-        "rate": str(rate),
-        "resume": bool(resume),
-        "overwrite": bool(overwrite),
-        "bitrate": str(bitrate),
-        "workers": int(workers),
-        "kokoro_speed": float(kokoro_speed),
-        "end_pause": int(end_pause),
-        "paragraph_pause": int(paragraph_pause),
-        "pause_kw": dict(pause_kw),
-    }
-
-
 # --------------------------------------------------------------------------- #
-# Preparing one accepted Start off the Tk thread (v0.8.2 Checkpoint 4)
+# Preparing one accepted Start off the Tk thread (v0.8.2 Checkpoint 4; the worker side is ``preparation.py`` since P06-F)
 # --------------------------------------------------------------------------- #
 #
 # Start used to reserve the run folder and plan every destination inside the button's Tk callback. Planning proves
@@ -799,200 +386,6 @@ STATUS_PREPARATION_FAILED = "Not started"
 #: How many preparation messages one pump tick handles at most (progress is throttled, so normally a handful).
 PREPARATION_DRAIN_LIMIT = 256
 
-#: Seconds between two progress messages of one preparation (the first always goes). Each repaint competes with the
-#: planning worker for the GIL, so a few per second are enough for a moving percentage.
-PREPARATION_PROGRESS_INTERVAL = 0.25
-
-#: The longest the worker waits for Tk to paint "Preparing job…" before it starts work anyway. CPU-bound planning on
-#: the worker competes with Tk for the GIL, so the first repaint goes first (the Checkpoint 2 measurement).
-PREPARATION_PAINT_WAIT = 0.25
-
-
-def voice_readiness(entry, *, omnivoice, local_assets) -> tuple[bool, str]:
-    """``(ok, reason)`` for *entry* from the engine seams alone, changing nothing on screen.
-
-    Edge is never asked: nothing local has to be present for it. Pure: no Tk, no panel, so the preparation worker can
-    ask it again just before it hands a plan over (a voice made unavailable while the job was being prepared stops the
-    run there, not inside it).
-    """
-    if entry is None or entry.backend not in ("kokoro", "omnivoice"):
-        return True, ""
-    if entry.backend == "omnivoice":
-        return omnivoice(entry.voice_id)
-    return local_assets(entry.backend, entry.voice_id)
-
-
-@dataclass(frozen=True)
-class PreparedRun:
-    """What a preparation hands over: the reserved (still empty) run folder and every occurrence's destination."""
-
-    reservation: output_paths.RunReservation
-    destinations: dict
-
-
-class _Preparation:
-    """One accepted Start, from the press until its plan is adopted or it ends.
-
-    Everything the worker reads was frozen on Tk at the press: the run snapshot (sources, settings and the voice label
-    the names use), the output configuration in force at the press (the reservation's base, even if Preferences change
-    while the worker runs) and the voice-readiness question built from the panel's seams. It reads no widget, no Tk
-    variable and no panel state.
-
-    **Who owns the reservation.** The worker, from the moment it reserves until :meth:`offer` hands the finished plan
-    over; when the offer is refused (Cancel or Close came first), planning fails, or anything else goes wrong, the
-    worker releases the still-empty run folder itself before posting its one ending. Once offered, the panel owns it:
-    :meth:`adopt` takes it to run it, :meth:`withdraw` takes it back for the panel to release. One lock makes offer,
-    adopt and withdraw one decision each, so exactly one side releases a reservation and a plan nobody adopted can
-    never start synthesis.
-    """
-
-    def __init__(self, *, snapshot, run_config, readiness, number: int) -> None:
-        self.snapshot = snapshot
-        self.label = str(snapshot.tool_options["label"])
-        self.file_count = len(snapshot.item_ids)
-        self.run_config = run_config
-        self.readiness = readiness
-        self.number = number
-        self.cancel_requested = threading.Event()
-        #: Set by the panel once Tk has painted the press (an idle callback), or when it stops wanting the result.
-        self.painted = threading.Event()
-        self._lock = threading.Lock()
-        self._offered: PreparedRun | None = None
-        self._handed_over = False
-
-    def checkpoint(self) -> None:
-        """The worker's cooperative stop: raises once Cancel or Close asked for it."""
-        if self.cancel_requested.is_set():
-            raise ConversionCancelled("preparation cancelled")
-
-    def offer(self, prepared: PreparedRun) -> bool:
-        """Worker: hand the finished plan to the panel. False when the panel no longer wants it.
-
-        Once only: a second offer for the same press (a replayed worker body) is refused, so that worker releases its
-        own reservation instead of replacing -- and leaking -- the one already handed over.
-        """
-        with self._lock:
-            if self.cancel_requested.is_set() or self._handed_over:
-                return False
-            self._handed_over = True
-            self._offered = prepared
-            return True
-
-    def adopt(self) -> PreparedRun | None:
-        """Panel: take the offered plan to run it, or ``None`` when there is none or Cancel came first."""
-        with self._lock:
-            if self.cancel_requested.is_set():
-                return None
-            prepared, self._offered = self._offered, None
-            return prepared
-
-    def withdraw(self) -> PreparedRun | None:
-        """Panel: stop wanting this preparation. Returns an offered plan whose reservation the caller must release."""
-        with self._lock:
-            self.cancel_requested.set()
-            self.painted.set()  # nothing is left to wait for
-            prepared, self._offered = self._offered, None
-            return prepared
-
-    def wait_until_painted(self) -> None:
-        """Worker: let Tk paint the press before CPU-bound planning competes with it for the GIL (bounded).
-
-        A body running on the main thread itself (a test's inline thread) cannot wait for the thread it is blocking.
-        """
-        if threading.current_thread() is not threading.main_thread():
-            self.painted.wait(PREPARATION_PAINT_WAIT)
-
-
-class _PreparationMessage:
-    """What the preparation worker tells the panel: ``progress``, ``prepared``, ``cancelled``, ``refused`` or
-    ``fault``. Exactly one non-progress message per preparation, always the last it sends."""
-
-    __slots__ = ("preparation", "kind", "title", "text", "detail", "done", "total")
-
-    def __init__(self, preparation: _Preparation, kind: str, *, title: str = "", text: str = "", detail: str = "",
-                 done: int = 0, total: int = 0) -> None:
-        self.preparation = preparation
-        self.kind = kind
-        self.title = title
-        self.text = text
-        self.detail = detail
-        self.done = done
-        self.total = total
-
-
-def prepare_run(preparation: _Preparation, post) -> None:
-    """Reserve the run folder and plan every destination. **The preparation worker's whole body**; never raises.
-
-    Reads only the frozen *preparation*; speaks only through *post* (the panel's preparation queue). The reservation
-    uses the configuration frozen at the press, and the names are :func:`plan_destinations`' own, unchanged, with every
-    containment and link check. Its last message is always exactly one ending, and a reservation it made but did not
-    hand over is released (only while still empty) before that ending is posted.
-    """
-    reservation = None
-    ending: _PreparationMessage | None = None
-    total = 2 * preparation.file_count  # each source is named twice: the folder-finding pass and the real pass
-    count = {"done": 0, "last": float("-inf")}
-
-    def tick() -> None:
-        preparation.checkpoint()
-        count["done"] += 1
-        now = time.monotonic()
-        if now - count["last"] >= PREPARATION_PROGRESS_INTERVAL:
-            count["last"] = now
-            post(_PreparationMessage(preparation, "progress", done=min(count["done"], total), total=total))
-
-    try:
-        preparation.wait_until_painted()
-        preparation.checkpoint()
-        try:
-            reservation = output_paths.reserve_run_directory(TOOL_KEY, effective=preparation.run_config)
-        except output_paths.OutputPathError as exc:
-            ending = _PreparationMessage(preparation, "refused", title="Output folder", text=exc.message,
-                                         detail=exc.detail)
-            return
-        destinations = plan_destinations(
-            preparation.snapshot.files,
-            reservation.run_directory,
-            label=preparation.label,
-            planner=reservation.planner(),
-            checkpoint=tick,
-        )
-        preparation.checkpoint()
-        # Asked again here, after the seconds planning can take: a voice whose files went away meanwhile stops the run
-        # now, with nothing synthesised, rather than failing inside it.
-        ok, reason = preparation.readiness()
-        if not ok:
-            ending = _PreparationMessage(preparation, "refused", title="Voice unavailable", text=reason,
-                                         detail=f"voice no longer available: {reason}")
-            return
-        if preparation.offer(PreparedRun(reservation=reservation, destinations=destinations)):
-            reservation = None  # the panel owns it now
-            ending = _PreparationMessage(preparation, "prepared")
-        else:
-            ending = _PreparationMessage(preparation, "cancelled")
-    except ConversionCancelled:
-        ending = _PreparationMessage(preparation, "cancelled")
-    except output_paths.OutputPathError as exc:
-        # Refused before anything was synthesised; the empty folder is not left behind (released below).
-        ending = _PreparationMessage(preparation, "refused", title="Output folder", text=exc.message,
-                                     detail=exc.detail)
-    except BaseException as exc:  # noqa: BLE001 - deliberately everything: the panel must hear an ending
-        ending = _PreparationMessage(
-            preparation, "fault", title="Conversion not started",
-            text="The conversion could not be prepared, so it was not started and nothing was created.",
-            detail=f"{type(exc).__name__}: {exc}")
-    finally:
-        if reservation is not None:
-            try:
-                output_paths.release_if_empty(reservation)
-            except Exception:  # noqa: BLE001 - release_if_empty never raises; the ending must still go
-                pass
-        post(ending if ending is not None else _PreparationMessage(
-            preparation, "fault", title="Conversion not started",
-            text="The conversion could not be prepared, so it was not started and nothing was created.",
-            detail="the preparation ended without a result"))
-
-
 class _AttemptNotStarted(Exception):
     """An attempt's job area could not be built, and nothing changed hands (v0.8.2 Checkpoint 4).
 
@@ -1008,153 +401,6 @@ class _AttemptNotStarted(Exception):
 def _default_thread(target, name: str):
     """The panel's production thread factory: a daemon thread as a backstop, never the mechanism (Cancel is)."""
     return threading.Thread(target=target, name=name, daemon=True)
-
-
-# --------------------------------------------------------------------------- #
-# The run's one publication authority
-# --------------------------------------------------------------------------- #
-
-
-class RunPublisher:
-    """The single producer that decides the order one run's events reach the UI.
-
-    ``JobReporter`` allocates an event's number under its own lock and then hands
-    the event to the publisher with that lock *released*, because §5.4 forbids
-    holding a lock across caller code. Its docstring states the rule that follows:
-    one run reports from one producer. This panel has several — the Tk thread while
-    a button moves the controller, the conversion worker, and every thread in the
-    run's file-worker pool (direct and folder items alike, v0.6.5 Phase 6 onward)
-    that reaches a checkpoint and dispatches a state change — so this
-    is the one producer they share.
-
-    **Why N + 1 cannot overtake N.** The authority is held across the *whole* of
-    minting and publishing, not around the counter alone. A thread that would take
-    the next number cannot enter the reporter at all until the thread holding the
-    previous one has already put its event on the queue, so the order events enter
-    the queue is the order their numbers were allocated, and
-    ``JobEventStream`` never has a lower number arriving late to refuse.
-
-    **Why it cannot deadlock.** The guarded region calls exactly two things: one
-    shared reporter method, whose own lock is a leaf, and one ``put`` on an
-    unbounded queue, which never blocks. It never touches Tk, never touches the
-    run's controller, and is never re-entered — so no thread can be waiting here
-    for something held by a thread that is waiting for this.
-
-    **Why retirement is not guarded.** Closing sets a flag and takes nothing, so a
-    panel being torn down can never be blocked behind a report in flight. A closed
-    authority publishes nothing further, and it holds the queue it was built with
-    rather than reading the panel's current one — which is what keeps a retry
-    clean, since a retry re-uses the original ``RunSnapshot`` and therefore the
-    original run id, and a straggler from the attempt being re-run would otherwise
-    be indistinguishable from a live report.
-    """
-
-    __slots__ = ("_reporter", "_sink", "_lock", "_closed", "_revision")
-
-    def __init__(self, snapshot, *, clock, sink) -> None:
-        self._sink = sink
-        self._lock = threading.Lock()
-        self._closed = threading.Event()
-        self._revision = -1
-        self._reporter = job_reporting.JobReporter.for_run(
-            snapshot, clock=clock, publish=self._deliver)
-
-    # -- what a caller may ask ---------------------------------------------- #
-
-    @property
-    def run_id(self) -> str:
-        return self._reporter.run_id
-
-    @property
-    def lock(self) -> threading.Lock:
-        """The ordering authority itself. Held, a publication is in flight."""
-        return self._lock
-
-    @property
-    def sink(self):
-        """The queue this run publishes into, bound when the run was accepted."""
-        return self._sink
-
-    @property
-    def closed(self) -> bool:
-        return self._closed.is_set()
-
-    def close(self) -> None:
-        """Retire this attempt. Idempotent, lock-free, and safe from any thread."""
-        self._closed.set()
-
-    # -- production --------------------------------------------------------- #
-
-    def state_changed(self, snapshot):
-        """Report a controller state — and never one the run has already left.
-
-        The controller dispatches its listener with its own lock released, so two
-        threads that moved the run can arrive here in the opposite order to the
-        moves themselves: a ``PAUSED`` before the ``PAUSE_REQUESTED`` it answered.
-        A snapshot's revision is the controller's own monotonic counter, so a
-        snapshot older than the last one reported is simply not reported. Nothing
-        is invented in its place and nothing already accepted is re-ordered — the
-        run's current state is drawn from the state the run is currently in.
-        """
-        if self._closed.is_set():
-            return None
-        with self._lock:
-            if self._closed.is_set():
-                return None
-            revision = snapshot.revision
-            if revision <= self._revision:
-                return None
-            self._revision = revision
-            return self._reporter.state_changed(snapshot)
-
-    def progress(self, completed, total=None, *, item_id=None, stage=None,
-                 message=""):
-        return self._publish(
-            lambda: self._reporter.progress(
-                completed, total, item_id=item_id, stage=stage, message=message))
-
-    def current_item(self, item_id, message=""):
-        return self._publish(
-            lambda: self._reporter.current_item(item_id, message))
-
-    def failure(self, message, detail="", *, item_id=None, stage=None):
-        return self._publish(
-            lambda: self._reporter.failure(
-                message, detail, item_id=item_id, stage=stage))
-
-    def output_location(self, location, message=""):
-        return self._publish(
-            lambda: self._reporter.output_location(location, message))
-
-    def completed(self, snapshot, message=""):
-        """The run's one ending. Never revision-guarded: an ending is not a state."""
-        return self._publish(lambda: self._reporter.completed(snapshot, message))
-
-    def cancelled(self, snapshot, message=""):
-        """The one ending of a run a worker stopped and cleaned up after."""
-        return self._publish(lambda: self._reporter.cancelled(snapshot, message))
-
-    # -- internals ---------------------------------------------------------- #
-
-    def _publish(self, mint):
-        """Mint and deliver one event as a single indivisible step."""
-        if self._closed.is_set():
-            return None
-        with self._lock:
-            if self._closed.is_set():
-                return None
-            return mint()
-
-    def _deliver(self, entry) -> None:
-        """The reporter's publisher, called from inside the guarded region.
-
-        The queue is read at call time rather than bound once, so a test can watch
-        this boundary and so nothing here outlives the queue it was given.
-        """
-        self._sink.put(entry)
-
-    def __repr__(self) -> str:  # pragma: no cover - debugging aid
-        return (f"RunPublisher(run_id={self.run_id!r}, closed={self.closed})")
 
 
 class TtsPanel(ttk.Frame):
@@ -1227,7 +473,7 @@ class TtsPanel(ttk.Frame):
         self._estimator = None
         self._snapshot = None
         self._result = None
-        self._destinations: dict[str, PlannedOutput] = {}
+        self._destinations: dict[str, run_plan.PlannedOutput] = {}
         self._run_directory: Path | None = None
 
         # v0.8.2 Checkpoint 4: one accepted Start is prepared (reserved and planned) on a short-lived worker. The
@@ -1235,13 +481,13 @@ class TtsPanel(ttk.Frame):
         # message from any other preparation is stale. The same seam as the importer's threads (``thread_factory``).
         self._thread_factory = thread_factory if thread_factory is not None else _default_thread
         self._prep_q: queue.Queue = queue.Queue()
-        self._preparing: _Preparation | None = None
+        self._preparing: prep.Preparation | None = None
         self._preparations = 0
         self._releases = 0
         self._paint_after = None
         # v0.8.2 application closeout (C): a failed or cancelled run's empty run folder is given back (kept while
         # Retry Failed can still use it).
-        self._run_folders = output_paths.SettledRunFolder(TOOL_KEY, thread_factory=self._thread_factory)
+        self._run_folders = output_paths.SettledRunFolder(run_plan.TOOL_KEY, thread_factory=self._thread_factory)
 
         self._clock = time.monotonic if clock is None else clock
         self._effective_config = (shared_config.get_effective()
@@ -1267,7 +513,7 @@ class TtsPanel(ttk.Frame):
         # panel creates nothing and promises no run number. The base is changed in
         # Preferences & Data.
         # It follows Preferences & Data for as long as this panel lives.
-        self.var_outdir = destination_hints.display(self, TOOL_KEY)
+        self.var_outdir = destination_hints.display(self, run_plan.TOOL_KEY)
 
         self.bitrate_var = tk.StringVar(value="192k")
         self.voice_var = tk.StringVar(value=DEFAULT_SPEAKER)
@@ -1293,7 +539,7 @@ class TtsPanel(ttk.Frame):
         # poller rides its `schedule` seam and the conversion worker's queue is
         # registered as a drain. There is no second `after` loop.
         self._pump = main_thread.MainThreadPump(self)
-        self.import_catalog = build_catalog()
+        self.import_catalog = run_plan.build_catalog()
         self._manager = ImportedFileManager(id_factory=id_factory)
         self._coordinator = ImportCoordinator(
             self._manager,
@@ -1860,13 +1106,13 @@ class TtsPanel(ttk.Frame):
         return self._readiness_question(entry)()
 
     def _readiness_question(self, entry):
-        """:func:`voice_readiness` for *entry*, bound to this panel's seams and nothing else of it (v0.8.2 CP4).
+        """:func:`~act.features.tts.preparation.voice_readiness` for *entry*, bound to this panel's seams and nothing else of it (v0.8.2 CP4).
 
         The callable holds the seam functions, not the panel, so the preparation worker can ask it again without
         reaching any widget, Tk variable or panel state.
         """
         seams = {"omnivoice": self._omnivoice_status, "local_assets": self._local_assets}
-        return lambda: voice_readiness(entry, **seams)
+        return lambda: tts_prep.voice_readiness(entry, **seams)
 
     def _voice_projection(self) -> tuple:
         """What the voice-status projection shows now: the message and which of its two lines are placed."""
@@ -1919,8 +1165,7 @@ class TtsPanel(ttk.Frame):
         """Route raw engine stdout/stderr text into Detailed only, line-buffered.
 
         The engines write partial lines and multi-line bursts through
-        ``QueueWriter``, and the worker's own milestone strings (``_RunContext.
-        log``) arrive through the same ``"log"`` queue kind; both belong in
+        ``QueueWriter``, and the worker's own milestone strings (``RunContext.log``) arrive through the same ``"log"`` queue kind; both belong in
         Detailed, never Summary, which is why this never touches
         ``self.log.append``/``set_summary``. Buffering until a complete line is
         seen avoids one full-widget redraw per ragged fragment -- no worse than
@@ -1950,7 +1195,7 @@ class TtsPanel(ttk.Frame):
         folder before any run has reserved one -- matching the sibling MP3/M4B
         tools' own Open Output Folder behavior."""
         try:
-            target = output_paths.reveal_target(self._run_directory, TOOL_KEY)
+            target = output_paths.reveal_target(self._run_directory, run_plan.TOOL_KEY)
         except output_paths.OutputPathError as exc:
             messagebox.showerror("Output folder", exc.message)
             return
@@ -1970,13 +1215,13 @@ class TtsPanel(ttk.Frame):
                 kind, payload = self._log_q.get_nowait()
                 if kind == "log":
                     self._append_engine_output(payload)
-                elif kind == TIMING_MESSAGE:
+                elif kind == tts_worker.TIMING_MESSAGE:
                     self._record_timing(payload)
-                elif kind == PARALLELISM_MESSAGE:
+                elif kind == tts_worker.PARALLELISM_MESSAGE:
                     # The run's effective workers: files finish side by side, so the ETA divides by them.
                     if self._estimator is not None:
                         self._estimator.set_parallelism(int(payload))
-                elif kind == RESULT_MESSAGE:
+                elif kind == tts_worker.RESULT_MESSAGE:
                     self._settle(payload)
                 elif kind == "done":
                     self._flush_engine_output_buffer()
@@ -2832,18 +2077,17 @@ class TtsPanel(ttk.Frame):
                                    unavailable_voice_message(self.selected_voice_label.get()))
             return
         speaker = self.voice_var.get().strip() or DEFAULT_SPEAKER
-        backend = "edge" if current_voice_entry is None else current_voice_entry.backend
-        voice_id = (speaker if current_voice_entry is None
-                    else current_voice_entry.voice_id)
+        backend = current_voice_entry.backend
+        voice_id = current_voice_entry.voice_id
         if backend == "edge":
             # The same value _freeze_run will freeze, judged before anything is frozen or reserved (ACT72-044).
-            problem = edge_rate_problem(self.rate_var.get().strip() or "+0%", snapshot)
+            problem = run_plan.edge_rate_problem(self.rate_var.get().strip() or "+0%", snapshot)
             if problem:
                 messagebox.showwarning("Edge speech rate", problem)
                 return
         elif backend == "kokoro":
             # The same value _freeze_run will freeze, judged before anything is frozen or reserved (ACT72-047).
-            problem = kokoro_speed_problem(self.kokoro_speed_var.get())
+            problem = run_plan.kokoro_speed_problem(self.kokoro_speed_var.get())
             if problem:
                 messagebox.showwarning("Kokoro speed", problem)
                 return
@@ -2873,7 +2117,7 @@ class TtsPanel(ttk.Frame):
         # v0.7.0: an Edge conversion of a directly added file splits its sentences with the app's own verified English
         # sentence data. Missing or damaged, it is offered here -- asked, never fetched silently -- before anything is
         # frozen or reserved, so declining (or a failed download) leaves nothing behind.
-        if backend == "edge" and needs_sentence_data(snapshot) and not self._sentence_data_ready_or_installed():
+        if backend == "edge" and run_plan.needs_sentence_data(snapshot) and not self._sentence_data_ready_or_installed():
             return
 
         snapshot = self._freeze_run(current_voice_entry, speaker, backend, voice_id)
@@ -2929,7 +2173,7 @@ class TtsPanel(ttk.Frame):
             return True
         if self._pending_install:
             return False
-        if not messagebox.askyesno(SENTENCE_DATA_TITLE, sentence_data_question(detail)):
+        if not messagebox.askyesno(SENTENCE_DATA_TITLE, run_plan.sentence_data_question(detail)):
             messagebox.showinfo("Conversion not started",
                                 "The English sentence data was not downloaded, so this conversion was not started and "
                                 "nothing was created. Press Start again whenever you are ready.")
@@ -2999,50 +2243,22 @@ class TtsPanel(ttk.Frame):
 
     def _freeze_run(self, current_voice_entry, speaker: str, backend: str, voice_id: str):
         """Freeze everything this run will use (Decision 9A), on the main thread, and return the snapshot."""
-        # v0.6.5 Phase 7 removed the user-editable pause/trim controls this used
-        # to read from widgets; the maintainer-approved per-voice policy behind
-        # them is unchanged and is applied here directly from the registry
-        # instead (P9/P11 — removing a control is not license to change the
-        # policy it used to show). These values are fixed, known-good literals
-        # from voice_registry.py, never user input, so there is nothing left to
-        # validate here the way the removed widgets once needed.
-        preset = (current_voice_entry.timing_preset if current_voice_entry is not None
-                 else _default_timing_preset())
-        pause_kw: dict = {}
-        if backend == "edge":
-            pause_kw = {
-                "sentencepause": int(preset["sentencepause"]),
-                "paragraphpause": int(preset["paragraphpause"]),
-                "title_trailing_pause": int(preset["title_ms"]),
-                "chapter_trailing_pause": int(preset["chapter_ms"]),
-                "end_of_book_pause": int(preset["end_pause"]),
-                "trim_tts_padding": bool(preset["trim_edge_chunks"]),
-                "trim_silence_db": float(preset["trim_dbfs"]),
-            }
+        # v0.6.5 Phase 7 removed the user-editable pause/trim controls this used to read from widgets; the maintainer-approved
+        # per-voice policy behind them is unchanged and is applied here directly from the registry instead (P9/P11 -- removing
+        # a control is not license to change the policy it used to show).
+        pause_kw, end_pause, paragraph_pause = run_plan.timing_options(current_voice_entry, backend)
 
         # Read every remaining Tk variable here on the main thread. The worker runs
         # off-thread, and touching Tk vars/widgets from another thread raises "main
         # thread is not in main loop"; the worker must use these plain copies and
         # talk to the GUI only through the thread-safe queues the pump drains.
-        try:
-            workers = int(self.workers_var.get() or "2")
-        except ValueError:
-            workers = 2
-        try:
-            kokoro_speed = float(self.kokoro_speed_var.get())
-        except ValueError:
-            kokoro_speed = 1.0
-        if not math.isfinite(kokoro_speed):
-            # Only a Kokoro run uses the speed, and run_job refused a bad one before this (ACT72-047). For any other voice
-            # the value is unused: a leftover "nan" or "inf" used to stop an Edge run with an OptionFreezeError.
-            kokoro_speed = 1.0
-        end_pause = int(preset["end_pause"])
-        paragraph_pause = int(preset["paragraphpause"])
+        workers = run_plan.requested_workers(self.workers_var.get())
+        kokoro_speed = run_plan.kokoro_speed_value(self.kokoro_speed_var.get())
         # Speech preparation (Plan 01B 4.7): the glossary and mode files are read and validated once, here, and the run
         # keeps the result by value. "off" (the default) reads nothing and changes nothing.
         speech_prep = speech_pipeline.build_snapshot(
             getattr(getattr(self._effective_config, "tts", None), "speech_prep", speech_pipeline.SETTING_OFF),
-            user_dir=SPEECH_USER_DIR)
+            user_dir=run_plan.SPEECH_USER_DIR)
 
         # Decision 9A, in one call: the imported queue, the catalog, the import
         # options, the effective configuration and every output-affecting setting
@@ -3054,7 +2270,7 @@ class TtsPanel(ttk.Frame):
             catalog=self.import_catalog,
             import_options=self.importer.options.options(),
             effective_config=self._effective_config,
-            tool_options=freeze_tts_options(
+            tool_options=run_plan.freeze_tts_options(
                 speaker=speaker,
                 backend=backend,
                 voice_id=voice_id,
@@ -3079,7 +2295,7 @@ class TtsPanel(ttk.Frame):
 
         v0.8.2 Checkpoint 4. Input is validated and the run frozen; only now is a run directory reserved -- merely
         opening the tool, importing, browsing or switching panels creates nothing. The reservation and every
-        destination are decided on the preparation worker (:func:`prepare_run`), through Plan 2's planners and one
+        destination are decided on the preparation worker (:func:`~act.features.tts.preparation.prepare_start`), through Plan 2's planners and one
         shared collision tracker, keyed by occurrence id, named from the label frozen in *snapshot* -- exactly the
         names this panel planned on Tk before. This callback only freezes the output configuration in force now, shows
         the preparation, starts the worker and returns; the pump adopts the plan (:meth:`_on_preparation`).
@@ -3092,12 +2308,13 @@ class TtsPanel(ttk.Frame):
         if entry is None:
             entry = get_voice(str(snapshot.tool_options.get("label", "")))
         self._preparations += 1
-        preparation = _Preparation(snapshot=snapshot, run_config=run_config,
-                                   readiness=self._readiness_question(entry), number=self._preparations)
+        preparation = prep.Preparation(
+            label=tts_prep.CONVERSION_LABEL, number=self._preparations,
+            inputs=tts_prep.RunInputs(snapshot=snapshot, run_config=run_config, readiness=self._readiness_question(entry)))
         self._preparing = preparation
         try:
             self._show_preparing(preparation)
-            thread = self._thread_factory(lambda: prepare_run(preparation, self._prep_q.put),
+            thread = self._thread_factory(lambda: tts_prep.prepare_start(preparation, self._prep_q.put),
                                           f"tts-prepare-{self._preparations}")
             # The worker lets Tk paint the press first (bounded): an idle callback, after the redraws queued above.
             try:
@@ -3122,7 +2339,7 @@ class TtsPanel(ttk.Frame):
 
     # ------- the preparation: Tk side -------
 
-    def _show_preparing(self, preparation: _Preparation) -> None:
+    def _show_preparing(self, preparation: prep.Preparation) -> None:
         """Lock the workspace and options, offer Cancel, and say "Preparing job…". Main thread only.
 
         The job area keeps the previous run's adapter: its stream, result and Retry Failed stay untouched behind this
@@ -3138,7 +2355,7 @@ class TtsPanel(ttk.Frame):
                 pause.configure(state="disabled")
             except tk.TclError:
                 pass
-        self._show_preparation_progress(f"Preparing {preparation.file_count} file(s): planning output names")
+        self._show_preparation_progress(f"Preparing {preparation.inputs.file_count} file(s): planning output names")
         jobs.status.set_eta("")
         jobs.status.set_status(STATUS_PREPARING)
 
@@ -3172,7 +2389,7 @@ class TtsPanel(ttk.Frame):
                     except Exception:  # noqa: BLE001 - the pump must keep running
                         pass
 
-    def _on_preparation(self, message: _PreparationMessage) -> None:
+    def _on_preparation(self, message: prep.PreparationMessage) -> None:
         """Adopt a finished plan and start the run, or end the preparation. Main thread only.
 
         A message from any preparation but the current one is stale: it is never acted on, and a plan it offered is
@@ -3186,41 +2403,44 @@ class TtsPanel(ttk.Frame):
                 self._release_unadopted(left)
             return
         kind = message.kind
-        if kind == "progress":
+        if kind == prep.PROGRESS:
             if message.total and not preparation.cancel_requested.is_set():
                 percent = min(100, int(100 * message.done / message.total))
                 # Only the stage line changes: one Tcl call. The bar is already moving, and every Tcl call made while
                 # the worker plans has to win the GIL back from it (a full status repaint measured about 30 ms).
                 try:
                     self.jobs.status.var_stage.set(
-                        f"Preparing {preparation.file_count} file(s): planning output names ({percent}%)")
+                        f"Preparing {preparation.inputs.file_count} file(s): planning output names ({percent}%)")
                 except tk.TclError:
                     pass
             return
         self._preparing = None
-        if kind == "prepared":
+        if kind == prep.PREPARED:
             prepared = preparation.adopt()
             if prepared is not None:
                 self._adopt(preparation, prepared)
                 return
-            kind = "cancelled"
-        if kind == "cancelled" or preparation.cancel_requested.is_set():
+            kind = prep.CANCELLED
+        if kind == prep.CANCELLED or preparation.cancel_requested.is_set():
             self._end_preparation(STATUS_PREPARATION_CANCELLED,
                                   "Cancelled before anything was started; nothing was created.",
                                   f"preparation cancelled{f' ({message.text})' if message.text else ''}")
             return
-        self._end_preparation(STATUS_PREPARATION_FAILED, f"Conversion not started: {message.text}",
-                              message.detail or message.text)
-        # The same dialog titles the press used when it reserved and planned on Tk.
-        if message.title == "Voice unavailable":
+        # A fault is worded by this tool, not by the shared hand-off.
+        text = tts_prep.FAULT_TEXT if kind == prep.FAULT else message.text
+        self._end_preparation(STATUS_PREPARATION_FAILED, f"Conversion not started: {text}",
+                              message.detail or text)
+        # The same dialog titles the press used when it reserved and planned on Tk: a refusal that is a warning is the
+        # voice's, any other refusal the output folder's, and a fault is "Conversion not started".
+        if kind == prep.REFUSED and message.warning:
             # The projection catches up with what the worker found (main thread; the seams answer again).
             self._refresh_voice_status(get_voice(self.selected_voice_label.get()))
             self._content_changed()
-            messagebox.showwarning("Voice unavailable", message.text)
-        elif message.title == "Output folder":
-            messagebox.showerror("Output folder", message.text)
+            messagebox.showwarning("Voice unavailable", text)
+        elif kind == prep.REFUSED:
+            messagebox.showerror("Output folder", text)
         else:
-            messagebox.showerror("Conversion not started", message.text)
+            messagebox.showerror("Conversion not started", text)
 
     def _end_preparation(self, status: str, line: str, detail: str) -> None:
         """Put the job area back exactly as the previous run left it, then say why nothing started."""
@@ -3228,7 +2448,7 @@ class TtsPanel(ttk.Frame):
         self.jobs.status.set_status(status)
         self.log.append(line, detail)
 
-    def _adopt(self, preparation: _Preparation, prepared: PreparedRun) -> None:
+    def _adopt(self, preparation: prep.Preparation, prepared: tts_prep.PreparedRun) -> None:
         """The prepared plan becomes the run. Main thread only; never raises.
 
         If the new attempt's job area cannot be built, nothing changed hands: the preparation ends as a failed one
@@ -3237,7 +2457,7 @@ class TtsPanel(ttk.Frame):
         """
         run_directory = prepared.reservation.run_directory
         try:
-            self._launch(preparation.snapshot, preparation.snapshot.item_ids,
+            self._launch(preparation.inputs.snapshot, preparation.inputs.snapshot.item_ids,
                          destinations=prepared.destinations, run_directory=run_directory)
         except Exception as exc:  # noqa: BLE001 - _AttemptNotStarted, or anything before the run took over
             if self._busy.is_set():
@@ -3248,26 +2468,21 @@ class TtsPanel(ttk.Frame):
             self._end_preparation(STATUS_PREPARATION_FAILED, text, detail)
             messagebox.showerror("Conversion not started", text)
 
-    def _release_unadopted(self, prepared: PreparedRun) -> None:
+    def _release_unadopted(self, prepared: tts_prep.PreparedRun) -> None:
         """Release the still-empty run folder of a plan nobody will run, **off the Tk thread**. Main thread.
 
         A plan offered and then withdrawn (Cancel, Close, a stale ending) or one whose run could not be set up hands
-        its reservation here exactly once -- :meth:`_Preparation.withdraw` and :meth:`_Preparation.adopt` decide that
-        under the preparation's lock -- and a short-lived worker removes the folder only while it is still empty
-        (``output_paths.release_if_empty``: links and anything inside are left alone; no source is ever touched). The
-        call returns at once whatever the storage does; the worker needs neither Tk nor the pump.
+        its reservation here exactly once -- :meth:`~act.core.preparation.Preparation.withdraw` and
+        :meth:`~act.core.preparation.Preparation.adopt` decide that under the preparation's lock -- and a short-lived
+        worker removes the folder only while it is still empty (``output_paths.release_if_empty``: links and anything
+        inside are left alone; no source is ever touched). The call returns at once whatever the storage does; the
+        worker needs neither Tk nor the pump.
         """
         reservation = prepared.reservation
         self._releases += 1
 
-        def release() -> None:
-            try:
-                output_paths.release_if_empty(reservation)
-            except Exception:  # noqa: BLE001 - release_if_empty never raises; still, a worker must not
-                pass
-
         try:
-            self._thread_factory(release, f"tts-release-{self._releases}").start()
+            self._thread_factory(lambda: tts_prep.release_unadopted(prepared), f"tts-release-{self._releases}").start()
         except Exception as exc:  # noqa: BLE001 - an empty folder left behind is harmless; a frozen window is not
             if not self._closed:
                 self.log.append_detail(
@@ -3293,17 +2508,8 @@ class TtsPanel(ttk.Frame):
         planned_outputs = self._destinations if destinations is None else dict(destinations)
         run_directory_now = self._run_directory if run_directory is None else run_directory
 
-        wanted = tuple(item_ids)
         options = snapshot.tool_options
-        items = []
-        for occurrence_id in wanted:
-            planned = planned_outputs[occurrence_id]
-            items.append({
-                "item_id": occurrence_id,
-                "source": planned.source,
-                "destination": planned.destination,
-                "direct": planned.direct,
-            })
+        items = tts_worker.run_items(planned_outputs, item_ids)
 
         attempt = self._attempt + 1
         # The divider first: it freezes the previous attempt's lines into the
@@ -3332,53 +2538,19 @@ class TtsPanel(ttk.Frame):
         if run_directory is not None:
             self.var_outdir.set(str(run_directory))
         # The bitrate the files will really have, when the one asked for is above what MP3 allows (v0.7.2, ACT72-021).
-        note = mp3_bitrate_note(options["bitrate"])
+        note = run_plan.mp3_bitrate_note(options["bitrate"])
         if note:
             self.log.append(note)
-        for line in speech_prep_run_lines(options.get("speech_prep")):
+        for line in run_plan.speech_prep_run_lines(options.get("speech_prep")):
             self.log.append_detail(line)
         # Built after the adapter, so it binds *this* attempt's queue, and before
         # the controller is started, so the very first state change is published.
-        self._publisher = RunPublisher(
+        self._publisher = tts_worker.RunPublisher(
             snapshot, clock=self._clock, sink=self._event_q)
 
-        params = {
-            "items": items,
-            "run_directory": self._run_directory,
-            # Every processing setting comes from the frozen snapshot, never from a
-            # widget — which is what makes a retry use the run's own settings.
-            "speaker": options["speaker"],
-            # The run's engine identity, frozen. A retry re-reads this and never
-            # the combobox, so changing the voice after a failure cannot change
-            # which engine or which voice the retry uses.
-            "backend": options["backend"],
-            "voice_id": options["voice_id"],
-            "rate": options["rate"],
-            "resume": options["resume"],
-            "overwrite": options["overwrite"],
-            "bitrate": options["bitrate"],
-            "workers": options["workers"],
-            "kokoro_speed": options["kokoro_speed"],
-            "end_pause": options["end_pause"],
-            "paragraph_pause": options["paragraph_pause"],
-            "pause_kw": dict(options["pause_kw"]),
-            # The run's frozen speech-preparation snapshot; a retry re-uses the original one, never today's files.
-            "speech_prep": options.get("speech_prep"),
-            "snapshot": snapshot,
-            "controller": self._controller,
-            # The authority, never the reporter behind it: there must be exactly
-            # one way for this run to reach the queue, with nothing to bypass.
-            "publisher": self._publisher,
-            # Timing travels back as data, never as a shared estimator: the worker
-            # is handed the clock and the labels it needs to stamp a measurement,
-            # and nothing it can mutate.
-            "clock": self._clock,
-            "run_id": snapshot.snapshot_id,
-            "attempt": self._attempt,
-            # A retry is being retried precisely because it failed, so the resume
-            # skip — which exists to avoid redoing finished work — must not apply.
-            "first_attempt": self._attempt == 1,
-        }
+        params = tts_worker.run_params(
+            snapshot, items, run_directory=self._run_directory, controller=self._controller,
+            publisher=self._publisher, clock=self._clock, attempt=self._attempt)
 
         self._busy.set()
         try:
@@ -3387,7 +2559,7 @@ class TtsPanel(ttk.Frame):
             self._controller.start()
             if self._run_directory is not None:
                 self._publisher.output_location(self._run_directory)
-            self._publisher.progress(0, len(items), stage=STAGE_CONVERT)
+            self._publisher.progress(0, len(items), stage=tts_worker.STAGE_CONVERT)
             self._worker = threading.Thread(
                 target=self.conversion_worker, args=(params,), daemon=True)
             self._worker.start()
@@ -3395,7 +2567,7 @@ class TtsPanel(ttk.Frame):
             # Nothing was converted and no file was opened: the attempt settles as a failure through its own
             # controller and terminal event, and the "done" message returns the panel to idle on the next drain.
             self._worker = None
-            run = _RunContext(params, self._log_q)
+            run = tts_worker.RunContext(params, self._log_q)
             run.finish(lambda: run.settle_unstarted(exc))
             if self._controller.state is JobState.IDLE:
                 # The controller itself never started, so no terminal event can unlock the options: do it here.
@@ -3511,686 +2683,14 @@ class TtsPanel(ttk.Frame):
     # ------- worker (thread) -------
 
     def conversion_worker(self, params: dict) -> None:
-        """Convert every frozen item, cooperatively, on a worker thread.
+        """The conversion worker thread's entry: one attempt's body, handed the one queue this panel reads.
 
-        Touches no widget, no Tk variable, no estimator and no object the main
-        thread also mutates — **including the imported-file manager**: everything it
-        needs arrived in *params* as frozen values, and everything it says goes out
-        through the panel's queue and the run's reporter. The conversion helpers it
-        calls are module-level functions taking that queue, deliberately: a worker
-        that can only reach ``_log_q`` is a worker that cannot read a Tk variable by
-        accident.
-
-        Every item -- direct and folder-derived alike -- goes through one pool of
-        file-level workers (P14): a directly added file still takes the rich
-        chapter/pause engine and a folder-derived file still takes the chunked
-        batch worker, exactly as before, but both provenances now share one
-        resolved effective-worker count instead of running direct items strictly
-        one at a time ahead of a separately pooled folder half. Both engines are
-        called unchanged, each with the destination the main thread planned for
-        it and each with the controller's own cancel predicate.
+        Touches no widget, no Tk variable, no estimator and no object the main thread also mutates -- **including the
+        imported-file manager**: everything it needs arrived in *params* as frozen values, and the only thing it reads of this
+        panel is its queue, so a worker that can only reach ``_log_q`` is a worker that cannot read a Tk variable by accident.
+        The body is :func:`~act.features.tts.worker.run_attempt` (v0.9.0 P06-F; it was this method).
         """
-        log_q = self._log_q
-        run = _RunContext(params, log_q)
-        with contextlib.redirect_stdout(run.writer), \
-                contextlib.redirect_stderr(run.writer):
-            run.execute()
-
-
-# --------------------------------------------------------------------------- #
-# The run body — worker-thread only, and deliberately outside the panel
-# --------------------------------------------------------------------------- #
-
-
-class _RunContext:
-    """One attempt's worker-side state. Holds no panel and no Tk object.
-
-    Everything here came from the frozen snapshot by way of ``params``, plus the
-    queue the main thread drains and the controller that owns the run's state. It
-    exists so the worker body can be read as a sequence of steps rather than one
-    long function, and so that the panel attribute surface a worker touches stays a
-    single queue.
-    """
-
-    def __init__(self, params: dict, log_q) -> None:
-        self.params = params
-        self.log_q = log_q
-        self.writer = QueueWriter(log_q)
-        self.controller = params["controller"]
-        self.publisher = params["publisher"]
-        self.snapshot = params["snapshot"]
-        self.clock = params["clock"]
-        self.run_id = params["run_id"]
-        self.attempt = params["attempt"]
-        self.cancel_check = self.controller.cancel_check
-        self.items = list(params["items"])
-        self.completed: list[str] = []
-        self.failures: list = []
-        self.cancelled = False
-        #: Files a Cancel stopped part-way, and files it kept from starting (v0.7.2, ACT72-004): both stay
-        #: NOT_ATTEMPTED in the result (Decisions 2026-11-05); the closing line counts them apart.
-        self.stopped = 0
-        self.not_started = 0
-        #: v0.8.x P5-I-R3: items still running ITEM_STOP_S after the Cancel click (never waited for again).
-        self.unstopped: list[str] = []
-        self._done = 0
-        self._total = len(self.items)
-        self._counter = threading.Lock()
-
-    # -- reporting ---------------------------------------------------------- #
-
-    def log(self, message: str) -> None:
-        self.log_q.put(("log", message + "\n"))
-
-    def advance(self, item) -> None:
-        """One file finished, however it finished. Progress is truthful, not tidy."""
-        with self._counter:
-            self._done += 1
-            done = self._done
-        self.publisher.progress(done, self._total, item_id=item["item_id"],
-                               stage=STAGE_CONVERT)
-
-    def record_success(self, item, duration: float, category: str) -> None:
-        self.completed.append(item["item_id"])
-        stamp = datetime.now().strftime("%H:%M:%S")
-        self.log(f"[{stamp}] {item['source'].name} — completed")
-        self.log_q.put((TIMING_MESSAGE, TimingSample(
-            run_id=self.run_id, attempt=self.attempt, category=category,
-            duration=float(duration))))
-
-    def record_failure(self, item, detail: str) -> None:
-        """One source that would not convert. An item failure, never a job failure."""
-        trouble = f"{item['source'].name} could not be converted."
-        advice = edge_failures.split_failure_text(detail)  # an Edge service failure carries its own one-line advice
-        if not advice:
-            # v0.8.2 application closeout (D): every failed file's Summary line says why, briefly and without paths;
-            # the whole detail stays in Detailed and the session log.
-            advice = job_reporting.concise_reason(detail)
-            if advice and not advice.endswith((".", "!", "?", "…")):
-                advice = f"{advice}."
-        if advice:
-            trouble = f"{trouble} {advice}"
-        self.failures.append(FailureRecord(
-            item_id=item["item_id"], stage=STAGE_CONVERT,
-            display_message=trouble, technical_detail=detail,
-            retryable=True, snapshot_id=self.snapshot.snapshot_id))
-        self.publisher.failure(trouble, detail, item_id=item["item_id"],
-                              stage=STAGE_CONVERT)
-        stamp = datetime.now().strftime("%H:%M:%S")
-        self.log(f"[{stamp}] {item['source'].name} — FAILED: {detail}")
-
-    # -- the run ------------------------------------------------------------ #
-
-    def execute(self) -> None:
-        try:
-            try:
-                # The frozen voice is asked once more, on the worker and before any engine module is imported, so no
-                # route -- a retry, a restored run, a direct call -- runs a retired or unknown engine, or a voice id its
-                # engine does not have (v0.9.0 P01-E). The refusal settles as a job failure; nothing is converted or
-                # published.
-                require_voice(self.params["backend"], self.params["voice_id"])
-                if self.params["backend"] == "edge" and any(item["direct"] for item in self.items):
-                    # v0.7.0: proves the verified local sentence data (offered at Create); never downloads. Missing
-                    # here (removed since), it settles as a job failure whose message says what to do.
-                    ensure_punkt()
-                self.filter_resumable()
-                self.run_all_items()
-            finally:
-                self.writer.flush_all()  # every engine line reaches the log before the run settles
-        except ConversionCancelled:
-            self.cancelled = True
-        except Exception as exc:  # noqa: BLE001 - settled as a job failure below
-            self.finish(lambda: self.settle_fatal(exc))
-            return
-        self.finish(self.settle)
-
-    def finish(self, settler) -> None:
-        """Settle the run, and release the panel whatever settling does.
-
-        The ``done`` message is what returns the panel to idle, so it has to be sent
-        even if settlement itself goes wrong. Without this, a contract error here
-        would leave a non-technical user looking at a window that never unlocks and
-        never says why.
-        """
-        try:
-            settler()
-        except Exception as exc:  # noqa: BLE001 - the last line of defence
-            self.log_q.put(("log", f"The run could not be settled: {exc!r}\n"))
-            self.log_q.put(("done", "The run could not be settled."))
-
-    def filter_resumable(self) -> None:
-        """Resume keeps its exact meaning: skip a folder target that already exists.
-
-        A first attempt reserves a fresh numbered directory, so in the GUI this stays
-        the no-op it has always been. A **retry** never applies it: a retried
-        occurrence is being retried precisely because it failed, and the remains of
-        that failure must not be mistaken for finished work.
-        """
-        if not self.params["resume"] or not self.params["first_attempt"]:
-            return
-        kept = []
-        for item in self.items:
-            if not item["direct"] and item["destination"].exists():
-                self.log(f"Skipping (already exists): {item['source'].name}")
-                continue
-            kept.append(item)
-        self.items = kept
-        self._total = len(self.items)
-
-    def run_all_items(self) -> None:
-        """Every queued item -- direct and folder alike -- through one resolved
-        pool of file-level workers (P14).
-
-        One worker owns one whole source file through completion; a file's own
-        synthesis units stay strictly sequential/in-order inside whichever
-        engine call handles it (unchanged, below). Concurrency exists only
-        *between* files. Pause is honoured at the one cooperative boundary
-        each task hits before it starts real work -- ``controller.checkpoint()``
-        -- so a task not yet dispatched waits there while paused, and a task
-        already inside an indivisible engine call finishes it, exactly as
-        this run has always behaved for a folder-pooled item.
-
-        Every submitted future's result is drained, even one that finishes
-        after cancellation was noticed elsewhere: silently discarding an
-        already-completed conversion would leave a real output file on disk
-        that this run never counted, logged or could retry -- an orphan, not
-        a clean stop.
-        """
-        if not self.items:
-            return
-        from act.features.tts.edge import batch_convert
-
-        params = self.params
-        backend = params["backend"]
-        if params["run_directory"] is not None:
-            # An attempt the OS would not let go of, or a run that was killed, may have left a staging file in this run's
-            # folder or a sibling's. It cannot be mistaken for an output, but nothing else would ever remove it.
-            for leftover in publication.sweep_orphans(Path(params["run_directory"]).parent):
-                self.log(f"Removed an unfinished file left by an interrupted run: {leftover.name}")
-            for leftover in batch_convert.sweep_stale_chunk_folders(Path(params["run_directory"]).parent):
-                self.log(f"Removed working files left by an interrupted run: {leftover.name}")
-        # The temp folder's share (v0.7.2, ACT72-009): only workspaces of this tool whose owner is provably gone, bounded in
-        # time and stopped by Cancel. Anything it cannot prove is this tool's and finished stays, and is named.
-        for line in work_area.recover(cancel_check=self.cancel_check).log_lines():
-            self.log(line)
-        # v0.7.1: direct and folder items alike, sized by the queued files themselves, their frozen settings and this
-        # machine. A worker thread, so this may take a moment; it stops looking if the run is cancelled meanwhile.
-        plan = worker_limits.plan_for_sources(
-            int(params["workers"]), backend,
-            [worker_limits.QueuedSource(item["source"], direct=bool(item["direct"])) for item in self.items],
-            settings=worker_limits.NarrationSettings.for_run(params["pause_kw"], params["rate"],
-                                                             params.get("speech_prep")),
-            should_stop=self.cancel_check)
-        for line in plan.log_lines():
-            self.log(line)
-        effective = plan.effective
-        self.log_q.put((PARALLELISM_MESSAGE, effective))
-
-        def convert(item):
-            try:
-                # The one cooperative boundary, and it sits *between* source
-                # files: a pause or cancellation asked for during a chapter/
-                # chunk is honoured here, not there.
-                self.controller.checkpoint()
-            except ConversionCancelled:
-                return "cancelled", item, None, None
-            self.publisher.current_item(
-                item["item_id"], f"Converting {item['source'].name}")
-            started = self.clock()
-            with self.writer.file_scope(item["source"].name):
-                return convert_one(item, started)
-
-        def convert_one(item, started):
-            # Every engine publishes through ``act.features.tts.publication``, so a failed attempt never leaves anything at its
-            # destination, and must never touch what is there: a path matching a plan proves nothing about who wrote it.
-            try:
-                # The one place the engines differ -- three calls deep in one
-                # shared dispatch, not three pipelines. A direct Edge file
-                # takes the rich chapter/pause engine; a folder-derived Edge
-                # file takes the chunked batch worker. Kokoro and OmniVoice take
-                # the same engine call regardless of provenance (P10).
-                if backend == "kokoro":
-                    convert_with_kokoro(item, params, self.log_q, self.log,
-                                        self.cancel_check)
-                elif backend == "omnivoice":
-                    convert_with_omnivoice(item, params, self.log_q, self.log,
-                                           self.cancel_check)
-                elif backend != "edge":
-                    # Never a silent fall-through to Edge: a frozen backend that is not a registered engine (a removed
-                    # engine's, v0.9.0 P01-C/P01-D) is refused here too, after execute()'s own refusal before any item.
-                    raise engine_policy.EngineNotOffered(backend, engine_policy.not_offered_message(backend))
-                elif item["direct"]:
-                    convert_with_edge_engine(item, params, self.log_q,
-                                             self.cancel_check)
-                else:
-                    status, _path, message = batch_convert.convert_single_pdf(
-                        item["source"], params["run_directory"], params["speaker"],
-                        params["rate"], self.log, None, self.cancel_check,
-                        item["destination"], bitrate=params["bitrate"], overwrite=params["overwrite"],
-                        **speech_prep_kwargs(params),
-                    )
-                    if status != "success":
-                        # A file the folder route stopped for a Cancel had started: "stopped", not "skipped", below.
-                        return status, item, ("stopped" if status == "cancelled" else message), None
-            except ConversionCancelled:
-                return "cancelled", item, "stopped", None
-            except Exception as exc:  # noqa: BLE001 - one item, not the run
-                return "failed", item, f"{type(exc).__name__}: {exc}", None
-            category = ETA_CATEGORY_DIRECT if item["direct"] else ETA_CATEGORY_FOLDER
-            return "success", item, None, (self.clock() - started, category)
-
-        def take(status, item, message, extra):
-            if status == "success":
-                duration, category = extra
-                self.record_success(item, duration, category)
-            elif status == "cancelled":
-                self.cancelled = True
-                stamp = datetime.now().strftime("%H:%M:%S")
-                # Two truths, told apart: a file that never started was skipped; one that had started was stopped,
-                # and nothing of it was saved (v0.7.2). Neither is a failure, and Retry Failed offers neither.
-                what = ("stopped (cancelled); nothing unfinished was saved" if message == "stopped"
-                        else "skipped (cancelled)")
-                if message == "stopped":
-                    self.stopped += 1
-                else:
-                    self.not_started += 1
-                self.log(f"[{stamp}] {item['source'].name} — {what}")
-            else:
-                self.record_failure(item, message or "the conversion failed")
-            if status != "cancelled":
-                # v0.8.2 application closeout (B): a file Cancel stopped or skipped is not progress, so a cancelled
-                # run never reads "2/2 100%" (the Converter already counts this way).
-                self.advance(item)
-            if self.cancel_check():
-                self.cancelled = True
-
-        # v0.8.x P5-I-R3: never an unbounded wait for an item after a Cancel (``as_completed`` waited for ever on an
-        # engine that did not stop). Past ITEM_STOP_S from the click, items not yet started are skipped and those
-        # still running are named (``self.unstopped``): the run then fails, and the pool is not joined.
-        stop_s = ITEM_STOP_S.get(backend, ITEM_STOP_DEFAULT_S) if isinstance(ITEM_STOP_S, dict) else ITEM_STOP_S
-        bounded = _items_wait_bounded()  # Windows: every item is waited for, exactly as released
-        pool = ThreadPoolExecutor(max_workers=effective)
-        try:
-            futures = {pool.submit(convert, item): item for item in self.items}
-            pending = set(futures)
-            while pending:
-                try:
-                    for future in as_completed(pending, timeout=POOL_LOOK_S):  # completion order, as before
-                        pending.discard(future)
-                        take(*future.result())
-                except TimeoutError:  # concurrent.futures' own, the built-in one since 3.11
-                    pass
-                if pending and bounded and self.cancel_check():
-                    self.cancelled = True
-                    clicked = self.controller.cancel_clicked_at
-                    # An FFmpeg step of the run still being stopped has its own bound (C2: one FFmpeg step, 4 s).
-                    bound = (max(stop_s, _ffmpeg_step_bound()) if ffmpeg_watch.stopping_for(self.cancel_check)
-                             else stop_s)
-                    if clicked is not None and time.monotonic() - clicked >= bound:
-                        for future in list(pending):
-                            if future.cancel():  # never started: skipped, exactly as convert() says it
-                                pending.discard(future)
-                                take("cancelled", futures[future], None, None)
-                        self.unstopped = [futures[f]["source"].name for f in pending]
-                        break
-        finally:
-            pool.shutdown(wait=not self.unstopped, cancel_futures=bool(self.unstopped))
-        if params["run_directory"] is not None:
-            # Each folder item removed its own working folder; nothing else is using this one now.
-            with contextlib.suppress(OSError):
-                (Path(params["run_directory"]) / ".tmp_chunks").rmdir()
-
-    # -- settlement --------------------------------------------------------- #
-
-    def settle(self) -> None:
-        """Turn what happened into one terminal result, and settle the controller.
-
-        Cancellation is claimed only if the controller genuinely acknowledged it at
-        a checkpoint. If the work stopped because an engine raised at its own
-        chapter/chunk checkpoint, the acknowledgement has not happened yet — so it
-        is taken here, *after* this attempt's cleanup, which is exactly the order
-        ``finish_cancelled`` insists on.
-
-        v0.8.x P5-H-R1: a run with an FFmpeg it killed that is still running is
-        neither cancelled nor finished: it fails as a whole, not retryable, naming
-        the process, so nothing reports a clean end while it may still be at work.
-
-        v0.8.x P5-I: on a Mac this includes every process of the run the containment
-        owner still owes cleanup (a child whose registration failed, one created as the
-        Cancel latched), after the owner has retired them and waited, bounded, for
-        their ends to be confirmed.
-        """
-        # v0.8.x P5-I-R3 remediation 3: a Cancel's retirement of an idle local-engine worker is waited for (its stop
-        # bound, from the click) before anything is reported; one still running then fails the run.
-        # Remediation 4 (finding 4): a cancelled run begins that retirement itself (idempotent) -- the panel's own call
-        # comes after its Cancel latch and may not have happened yet when the run settles.
-        if self.cancelled or self.cancel_check():
-            backend = getattr(getattr(self.snapshot, "tool_options", None), "get", lambda *_: "")("backend", "")
-            with contextlib.suppress(Exception):  # noqa: BLE001 - the wait below and the settlement still judge it
-                local_engine_host.cancel_requested(str(backend or ""))
-        if local_engine_host.cancel_retirement_pending(sp.settle_bound(self.cancel_check, LOCAL_ENGINE_STOP_S)):
-            self.settle_fatal(ffmpeg_watch.ProcessNotStopped(
-                "The voice engine was asked to stop and could not be confirmed stopped in time, so this run is not "
-                "reported as cancelled or finished. Nothing unfinished was saved. Quit the application before "
-                "converting again."))
-            return
-        stuck = ffmpeg_watch.settle_children(self.cancel_check)
-        if stuck:
-            self.settle_unstoppable(stuck)
-            return
-        faults = sp.run_faults(self.cancel_check)  # v0.8.x P5-I-R3: a start that could not be kept contained
-        if faults:
-            self.settle_fatal(ffmpeg_watch.ProcessNotStopped(
-                "A program of this run may have started after it was cancelled, so this run is not reported as "
-                f"cancelled or finished ({'; '.join(faults)}). Quit the application before converting again."))
-            return
-        if self.unstopped:
-            self.settle_fatal(ffmpeg_watch.ProcessNotStopped(
-                f"{', '.join(self.unstopped)}: still being converted when its engine's stop bound after the Cancel had "
-                "passed, so this run is "
-                "not reported as cancelled or finished. Nothing unfinished was saved. Quit the application before "
-                "converting again."))
-            return
-        if self.cancelled and not self.controller.cancel_acknowledged:
-            try:
-                self.controller.checkpoint()
-            except ConversionCancelled:
-                pass
-        cancelled = bool(self.controller.cancel_acknowledged)
-
-        failures = FailureLog(snapshot_id=self.snapshot.snapshot_id,
-                              records=tuple(self.failures))
-        settled = RunResult.settle(self.snapshot, failures,
-                                   completed_ids=tuple(self.completed),
-                                   cancelled=cancelled)
-        if cancelled:
-            final = self.controller.finish_cancelled()
-            self.publisher.cancelled(final)
-        else:
-            if settled.state is JobState.COMPLETED_WITH_FAILURES:
-                final = self.controller.complete_with_failures()
-            else:
-                final = self.controller.succeed()
-            self.publisher.completed(final)
-        self.log_q.put((RESULT_MESSAGE, settled))
-        if cancelled:
-            # What happened to each file, not just that the run was cancelled (ACT72-004). A file that finished before
-            # the Cancel is kept; a stopped one left nothing unfinished behind.
-            failed = f", {len(self.failures)} failed" if self.failures else ""
-            done = (f"Cancelled: {len(self.completed)} finished{failed}, {self.stopped} stopped (nothing unfinished was "
-                    f"saved), {self.not_started} not started.")
-        else:
-            done = f"Conversion finished: {len(self.completed)} ok, {len(self.failures)} failed."
-        self.log_q.put(("done", done))
-
-    def settle_unstoppable(self, pids: list) -> None:
-        """v0.8.x P5-H-R1: the run's ending when an FFmpeg it killed did not end (``ffmpeg_watch.ProcessNotStopped``);
-        v0.8.x P5-I: or any process of the run whose end the containment owner could not confirm."""
-        self.settle_fatal(ffmpeg_watch.ProcessNotStopped(
-            f"FFmpeg (process {', '.join(map(str, pids))}) was stopped and has not been confirmed ended, so this run is not "
-            "reported as cancelled or finished. Nothing unfinished was saved. Quit the application before converting again."))
-
-    def settle_unstarted(self, exc: BaseException) -> None:
-        """v0.8.2 Checkpoint 4: the conversion worker could not be started. A job failure, never retryable.
-
-        Called on the main thread by ``TtsPanel._launch``: no engine ran and no process was started, so there is no
-        containment to settle (unlike :meth:`settle_fatal`, which may wait for this run's processes)."""
-        detail = f"the conversion worker could not be started: {type(exc).__name__}: {exc}"
-        message = "The conversion run could not be started."
-        if self.controller.state is JobState.IDLE:
-            self.controller.start()  # a run that never started cannot fail; IDLE -> RUNNING -> FAILED
-        fatal = FailureRecord(
-            item_id=None, stage=STAGE_CONVERT, display_message=message,
-            technical_detail=detail, retryable=False,
-            snapshot_id=self.snapshot.snapshot_id)
-        failures = FailureLog(snapshot_id=self.snapshot.snapshot_id, records=(fatal,))
-        settled = RunResult.settle(self.snapshot, failures, completed_ids=())
-        self.publisher.failure(message, detail, stage=STAGE_CONVERT)
-        final = self.controller.fail(message, detail)
-        self.publisher.completed(final)
-        self.log_q.put((RESULT_MESSAGE, settled))
-        self.log_q.put(("done", message))
-
-    def settle_fatal(self, exc: BaseException) -> None:
-        """The run itself broke. A job failure, and never retryable.
-
-        v0.8.x P5-I-R3: the run's contained processes are settled here too (bounded from the Cancel click), so what the
-        run still owns is ended and named in the failure rather than left to the owner's background retirement."""
-        detail = f"{type(exc).__name__}: {exc}"
-        with contextlib.suppress(Exception):  # settling must never stop the failure from being reported
-            stuck = ffmpeg_watch.settle_children(self.cancel_check)
-            if stuck:
-                detail += f" [containment: process(es) {', '.join(map(str, stuck))} not confirmed ended; still owned]"
-        message = "The conversion run could not be completed."
-        fatal = FailureRecord(
-            item_id=None, stage=STAGE_CONVERT, display_message=message,
-            technical_detail=detail, retryable=False,
-            snapshot_id=self.snapshot.snapshot_id)
-        failures = FailureLog(snapshot_id=self.snapshot.snapshot_id,
-                              records=tuple(self.failures) + (fatal,))
-        settled = RunResult.settle(self.snapshot, failures,
-                                   completed_ids=tuple(self.completed))
-        self.publisher.failure(message, detail, stage=STAGE_CONVERT)
-        final = self.controller.fail(message, detail)
-        self.publisher.completed(final)
-        self.log_q.put((RESULT_MESSAGE, settled))
-        self.log_q.put(("done", message))
-
-
-# --------------------------------------------------------------------------- #
-# Conversion helpers — worker-thread only, and deliberately outside the panel
-# --------------------------------------------------------------------------- #
-#
-# None of these takes the panel. They take the frozen parameters, the queue the
-# pump drains and the cancel predicate, which is the whole of what a worker is
-# allowed to hold. Each one calls an existing engine entry point, unchanged.
-#
-# **None of them checkpoints.** Pause is a boundary between source files; asking
-# for one inside a chapter, a synthesis chunk, a network call or a PDF extraction
-# would mean suspending an indivisible operation, which this design does not do.
-
-
-def convert_with_edge_engine(item, params, log_q, cancel_check) -> None:
-    """One directly added file through ``run_conversion_job``, unchanged.
-
-    The engine names its own artifact — ``<stem> (<speaker>).mp3`` — and places it
-    in whatever directory it is handed. It is therefore handed a private scratch
-    directory, so that engine-private name is never published: the finished file
-    is published onto the ``<stem>-<label>.mp3`` destination the shared planner
-    reserved for this occurrence (v0.7.0 P02B), through :mod:`act.features.tts.publication`, so
-    the name appears only complete and the run's frozen ``overwrite`` is enforced
-    (v0.7.1). The planned name is what keeps two directly
-    added files with the same stem from writing the same name: the one queue can
-    now hold both, where the retired single-file mode could only ever hold one.
-
-    ``progress_callback`` is deliberately not supplied. The run has one progress
-    model now — the shared job status view, counting completed *source files* — and
-    a second stream counting paragraphs into the same bar would contradict it. Which
-    file is being converted is reported instead, as a current-item event.
-    """
-    from act.features.tts.edge import runner
-
-    pause_kw = dict(params["pause_kw"])
-    skip = {"trim_tts_padding", "trim_silence_db"}
-    destination = item["destination"]
-    publication.refuse_existing(destination, params["overwrite"])  # before hours of synthesis it could never publish
-    # A private folder of the TTS work area (v0.7.2): listed with its owner, so a killed program's is removed by a later run.
-    # Its removal never fails the item: once the file is published, a scanner holding the scratch copy only delays it.
-    with work_area.conversion_folder("direct") as stage:
-        produced = runner.run_conversion_job(
-            str(item["source"]),
-            output_dir=str(stage),
-            speaker=params["speaker"],
-            audio_format="mp3",
-            mp3_bitrate=params["bitrate"],
-            cover=None,
-            overwrite=params["overwrite"],
-            trim_tts_padding=pause_kw.get("trim_tts_padding", True),
-            trim_silence_db=pause_kw.get(
-                "trim_silence_db", float(DEFAULT_TRIM_SILENCE_DB)),
-            cancel_check=cancel_check,
-            progress_callback=None,
-            **{k: v for k, v in pause_kw.items() if k not in skip},
-            **speech_prep_kwargs(params),
-        )
-        publication.publish_file(produced, destination, overwrite=params["overwrite"], cancel_check=cancel_check)
-
-
-def _convert_with_local_engine(item, params, log, synthesize, cancel_check=None) -> None:
-    """What the local engines share: their one PDF-to-text seam, and publication.
-
-    Each engine writes one MP3 to the path it is given, and would truncate or replace whatever is there. It is given a
-    private scratch path instead, and the finished file reaches the planned destination through :mod:`act.features.tts.publication`,
-    under the run's frozen ``overwrite``: never over an existing file unless the person ticked the box for this run, and
-    nothing at all at the destination from a failed or cancelled attempt. Checked first as well, so a doomed conversion
-    never loads a model.
-
-    ``synthesize(text_path, output_path)`` calls the engine. A PDF is extracted to a temporary ``.txt`` first, exactly as
-    before; a TXT is handed over as it stands.
-    """
-    source = item["source"]
-    destination = item["destination"]
-    overwrite = params.get("overwrite", False)
-    publication.refuse_existing(destination, overwrite)
-    # The engine's own encode WAV goes here too (work_area.current_folder), so nothing of this file lies loose in the temp folder.
-    with work_area.conversion_folder("local") as scratch:
-        output = str(Path(scratch) / "output.mp3")
-        if source.suffix.lower() == ".txt":
-            synthesize(str(source), output)
-        else:
-            from act.features.tts.pdf_extractor import pdf_to_txt
-
-            text_path = str(Path(scratch) / f"{source.stem}.txt")
-            pdf_to_txt(str(source), text_path)
-            synthesize(text_path, output)
-        publication.publish_file(output, destination, overwrite=overwrite, cancel_check=cancel_check)
-    log(f"Saved: {destination}")
-
-
-def convert_with_kokoro(item, params, log_q, log, cancel_check) -> None:
-    """One file through ``kokoro_file_to_mp3``, unchanged.
-
-    A PDF is extracted to a temporary ``.txt`` first, exactly as before; a TXT is
-    handed over as it stands. The import stays inside the function so loading the
-    local model stack is still deferred to the first Kokoro conversion.
-    """
-    from act.features.tts.engines.kokoro import kokoro_file_to_mp3
-
-    # No fine-grained callback, for the same reason as the Edge path: one run has
-    # one progress model, and it counts completed source files.
-    progress = None
-
-    def synthesize(text_path: str, output: str) -> None:
-        kokoro_file_to_mp3(
-            text_path,
-            output,
-            voice_id=params["voice_id"],
-            speed=params["kokoro_speed"],
-            end_silence_ms=params["end_pause"],
-            chunk_pause_ms=params["paragraph_pause"],
-            log=log,
-            cancel_check=cancel_check,
-            progress_callback=progress,
-            # The run's own "MP3 bitrate" choice. Until the Phase 12 audio audit
-            # only the Edge direct path read it, so the local engines silently
-            # produced whatever ffmpeg defaulted to.
-            bitrate=params["bitrate"],
-            **speech_prep_kwargs(params),
-        )
-
-    # The engine's one encode goes through pydub, so under this control a Cancel kills it within one look (v0.7.2).
-    with ffmpeg_watch.controlled(cancel_check):
-        _convert_with_local_engine(item, params, log, synthesize, cancel_check)
-
-
-def convert_with_omnivoice(item, params, log_q, log, cancel_check) -> None:
-    """One file through ``omnivoice_file_to_mp3``, the OmniVoice engine's own entry point (v0.8.0).
-
-    The same shape as :func:`convert_with_kokoro`: a PDF takes the one shared extractor, a TXT is handed over as it stands,
-    pauses come from the run's frozen voice preset, the run's frozen speech-preparation snapshot is passed on (the engine
-    prepares the text once), and each finished chunk refreshes the current-item message. The import stays inside the
-    function so a machine without OmniVoice never loads it to open this panel.
-    """
-    from act.features.tts.engines.omnivoice.synth import omnivoice_file_to_mp3
-
-    source = item["source"]
-    publisher = params.get("publisher")
-
-    def progress(done: int, total: int) -> None:
-        if publisher is not None:
-            publisher.current_item(item["item_id"], f"Converting {source.name} — chunk {done}/{total}")
-
-    def synthesize(text_path: str, output: str) -> None:
-        omnivoice_file_to_mp3(
-            text_path,
-            output,
-            voice_id=params["voice_id"],
-            end_silence_ms=params["end_pause"],
-            chunk_pause_ms=params["paragraph_pause"],
-            log=log,
-            cancel_check=cancel_check,
-            progress_callback=progress,
-            bitrate=params["bitrate"],
-            **speech_prep_kwargs(params),
-        )
-
-    _convert_with_local_engine(item, params, log, synthesize, cancel_check)
-
-
-class QueueWriter(io.TextIOBase):
-    """The run's stdout/stderr, onto the worker->GUI queue.
-
-    v0.7.1: several files convert at once and all of them print through this one object (``print`` writes the text
-    and its newline separately), so each thread's text is held until it completes a line and only whole lines are
-    queued; while a file converts (:meth:`file_scope`) its lines carry that file's name. One file's engine output
-    therefore never splits another's line, and every line says which file it is about.
-    """
-
-    def __init__(self, q: queue.Queue) -> None:
-        self._q = q
-        self._lock = threading.Lock()
-        self._pending: dict[int, str] = {}   # thread -> text after its last newline
-        self._prefixes: dict[int, str] = {}  # thread -> "[<file>] " while that thread converts a file
-
-    def write(self, s: str) -> int:
-        if not s:
-            return 0
-        thread = threading.get_ident()
-        with self._lock:
-            *lines, rest = (self._pending.get(thread, "") + s).split("\n")
-            self._pending[thread] = rest
-            prefix = self._prefixes.get(thread, "")
-        if lines:
-            # A blank line stays blank: a bare "[file] " would say nothing and only crowd the bounded log.
-            self._q.put(("log", "".join(f"{prefix if line else ''}{line}\n" for line in lines)))
-        return len(s)
-
-    def flush(self) -> None:
-        pass  # whole lines only; a partial line waits for its newline, its file's end, or flush_all
-
-    @contextlib.contextmanager
-    def file_scope(self, name: str):
-        """Label this thread's lines with *name* while it converts that file; release its partial line after."""
-        thread = threading.get_ident()
-        prefix = f"[{name}] "
-        with self._lock:
-            self._prefixes[thread] = prefix
-        try:
-            yield
-        finally:
-            with self._lock:
-                rest = self._pending.pop(thread, "")
-                self._prefixes.pop(thread, None)
-            if rest:
-                self._q.put(("log", f"{prefix}{rest}\n"))
-
-    def flush_all(self) -> None:
-        """Queue every thread's unfinished line (end of run), so nothing written is lost."""
-        with self._lock:
-            pending = [(self._prefixes.get(thread, ""), rest) for thread, rest in self._pending.items() if rest]
-            self._pending.clear()
-        for prefix, rest in pending:
-            self._q.put(("log", f"{prefix}{rest}\n"))
+        tts_worker.run_attempt(params, self._log_q)
 
 
 def build_ui(parent: tk.Misc) -> TtsPanel:

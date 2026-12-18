@@ -104,6 +104,7 @@ def test_tts_settles_failed_after_a_recorded_uncontained_start():
     import test_macos_p5i_r3_remediation as earlier
     from act.core.jobs import RunResult
     from act.features.tts import panel as gui
+    from act.features.tts import worker as tts_worker
 
     with setup("tts-fault") as (owner, ctl, work):
         marker = work / "ran"
@@ -115,7 +116,7 @@ def test_tts_settles_failed_after_a_recorded_uncontained_start():
             assert until(marker.exists)
             assert until(lambda: gate.proc.poll() is not None)
         assert sp.run_faults(ctl.cancel_check), "the uncontained start is on record"
-        ctx = gui._RunContext.__new__(gui._RunContext)
+        ctx = tts_worker.RunContext.__new__(tts_worker.RunContext)
         ctx.cancel_check, ctx.controller, ctx.cancelled = ctl.cancel_check, ctl, True
         ctx.unstopped, ctx.completed, ctx.failures = [], [], []
         ctx.snapshot, ctx.log_q = SimpleNamespace(snapshot_id="tts-fault"), queue.Queue()

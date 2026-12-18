@@ -136,6 +136,7 @@ def test_the_orderly_end_stays_inside_its_bound_when_removing_the_permit_folder_
 def test_a_cancelled_run_begins_the_local_engine_retirement_itself():
     from act.core.jobs import RunResult
     from act.features.tts import panel as gui
+    from act.features.tts import worker as tts_worker
     from act.features.tts.engines import local_host as hosts
 
     owner = co.Owner()
@@ -149,7 +150,7 @@ def test_a_cancelled_run_begins_the_local_engine_retirement_itself():
             worker = host._proc
             ctl = JobController("local", cancel_clock=time.monotonic)
             ctl.start()
-            ctx = gui._RunContext.__new__(gui._RunContext)
+            ctx = tts_worker.RunContext.__new__(tts_worker.RunContext)
             ctx.cancel_check, ctx.controller, ctx.cancelled = ctl.cancel_check, ctl, True
             ctx.unstopped, ctx.completed, ctx.failures = [], [], []
             ctx.snapshot = SimpleNamespace(snapshot_id="local", tool_options={"backend": "kokoro"})

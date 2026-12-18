@@ -204,10 +204,10 @@ def test_reservations_are_taken_only_by_tool_panels_through_the_shared_service()
     # v0.9.0 P06-C: every tool's reservation is made by its panel, except the Maker's: its panel starts the preparation worker, and that
     # worker (``preparation.py``, which loads no Tk) reserves through the same shared service. v0.9.0 P06-D: the Converter's
     # likewise, by its worker module (``worker.py``, no Tk), which its panel starts on a thread. v0.9.0 P06-E: the Editor's likewise,
-    # by its preparation worker (``preparation.py``, no Tk).
+    # by its preparation worker (``preparation.py``, no Tk). v0.9.0 P06-F: TTS's likewise (``preparation.py``, no Tk).
     assert reservers == {"act/features/cover_image/panel.py", "act/features/m4b_converter/worker.py",
                          "act/features/m4b_maker/preparation.py", "act/features/m4b_metadata/preparation.py",
-                         "act/features/mp3/panel.py", "act/features/tts/panel.py"}
+                         "act/features/mp3/panel.py", "act/features/tts/preparation.py"}
 
 
 def test_image_capability_is_asked_only_where_the_probe_belongs():

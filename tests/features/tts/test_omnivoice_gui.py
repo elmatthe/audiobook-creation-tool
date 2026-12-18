@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+import source_probe
+
 tk = pytest.importorskip("tkinter")
 
 from act.features.tts import panel as panel_module  # noqa: E402
@@ -359,10 +361,12 @@ def test_one_backend_value_no_boolean_per_engine():
 def test_no_second_queue_controller_publisher_or_planner_was_added():
     import ast
 
+    # v0.9.0 P06-F: the panel's one file is five (panel, plan, preparation, worker, dispatch); the preparation's own record is
+    # ``RunInputs`` and the hand-off itself (``_Preparation``, ``_PreparationMessage``) is the shared service's.
     classes = {n.name for n in panel_tree().body if isinstance(n, ast.ClassDef)}
-    assert classes == {"PlannedOutput", "RunPublisher", "TtsPanel", "_RunContext", "QueueWriter",
-                       "_Preparation", "_PreparationMessage", "PreparedRun", "_AttemptNotStarted"}, classes
-    preparation = _panel_class("_Preparation")
+    assert classes == {"PlannedOutput", "RunPublisher", "TtsPanel", "RunContext", "QueueWriter",
+                       "RunInputs", "PreparedRun", "_AttemptNotStarted"}, classes
+    preparation = ast.unparse(source_probe.module("act/features/tts/preparation.py"))
     assert "JobController" not in preparation and "RunPublisher" not in preparation
     body = ast.unparse(panel_tree())
     assert body.count("capture_run(") == 1
@@ -375,11 +379,13 @@ def test_no_engine_has_a_cancellation_event_of_its_own_and_the_worker_never_resc
     import ast
 
     body = ast.unparse(panel_tree())
-    assert body.count("threading.Event()") == 4
-    assert _panel_class("_Preparation").count("threading.Event()") == 2
+    assert body.count("threading.Event()") == 2  # the panel's busy flag and the publisher's retirement flag
+    shared = next(n for n in source_probe.module("act/core/preparation.py").body
+                  if isinstance(n, ast.ClassDef) and n.name == "Preparation")
+    assert ast.unparse(shared).count("threading.Event()") == 2  # a preparation's two: its Cancel and its "painted"
     for forbidden in ("cancel_event", "_cancel_flag", "cancel_requested_event"):
         assert forbidden not in body, forbidden
-    run_context = _panel_class("_RunContext")
+    run_context = _panel_class("RunContext")
     assert "threading.Event" not in run_context and "controller.cancel_check" in run_context
     for forbidden in ("rglob", "iterdir", "walk", "scan_roots", "planning_groups"):
         assert forbidden not in run_context, forbidden

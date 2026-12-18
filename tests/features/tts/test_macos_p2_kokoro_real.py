@@ -303,6 +303,7 @@ def test_cx1_cancel_mid_inference_of_a_3000_character_chunk_stops_within_2s_and_
         fresh_host, tmp_path):
     from act.core import work_area
     from act.features.tts import panel as panel_module
+    from act.features.tts import dispatch as tts_dispatch
 
     source = tmp_path / "long.txt"
     source.write_text(_one_full_chunk(), encoding="utf-8")
@@ -327,13 +328,13 @@ def test_cx1_cancel_mid_inference_of_a_3000_character_chunk_stops_within_2s_and_
 
     latch, cancelled = _latch_after_started(0.5)
     logged: list[str] = []
-    panel_module.work_area.conversion_folder, saved = recorded, panel_module.work_area.conversion_folder
+    tts_dispatch.work_area.conversion_folder, saved = recorded, tts_dispatch.work_area.conversion_folder
     try:
         with pytest.raises(ConversionCancelled):
-            panel_module.convert_with_kokoro({"source": source, "destination": destination}, _params(), None,
+            tts_dispatch.convert_with_kokoro({"source": source, "destination": destination}, _params(), None,
                                              logged.append, cancelled)
     finally:
-        panel_module.work_area.conversion_folder = saved
+        tts_dispatch.work_area.conversion_folder = saved
     stopped = time.monotonic()
     host = hosts.current_host()
     killed = [e for e in host.history if e.name == "killed"]
@@ -357,7 +358,7 @@ def test_cx1_cancel_mid_inference_of_a_3000_character_chunk_stops_within_2s_and_
     short.write_text("The keeper climbed the stairs. The light was steady again.", encoding="utf-8")
     again = tmp_path / "out" / "short-Kokoro.mp3"
     logged.clear()
-    panel_module.convert_with_kokoro({"source": short, "destination": again}, _params(), None, logged.append,
+    tts_dispatch.convert_with_kokoro({"source": short, "destination": again}, _params(), None, logged.append,
                                      lambda: False)
     assert again.is_file() and again.stat().st_size > 4000
     assert host.starts == 2 and int(host.hello["pid"]) != pid
@@ -370,6 +371,7 @@ def test_cx1_cancel_mid_inference_of_a_3000_character_chunk_stops_within_2s_and_
 def test_cx8_cancel_in_the_publication_window(fresh_host, tmp_path, monkeypatch, order):
     from act.core import output_paths
     from act.features.tts import panel as panel_module
+    from act.features.tts import dispatch as tts_dispatch
 
     source = tmp_path / "pub.txt"
     source.write_text("The ferry would not arrive before evening.", encoding="utf-8")
@@ -390,7 +392,7 @@ def test_cx8_cancel_in_the_publication_window(fresh_host, tmp_path, monkeypatch,
 
     monkeypatch.setattr(output_paths, "move_without_replacing", move)
     try:
-        panel_module.convert_with_kokoro({"source": source, "destination": destination}, _params(), None,
+        tts_dispatch.convert_with_kokoro({"source": source, "destination": destination}, _params(), None,
                                          lambda s: None, lambda: pressed["set"])
         outcome = "published"
     except ConversionCancelled:

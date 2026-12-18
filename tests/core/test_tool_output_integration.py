@@ -44,7 +44,9 @@ RESERVING_MODULES = {**TOOL_MODULES, "m4b_maker": "act.features.m4b_maker.prepar
                      # v0.9.0 P06-D: the Converter's worker reserves, in a module that loads no Tk; its panel starts it.
                      "m4b_converter": "act.features.m4b_converter.worker",
                      # v0.9.0 P06-E: the Editor's preparation worker reserves, in a module that loads no Tk; its panel starts it.
-                     "m4b_metadata": "act.features.m4b_metadata.preparation"}
+                     "m4b_metadata": "act.features.m4b_metadata.preparation",
+                     # v0.9.0 P06-F: TTS's preparation module reserves (it loads no Tk); its panel starts the worker that runs it.
+                     "tts": "act.features.tts.preparation"}
 EXPECTED_PARENTS = {
     "tts": "TTS-Audiobook-Outputs",
     "m4b_converter": "M4B-Converter-Outputs",
@@ -688,12 +690,14 @@ def test_tts_reserves_only_after_input_validation():
     body = source.split("def run_job", 1)[1]
     validation = body.index('messagebox.showwarning("Missing input"')
     # v0.8.2 Checkpoint 4: the reservation is made by the preparation worker's body, which only _start_frozen starts.
+    # v0.9.0 P06-F: that body is ``preparation.prepare_start`` (its build step ``reserve_run``), in a module of its own.
     handoff = body.index("self._start_frozen(snapshot, current_voice_entry)")
     assert validation < handoff, "validation must come first"
     start = source.split("    def _start_frozen", 1)[1].split("\n    def ", 1)[0]
-    assert "prepare_run(preparation" in start and "reserve_run_directory" not in start
-    worker = source.split("\ndef prepare_run", 1)[1].split("\nclass ", 1)[0]
-    assert "reserve_run_directory(TOOL_KEY, effective=preparation.run_config)" in worker
+    assert "prepare_start(preparation" in start and "reserve_run_directory" not in start
+    worker = (REPO_ROOT / "src" / "act" / "features" / "tts" / "preparation.py").read_text(encoding="utf-8")
+    worker = worker.split("\ndef reserve_run", 1)[1].split("\ndef ", 1)[0]
+    assert "reserve_run_directory(run_plan.TOOL_KEY, effective=inputs.run_config)" in worker
 
 
 def test_tts_mirroring_uses_the_shared_planner_contract(output_base, tmp_path):
@@ -978,7 +982,9 @@ PLAN3_ADOPTERS = ("act.features.cover_image.panel", "act.features.tts.panel",
                   # v0.9.0 P06-D: the Converter's worker side of a run, the same adoption in the module that holds it now.
                   "act.features.m4b_converter.worker",
                   # v0.9.0 P06-E: the Editor's preparation worker, the same adoption in the module that holds it now.
-                  "act.features.m4b_metadata.preparation")
+                  "act.features.m4b_metadata.preparation",
+                  # v0.9.0 P06-F: TTS's plan and run worker, the same adoption in the modules that hold it now.
+                  "act.features.tts.plan", "act.features.tts.worker")
 
 
 def _tool_path(relative: str) -> Path:

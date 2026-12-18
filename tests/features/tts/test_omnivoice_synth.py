@@ -1070,6 +1070,7 @@ def test_a_cached_prompt_is_loaded_only_when_it_is_this_apps_own_for_exactly_thi
 # --------------------------------------------------------------------------- #
 def test_the_panel_routes_omnivoice_through_publication_and_refuses_to_clobber(tmp_path, monkeypatch):
     from act.features.tts import panel as gui
+    from act.features.tts import dispatch as tts_dispatch
     from act.features.tts import publication
 
     calls: list[dict] = []
@@ -1085,12 +1086,12 @@ def test_the_panel_routes_omnivoice_through_publication_and_refuses_to_clobber(t
     item = {"item_id": "1", "source": source, "destination": destination}
     params = {"voice_id": "omnivoice-male-1", "end_pause": 0, "paragraph_pause": 700, "bitrate": "128k",
               "speech_prep": OFF, "overwrite": False}
-    gui.convert_with_omnivoice(item, params, None, lambda m: None, lambda: False)
+    tts_dispatch.convert_with_omnivoice(item, params, None, lambda m: None, lambda: False)
     assert destination.read_bytes() == b"mp3"
     assert calls[0]["voice_id"] == "omnivoice-male-1" and calls[0]["chunk_pause_ms"] == 700
     assert "speech_prep" not in calls[0]
     with pytest.raises(publication.DestinationExists):  # the same name again, overwrite off: refused before the engine
-        gui.convert_with_omnivoice(item, params, None, lambda m: None, lambda: False)
+        tts_dispatch.convert_with_omnivoice(item, params, None, lambda m: None, lambda: False)
     assert len(calls) == 1 and destination.read_bytes() == b"mp3"
 
 

@@ -669,7 +669,7 @@ def g2() -> int:
     import edge_tts
 
     from act.media.ffmpeg import utils as ffmpeg_utils
-    from act.features.tts.panel import SPEECH_USER_DIR
+    from act.features.tts.plan import SPEECH_USER_DIR
     from act.features.tts.speech.pipeline import build_snapshot
 
     ffmpeg_utils.configure_pydub()

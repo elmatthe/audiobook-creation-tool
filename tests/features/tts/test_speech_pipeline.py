@@ -380,20 +380,21 @@ def test_the_configuration_key_is_validated_and_defaults_to_v1_since_a5(tmp_path
 
 def test_the_panel_freezes_the_snapshot_and_hands_it_on_only_when_on(tmp_path):
     from act.features.tts import panel as gui
+    from act.features.tts import plan as run_plan
 
     base = dict(speaker="s", backend="kokoro", voice_id="v", label="Voice", rate="+0%", resume=False, overwrite=False, bitrate="128k",
                 workers=1, kokoro_speed=1.0, end_pause=1, paragraph_pause=1, pause_kw={})
-    assert gui.freeze_tts_options(**base)["speech_prep"] is OFF
+    assert run_plan.freeze_tts_options(**base)["speech_prep"] is OFF
     run = rollout_snapshot(user_dir=write_user(tmp_path / "u", glossary="{bad"))
-    options = job_control.freeze_options(gui.freeze_tts_options(**base, speech_prep=run))
+    options = job_control.freeze_options(run_plan.freeze_tts_options(**base, speech_prep=run))
     assert options["speech_prep"] is run
-    assert gui.speech_prep_kwargs({"speech_prep": OFF}) == {} and gui.speech_prep_kwargs({}) == {}
-    assert gui.speech_prep_kwargs({"speech_prep": run}) == {"speech_prep": run}
-    assert gui.speech_prep_run_lines(OFF) == [] and gui.speech_prep_run_lines(None) == []
-    lines = gui.speech_prep_run_lines(run)
+    assert run_plan.speech_prep_kwargs({"speech_prep": OFF}) == {} and run_plan.speech_prep_kwargs({}) == {}
+    assert run_plan.speech_prep_kwargs({"speech_prep": run}) == {"speech_prep": run}
+    assert run_plan.speech_prep_run_lines(OFF) == [] and run_plan.speech_prep_run_lines(None) == []
+    lines = run_plan.speech_prep_run_lines(run)
     assert lines[0].startswith("Speech preparation v1 (ruleset 1") and "48 of 48 cells not expanded" in lines[0]
     assert "glossary ignored" in lines[1]
-    assert gui.SPEECH_USER_DIR.parts[-2:] == ("runtime-data", "speech")
+    assert run_plan.SPEECH_USER_DIR.parts[-2:] == ("runtime-data", "speech")
 
 
 @pytest.mark.parametrize("helper, engine_name", [("convert_with_kokoro", "kokoro_file_to_mp3"),
@@ -401,7 +402,7 @@ def test_the_panel_freezes_the_snapshot_and_hands_it_on_only_when_on(tmp_path):
 def test_local_engine_helpers_pass_the_snapshot_only_when_on(helper, engine_name, tmp_path, monkeypatch):
     import importlib
 
-    from act.features.tts import panel as gui
+    from act.features.tts import dispatch as gui
 
     module = {"kokoro_file_to_mp3": "act.features.tts.engines.kokoro", "omnivoice_file_to_mp3": "act.features.tts.engines.omnivoice.synth"}[engine_name]
     seen: list[dict] = []

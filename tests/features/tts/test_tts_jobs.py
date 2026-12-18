@@ -61,6 +61,8 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
+import source_probe  # noqa: E402
+
 from act.core import job_reporting, jobs as job_control  # noqa: E402
 from act.core.jobs import (  # noqa: E402
     ControlKind,
@@ -70,6 +72,8 @@ from act.core.jobs import (  # noqa: E402
 )
 
 from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import plan as run_plan  # noqa: E402
+from act.features.tts import worker as tts_worker  # noqa: E402
 
 # The Phase 6 module owns the panel fixtures and the engine stubs; reusing them
 # keeps one description of "a TtsPanel built safely" rather than two that drift.
@@ -283,7 +287,7 @@ def failing_stubs(monkeypatch):
     from act.features.tts.edge import epub2tts_edge as engine
 
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
-    monkeypatch.setattr(panel_module, "ensure_punkt", lambda: None)
+    monkeypatch.setattr(tts_worker, "ensure_punkt", lambda: None)
     return FailingStubs().install(monkeypatch)
 
 
@@ -340,7 +344,7 @@ def gated_stubs(monkeypatch):
     from act.features.tts.edge import epub2tts_edge as engine
 
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
-    monkeypatch.setattr(panel_module, "ensure_punkt", lambda: None)
+    monkeypatch.setattr(tts_worker, "ensure_punkt", lambda: None)
     return GatedStubs().install(monkeypatch)
 
 
@@ -805,8 +809,9 @@ def test_edge_and_kokoro_receive_identical_placement_for_one_source_tree(
 
 
 def test_the_panel_owns_no_second_planner_and_no_inline_mirroring():
-    """Plan 2 decides placement; nothing here recomputes a relative path."""
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    """Plan 2 decides placement; nothing here recomputes a relative path. Since v0.9.0 P06-F the TTS panel is five
+    modules, and the question is asked of all of them: one planner, one reservation, no mirroring arithmetic."""
+    source = source_probe.tts_source()
     assert source.count("DestinationPlanner(") == 1
     assert source.count("reserve_run_directory(") == 1
     assert "relative_to(" not in source, "mirroring belongs to plan_mirrored"
@@ -888,7 +893,7 @@ def test_a_mismatched_pairing_is_refused_loudly_rather_than_guessed(
     # Feeding the pairing a snapshot with a different occurrence order than the
     # plan is the failure this guard exists for.
     with pytest.raises(output_paths.UnsafePathError):
-        panel_module._pair(
+        run_plan._pair(
             ("occ-a", "occ-b"),
             type("P", (), {"items": ()})(),
             (),
@@ -1042,7 +1047,7 @@ def test_retrying_one_duplicate_occurrence_leaves_the_other_alone(
     from act.features.tts.edge import epub2tts_edge as engine
 
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
-    monkeypatch.setattr(panel_module, "ensure_punkt", lambda: None)
+    monkeypatch.setattr(tts_worker, "ensure_punkt", lambda: None)
 
     seen: list[str] = []
     from act.features.tts.edge import runner
@@ -1213,7 +1218,7 @@ def test_an_orchestration_failure_is_fatal_and_not_retryable(
     def boom():
         raise OSError("the punkt corpus could not be prepared")
 
-    monkeypatch.setattr(panel_module, "ensure_punkt", boom)
+    monkeypatch.setattr(tts_worker, "ensure_punkt", boom)
     run_attempt(panel)
     result = panel._result
 
@@ -1245,11 +1250,11 @@ def test_the_failure_message_is_concise_and_the_detail_is_technical(
 
 def test_the_worker_checkpoints_between_source_files_only():
     """The engines are never handed a pause hook, and never call one."""
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = source_probe.tts_source()
     assert "request_pause" not in ast.unparse(method_named("conversion_worker"))
-    for helper in ("convert_with_edge_engine", "convert_with_kokoro"):
-        node = next(n for n in panel_tree().body
-                    if isinstance(n, ast.FunctionDef) and n.name == helper)
+    assert "request_pause" not in ast.unparse(source_probe.tts_definition("run_attempt"))
+    for helper in ("convert_item", "convert_with_edge_engine", "convert_with_kokoro", "convert_with_omnivoice"):
+        node = source_probe.tts_definition(helper)
         text = ast.unparse(node)
         assert "checkpoint()" not in text, (
             f"{helper} must not pause inside an indivisible engine call")
@@ -1645,7 +1650,7 @@ def test_completed_items_feed_the_estimate_through_the_main_thread(
     run_attempt(panel)
 
     assert panel.job_estimator.sample_count == 4
-    assert panel.job_estimator.category == panel_module.ETA_CATEGORY_DIRECT
+    assert panel.job_estimator.category == tts_worker.ETA_CATEGORY_DIRECT
 
 
 def test_a_stale_or_earlier_attempts_timing_sample_is_inert(
@@ -1656,12 +1661,12 @@ def test_a_stale_or_earlier_attempts_timing_sample_is_inert(
     estimator = panel.job_estimator
     before = estimator.sample_count
 
-    panel._log_q.put((panel_module.TIMING_MESSAGE, panel_module.TimingSample(
+    panel._log_q.put((tts_worker.TIMING_MESSAGE, tts_worker.TimingSample(
         run_id="tts-run-999", attempt=panel._attempt,
-        category=panel_module.ETA_CATEGORY_DIRECT, duration=1.0)))
-    panel._log_q.put((panel_module.TIMING_MESSAGE, panel_module.TimingSample(
+        category=tts_worker.ETA_CATEGORY_DIRECT, duration=1.0)))
+    panel._log_q.put((tts_worker.TIMING_MESSAGE, tts_worker.TimingSample(
         run_id=estimator.run_id, attempt=panel._attempt + 5,
-        category=panel_module.ETA_CATEGORY_DIRECT, duration=1.0)))
+        category=tts_worker.ETA_CATEGORY_DIRECT, duration=1.0)))
     panel._pump.tick()
     assert estimator.sample_count == before
 
@@ -1741,7 +1746,7 @@ def test_the_worker_receives_no_tk_object_and_no_import_state(
     assert isinstance(params["controller"], job_control.JobController)
     # The run's one publication authority, not the shared reporter behind it:
     # ordering is only guaranteed while there is nothing to bypass it with.
-    assert isinstance(params["publisher"], panel_module.RunPublisher)
+    assert isinstance(params["publisher"], tts_worker.RunPublisher)
     for key, value in params.items():
         assert not isinstance(value, job_reporting.JobReporter), key
 
@@ -1905,7 +1910,7 @@ def test_no_engine_dependency_grew_sideways():
 
 
 def test_epub_stays_retired_and_the_archive_stays_inert():
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = source_probe.tts_source()
     tree = panel_tree()
     prose = {
         id(node.body[0].value)

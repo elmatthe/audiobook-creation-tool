@@ -84,6 +84,7 @@ from act.core.jobs import IllegalJobTransition, JobContractError, JobState
 
 from act.features.cover_image import panel as cr  # noqa: E402
 from act.features.tts import panel as tts_module  # noqa: E402
+from act.features.tts import worker as tts_worker  # noqa: E402
 
 from test_import_coordination import (  # noqa: E402
     ControlledScanner,
@@ -141,7 +142,7 @@ def stubs(monkeypatch):
     from act.features.tts.edge import epub2tts_edge as engine
 
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
-    monkeypatch.setattr(tts_module, "ensure_punkt", lambda: None)
+    monkeypatch.setattr(tts_worker, "ensure_punkt", lambda: None)
     return _Stubs().install(monkeypatch)
 
 

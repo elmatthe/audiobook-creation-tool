@@ -39,6 +39,8 @@ import pytest
 tk = pytest.importorskip("tkinter")
 
 from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import dispatch as tts_dispatch  # noqa: E402
+from act.features.tts import worker as tts_worker  # noqa: E402
 from act.features.tts import worker_limits  # noqa: E402
 
 from test_tts_importing import (  # noqa: E402,F401
@@ -255,7 +257,7 @@ def test_kokoro_never_exceeds_one_concurrent_file_even_when_more_are_requested(m
     from act.features.tts import voices as vr
     from act.features.tts.edge import epub2tts_edge as engine
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
-    monkeypatch.setattr(panel_module, "ensure_punkt", lambda: None)
+    monkeypatch.setattr(tts_worker, "ensure_punkt", lambda: None)
     machine(monkeypatch, cpus=64, available_gb=500, total_gb=512)
 
     kokoro = next(voice for voice in vr.VOICES if voice.backend == "kokoro")
@@ -309,7 +311,7 @@ def test_omnivoice_never_exceeds_one_concurrent_file_even_when_more_are_requeste
     stub = _GatedOmniVoiceStub().install(monkeypatch)
     from act.features.tts.edge import epub2tts_edge as engine
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
-    monkeypatch.setattr(panel_module, "ensure_punkt", lambda: None)
+    monkeypatch.setattr(tts_worker, "ensure_punkt", lambda: None)
     machine(monkeypatch, cpus=64, available_gb=500, total_gb=512)
 
     omnivoice_voices = [v for v in vr.VOICES if v.backend == "omnivoice"]
@@ -378,7 +380,7 @@ def test_the_file_that_won_the_commit_is_a_success_and_the_one_that_lost_is_stop
 
     The per-item status of a stopped file is ``NOT_ATTEMPTED``, not a status of its own (Decisions 2026-11-05): the result object
     cannot tell it from a file that never started, and the log line can. Pinned here so that limitation stays deliberate."""
-    publication = panel_module.publication  # the instance the panel publishes through, whatever an earlier test re-imported
+    publication = tts_dispatch.publication  # the instance the panel publishes through, whatever an earlier test re-imported
 
     reached, release = threading.Event(), threading.Event()
     real = publication._publish_no_clobber
@@ -433,7 +435,7 @@ def test_a_cancel_that_loses_to_the_last_files_commit_still_ends_as_a_cancelled_
     """The run-level answer when every file finished anyway: the person pressed Cancel, so the run says Cancelled, and the item
     says what really became of the file. Behaviour since v0.6.5 (the loop's ``if self.cancel_check()``), not changed here: pinned
     so that the report of it stays true. The file is whole and a success, and nothing is offered for retry."""
-    publication = panel_module.publication
+    publication = tts_dispatch.publication
     reached, release = threading.Event(), threading.Event()
     real = publication._publish_no_clobber
 
@@ -469,7 +471,7 @@ def test_a_run_does_not_settle_while_a_commit_it_authorized_is_still_landing(mak
                                                                              monkeypatch, ending):
     """No Cancel in sight, and the other file is done. The run still waits for the file inside its rename, on the way to a normal
     ending and when the run loop itself breaks: no terminal state is reported until that attempt is over."""
-    publication = panel_module.publication
+    publication = tts_dispatch.publication
     reached, release = threading.Event(), threading.Event()
     real = publication._publish_no_clobber
 
@@ -480,7 +482,7 @@ def test_a_run_does_not_settle_while_a_commit_it_authorized_is_still_landing(mak
         return real(staged, final)
 
     monkeypatch.setattr(publication, "_publish_no_clobber", parked_rename)
-    record_success = panel_module._RunContext.record_success
+    record_success = tts_worker.RunContext.record_success
     recorded = threading.Event()
 
     def recording(self, *arguments, **options):
@@ -489,7 +491,7 @@ def test_a_run_does_not_settle_while_a_commit_it_authorized_is_still_landing(mak
             raise RuntimeError("the run loop broke")
         return record_success(self, *arguments, **options)
 
-    monkeypatch.setattr(panel_module._RunContext, "record_success", recording)
+    monkeypatch.setattr(tts_worker.RunContext, "record_success", recording)
     panel, _chosen = direct_panel(make_panel, tmp_path, "first.txt", "second.txt")
     panel.workers_var.set("2")
     panel.run_job()
@@ -639,13 +641,13 @@ def test_eight_direct_edge_files_convert_at_once_through_the_real_panel(make_pan
     panel = real_panel(make_panel, direct=chosen)
     panel.workers_var.set("8")
     progress: list[tuple[int, int]] = []
-    real_progress = panel_module.RunPublisher.progress
+    real_progress = tts_worker.RunPublisher.progress
 
     def spy(self, completed, total=None, **kwargs):
         progress.append((completed, total))
         return real_progress(self, completed, total, **kwargs)
 
-    monkeypatch.setattr(panel_module.RunPublisher, "progress", spy)
+    monkeypatch.setattr(tts_worker.RunPublisher, "progress", spy)
 
     params = run_attempt(panel)
 
@@ -688,7 +690,7 @@ def test_the_detailed_log_stays_readable_while_eight_files_convert_at_once(make_
 def _commit_owners(monkeypatch) -> list:
     """What each attempt to make a result final was ordered against, as the real publication saw it. A wrapped check has no owner
     and falls back to a last look, and a run with no Cancel in it would otherwise look exactly the same."""
-    publication = panel_module.publication
+    publication = tts_dispatch.publication
     real = publication.authorized_commit
     owners: list = []
 
@@ -724,7 +726,7 @@ def test_each_local_engine_orders_its_commit_against_the_runs_own_controller(mak
     _LocalEngineStubs(monkeypatch)
     owners = _commit_owners(monkeypatch)
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
-    monkeypatch.setattr(panel_module, "ensure_punkt", lambda: None)
+    monkeypatch.setattr(tts_worker, "ensure_punkt", lambda: None)
     voice = next(voice for voice in vr.VOICES if voice.backend == backend)
     panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt")
     panel.selected_voice_label.set(voice.display_label)
@@ -1148,7 +1150,7 @@ class _LocalEngineStubs:
         Path(output_mp3_path).write_bytes(b"new audio")
 
 
-LOCAL_ENGINES = [panel_module.convert_with_kokoro, panel_module.convert_with_omnivoice]
+LOCAL_ENGINES = [tts_dispatch.convert_with_kokoro, tts_dispatch.convert_with_omnivoice]
 
 
 def _local_params(overwrite=None):
@@ -1208,7 +1210,7 @@ def test_a_ticked_box_lets_a_local_engine_replace_whole(tmp_path, monkeypatch, c
 
 
 @pytest.mark.parametrize("convert", LOCAL_ENGINES)
-@pytest.mark.parametrize("failure", [RuntimeError("the engine failed"), panel_module.ConversionCancelled("cancelled")],
+@pytest.mark.parametrize("failure", [RuntimeError("the engine failed"), tts_worker.ConversionCancelled("cancelled")],
                          ids=["failed", "cancelled"])
 def test_a_failed_or_cancelled_local_engine_leaves_a_ticked_destination_untouched(tmp_path, monkeypatch, convert, failure):
     """The engine's half-written file is in scratch; the old output stays whole, even with permission to replace it."""
@@ -1230,7 +1232,7 @@ def test_a_cancel_after_a_local_engine_finished_publishes_nothing(tmp_path, monk
     item["destination"].write_bytes(b"the old valid output")
     cancelled = threading.Event()
     _LocalEngineStubs(monkeypatch, during=cancelled.set)
-    with pytest.raises(panel_module.ConversionCancelled):
+    with pytest.raises(tts_worker.ConversionCancelled):
         convert(item, _local_params(True), None, lambda _m: None, cancelled.is_set)
     assert item["destination"].read_bytes() == b"the old valid output"
     assert _stage_files(item["destination"].parent) == []
@@ -1682,7 +1684,7 @@ def drain(q: queue.Queue) -> str:
 
 def test_each_file_writes_whole_prefixed_lines(tmp_path):
     q: queue.Queue = queue.Queue()
-    writer = panel_module.QueueWriter(q)
+    writer = tts_worker.QueueWriter(q)
     a_started, b_wrote = threading.Event(), threading.Event()
 
     def file_a():
@@ -1708,7 +1710,7 @@ def test_each_file_writes_whole_prefixed_lines(tmp_path):
 
 def test_a_partial_line_is_kept_until_its_file_ends():
     q: queue.Queue = queue.Queue()
-    writer = panel_module.QueueWriter(q)
+    writer = tts_worker.QueueWriter(q)
     with writer.file_scope("x.txt"):
         writer.write("no newline yet")
         assert drain(q) == ""
@@ -1717,7 +1719,7 @@ def test_a_partial_line_is_kept_until_its_file_ends():
 
 def test_text_outside_any_file_is_unprefixed_and_flushed_at_the_end():
     q: queue.Queue = queue.Queue()
-    writer = panel_module.QueueWriter(q)
+    writer = tts_worker.QueueWriter(q)
     writer.write("Run line\n")
     writer.write("dangling")
     assert drain(q) == "Run line\n"
@@ -1727,7 +1729,7 @@ def test_text_outside_any_file_is_unprefixed_and_flushed_at_the_end():
 
 def test_a_blank_line_stays_blank_rather_than_a_bare_file_label():
     q: queue.Queue = queue.Queue()
-    writer = panel_module.QueueWriter(q)
+    writer = tts_worker.QueueWriter(q)
     with writer.file_scope("x.txt"):
         writer.write("\n\nChapter name: X\n")
     assert drain(q) == "\n\n[x.txt] Chapter name: X\n"
@@ -1843,10 +1845,10 @@ def test_an_item_that_ignores_cancel_fails_the_run_inside_the_bound_and_is_never
     success), and the pool is not joined."""
     from act.core.jobs import JobState
 
-    monkeypatch.setattr(panel_module, "ITEM_STOP_S", 0.5)
+    monkeypatch.setattr(tts_worker, "ITEM_STOP_S", 0.5)
     # The bound is the Mac's (the next test pins that Windows keeps waiting); this one pins the bound itself, so it
     # states the platform it is about instead of inheriting the host's.
-    monkeypatch.setattr(panel_module, "_items_wait_bounded", lambda: True)
+    monkeypatch.setattr(tts_worker, "_items_wait_bounded", lambda: True)
     gated_stubs.gate_on = ".txt"  # the file holds inside its conversion, Cancel or not, until released
     panel, _chosen = direct_panel(make_panel, tmp_path, "stubborn.txt")
     panel.run_job()
@@ -1873,8 +1875,8 @@ def test_on_windows_a_cancelled_run_still_waits_for_every_item_as_released(make_
     file that has not stopped yet, however long, and then ends CANCELLED exactly as before."""
     from act.core.jobs import JobState
 
-    monkeypatch.setattr(panel_module, "ITEM_STOP_S", 0.2)
-    monkeypatch.setattr(panel_module, "_items_wait_bounded", lambda: False)
+    monkeypatch.setattr(tts_worker, "ITEM_STOP_S", 0.2)
+    monkeypatch.setattr(tts_worker, "_items_wait_bounded", lambda: False)
     gated_stubs.gate_on = ".txt"
     panel, _chosen = direct_panel(make_panel, tmp_path, "slow.txt")
     panel.run_job()

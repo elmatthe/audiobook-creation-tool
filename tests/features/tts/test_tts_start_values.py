@@ -20,6 +20,7 @@ tk = pytest.importorskip("tkinter")
 
 from act.media.ffmpeg import utils as ffmpeg_utils  # noqa: E402
 from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import plan as run_plan  # noqa: E402
 from act.features.tts import voices as voice_registry  # noqa: E402
 
 from test_tts_jobs import direct_panel, run_attempt  # noqa: E402
@@ -37,27 +38,27 @@ def test_a_24_khz_mp3_is_written_at_most_at_160_kbit(tmp_path, asked, written):
     """The ceiling itself, on a real encode by the app's own FFmpeg and LAME, at the rate every voice makes."""
     out = tmp_path / f"tone-{asked}.mp3"
     subprocess.run([ffmpeg_utils.ffmpeg_cmd(), "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
-                    "-i", "sine=frequency=440:duration=2", "-ac", "1", "-ar", str(panel_module.SPEECH_SAMPLE_RATE),
+                    "-i", "sine=frequency=440:duration=2", "-ac", "1", "-ar", str(run_plan.SPEECH_SAMPLE_RATE),
                     "-c:a", "libmp3lame", "-b:a", asked, str(out)], check=True, capture_output=True)
     probed = subprocess.run([ffmpeg_utils.ffprobe_cmd(), "-v", "error", "-select_streams", "a:0", "-show_entries",
                              "stream=bit_rate", "-of", "default=nw=1:nk=1", str(out)],
                             check=True, capture_output=True, text=True).stdout.strip()
     assert int(probed) == written
-    assert min(int(asked[:-1]), panel_module.mp3_bitrate_ceiling_kbps(panel_module.SPEECH_SAMPLE_RATE)) * 1000 == written
+    assert min(int(asked[:-1]), run_plan.mp3_bitrate_ceiling_kbps(run_plan.SPEECH_SAMPLE_RATE)) * 1000 == written
 
 
 @pytest.mark.parametrize("rate, ceiling", [(48000, 320), (44100, 320), (32000, 320), (24000, 160), (22050, 160),
                                            (16000, 160), (12000, 64), (8000, 64)])
 def test_the_mp3_ceiling_follows_the_mpeg_version_of_the_sample_rate(rate, ceiling):
-    assert panel_module.mp3_bitrate_ceiling_kbps(rate) == ceiling
+    assert run_plan.mp3_bitrate_ceiling_kbps(rate) == ceiling
 
 
 def test_only_a_bitrate_above_the_ceiling_is_explained():
-    assert panel_module.mp3_bitrate_note("128k") == ""
+    assert run_plan.mp3_bitrate_note("128k") == ""
     for asked in ("192k", "320k"):
-        note = panel_module.mp3_bitrate_note(asked)
+        note = run_plan.mp3_bitrate_note(asked)
         assert asked in note and "24 kHz" in note and "160k" in note, note
-    assert panel_module.mp3_bitrate_note("192k", 44100) == "", "honoured at 44.1 kHz, so nothing to explain"
+    assert run_plan.mp3_bitrate_note("192k", 44100) == "", "honoured at 44.1 kHz, so nothing to explain"
 
 
 @pytest.mark.parametrize("asked, explained", [("192k", True), ("320k", True), ("128k", False)])
@@ -93,7 +94,7 @@ def test_a_kokoro_speed_outside_half_to_double_or_not_a_number_starts_nothing(
 
 @pytest.mark.parametrize("typed", ["0.5", "2.0", "1.25", " 1 "])
 def test_a_kokoro_speed_in_range_is_accepted(typed):
-    assert panel_module.kokoro_speed_problem(typed) == ""
+    assert run_plan.kokoro_speed_problem(typed) == ""
 
 
 def test_the_speed_check_is_kokoros_alone(make_panel, output_base, tmp_path, monkeypatch, stubs):

@@ -14,6 +14,7 @@ tk = pytest.importorskip("tkinter")
 from act.core import config as shared_config  # noqa: E402
 from act.core.jobs import JobState  # noqa: E402
 from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import plan as run_plan  # noqa: E402
 from act.features.tts.speech import pipeline  # noqa: E402
 
 from test_tts_importing import make_config, make_panel, output_base, stubs, tk_root  # noqa: E402,F401
@@ -37,7 +38,7 @@ def write_glossary(directory, spoken: str) -> None:
 @pytest.fixture()
 def user_dir(tmp_path, monkeypatch):
     directory = tmp_path / "runtime-data" / "speech"
-    monkeypatch.setattr(panel_module, "SPEECH_USER_DIR", directory)
+    monkeypatch.setattr(run_plan, "SPEECH_USER_DIR", directory)
     return directory
 
 

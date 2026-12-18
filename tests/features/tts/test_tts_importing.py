@@ -59,6 +59,8 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
+import source_probe  # noqa: E402
+
 from act.core import config as shared_config  # noqa: E402
 from act.core import output_paths as op  # noqa: E402
 from act.core import settings as app_settings  # noqa: E402
@@ -73,6 +75,8 @@ from act.core.importing.importing import (  # noqa: E402
 )
 
 from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import plan as run_plan  # noqa: E402
+from act.features.tts import worker as tts_worker  # noqa: E402
 
 from test_import_coordination import (  # noqa: E402
     ControlledScanner,
@@ -206,7 +210,9 @@ def drain_until(panel, predicate, message: str) -> None:
 
 
 def panel_tree() -> ast.Module:
-    return ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"), filename=str(PANEL_SOURCE))
+    """v0.9.0 P06-F: the module the panel's one file became -- the panel and the four modules that need no window (``plan``,
+    ``preparation``, ``worker``, ``dispatch``), read as one -- so a guard about what the TTS tool does reads where it is done."""
+    return ast.parse(source_probe.tts_source(), filename=str(PANEL_SOURCE))
 
 
 def method_named(name: str, *, owner: str = "TtsPanel") -> ast.AST:
@@ -289,7 +295,7 @@ def test_exactly_one_pump_owns_the_panels_scheduled_callbacks(make_panel):
     assert len(registered) == 3, registered
     assert panel.importer.poller is not None
 
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = source_probe.tts_source()
     assert source.count("MainThreadPump(") == 1
 
 
@@ -333,7 +339,7 @@ def test_the_panel_registers_exactly_one_destination_display(make_panel):
     panel = make_panel()
     assert panel.var_outdir.get()
     assert PANEL_SOURCE.read_text(encoding="utf-8").count(
-        "destination_hints.display(self, TOOL_KEY)") == 1
+        "destination_hints.display(self, run_plan.TOOL_KEY)") == 1
 
 
 # --------------------------------------------------------------------------- #
@@ -473,7 +479,7 @@ def test_every_import_entry_point_is_fenced_to_the_owner_thread(make_panel):
 
 
 def test_the_catalog_offers_exactly_pdf_and_txt():
-    catalog = panel_module.build_catalog()
+    catalog = run_plan.build_catalog()
     assert catalog.type_ids == ("pdf", "txt")
     by_id = {entry.type_id: entry for entry in catalog.types}
     assert by_id["pdf"].extensions == (".pdf",)
@@ -482,7 +488,7 @@ def test_the_catalog_offers_exactly_pdf_and_txt():
 
 
 def test_the_catalog_carries_no_epub_entry():
-    catalog = panel_module.build_catalog()
+    catalog = run_plan.build_catalog()
     assert ".epub" not in catalog.extensions
     assert "epub" not in catalog.type_ids
 
@@ -1113,14 +1119,15 @@ def test_no_planned_destination_is_ever_one_of_the_inputs(
 def test_the_run_directory_is_reserved_only_after_validation():
     # v0.7.0: run_job validates and freezes; only _start_frozen (reached after validation, or after Install &
     # Continue has installed the voice) reserves the run folder.
-    # v0.8.2 Checkpoint 4: _start_frozen hands the reservation to the preparation worker's body, ``prepare_run``,
-    # which it starts; neither the press nor the panel's construction reserves anything itself.
+    # v0.8.2 Checkpoint 4: _start_frozen hands the reservation to the preparation worker's body; v0.9.0 P06-F:
+    # that body is ``preparation.prepare_start``, whose build step is ``preparation.reserve_run``. Neither the press
+    # nor the panel's construction reserves anything itself.
     body = ast.unparse(method_named("run_job"))
     assert "Missing input" in body and "reserve_run_directory" not in body
     assert body.index("Missing input") < body.index("self._start_frozen(snapshot, current_voice_entry)")
     start = ast.unparse(method_named("_start_frozen"))
-    assert "prepare_run(" in start and "reserve_run_directory" not in start
-    worker = next(node for node in panel_tree().body if isinstance(node, ast.FunctionDef) and node.name == "prepare_run")
+    assert "prepare_start(" in start and "reserve_run_directory" not in start
+    worker = source_probe.tts_definition("reserve_run")
     assert "reserve_run_directory" in ast.unparse(worker)
     assert "reserve_run_directory" not in ast.unparse(method_named("__init__"))
 
@@ -1242,7 +1249,7 @@ def stubs(monkeypatch):
     from act.features.tts.edge import epub2tts_edge as engine
 
     monkeypatch.setattr(engine, "ensure_punkt", lambda: None)
-    monkeypatch.setattr(panel_module, "ensure_punkt", lambda: None)
+    monkeypatch.setattr(tts_worker, "ensure_punkt", lambda: None)
     return _Stubs().install(monkeypatch)
 
 

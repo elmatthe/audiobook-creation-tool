@@ -50,6 +50,7 @@ def live(pid, start) -> bool:
 def test_a_cancel_request_between_start_and_publication_reuses_the_retirement():
     from act.core.jobs import RunResult
     from act.features.tts import panel as gui
+    from act.features.tts import worker as tts_worker
     from act.features.tts.engines import local_host as hosts
 
     owner = co.Owner()
@@ -85,7 +86,7 @@ def test_a_cancel_request_between_start_and_publication_reuses_the_retirement():
             start_time = co.process_start_time(worker.pid)
             ctl = JobController("race", cancel_clock=time.monotonic)
             ctl.start()
-            ctx = gui._RunContext.__new__(gui._RunContext)
+            ctx = tts_worker.RunContext.__new__(tts_worker.RunContext)
             ctx.cancel_check, ctx.controller, ctx.cancelled = ctl.cancel_check, ctl, True
             ctx.unstopped, ctx.completed, ctx.failures = [], [], []
             ctx.snapshot = SimpleNamespace(snapshot_id="race", tool_options={"backend": "kokoro"})

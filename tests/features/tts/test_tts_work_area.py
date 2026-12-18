@@ -29,6 +29,7 @@ import pytest
 
 from act.core.cancellation import ConversionCancelled
 from act.features.tts import panel as panel_module  # module top: test_epub_retirement leaves fresh copies in sys.modules
+from act.features.tts import dispatch as tts_dispatch
 from act.features.tts.audio import ffmpeg_watch
 from act.core import work_area
 from act.features.tts.edge import runner
@@ -351,7 +352,7 @@ def test_every_temporary_of_a_local_engine_conversion_lies_in_a_listed_entry(tem
     monkeypatch.setattr(kokoro_synth, "kokoro_file_to_mp3", kokoro_file_to_mp3)
     params = {"voice_id": "af_heart", "kokoro_speed": 1.0, "end_pause": 0, "paragraph_pause": 0, "bitrate": "192k",
               "overwrite": False}
-    panel_module.convert_with_kokoro(item, params, None, lambda line: None, lambda: False)
+    tts_dispatch.convert_with_kokoro(item, params, None, lambda line: None, lambda: False)
 
     files = [path for path, kind in during["tree"].items() if not path.endswith("/")]
     assert any(path.endswith(".wav") for path in files), "the engine's encode WAV was there"
@@ -378,7 +379,7 @@ def _local_conversion_in_thread(tmp_path, synthesize, cancel_check):
     def run():
         try:
             with ffmpeg_watch.controlled(cancel_check):
-                panel_module._convert_with_local_engine(item, {"overwrite": False}, lambda line: None, synthesize,
+                tts_dispatch._convert_with_local_engine(item, {"overwrite": False}, lambda line: None, synthesize,
                                                         cancel_check)
             outcome["result"] = "done"
         except BaseException as exc:  # noqa: BLE001 - the assertion reads it

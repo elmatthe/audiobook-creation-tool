@@ -884,9 +884,9 @@ def snapshot_for(tmp_path: Path):
     """Real imported occurrences: direct files with one name, one folder root and a second root, as Start sees them."""
     from act.core.importing import importing as imp
     from test_importing import make_config
-    from act.features.tts import panel as gui
+    from act.features.tts import plan as run_plan
 
-    catalog = gui.build_catalog()
+    catalog = run_plan.build_catalog()
     options = imp.ImportOptions.for_catalog(catalog, include_subfolders=True)
     ids = imp.IdFactory("o-")
     direct = [touch(tmp_path / "loose" / f"d{i:02d}" / ("Chapter.txt" if i % 3 else "CHAPTER.pdf"))
@@ -899,16 +899,16 @@ def snapshot_for(tmp_path: Path):
         request = imp.ScanRequest(f"s{order}", (imp.ImportRoot(f"r{order}", folder, order),), catalog, options,
                                   make_config())
         files += list(imp.scan_roots(request, id_factory=ids).files)
-    return gui, imp.ImportedFileSnapshot(imp.Revision(1), tuple(files))
+    return run_plan, imp.ImportedFileSnapshot(imp.Revision(1), tuple(files))
 
 
 def test_tts_start_planning_matches_the_reference_for_direct_and_folder_imports(tmp_path, monkeypatch):
-    gui, snapshot = snapshot_for(tmp_path)
+    tts_plan, snapshot = snapshot_for(tmp_path)
     run = tmp_path / "run"
     touch(run / f"Chapter-{STEFFAN}-2.mp3")
 
     def planned():
-        mapping = gui.plan_destinations(snapshot, run, label=STEFFAN, budget=SHORT)
+        mapping = tts_plan.plan_destinations(snapshot, run, label=STEFFAN, budget=SHORT)
         return {key: rel(item.destination, run) for key, item in mapping.items()}
 
     real = planned()

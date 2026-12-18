@@ -255,6 +255,7 @@ def test_a_contained_worker_spawn_carries_its_run():
 def test_a_local_engine_retirement_in_progress_makes_the_run_failed():
     from act.core.jobs import RunResult
     from act.features.tts import panel as gui
+    from act.features.tts import worker as tts_worker
     from act.features.tts.engines import local_host as hosts
 
     owner = co.Owner()
@@ -266,7 +267,7 @@ def test_a_local_engine_retirement_in_progress_makes_the_run_failed():
     began, release = threading.Event(), threading.Event()
     real_end = co.end_led_group
     terminal: list = []
-    ctx = gui._RunContext.__new__(gui._RunContext)
+    ctx = tts_worker.RunContext.__new__(tts_worker.RunContext)
     ctx.cancel_check, ctx.controller, ctx.cancelled = controller.cancel_check, controller, True
     ctx.unstopped, ctx.completed, ctx.failures = [], [], []
     ctx.snapshot, ctx.log_q = SimpleNamespace(snapshot_id="idle"), queue.Queue()

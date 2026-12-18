@@ -98,6 +98,7 @@ time.sleep(20)
 def test_a_second_cancel_request_never_replaces_a_retirement_still_running():
     from act.core.jobs import RunResult
     from act.features.tts import panel as gui
+    from act.features.tts import worker as tts_worker
     from act.features.tts.engines import local_host as hosts
 
     owner = co.Owner()
@@ -123,7 +124,7 @@ def test_a_second_cancel_request_never_replaces_a_retirement_still_running():
             start = co.process_start_time(worker.pid)
             ctl = JobController("duplicate", cancel_clock=time.monotonic)
             ctl.start()
-            ctx = gui._RunContext.__new__(gui._RunContext)
+            ctx = tts_worker.RunContext.__new__(tts_worker.RunContext)
             ctx.cancel_check, ctx.controller, ctx.cancelled = ctl.cancel_check, ctl, True
             ctx.unstopped, ctx.completed, ctx.failures = [], [], []
             ctx.snapshot = SimpleNamespace(snapshot_id="duplicate", tool_options={"backend": "kokoro"})

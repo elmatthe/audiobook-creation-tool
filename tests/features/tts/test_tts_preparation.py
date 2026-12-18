@@ -38,7 +38,12 @@ from act.ui import job_ui  # noqa: E402
 from act.core import output_paths as op  # noqa: E402
 from act.core.jobs import JobAction, JobState  # noqa: E402
 
+import source_probe  # noqa: E402
+
 from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import plan as run_plan  # noqa: E402
+from act.core import preparation as shared_prep  # noqa: E402
+from act.features.tts import preparation as tts_prep  # noqa: E402
 from act.features.tts import output_names  # noqa: E402
 from act.features.tts import voices as vr  # noqa: E402
 
@@ -197,7 +202,7 @@ def synchronous_plan(panel, run_directory: Path) -> dict:
     """What the pre-Checkpoint-4 press planned for the panel's current queue: the same function, on this thread."""
     snapshot = panel._manager.snapshot()
     label = vr.get_voice(panel.selected_voice_label.get()).display_label
-    return panel_module.plan_destinations(snapshot, run_directory, label=label,
+    return run_plan.plan_destinations(snapshot, run_directory, label=label,
                                           planner=op.DestinationPlanner(run_directory))
 
 
@@ -219,13 +224,13 @@ def test_the_press_reserves_and_plans_nothing_on_tk_and_shows_preparing(
     threads = HeldPreparations()
     conversion = Conversion(monkeypatch)
     planned_on: list[str] = []
-    real_plan = panel_module.plan_destinations
+    real_plan = run_plan.plan_destinations
 
     def spy(*args, **kwargs):
         planned_on.append(threading.current_thread().name)
         return real_plan(*args, **kwargs)
 
-    monkeypatch.setattr(panel_module, "plan_destinations", spy)
+    monkeypatch.setattr(run_plan, "plan_destinations", spy)
     panel, _chosen = direct_panel(make_panel, tmp_path, "one.txt", "two.txt", thread_factory=threads)
 
     panel.run_job()
@@ -259,7 +264,7 @@ def test_repeated_presses_start_one_preparation(make_panel, output_base, tmp_pat
 
     panel.run_job()
     panel.run_job()
-    panel._start_frozen(panel._preparing.snapshot)
+    panel._start_frozen(panel._preparing.inputs.snapshot)
     assert len(threads.held) == 1 and panel._preparations == 1
 
     threads.run()
@@ -324,24 +329,43 @@ def _identifiers(node) -> tuple[set[str], set[str]]:
 
 
 def test_the_worker_side_names_no_tk_and_no_panel_state():
-    """Static half of the boundary: the worker body and the hand-off record reach no widget, Tk variable or panel."""
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
-    nodes = {node.name: node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
+    """Static half of the boundary: the worker body and the hand-off record reach no widget, Tk variable or panel.
+
+    v0.9.0 P06-F: the worker side is ``preparation.py`` (``prepare_start``, ``plan_run``, ``reserve_run``, ``release_run``,
+    ``RunInputs``, ``PreparedRun``, ``voice_readiness``), what it plans with (``plan.plan_destinations``) and the shared hand-off
+    (``act.core.preparation``) that replaced the panel's own copy of it."""
+    own = {node.name: node for node in source_probe.module("act/features/tts/preparation.py").body
+           if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
+    shared = {node.name: node for node in source_probe.module("act/core/preparation.py").body
+              if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
+    nodes = {"TtsPanel": source_probe.tts_definition("TtsPanel")}
     tk_names = {"tk", "ttk", "tkfont", "messagebox", "filedialog", "TtsPanel", "job_ui"}
     panel_attributes = {"jobs", "log", "go_btn", "after", "after_idle", "_pump", "importer", "_manager",
                         "selected_voice_label", "voice_var", "rate_var", "configure", "grid", "update"}
-    for name in ("prepare_run", "_Preparation", "_PreparationMessage", "PreparedRun", "voice_readiness"):
-        names, attributes = _identifiers(nodes[name])
-        assert not names & tk_names, (name, names & tk_names)
-        assert not attributes & panel_attributes, (name, attributes & panel_attributes)
-    worker_names, worker_attributes = _identifiers(nodes["prepare_run"])
+    bodies = [own[name] for name in ("prepare_start", "plan_run", "reserve_run", "release_run", "release_unadopted", "start_refusal",
+                                     "RunInputs", "PreparedRun", "voice_readiness")]
+    bodies += [shared[name] for name in ("Preparation", "PreparationMessage", "prepare")]
+    assert len(bodies) == 12
+    # The planner the worker calls is windowless too (its ``mapping.update`` is a dict's, so only its names are read).
+    planner_names, _ = _identifiers(source_probe.tts_definition("plan_destinations"))
+    assert not planner_names & tk_names, planner_names & tk_names
+    for body in bodies:
+        names, attributes = _identifiers(body)
+        assert not names & tk_names, (body.name, names & tk_names)
+        assert not attributes & panel_attributes, (body.name, attributes & panel_attributes)
+    functions = [body for body in bodies if isinstance(body, ast.FunctionDef)]
+    worker_names, worker_attributes = set(), set()
+    for function in functions:
+        names, attributes = _identifiers(function)
+        worker_names |= names
+        worker_attributes |= attributes
     assert "self" not in worker_names
-    assert {"reserve_run_directory", "release_if_empty", "run_config"} <= worker_attributes
-    assert "plan_destinations" in worker_names
+    assert {"reserve_run_directory", "release_if_empty", "run_config", "plan_destinations"} <= worker_attributes
+    assert "_Preparation" not in ast.unparse(nodes["TtsPanel"]) and "prepare_run" not in ast.unparse(nodes["TtsPanel"])
     press = next(n for n in ast.walk(nodes["TtsPanel"]) if isinstance(n, ast.FunctionDef) and n.name == "_start_frozen")
     press_names, press_attributes = _identifiers(press)
     assert "reserve_run_directory" not in press_attributes and "plan_destinations" not in press_names
-    assert "prepare_run" in press_names
+    assert "prepare_start" in press_attributes
 
 
 def test_no_worker_ever_calls_tk(make_panel, output_base, tmp_path, stubs, monkeypatch, tk_root):
@@ -377,7 +401,7 @@ def test_the_worker_plans_only_after_tk_has_painted_the_press(make_panel, output
         return real(*args, **kwargs)
 
     monkeypatch.setattr(op, "reserve_run_directory", reserve)
-    monkeypatch.setattr(panel_module, "PREPARATION_PAINT_WAIT", 20.0)
+    monkeypatch.setattr(shared_prep, "PAINT_WAIT", 20.0)
     panel, _ = direct_panel(make_panel, tmp_path, "one.txt")
     threads = RealThreads()
     panel._thread_factory = threads
@@ -587,10 +611,12 @@ def test_a_stale_ending_of_an_earlier_press_is_ignored_and_its_plan_released(
     assert second is not first
 
     # A forged late ending of the first press that carries a real reservation (as a replayed body would).
-    reservation = op.reserve_run_directory(panel_module.TOOL_KEY)
-    late = panel_module._Preparation(snapshot=first.snapshot, run_config=None, readiness=lambda: (True, ""), number=1)
-    assert late.offer(panel_module.PreparedRun(reservation=reservation, destinations={}))
-    panel._prep_q.put(panel_module._PreparationMessage(late, "prepared"))
+    reservation = op.reserve_run_directory(run_plan.TOOL_KEY)
+    late = shared_prep.Preparation(
+        label=tts_prep.CONVERSION_LABEL, number=1,
+        inputs=tts_prep.RunInputs(snapshot=first.inputs.snapshot, run_config=None, readiness=lambda: (True, "")))
+    assert late.offer(tts_prep.PreparedRun(reservation=reservation, destinations={}))
+    panel._prep_q.put(shared_prep.PreparationMessage(late, shared_prep.PREPARED))
     panel._drain_preparation()
     assert not reservation.run_directory.exists(), "a stale plan's empty folder is released"
     assert panel._preparing is second and conversion.started == 0

@@ -34,6 +34,7 @@ from act.runtime import engine_policy  # noqa: E402
 from act.runtime.env import uv as uv_runner  # noqa: E402
 from act.runtime.setup import protocol as proto  # noqa: E402
 from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import worker as tts_worker  # noqa: E402
 from act.features.tts import voice_install  # noqa: E402
 from act.features.tts import voices as vr  # noqa: E402
 
@@ -1056,7 +1057,7 @@ def test_the_worker_dispatch_refuses_a_backend_that_is_not_registered_rather_tha
     file, ``model_assets.kokoro_voice_path``; OmniVoice only a registered voice, ``omnivoice_runtime.get_voice``.)"""
     on_platform(WINDOWS)
     panel, captured, omni = _frozen_omnivoice_run(make_panel, tmp_path, monkeypatch, backend, voice_id)
-    monkeypatch.setattr(panel_module, "require_voice", lambda *a, **k: None)
+    monkeypatch.setattr(tts_worker, "require_voice", lambda *a, **k: None)
     params = finish(panel, captured)
     assert omni.calls == [] and stubs.conversion_jobs == [] and stubs.kokoro_calls == [], "no Edge fall-through"
     assert landed(params) == []

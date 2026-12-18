@@ -165,11 +165,15 @@ ADOPTED = ("act/features/cover_image/panel.py", "act/features/tts/panel.py",
             # v0.9.0 P06-D: the Converter's worker side of a run (preflight, the attempt, its settlement), out of its panel.
             "act/features/m4b_converter/worker.py",
             # v0.9.0 P06-E: the Editor's preparation worker (what an action press froze, the run it reserves, the plan of every Book).
-            "act/features/m4b_metadata/preparation.py")
+            "act/features/m4b_metadata/preparation.py",
+            # v0.9.0 P06-F: TTS's plan (it builds the tool's ``SupportedTypeCatalog``) and its run worker (``worker.py``: the run's
+            # ``JobController`` hand-off, ``JobReporter`` events and ``RunResult`` settlement), out of its panel.
+            "act/features/tts/plan.py", "act/features/tts/worker.py")
 #: The adopters that are result-side engines: they settle a run from the foundation's own records and build no controller.
 RESULT_SIDE = ("act/features/mp3/processing.py", "act/features/cover_image/processing.py")
 #: v0.9.0 P06-B: the worker side of a tool's run. It drives the controller the panel built and builds none of its own.
-WORKER_SIDE = ("act/features/mp3/attempt.py", "act/features/m4b_converter/worker.py")
+#: v0.9.0 P06-F: TTS's run worker is one too.
+WORKER_SIDE = ("act/features/mp3/attempt.py", "act/features/m4b_converter/worker.py", "act/features/tts/worker.py")
 
 
 def relative_name(path: Path) -> str:
@@ -963,7 +967,8 @@ def test_exactly_these_twenty_four_production_modules_are_authorized_to_adopt():
                        "act/features/mp3/attempt.py",
                        "act/features/m4b_maker/preparation.py",
                        "act/features/m4b_converter/worker.py",
-                       "act/features/m4b_metadata/preparation.py")
+                       "act/features/m4b_metadata/preparation.py",
+                       "act/features/tts/plan.py", "act/features/tts/worker.py")
     assert set(UNADOPTED_PANELS) == {
         "act/app/launcher.py",
     }
@@ -1018,7 +1023,7 @@ def test_exactly_these_production_modules_have_adopted_the_foundation():
         if path not in FOUNDATION and imports_the_plan3_foundation(parse(path))
     }
     assert importers == set(ADOPTED), importers
-    assert len(importers) == 27, importers
+    assert len(importers) == 29, importers
 
 
 def test_the_adopting_panel_composes_the_foundation_and_reimplements_none_of_it():
@@ -1188,7 +1193,7 @@ def test_every_pre_existing_caller_of_the_cancellation_api_still_resolves():
         "act/features/m4b_maker/batch.py": ("ConversionCancelled",),
         "act/features/m4b_metadata/processing.py": ("ConversionCancelled", "raise_if_cancelled"),
         "act/features/m4b_metadata/batch.py": ("ConversionCancelled",),
-        "act/features/tts/panel.py": ("ConversionCancelled",),
+        "act/features/tts/worker.py": ("ConversionCancelled",),  # v0.9.0 P06-F: the panel's worker side moved here
         "act/features/tts/edge/epub2tts_edge.py": ("ConversionCancelled",),
         "act/features/tts/engines/kokoro.py": ("ConversionCancelled",),
     }

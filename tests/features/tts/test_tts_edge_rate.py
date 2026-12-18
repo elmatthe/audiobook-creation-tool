@@ -15,6 +15,7 @@ import pytest
 tk = pytest.importorskip("tkinter")
 
 from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import plan as run_plan  # noqa: E402
 
 from test_tts_importing import (  # noqa: E402,F401
     make_panel,
@@ -37,7 +38,7 @@ def test_the_start_check_agrees_with_the_pinned_edge_library(rate):
         library_accepts = True
     except ValueError:
         library_accepts = False
-    assert bool(panel_module.EDGE_RATE.fullmatch(rate)) is library_accepts
+    assert bool(run_plan.EDGE_RATE.fullmatch(rate)) is library_accepts
 
 
 def _warnings(monkeypatch) -> list:

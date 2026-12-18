@@ -61,6 +61,11 @@ PRODUCTION_TTS_SOURCES = (
     "act/features/tts/engines/__init__.py",
     "act/runtime/engines.py",
     "act/features/tts/panel.py",
+    # v0.9.0 P06-F: the four modules the panel's worker side, plan and engine dispatch moved into.
+    "act/features/tts/plan.py",
+    "act/features/tts/preparation.py",
+    "act/features/tts/worker.py",
+    "act/features/tts/dispatch.py",
     "act/features/tts/edge/epub2tts_edge.py",
     "act/features/tts/edge/runner.py",
     "act/features/tts/edge/__init__.py",
@@ -666,33 +671,38 @@ def test_the_shared_edge_synthesis_surface_survived_intact():
 
 
 def _tts_reservers_and_starters():
-    """(functions that call ``reserve_run_directory``, functions that name ``prepare_run``) in the TTS panel module."""
-    tree = ast.parse(source("act/features/tts/panel.py"))
+    """(functions that call ``reserve_run_directory``, functions that name ``prepare_start``) across the TTS panel's modules.
+
+    v0.9.0 P06-F: the panel is five modules (``plan``, ``preparation``, ``dispatch``, ``worker``, ``panel``); a reservation
+    made, or a preparation started, in any of them would be found here."""
     reservers, starters = set(), set()
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.FunctionDef):
-            continue
-        for inner in ast.walk(node):
-            if isinstance(inner, ast.Attribute) and inner.attr == "reserve_run_directory":
-                reservers.add(node.name)
-            if isinstance(inner, ast.Name) and inner.id == "prepare_run" and node.name != "prepare_run":
-                starters.add(node.name)
+    for module in ("plan", "preparation", "dispatch", "worker", "panel"):
+        tree = ast.parse(source(f"act/features/tts/{module}.py"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            for inner in ast.walk(node):
+                if isinstance(inner, ast.Attribute) and inner.attr == "reserve_run_directory":
+                    reservers.add(node.name)
+                if isinstance(inner, ast.Attribute) and inner.attr == "prepare_start":
+                    starters.add(node.name)
     return reservers, starters
 
 
 def test_the_panel_still_validates_before_it_reserves_a_run_directory():
-    # v0.8.2 Checkpoint 4: the reservation is made by the preparation worker's body, ``prepare_run``, which only
-    # ``_start_frozen`` starts, and ``run_job`` reaches ``_start_frozen`` only after its validation.
+    # v0.8.2 Checkpoint 4: the reservation is made by the preparation worker's body, which only ``_start_frozen``
+    # starts, and ``run_job`` reaches ``_start_frozen`` only after its validation. v0.9.0 P06-F: that body is
+    # ``preparation.prepare_start`` and the reservation is its build step, ``preparation.reserve_run``.
     body = source("act/features/tts/panel.py").split("def run_job", 1)[1]
     assert body.index('messagebox.showwarning("Missing input"') < body.index("self._start_frozen(")
     reservers, starters = _tts_reservers_and_starters()
-    assert reservers == {"prepare_run"} and starters == {"_start_frozen"}
+    assert reservers == {"reserve_run"} and starters == {"_start_frozen"}
 
 
 def test_building_the_panel_reserves_nothing():
-    """No reservation call sits anywhere but the preparation worker that a validated Start starts."""
+    """No reservation call sits anywhere but the preparation worker's build step that a validated Start starts."""
     reservers, _starters = _tts_reservers_and_starters()
-    assert "__init__" not in reservers and "_install_jobs" not in reservers and reservers == {"prepare_run"}
+    assert "__init__" not in reservers and "_install_jobs" not in reservers and reservers == {"reserve_run"}
 
 
 # --------------------------------------------------------------------------- #

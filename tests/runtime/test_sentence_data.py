@@ -27,6 +27,8 @@ from act.runtime.bootstrap import common, first_run
 from act.runtime.assets import nltk_store
 from source_probe import application_python_files
 from act.features.tts import panel as panel_module
+from act.features.tts import plan as run_plan
+from act.features.tts import worker as tts_worker
 from act.features.tts.edge import epub2tts_edge as engine
 from act.features.tts.voices import VOICES
 
@@ -99,7 +101,7 @@ def test_the_data_folder_is_named_with_this_systems_separator():
     assert nltk_store.folder_text("\\") == "files\\runtime-data\\nltk_data"
     assert nltk_store.folder_text("/") == "files/runtime-data/nltk_data"
     assert nltk_store.folder_text() == os.sep.join(("files", "runtime-data", "nltk_data"))
-    for message in (nltk_store.missing_message("it is not installed"), panel_module.sentence_data_question("x")):
+    for message in (nltk_store.missing_message("it is not installed"), run_plan.sentence_data_question("x")):
         assert nltk_store.folder_text() in message
         assert ("\\" in message) == (os.sep == "\\")
 
@@ -362,10 +364,10 @@ def test_a_folder_only_edge_run_never_asks(make_panel, output_base, tmp_path, st
 def test_needs_sentence_data_follows_the_route():
     direct = SimpleNamespace(mirroring_root=None)
     folder = SimpleNamespace(mirroring_root=Path("Library"))
-    assert panel_module.needs_sentence_data(SimpleNamespace(files=(folder, direct))) is True
-    assert panel_module.needs_sentence_data(SimpleNamespace(files=(folder,))) is False
+    assert run_plan.needs_sentence_data(SimpleNamespace(files=(folder, direct))) is True
+    assert run_plan.needs_sentence_data(SimpleNamespace(files=(folder,))) is False
     source = Path(panel_module.__file__).read_text(encoding="utf-8")
-    assert 'backend == "edge" and needs_sentence_data(snapshot)' in source
+    assert 'backend == "edge" and run_plan.needs_sentence_data(snapshot)' in source
 
 
 @pytest.mark.parametrize("backend, direct, required", [
@@ -377,8 +379,8 @@ def test_the_worker_requires_the_data_only_where_nltk_is_used(monkeypatch, backe
     proved nothing. Since P01-E the run is frozen on one of the engine's registered voices: the worker refuses an identity
     that is not one before this question too.)"""
     asked = []
-    monkeypatch.setattr(panel_module, "ensure_punkt", lambda: asked.append(1))
-    context = object.__new__(panel_module._RunContext)
+    monkeypatch.setattr(tts_worker, "ensure_punkt", lambda: asked.append(1))
+    context = object.__new__(tts_worker.RunContext)
     context.params = {"backend": backend, "voice_id": next(v.voice_id for v in VOICES if v.backend == backend)}
     context.items = [{"direct": direct}]
     context.filter_resumable = lambda: None

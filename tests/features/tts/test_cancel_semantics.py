@@ -742,30 +742,37 @@ def test_authorized_commit_needs_the_latch_owner_only_when_there_is_one():
 
 def test_the_panel_hands_every_route_a_check_the_latch_can_be_found_from():
     """The whole boundary hangs on the routes receiving the controller's own bound check, unwrapped: a lambda around it would
-    silently fall back to a last look. Pinned at the one place the run takes it, and at every publication call."""
+    silently fall back to a last look. Pinned at the one place the run takes it, at the one hand-off to the engine dispatch,
+    and at every publication call.
+
+    v0.9.0 P06-F: the run (``worker.RunContext``) takes the check, ``dispatch.convert_item`` hands it to the engine routes."""
     import source_probe
 
-    taken = [node for node in ast.walk(source_probe.module("act/features/tts/panel.py"))
+    worker = source_probe.module("act/features/tts/worker.py")
+    taken = [node for node in ast.walk(worker)
              if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "self.cancel_check"]
     assert [ast.unparse(node.value) for node in taken] == ["self.controller.cancel_check"]
+    handed = [[ast.unparse(argument) for argument in node.args] for node in ast.walk(worker)
+              if isinstance(node, ast.Call) and ast.unparse(node.func) == "dispatch.convert_item"]
+    assert len(handed) == 1 and handed[0][-1] == "self.cancel_check", f"the run hands the dispatch its own check: {handed}"
     # The two local engines (OmniVoice since v0.8.0; Qwen3's route went in v0.9.0 P01-C, Chatterbox Turbo's in P01-D),
     # each publishing through _convert_with_local_engine, and Edge's two.
     local = {"convert_with_kokoro", "convert_with_omnivoice"}
     routes = local | {"convert_with_edge_engine", "batch_convert.convert_single_pdf"}
-    panel = source_probe.module("act/features/tts/panel.py")
+    dispatch = source_probe.module("act/features/tts/dispatch.py")
     dispatched = {ast.unparse(node.func): [ast.unparse(argument) for argument in node.args]
-                  for node in ast.walk(panel)
+                  for node in ast.walk(dispatch)
                   if isinstance(node, ast.Call) and ast.unparse(node.func) in routes}
     assert set(dispatched) == routes
     for route, arguments in dispatched.items():
-        assert "self.cancel_check" in arguments, f"{route} is not handed the run's own check: {arguments}"
-    publishing = {function.name for function in ast.walk(panel) if isinstance(function, ast.FunctionDef)
+        assert "cancel_check" in arguments, f"{route} is not handed the run's own check: {arguments}"
+    publishing = {function.name for function in ast.walk(dispatch) if isinstance(function, ast.FunctionDef)
                   and any(isinstance(node, ast.Call) and ast.unparse(node.func) == "_convert_with_local_engine"
                           for node in ast.walk(function))}
     assert publishing == local, "a local engine route was added or lost: decide what it does on Cancel"
     published = 0
     local_routes = 0
-    for relative in ("act/features/tts/panel.py", "act/features/tts/edge/batch_convert.py", "act/features/tts/edge/runner.py"):
+    for relative in ("act/features/tts/dispatch.py", "act/features/tts/edge/batch_convert.py", "act/features/tts/edge/runner.py"):
         for node in ast.walk(source_probe.module(relative)):
             if not isinstance(node, ast.Call):
                 continue
@@ -2350,7 +2357,7 @@ def test_kokoro_stops_before_its_one_encode_when_cancelled_after_the_last_chunk(
 def test_the_local_engine_routes_run_under_the_runs_cancel_control(monkeypatch):
     """Kokoro encodes through pydub (Chatterbox Turbo did too until v0.9.0 P01-D removed it); inside the control block
     that encode answers to the run's Cancel."""
-    from act.features.tts import panel as panel_module
+    from act.features.tts import dispatch as tts_dispatch
 
     seen: dict = {}
 
@@ -2358,14 +2365,14 @@ def test_the_local_engine_routes_run_under_the_runs_cancel_control(monkeypatch):
         seen["control"] = ffmpeg_watch.current_cancel_check()
         seen["passed"] = cancel_check
 
-    monkeypatch.setattr(panel_module, "_convert_with_local_engine", fake_local)
+    monkeypatch.setattr(tts_dispatch, "_convert_with_local_engine", fake_local)
 
     def check() -> bool:
         return False
 
     params = {"voice_id": "v", "kokoro_speed": 1.0, "end_pause": 0, "paragraph_pause": 50, "bitrate": "192k"}
     item = {"source": Path("x.txt"), "destination": Path("y.mp3")}
-    for convert in (panel_module.convert_with_kokoro,):
+    for convert in (tts_dispatch.convert_with_kokoro,):
         seen.clear()
         convert(item, params, None, lambda s: None, check)
         assert seen["control"] is check and seen["passed"] is check, convert.__name__
@@ -2377,19 +2384,19 @@ def test_a_worker_engine_route_hands_its_cancel_check_to_publication(monkeypatch
     """A local engine stops its own worker and encoder; the shared publication step at the end still has to answer to
     Cancel. The review candidate called it without the check from the Qwen3 route (removed in v0.9.0 P01-C), so a Cancel
     after the encode could not stop that file being published at all. Every retained local route is held to it."""
-    from act.features.tts import panel as panel_module
+    from act.features.tts import dispatch as tts_dispatch
 
     seen: dict = {}
 
     def fake_local(item, params, log, synthesize, cancel_check=None):
         seen["passed"] = cancel_check
 
-    monkeypatch.setattr(panel_module, "_convert_with_local_engine", fake_local)
+    monkeypatch.setattr(tts_dispatch, "_convert_with_local_engine", fake_local)
 
     def check() -> bool:
         return False
 
-    getattr(panel_module, route)({"source": Path("x.txt"), "destination": Path("y.mp3"), "item_id": "i"},
+    getattr(tts_dispatch, route)({"source": Path("x.txt"), "destination": Path("y.mp3"), "item_id": "i"},
                                  {"voice_id": "v", "end_pause": 0, "paragraph_pause": 50, "bitrate": "192k",
                                   "kokoro_speed": 1.0},
                                  None, lambda s: None, check)

@@ -63,6 +63,7 @@ from act.core.job_reporting import EventVerdict  # noqa: E402
 from act.core.jobs import JobState  # noqa: E402
 
 from act.features.tts import panel as panel_module  # noqa: E402
+from act.features.tts import worker as tts_worker  # noqa: E402
 
 # The Phase 6 module owns "a TtsPanel built safely"; the Phase 7 module owns
 # "a run accepted without starting a real thread". Reusing both keeps one
@@ -220,7 +221,7 @@ def test_the_run_hands_the_worker_one_publication_authority(
     panel, params = started_run(make_panel, tmp_path, "one.txt")
 
     publisher = publisher_of(params)
-    assert isinstance(publisher, panel_module.RunPublisher)
+    assert isinstance(publisher, tts_worker.RunPublisher)
     assert publisher is panel._publisher
     assert publisher.run_id == params["snapshot"].snapshot_id
     # The reporter itself is unreachable from the worker: there is no second way
@@ -525,7 +526,7 @@ def test_a_report_racing_cancellation_keeps_the_truthful_ending(
         assert pressed.wait(WAIT), "Cancel was never pressed"
         try:
             controller.checkpoint()   # the acknowledgement, at a real checkpoint
-        except panel_module.ConversionCancelled:
+        except tts_worker.ConversionCancelled:
             pass
         publisher.cancelled(controller.finish_cancelled())
 

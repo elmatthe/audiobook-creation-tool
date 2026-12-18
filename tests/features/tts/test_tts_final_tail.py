@@ -274,6 +274,7 @@ def _text_for(splitter, n: int) -> str:
 def _frozen_params(voice_id: str, run_directory: Path | None = None) -> dict:
     """The run options the TTS panel freezes when Create is pressed (``epub2tts_gui``, start of a run)."""
     from act.features.tts import panel as gui
+    from act.features.tts import plan as run_plan
     from act.features.tts import voices as vr
 
     entry = next(v for v in vr.VOICES if v.voice_id == voice_id)
@@ -289,7 +290,7 @@ def _frozen_params(voice_id: str, run_directory: Path | None = None) -> dict:
             "trim_tts_padding": bool(preset["trim_edge_chunks"]),
             "trim_silence_db": float(preset["trim_dbfs"]),
         }
-    params = gui.freeze_tts_options(
+    params = run_plan.freeze_tts_options(
         speaker=voice_id, backend=entry.backend, voice_id=voice_id, label=entry.display_label, rate="+0%",
         resume=False, overwrite=False,
         bitrate="192k", workers=1, kokoro_speed=1.0, end_pause=int(preset["end_pause"]),
@@ -308,6 +309,7 @@ LOCAL_VOICES = {"kokoro": "af_heart", "omnivoice": "omnivoice-female-1"}  # Chat
 def local_engine(monkeypatch, tmp_path, mp3_encodes):
     import act.features.tts.engines.kokoro as ks
     from act.features.tts import panel as gui
+    from act.features.tts import dispatch as tts_dispatch
     from act.features.tts.engines.omnivoice import runtime as ov
     from act.features.tts.engines.omnivoice import synth as osy
 
@@ -374,7 +376,7 @@ def local_engine(monkeypatch, tmp_path, mp3_encodes):
     monkeypatch.setitem(defaults, "encoder", encoder)
 
     splitters = {"kokoro": ks.split_into_chunks, "omnivoice": osy.plan_chunks}
-    converters = {"kokoro": gui.convert_with_kokoro, "omnivoice": gui.convert_with_omnivoice}
+    converters = {"kokoro": tts_dispatch.convert_with_kokoro, "omnivoice": tts_dispatch.convert_with_omnivoice}
 
     class Harness:
         encodes = mp3_encodes
@@ -500,12 +502,6 @@ def test_no_registry_voice_carries_a_closing_pause(backend):
     offenders = {v.voice_id: v.timing_preset.get("end_pause") for v in voices
                  if int(v.timing_preset.get("end_pause", "0")) != 0}
     assert not offenders, f"{backend} voices still freeze a closing pause: {offenders}"
-
-
-def test_the_panels_fallback_preset_carries_no_closing_pause():
-    from act.features.tts import panel as gui
-
-    assert int(gui._default_timing_preset().get("end_pause", "0")) == 0
 
 
 def test_the_edge_command_line_default_carries_no_closing_pause(monkeypatch):
@@ -678,6 +674,7 @@ def test_the_published_kokoro_mp3_decodes_with_a_bounded_tail(local_engine):
 @pytest.fixture
 def edge_direct(monkeypatch, tmp_path, mp3_encodes):
     from act.features.tts import panel as gui
+    from act.features.tts import dispatch as tts_dispatch
     from act.features.tts.edge import epub2tts_edge as engine
     from act.features.tts.edge import runner
 
@@ -723,7 +720,7 @@ def edge_direct(monkeypatch, tmp_path, mp3_encodes):
                 out_dir = tmp_path / "runner-out"
                 runner.run_conversion_job(str(source), output_dir=str(out_dir), speaker=voice_id, audio_format="mp3")
             else:
-                gui.convert_with_edge_engine({"source": source, "destination": self.destination()}, params, None,
+                tts_dispatch.convert_with_edge_engine({"source": source, "destination": self.destination()}, params, None,
                                              cancel_check or (lambda: False))
             capture = _only_encode(mp3_encodes)
             return capture.pcm, capture.rate, params
@@ -1268,8 +1265,9 @@ def test_a_pydub_segment_of_an_unknown_sample_width_is_refused():
 def test_the_run_log_reports_the_final_tail(local_engine, engine):
     """The owner can see in the run log what the policy did (and when an ending needs listening)."""
     from act.features.tts import panel as gui
+    from act.features.tts import dispatch as tts_dispatch
 
-    converter = {"kokoro": gui.convert_with_kokoro, "omnivoice": gui.convert_with_omnivoice}[engine]
+    converter = {"kokoro": tts_dispatch.convert_with_kokoro, "omnivoice": tts_dispatch.convert_with_omnivoice}[engine]
     source = local_engine.root / "logged.txt"
     source.write_text(local_engine.text(engine, 2), encoding="utf-8")
     local_engine.queue([_tone(0.9), np.concatenate([_tone(0.7, 330.0), _zeros(2.0)])])
