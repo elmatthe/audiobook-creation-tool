@@ -6,6 +6,89 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P06 closeout, native macOS (P06-CLOSEOUT-MAC: P06-F's owed native macOS confirmation and the phase's native macOS full gate) — 2026-12-18, Claude Code
+  (Sonnet 5.5, confirmed from the session's own model, reasoning effort High) on HOME-MacOS (Apple M4 Pro, macOS 27.0.1), branch `feature/p06-closeout-macos`. STOP for
+  independent planning review; not self-accepted. Verdict: PASS at its scope: the canonical macOS full gate passes on the tested commit after one test-only correction;
+  one deviation from the authorisation, a live Edge request by one of my own verification sessions, is recorded in full below.** Start `37a45b5` (tree `36acc5d6`); one
+  correction `6ddc6ec` (three test files, tree `d0b235e6`, the gate's own tree digest `f018c9ca`); everything below ran on `6ddc6ec`; then the documents commit that
+  follows (it changes no source, test or gate file). Agent-run, not independently reviewed. No sub-agent; the one skill used was `superpowers:verification-before-completion`;
+  no MCP server was needed; nothing was installed, downloaded, repaired, authenticated or acquired, and no security setting changed.
+  - **Recorded from planning.** P06-A to P06-F ACCEPTED WITH QUALIFICATIONS (P06's six implementation checkpoints 100%); P06-E's native Windows confirmation complete and
+    accepted; overall accepted progress **60%**, unchanged; P06 itself awaits its closeout review; P07 is not begun.
+  - **The one defect, and it was a fixture's.** The first native run of the six macOS-only modules P06-F repointed (they had never run) failed three tests with `AttributeError:
+    module 'act.features.tts.panel' does not have the attribute 'LOCAL_ENGINE_STOP_S'` (`test_macos_p5i_r3_remediation3`, `5` and `6`). P06-F moved the constant to
+    `worker.py` (58), where `RunContext` reads it as a module global at call time (621), and repointed `gui._RunContext` but not the sibling `patch.object(gui, "LOCAL_ENGINE_STOP_S", ...)`.
+    Each now patches `act.features.tts.worker` and drops the panel import it no longer needs: +3 −6 lines, no assertion changed, no source changed (`6ddc6ec`). They
+    skip on Windows by a module-level `skipif(sys.platform != "darwin")` matched by reason, not node id; ids and reasons are unchanged. An AST scan of all of `tests/` (28 files, 123
+    references to the panel) finds no other name the panel lacks, and the same scan flags the original file (control). The failing run is kept (`six-modules-1-FAILED-3.log`).
+  - **The six repointed modules, executed natively.** Direct: 55 passed, 12 skipped (the Kokoro real-engine tests run only where the gate grants `real-engine`, a full run, so a
+    direct run is not execution). In the regression `remediation2` to `6` passed 13, 23, 12, 2 and 5. In the full gate `test_macos_p2_kokoro_real` passed **12 of 12, none skipped**
+    (real Kokoro, the KX window-kill and Quit cases included) and the other five again. The historical decoded-chunk cancellation observation did not recur.
+  - **Gate evidence on `6ddc6ec`.** Regression `tts` + `shared`: PASS, `2026-12-18_092220_regression_3e54`, 9,546 tests = 9,317 passed, 229 skipped each within its rule, 0 failed,
+    1,503 requested items all executed, tree unchanged, 270 features. `qualification --platform macos --scenario macos-close-during-work`: PASS, `2026-12-18_101416_qualification_f194`
+    (11 checks, 7 runs). **Full gate: PASS, exit 0, `2026-12-18_101556_full_0bd7`, 68 minutes (10:15:56 to 11:23:56), `--mode full --platform macos`: 16,717 collected and executed =
+    16,241 passed, 476 skipped, 0 failed, 0 errors (3,756 s of pytest); journeys 49 automated PASS and 7 not applicable; coverage 267 of 267 required (270 features; release-pending
+    owner 20, qualification 6); every skip within its rule; partition, inventory, coverage inventory, self-tests, cleanup and tree PASS.** Visual baselines NOT RUN (88 candidates for
+    the owner; none compared or approved). The full plan was COMPLETE first (56 journeys, 0 gaps). All six package guards passed in it: Cover 42, Converter 81, Maker 52, Metadata 53, MP3 49, TTS 62.
+  - **Native TTS, command-driven (real `LauncherApp`, Tk 9.0.4, real worker threads, real FFmpeg, nothing of the owner's touched): 127 of 127 checks** (`tts_commanded.py`, `run/commanded-2`).
+    Roster: 3 engines, 20 voices (5 Edge, 9 Kokoro, 6 OmniVoice), Steffan the default; all 14 retired voice identities and both retired engines refused; `dispatch.convert_item` raises `EngineNotOffered`
+    for a retired, unknown or empty engine and never falls through to Edge. Opening the tool, importing and choosing options reserve nothing. Start returns in 3.0 ms and shows `Preparing job…`
+    at once; the run is RUNNING at 0.24 s. Cancel pressed in the same turn as Start: `Cancelled — nothing was started` in 0.11 s, no run adopted, the reserved folder released, a Start straight
+    after publishes. Kokoro (Heart, 128k, two files, 5.1 s): 24 kHz mono MP3s read back by a separate FFmpeg (7.64 s and 7.41 s, RMS 0.048, bitrate as asked, decoded length equal to the container's),
+    sources byte-identical, longest Tk gap 25 ms. Cancel mid-synthesis 0.20 s, Cancel while paused 0.12 s (Pause let the active file finish and publish, the queued file never started); both ended
+    the warm engine worker. Pause/Resume: both files decoded (210.78 s and 7.41 s). Retry Failed (one source made unreadable): the readable file published, the retry made the other **in the original run
+    folder with the frozen voice and bitrate** while the panel's voice and bitrate had been changed since. OmniVoice (installed and ready; nothing acquired or repaired; no preview generated): 19.0 s
+    including the first model load, a 3.67 s MP3 decoded by a separate FFmpeg, **zero changes under `files/runtime-data/omnivoice`**. After every scenario: no FFmpeg or stray process, at most one warm
+    engine worker (none after a Cancel), the containment guardian the only other process, nothing temporary left; the orderly end left nothing. (The first pass logged 13 failing checks that were my script's:
+    a `status_shown` property called as a method, a wrong expectation that the warm Kokoro worker and the guardian are not allowed to outlive a run, and two arithmetic slips; no product behaviour was
+    involved. `commanded-1.log` is kept.)
+  - **Native TTS, real input (CGEvent mouse and keyboard posted from another process, no Apple events): 47 of 47** (`tts_real_input.py`, `real-6`, the real `act.app.launcher.main()` in an Aqua window,
+    inside a network-denying sandbox with a positive control). Real clicks on Add Files and the native open panel by keys (Cmd+Shift+G, the typed path, Return, Return); the Kokoro voice chosen through
+    the combobox's native pop-up menu by a real click and the type-to-select key `K`; Start by a real click; the typed worker count; **real Pause, Resume and Cancel clicks**; **Cmd+Q during real
+    synthesis: exit 0 in 0.46 s**, no child left, nothing published, no staging, sources and `settings.json` byte-identical. The MP3s decode (7.64 s, 210.78 s, 7.41 s at 160 kbit/s). The Cancel click
+    reads 2.11 s here because the figure includes this script's window placement and hit-testing; in process it is 0.08 to 0.20 s.
+  - **Journeys through the gate's own runner and `judge_darwin` (committed map, nothing patched): 10 of 10 PASS** (`tts-1`; `launcher.six-tools-at-three-sizes` 109 checks, `tts.edge-replay-direct-file` 24,
+    `tts.edge-replay-folder-mixed` 28, `tts.service-failure-then-retry` 15, `tts.cancel-during-narration` 11, `tts.pause-at-file-boundary` 19, `tts.pdf-without-text` 11, `tts.kokoro-local` 16 (a PASS
+    here: the restricted-Windows failure is Windows' engine-lock refusal at Low integrity), `shutdown.tts-close-during-work` 10, `shutdown.tts-close-forced-landing` 14), run inside a loopback-only sandbox.
+    The gate's macOS journeys act through Tk and its own native-dialog answering: they are not the real-input evidence; the real-input session above is.
+  - **Root `.command`** (Finder's route, `open`): the app process 0.72 s after `open`, the bootstrap back in 2.30 s, macOS's own Quit ended the app 0.15 s later, nothing left, `settings.json` byte-identical
+    (`db27bf0c…`). Terminal made two session files (`~/.zsh_sessions` 116 to 118); `~/.zsh_history` is unchanged at 1,376 lines.
+  - **DEVIATION: a live Edge request, not authorised.** The third real-input attempt (`real-input-3-LIVE-EDGE-BREACH.log`) failed to select a Kokoro voice (I had not understood that Tk 9 on Aqua opens
+    a combobox as a native pop-up menu, so my Down keys changed the focused value to `Edge Female - Ava`), **and my script carried on and pressed Start**. Four runs therefore went to the live Edge
+    service: two ran to the end and published three files (`Story A` 8.50 s, `Long One` 226.68 s, `Story B` 7.97 s) and two were cut short (a Cancel click, a Cmd+Q). The text was invented lighthouse-keeper prose, **at most 11,788
+    characters in all** (4,076 published; up to 3,856 for each interrupted run; my first estimate of about 12,700 used a wrong length), with no owner data, credential or project detail; the session log keeps no
+    request count. Nothing else did: the two earlier attempts never reached Start, the command-driven drives set Kokoro and OmniVoice explicitly, and the journeys replay Edge speech at the service boundary.
+    **Prevention now in force:** every session that Starts a run is launched inside `sandbox-exec` with a deny-outbound-network profile (`native/nonet.sb`, or `native/loopback-only.sb` for the gate's
+    journeys, whose runner talks to the app over 127.0.0.1), shown by a positive control (an outbound connection from inside the app is refused by the kernel), and **aborts before any Start click unless the selected
+    voice is the intended Kokoro one**. No further live request was made. The audio from that session was scratch and is removed with the rest.
+  - **Environment findings (not defects of the product).** (1) Another session's system alerts were on this screen throughout (a `python quit unexpectedly` crash report and two Gatekeeper `Setup_and_Run-Novel-Tool.command
+    Not Opened` alerts, which belong to the Novel-Tool project's tests): read through Accessibility, never answered (one has a Move to Trash button), and my clicks refused to land under them; my window was moved
+    instead. (2) On Aqua with Tk 9 the combobox popdown is a native menu: `PopdownWindow` is never mapped, Tk timers keep running, SIGTERM is swallowed until the menu closes (a stuck held app of mine was ended by pid
+    twice), and a real click, then type-to-select and Return, is the reliable real-input route. Both are recorded for the next native session.
+  - **Phase-wide architecture reconciliation (A to F), against the tree.** Six feature packages, each with its own package-guard test, all passing in the full gate: Cover Image `plan`, `processing`, `browser_model`
+    (no Tk), `browser`, `panel`; MP3 `attempt`, `artwork_control`, `workflow`, `plan`, `processing`, `panel`; Maker `preparation`, `workflow`, `plan`, `processing`, `batch`, `panel`; Converter `worker`, `commands`,
+    `continuous`, `naming`, `metadata`, `destinations`, `plan`, `processing`, `panel`; Editor `preparation`, `workflow`, `plan`, `processing`, `batch`, `panel`; TTS `plan`, `preparation`, `dispatch`, `worker`, `panel`.
+    No legacy `scripts` or `shared` import in `src` or `tests`. `core`, `media`, `ui` and `app` import **no feature code** (the only mentions are docstrings); the six `runtime/setup` imports of the TTS voice registry and
+    OmniVoice setup are **identical at P05's final source `b6f56eb` and now**, so P06 added no edge. No feature imports another feature (the one mention, in the Maker's `processing.py`, is a docstring). Run-folder reservation: one reserving module per tool
+    (`preparation.py` in the Maker, Editor and TTS; the Converter's worker; the Cover and MP3 panels' own `reserve=`), every Start through `act.core.preparation` except the Converter's. FIX-MP3-01 is pinned in
+    `mp3/processing.py`, `m4b_converter/processing.py` and `test_mp3_duration_authority.py`. The old 3% duration guard is gone (the only `3 %` is the comment that records its replacement); incomplete-source refusal,
+    strict decoding and the decoded-length check stand. D11c: the one `QUALIFIED_BUILDS` entry is the Windows gyan.dev build, so macOS conversion stays seeking-only; D11b unchanged. No refactor was added to make the packages uniform.
+  - **Effect on the Windows evidence, and what Windows owes.** This assignment changed no application source, no gate, no policy and no lock: only three macOS-only test files, which Windows skips by reason. P06-A to P06-F's Windows
+    evidence on the application source therefore stands (the P06-F regression `d509`, the consolidated close-during-work `356c`, the journeys, the `.bat` check). **Owed on HOME-PC:** one native Windows full gate (`verify.py
+    --mode full`) on the published closeout commit, and nothing else: no feature campaign repeated, no further affected check justified. Its expected shape is the one `1ec2` had: every applicable journey passes except
+    the documented `tts.kokoro-local` restricted-integrity FAIL (the engine-lock refusal at Low integrity; ordinary-integrity Kokoro narrates), to be recorded as it is, not waived; its release disposition is P08's.
+  - **Qualifications carried, unchanged.** The restricted-Windows `tts.kokoro-local` FAIL; the owner-local document-link failure on HOME-PC; the Smart App Control investigation (P08); the six deferred OmniVoice previews
+    (none generated); owner listening and visual acceptance (88 picture candidates, none approved); the historical test-order observations; the extracted-copy synthesis and release qualification; macOS D11b and D11c.
+  - **State kept.** All 13 protected remote references verified unchanged before the work. `settings.json` byte-identical (`db27bf0c…`); every engine receipt, lock and environment file byte-identical to the baseline;
+    the owner-local working-tree status identical (nine deleted tracked files, the untracked `scripts/`, `files/run-temp/` and plans folder untouched); the bootstrap archives intact; no process left; 498 GiB free. Two
+    gate scratch folders from 7 December are not mine and were left. Mine were removed: gate scratch `cce2` and `p06cm-tts-1`, and the generated media of the native sessions.
+  - **Verification limits.** The command-driven drive commands widgets; the real-input session is the only evidence that a hand can reach the controls, and it covers one engine (Kokoro) and one voice. No person looked at
+    the screen: layout, appearance and sound stay the owner's to approve. Edge speech was replayed at the service boundary (and, by my error, live once). OmniVoice has no start-source comparison. The 7 journeys not applicable on macOS and
+    the Windows-only mechanics are as in P05. `quick` on the documents commit is recorded in the report.
+  - **Evidence (ignored):** `files/dev-work/p06-closeout-mac/` (preflight, owner-local status and engine baselines, the six-module runs, the regression, qualification and full-gate outputs, the drives and their results and logs
+    including the failed and aborted attempts, the journeys, the `.command` check, the tools). Gate runs: `files/dev-work/verification-gate/outputs/` `2026-12-18_092220_regression_3e54`, `2026-12-18_101416_qualification_f194`,
+    `2026-12-18_101556_full_0bd7`.
+  - **Next action:** STOP for independent planning review of P06. P06 is not self-accepted, overall progress is not advanced, P07 is not authorised and not started, nothing is merged or released.
 - **v0.9.0 P06-F (TTS Audiobook refactor, with P06-E's owed native Windows confirmation) — 2026-12-18, Claude Code (Sonnet 5.5, confirmed from
   the session's own model, reasoning effort High) on HOME-PC (Windows 11), branch `feature/p06f-tts-refactoring`. STOP for independent planning
   review; not self-accepted. Verdict: PASS at its scope (a TTS and shared regression and the consolidated close-during-work qualification; no full

@@ -31,6 +31,17 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P06 closeout, native macOS (2026-12-18).** Decisions: 2026-12-18 "v0.9.0 P06 closeout, native macOS".
+
+**Developers**
+- The macOS full gate passes on the P06 tree (16,717 tests, 0 failed, 49 journeys, 267 of 267 required features), and the TTS Audiobook was checked natively on this Mac: real Kokoro and OmniVoice narration read back
+  by a separate FFmpeg, Cancel in preparation, in synthesis and while paused, Pause and Resume, Retry Failed keeping its frozen voice, bitrate and folder, real mouse and keyboard in the Aqua window, a real Cmd+Q during
+  narration, and the root `.command` with macOS's own Quit. No application source changed.
+
+**Fixed**
+- Three macOS-only tests (`test_macos_p5i_r3_remediation3`, `5`, `6`) patched `LOCAL_ENGINE_STOP_S` on the TTS panel after P06-F had moved it to `worker.py`; they never ran on a Mac until now and failed with `AttributeError`.
+  They patch the worker now. Tests only; Windows skips them.
+
 **P06-F TTS Audiobook refactor (2026-12-18).** Decisions: 2026-12-18 "v0.9.0 P06-F".
 
 **Developers**
