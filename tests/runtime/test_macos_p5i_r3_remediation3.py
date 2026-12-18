@@ -254,7 +254,6 @@ def test_a_contained_worker_spawn_carries_its_run():
 
 def test_a_local_engine_retirement_in_progress_makes_the_run_failed():
     from act.core.jobs import RunResult
-    from act.features.tts import panel as gui
     from act.features.tts import worker as tts_worker
     from act.features.tts.engines import local_host as hosts
 
@@ -284,7 +283,7 @@ def test_a_local_engine_retirement_in_progress_makes_the_run_failed():
 
     saved = hosts._HOST
     try:
-        with patch.object(sp, "_owner", owner), patch.object(gui, "LOCAL_ENGINE_STOP_S", 0.3):
+        with patch.object(sp, "_owner", owner), patch.object(tts_worker, "LOCAL_ENGINE_STOP_S", 0.3):
             host.ensure_started()
             worker = host._proc
             hosts._HOST = host

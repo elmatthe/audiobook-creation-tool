@@ -97,7 +97,6 @@ time.sleep(20)
 
 def test_a_second_cancel_request_never_replaces_a_retirement_still_running():
     from act.core.jobs import RunResult
-    from act.features.tts import panel as gui
     from act.features.tts import worker as tts_worker
     from act.features.tts.engines import local_host as hosts
 
@@ -117,7 +116,7 @@ def test_a_second_cancel_request_never_replaces_a_retirement_still_running():
     first = None
     with patch.object(sp, "_owner", owner), patch.object(hosts, "_HOST", host), \
             patch.object(hosts, "_CANCEL_RETIREMENT", None), patch.object(RunResult, "settle", return_value=object()), \
-            patch.object(gui, "LOCAL_ENGINE_STOP_S", 0.3):
+            patch.object(tts_worker, "LOCAL_ENGINE_STOP_S", 0.3):
         try:
             host.ensure_started()
             worker = host._proc
