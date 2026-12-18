@@ -31,7 +31,9 @@
       "phase": 7,
       "network": [],
       "runner": "scaling/qualify.py",
-      "children": ["scaling/bench_run.py"],
+      "children": [
+        "scaling/bench_run.py"
+      ],
       "detail": "M4B Converter split at scale against the frozen Phase 7A/7B budgets T1-T8 and T1b and the pinned per-build reference outputs (scaling/README.md); about three hours, never part of a routine mode",
       "pass_requires": {
         "about": "What a PASS of this scenario must contain (v0.7.2 Phase 9): the gate refuses a PASS verdict with fewer checks or runs, without a named check, or with fewer checks of a family than the whole scenario makes. A check that is missing was not passed.",
@@ -65,7 +67,9 @@
         "online-edge"
       ],
       "runner": "qualification/edge_low_memory.py",
-      "children": ["qualification/panel_run.py"],
+      "children": [
+        "qualification/panel_run.py"
+      ],
       "detail": "real Microsoft Edge speech through the real TTS panel: eight files in flight at once, a mixed folder with PDFs, Cancel during synthesis and during finalization, Pause then Cancel, and the queue under a real per-process memory limit (qualification/edge_low_memory.py); sends a few hundred short requests, so it runs only with --network online-edge and is BLOCKED without it",
       "pass_requires": {
         "checks": 61,
@@ -1136,7 +1140,7 @@
     ]
   },
   "changed": {
-    "about": "v0.8.2 Phase 1A-1 (plan Revision 5): how a changed plan routes each changed path (helpers/selection.py route_changes; helpers/git_changes.py collects the paths). always: the guards a nonempty changed plan adds. local_only: owner-declared local-only paths (exact, or a directory ending in /), excluded while untracked and a policy violation if tracked. no_selection: documents that never invalidate code evidence in the evidence ledger (helpers/evidence_ledger.py); changed plans route them to static checks instead. routes: reviewed path-to-test routes (the first matching entry wins). static: path-to-static-check routes. obligations: what a change owes beyond routine scope. suite_wide: test infrastructure every test depends on: representative controls are selected and the change is a selection gap (a broader regression is owed). max_routed_modules: a reverse import closure larger than this is a gap, never a silent widening. There is no conservative full: an unresolved path is a selection gap.",
+    "about": "How a changed plan routes each changed path (helpers/selection.py route_changes; helpers/git_changes.py collects the paths). always: the guards a nonempty changed plan adds. local_only: owner-declared local-only paths (exact, or a directory ending in /), excluded while untracked and a policy violation if tracked. routes: reviewed path-to-test routes (the first matching entry wins). static: path-to-static-check routes. obligations: what a change owes beyond routine scope. suite_wide: collection and test infrastructure every test depends on (conftest.py, pytest.ini, the routine guard): representative controls are selected and the change is a selection gap, so a broader regression is owed before the plan can be COMPLETE. max_routed_modules: a source whose import closure reaches more test modules than this runs its reviewed feature tests (coverage.json) and owes the regression of each tool it belongs to, by its --component id (an obligation, listed and never satisfied); a source no reviewed feature test names is a gap. v0.9.0 P07-A: the legacy scripts/ routes became one directory route; a moved path's old side follows Git's rename. There is no conservative full: an unresolved path is a selection gap.",
     "always": [
       "tests/repository/test_application_source_boundary.py",
       "tests/repository/test_repository_contract.py",
@@ -1150,18 +1154,6 @@
       ".codex/",
       "scripts/project-status.py",
       "files/run-temp/"
-    ],
-    "no_selection": [
-      "AGENTS.md",
-      "files/codex-summary-for-remote-access/",
-      "files/plans/",
-      "files/release-history/",
-      "files/documentation-history/",
-      "md-instructions/",
-      "README.md",
-      "AI-WORKSPACE.md",
-      "REPO-STRUCTURE.md",
-      "scripts/project-status.py"
     ],
     "routes": {
       "md-instructions/Decisions.md": [
@@ -1200,57 +1192,15 @@
         "tests/verification/test_dev_work_isolation.py",
         "tests/repository/test_repository_contract.py"
       ],
-      "tests/pytest.ini": [
-        "tests/verification/test_dev_work_isolation.py"
-      ],
-      "config.toml": [
-        "tests/repository/test_repository_contract.py"
-      ],
       "files/config/config.toml": [
         "tests/repository/test_repository_contract.py",
         "tests/core/test_config.py"
-      ],
-      "scripts/README.md": [
-        "tests/repository/test_layout_canary.py"
-      ],
-      "scripts/artwork/README.md": [
-        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
-      ],
-      "scripts/m4b/README.md": [
-        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
-      ],
-      "scripts/mp3/README.md": [
-        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
-      ],
-      "scripts/shared/README.md": [
-        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
-      ],
-      "scripts/tts/README.md": [
-        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
       ],
       "files/dev-tools/macos_p4b_omnivoice_qualify.py": [
         "tests/verification/test_macos_p5h_r1_evidence_tools.py"
       ],
       "files/dev-tools/omnivoice_p1.py": [
         "tests/verification/test_omnivoice_phase1.py"
-      ],
-      "scripts/m4b/converter/__init__.py": [
-        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
-      ],
-      "scripts/m4b/maker/__init__.py": [
-        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
-      ],
-      "scripts/m4b/metadata/__init__.py": [
-        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
-      ],
-      "scripts/tts/epub2tts_edge/__init__.py": [
-        "tests/repository/test_layout_canary.py::test_no_legacy_layout_folder_is_tracked_and_scripts_holds_only_the_approved_top_level"
-      ],
-      "scripts/m4b/m4b_numbering.py": [
-        "tests/core/test_plan6_boundaries.py::test_the_legacy_path_is_a_re_export_and_not_a_second_implementation"
-      ],
-      "scripts/shared/release.py": [
-        "tests/repository/test_release_packaging.py"
       ],
       "files/dev-tools/release.py": [
         "tests/repository/test_release_packaging.py"
@@ -1264,68 +1214,28 @@
         "tests/runtime/test_env_tooling.py",
         "tests/runtime/test_uv_provisioning.py"
       ],
-      "scripts/shared/python-downloads.json": [
-        "tests/runtime/test_bootstrap_host.py",
-        "tests/runtime/test_uv_provisioning.py"
-      ],
       "src/act/resources/voices/": [
-        "tests/features/tts/test_reference_directory.py",
-        "tests/repository/test_release_packaging.py"
-      ],
-      "files/Cloned-Voice-Uploads/OmniVoice/": [
         "tests/features/tts/test_reference_directory.py",
         "tests/repository/test_release_packaging.py"
       ],
       "src/act/features/tts/engines/clone_references.json": [
         "tests/features/tts/test_reference_directory.py"
       ],
-      "scripts/tts/data/clone_references.json": [
-        "tests/features/tts/test_reference_directory.py",
-        "tests/repository/test_release_packaging.py"
-      ],
       "src/act/features/tts/engines/omnivoice/manifest.json": [
         "tests/runtime/test_omnivoice_layout.py",
         "tests/runtime/test_omnivoice_setup.py"
-      ],
-      "scripts/tts/omnivoice_manifest.json": [
-        "tests/runtime/test_omnivoice_layout.py",
-        "tests/repository/test_release_packaging.py"
       ],
       "src/act/features/tts/speech/data/": [
         "tests/features/tts/test_speech_normalize.py",
         "tests/features/tts/test_speech_glossary.py"
       ],
-      "scripts/tts/speech/data/": [
-        "tests/features/tts/test_speech_normalize.py",
-        "tests/features/tts/test_speech_glossary.py"
-      ],
-      "scripts/tts/generate_voice_samples.py": [
-        "tests/features/tts/test_voice_samples.py",
-        "tests/runtime/test_engine_policy.py"
-      ],
       "files/dev-tools/generate_voice_samples.py": [
         "tests/features/tts/test_voice_samples.py",
         "tests/runtime/test_engine_policy.py"
       ],
-      "scripts/tts/quality_corpus.py": [
-        "tests/features/tts/test_quality_corpus.py",
-        "tests/features/tts/test_speech_document.py"
-      ],
       "files/dev-tools/quality_corpus.py": [
         "tests/features/tts/test_quality_corpus.py",
         "tests/features/tts/test_speech_document.py"
-      ],
-      "scripts/shared/bootstrap_host.ps1": [
-        "tests/runtime/test_bootstrap_host.py",
-        "tests/runtime/test_env_tooling.py"
-      ],
-      "scripts/shared/bootstrap_host_fallback.cmd": [
-        "tests/runtime/test_bootstrap_host.py",
-        "tests/runtime/test_env_tooling.py"
-      ],
-      "scripts/shared/bootstrap_host_macos.sh": [
-        "tests/runtime/test_bootstrap_host.py",
-        "tests/runtime/test_env_tooling.py"
       ],
       "Setup_and_Run-audiobook-creation-tool.bat": [
         "tests/runtime/test_bootstrap_host.py",
@@ -1351,6 +1261,9 @@
       "env/projects/omnivoice/": [
         "tests/runtime/test_dependency_locks.py",
         "tests/runtime/test_omnivoice_uv_project.py"
+      ],
+      "scripts/": [
+        "tests/repository/test_layout_canary.py"
       ]
     },
     "static": {
@@ -1382,9 +1295,6 @@
       ],
       "files/dev-work/verification-gate/coverage.json": [
         "json-validity"
-      ],
-      "config.toml": [
-        "config"
       ],
       "files/config/config.toml": [
         "config"
@@ -1482,6 +1392,12 @@
         "tests/repository/test_application_source_boundary.py"
       ],
       "tests/support/source_probe.py": [
+        "tests/verification/test_suite_isolation.py",
+        "tests/verification/test_routine_guard.py",
+        "tests/repository/test_application_source_boundary.py"
+      ],
+      "tests/pytest.ini": [
+        "tests/verification/test_dev_work_isolation.py",
         "tests/verification/test_suite_isolation.py",
         "tests/verification/test_routine_guard.py",
         "tests/repository/test_application_source_boundary.py"

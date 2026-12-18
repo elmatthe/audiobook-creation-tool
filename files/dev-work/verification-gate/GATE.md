@@ -42,6 +42,25 @@ boundary. The plan carries no guarded-group split: the guarded runner was retire
 inert `guarded` plan key, the group membership in the planner and the group arguments of the partition check. Run records
 sealed before P07-A hold an always-empty `guarded` map, which every reader treats as absent.
 
+**Changed routing (v0.9.0 P07-A).** `changed` routes each path by what it is, and keeps four things apart: the tests it runs,
+the static checks it runs, the obligations it lists but never runs (native journeys, component regressions, qualification,
+archive evidence) and the gaps that make it INCOMPLETE.
+
+- A test runs itself; a deleted or moved one runs the module of the same name below `tests/` (a base older than P04-D shows
+  the suite's old `files/tests/` paths), or the surviving tests of the features it verified, or is a gap. The old side of any
+  Git rename follows the move when the new path has routes.
+- Production source runs the reviewed feature tests of `coverage.json` that name it, plus the tests whose import closure reaches
+  it while that is within `changed.max_routed_modules` (40). Every `src/act` module is over that budget (the import graph is
+  dense: 317 of 330 test modules reach any of them), so a source change COMPLETEs on its reviewed feature tests and **owes
+  `component:<id>`** for each tool it serves, spelled as `--mode regression --component <id>` accepts it (`mp3`, not the coverage
+  tool name `mp3-tool`). A source no reviewed test names is a gap, so is a tool without a component of its own.
+- Collection and test infrastructure every test depends on (`changed.suite_wide`: `conftest.py`, `pytest.ini`, the routine
+  guard and the helpers every test loads) selects representative controls and stays INCOMPLETE by design until a broader run is
+  made.
+- Documents and configuration run static checks; `README.md`, the launchers and the environment manifests list the archive or
+  qualification evidence they owe. An unknown path is a gap, never a pass. `scripts/` is one directory route to the layout
+  canary: a legacy folder reappearing is the only thing a path there can mean.
+
 Exit codes: 0 PASS for the requested scope, 1 FAIL, 2 BLOCKED, 3 NOT RUN or incomplete, 64 invalid invocation, 130
 interrupted (Ctrl-C); on POSIX also 143 interrupted by SIGTERM and 129 by SIGHUP (128 plus the signal's number).
 
@@ -299,9 +318,9 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
   (`cpython-3.12.15-macos-aarch64-none`) runs quick and focused gate runs; `conftest.py` excuses that interpreter's own first-import
   standard-library bytecode (`lib/python3.12`, tag from `lib/libpython3.12.dylib`) as it does on Windows. The macOS real-uv stage 0 test
   needs the pinned uv and CPython archives in `files/temp/bootstrap/` (policy `macos-pinned-archives-not-downloaded`).
-- A changed plan that touches suite-wide test infrastructure (`changed.suite_wide`: `conftest.py`, the guard, the runners)
-  selects representative controls and records a gap: it is INCOMPLETE by design and owes a component regression or named
-  focused runs.
+- A changed plan that touches suite-wide test infrastructure (`changed.suite_wide`: `conftest.py`, `pytest.ini`, the routine
+  guard, the helpers every test loads) selects representative controls and records a gap: it is INCOMPLETE by design and owes
+  a component regression or named focused runs.
 - Native macOS verification of the simplified routine path ran in Phase 3B (2026-11-27, HOME-MacOS): marker inheritance,
   stall and total-timeout supervision of the stage's process group, canonical routing on case-insensitive APFS and stage/JUnit
   reporting pass. Three defects found there (Phase 3B report §7) are **corrected in v0.8.2 Phase 4, Windows-verified and

@@ -8,8 +8,10 @@ is routed by its kind -- a changed test, a test helper or suite-wide infrastruct
 import closure (``helpers/import_closure.py`` ``Closures``, built once per snapshot) and the reviewed feature-to-source
 mapping, documents and configuration through the policy's static checks and routes -- and every path that cannot be
 routed completely becomes a selection gap that keeps the changed scope from being complete: no route, a reverse closure
-over the policy budget, a parse failure, a deleted test, a dynamic or platform obligation. Gaps keep the safe checks that
-were found; they are never turned into "every test".
+over the policy budget that no reviewed feature test answers, a parse failure, a deleted test, a dynamic or platform
+obligation. A source over the budget that does have reviewed feature tests (every ``src/act`` module: the import graph is
+dense) runs them and owes the regression of each tool it serves, by its ``--component`` id (v0.9.0 P07-A). Gaps keep the
+safe checks that were found; they are never turned into "every test".
 """
 
 from __future__ import annotations
@@ -29,6 +31,9 @@ GATE_PREFIX = "files/dev-work/verification-gate/"
 #: Where changed Python is routed through the import closure and the feature mapping. ``src/`` (the ``act`` package, v0.9.0
 #: P04-A) is production source like ``scripts/``: a module there no test reaches and no feature maps is an ``unmapped`` gap.
 PYTHON_ROOTS = ("scripts/", "src/", TEST_PREFIX, GATE_PREFIX, "files/dev-tools/")
+#: Where the suite lived before v0.9.0 P04-D. A deleted module there is routed to the test of the same name below ``tests/``
+#: (a diff against a base older than P04-D still shows these paths).
+LEGACY_TEST_PREFIXES = ("files/tests/",)
 
 
 class SelectorError(ValueError):
@@ -118,6 +123,12 @@ class ReverseIndex:
                     break
         return found
 
+    def relocated_tests(self, path: str) -> list[str]:
+        """The current test modules with the basename of a deleted test: where it went when it was moved, or renamed with its
+        folder, without Git recognising the move."""
+        name = path.rsplit("/", 1)[-1]
+        return [test for test in self.tests if test.rsplit("/", 1)[-1] == name and test != path]
+
     def ambiguous_edges(self) -> list[tuple[str, str, tuple[str, ...], set[str]]]:
         """Phase 1A-1 R2 (C4): every ambiguous import edge whose importer some test reaches (or is a test), with its
         candidates and everything reachable through them: ``(importer, dotted name, candidates, reached through them)``."""
@@ -179,6 +190,15 @@ class Routing:
             self.obligations.append(Entry(subject, reason, kind))
 
 
+def regression_component(policy: dict, tool: str) -> str | None:
+    """The ``--mode regression --component`` id that runs exactly one tool's feature tests (policy ``regression.components``),
+    or None. Features name their tool as ``coverage.json`` does (``mp3-tool``); the command takes the component's own id
+    (``mp3``), so an obligation must be spelled with the latter or nobody can run it."""
+    components = policy.get("regression", {}).get("components", {})
+    exact = [name for name, spec in components.items() if list(spec.get("tools", [])) == [tool]]
+    return exact[0] if len(exact) == 1 else None
+
+
 def _first(policy_map: dict, path: str):
     return next((value for key, value in policy_map.items() if matches(path, key)), None)
 
@@ -215,7 +235,7 @@ def route_changes(changes, policy: dict, coverage: dict, index: ReverseIndex, *,
             continue
         # The working tree decides what runs (R1, C3): a path deleted in the index but present again is routed as present.
         gone = not index.inventory.exists(path)
-        _route_one(path, gone, rules, by_source, features, index, routing, budget, native_platform)
+        _route_one(path, gone, rules, by_source, features, index, routing, budget, native_platform, policy)
         if path.endswith(".py") and path.startswith(PYTHON_ROOTS) and not path.startswith(TEST_PREFIX):
             for helper in uncertain:
                 if helper != path:
@@ -228,21 +248,23 @@ def route_changes(changes, policy: dict, coverage: dict, index: ReverseIndex, *,
                             "ambiguous")
         for journey in journeys_for_changes([path], policy.get("acceptance", {}).get("journey_routes", {}), known_journeys):
             routing.owe(f"journey:{journey}", f"{path}: suggested native journey (qualification or full)", "native")
-    # Both sides still route independently. When callers have migrated, an old path can have no remaining
-    # consumers. Use the corresponding package path only if Git found the move and it has a test route.
+    # Both sides of a move still route independently, and the old path, gone, can have no consumer or route of its own. When Git
+    # found the move and the new path has routes (tests or static checks), the old side is that move, not a second unresolved
+    # path. A move whose new path has none keeps both gaps.
     for change in changes.changes:
         old, new = change.old_path, change.path
-        if (change.status != "R" or not old or not old.startswith("scripts/")
-                or not new.startswith("src/act/") or not index.inventory.is_file(new)
-                or index.inventory.exists(old)):
+        if (change.status != "R" or not old or not index.inventory.is_file(new) or index.inventory.exists(old)):
             continue
-        if any(item.startswith("test ") for item in routing.routes.get(new, ())):
-            for gap in routing.gaps:
-                if gap.subject == old and gap.kind == "unmapped":
-                    routing.gaps.remove(gap)
-                    routing.routes[old].remove("gap unmapped")
-                    routing.routes[old].append(f"renamed to {new}; see its test routes")
-                    break
+        kinds = {item.split(" ", 1)[0] for item in routing.routes.get(new, ())}
+        if not kinds & {"test", "check"}:
+            continue
+        cleared = [gap for gap in routing.gaps if gap.subject == old and gap.kind in ("unmapped", "deleted-test")]
+        for gap in cleared:
+            routing.gaps.remove(gap)
+            routing.routes[old].remove(f"gap {gap.kind}")
+        if cleared:
+            routing.routes[old].append(f"renamed to {new}; see its test routes" if "test" in kinds
+                                       else f"renamed to {new}; see its static checks")
     return routing
 
 
@@ -268,7 +290,7 @@ def _platform_obligation(path: str, features: list[dict], native: str, routing: 
 
 
 def _route_one(path: str, gone: bool, rules: dict, by_source: dict, all_features: list[dict], index: ReverseIndex,
-               routing: Routing, budget: int, native: str) -> None:
+               routing: Routing, budget: int, native: str, policy: dict) -> None:
     features = by_source.get(path, [])
     routed = _first(rules.get("routes", {}), path)
     static = _first(rules.get("static", {}), path)
@@ -281,11 +303,17 @@ def _route_one(path: str, gone: bool, rules: dict, by_source: dict, all_features
         routing.select(path, routed, "policy route")
     _platform_obligation(path, features, native, routing)
     suite_wide = _first(rules.get("suite_wide", {}), path)
-    if path.startswith(TEST_PREFIX) and path.rsplit("/", 1)[-1].startswith("test_") and path.endswith(".py"):
-        if not gone:
-            routing.select(path, [path], "a changed test")
+    is_test_module = path.endswith(".py") and path.rsplit("/", 1)[-1].startswith("test_")
+    if is_test_module and path.startswith(TEST_PREFIX) and not gone:
+        routing.select(path, [path], "a changed test")
+        return
+    if is_test_module and gone and path.startswith((TEST_PREFIX, *LEGACY_TEST_PREFIXES)):
+        # A deleted test never satisfies its own obligation: route where it went (the same module name below tests/), what it
+        # verified, or report the gap.
+        relocated = index.relocated_tests(path)
+        if relocated:
+            routing.select(path, relocated, "the same test module under its current place (relocated)")
             return
-        # A deleted test never satisfies its own obligation: route what it verified, or report the gap.
         surviving = sorted({test for feature in _features_naming(path, all_features) for test in _feature_tests(feature)
                             if test.split("::", 1)[0] != path and index.inventory.is_file(test.split("::", 1)[0])})
         if surviving:
@@ -307,16 +335,18 @@ def _route_one(path: str, gone: bool, rules: dict, by_source: dict, all_features
         for test in named:
             if test not in mapped:  # R1, C4: a mapped test identity that is gone is a gap, never silently dropped
                 routing.gap(test, f"{path}: the reviewed feature mapping names a test module that does not exist", "missing")
-        if path.startswith(GATE_PREFIX):
-            routing.select(path, rules.get("gate_controls", []), "the gate's own negative controls")
         if mapped:
             routing.select(path, mapped, "the reviewed feature mapping of this source")
         if len(consumers) > budget:
-            routing.gap(path, f"{len(consumers)} test modules reach it, over the {budget}-module budget; the reviewed "
-                              "feature tests are selected and a regression of the affected components is owed",
-                        "over-budget")
-            for feature in features:
-                routing.owe(f"component:{feature.get('tool')}", f"{path}: regression of the affected component", "regression")
+            why = (f"{len(consumers)} test modules reach it, over the {budget}-module budget: the reviewed feature tests of "
+                   "this source are selected and run, and the dependents are owed through the component regression")
+            owed = _owe_components(routing, path, features, policy, why)
+            if mapped and owed:
+                # The path is resolved: its reviewed tests run and what they cannot reach is a named, runnable obligation.
+                return
+            routing.gap(path, why if mapped else
+                        f"{len(consumers)} test modules reach it, over the {budget}-module budget, and no reviewed feature "
+                        "test names it: nothing can be selected for it", "over-budget")
             return
         if consumers:
             routing.select(path, sorted(consumers), "reverse import closure" + (" of the deleted module" if gone else ""))
@@ -328,6 +358,20 @@ def _route_one(path: str, gone: bool, rules: dict, by_source: dict, all_features
         return
     if not (routed or static or owed):
         routing.gap(path, "no policy route covers this path", "unmapped")
+
+
+def _owe_components(routing: Routing, path: str, features: list[dict], policy: dict, why: str) -> bool:
+    """Owe the regression of each tool the source's features belong to, by the component id ``--component`` takes. False
+    (and a gap for each such tool) when a tool has no component of its own, so an obligation is never unrunnable."""
+    complete = True
+    for tool in dict.fromkeys(feature.get("tool") for feature in features):
+        component = regression_component(policy, str(tool))
+        if component is None:
+            routing.gap(path, f"no regression component names the tool {tool!r}, so its regression cannot be run", "unmapped")
+            complete = False
+            continue
+        routing.owe(f"component:{component}", f"{path}: {why}", "regression")
+    return complete and bool(features)
 
 
 def _features_naming(test: str, features: list[dict]) -> list[dict]:

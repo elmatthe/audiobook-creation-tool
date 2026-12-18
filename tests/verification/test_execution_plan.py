@@ -516,14 +516,79 @@ def test_suite_wide_infrastructure_selects_representatives_and_keeps_the_scope_i
     assert [(gap.subject, gap.kind) for gap in routing.gaps] == [("tests/conftest.py", "over-budget")]
 
 
-def test_a_source_over_the_budget_is_a_gap_with_a_regression_obligation(code_tree):
-    policy = {"changed": {**POLICY["changed"], "max_routed_modules": 0}}
-    coverage = {"features": [{"id": "ACT.TTS.X", "tool": "tts-audiobook", "source": [{"path": "scripts/tts/voices.py"}],
-                              "selection": ["tests/test_engine.py"]}]}
-    routing = route(code_tree, ("scripts/tts/voices.py", "M", None), policy=policy, coverage=coverage)
+OVER_BUDGET = {"changed": {**POLICY["changed"], "max_routed_modules": 0},
+               "regression": {"components": {"tts": {"tools": ["tts-audiobook"]}, "all-m4b": {"tools": ["m4b-maker", "m4b-converter"]}}}}
+TTS_FEATURE = {"features": [{"id": "ACT.TTS.X", "tool": "tts-audiobook", "source": [{"path": "scripts/tts/voices.py"}],
+                             "selection": ["tests/test_engine.py"]}]}
+
+
+def test_a_source_over_the_budget_runs_its_reviewed_tests_and_owes_a_runnable_component_regression(code_tree):
+    """v0.9.0 P07-A. The path is resolved (its reviewed feature tests are selected), so it is no gap: what the dependents need is
+    an obligation, listed and never satisfied, spelled as the id ``--mode regression --component`` takes (``tts``, not the
+    coverage tool name ``tts-audiobook``; before P07-A the planner owed ``component:tts-audiobook``, which no command accepts)."""
+    routing = route(code_tree, ("scripts/tts/voices.py", "M", None), policy=OVER_BUDGET, coverage=TTS_FEATURE)
     assert routing.tests == ["tests/test_engine.py"], "the reviewed feature tests still run"
-    assert [(gap.subject, gap.kind) for gap in routing.gaps] == [("scripts/tts/voices.py", "over-budget")]
-    assert ("component:tts-audiobook", "regression") in [(item.subject, item.kind) for item in routing.obligations]
+    assert routing.gaps == []
+    assert [(item.subject, item.kind) for item in routing.obligations] == [("component:tts", "regression")]
+    assert "over the 0-module budget" in routing.obligations[0].reason
+
+
+def test_a_source_over_the_budget_that_no_reviewed_test_names_is_still_a_gap(code_tree):
+    routing = route(code_tree, ("scripts/tts/voices.py", "M", None), policy=OVER_BUDGET, coverage={})
+    assert routing.tests == [] and [(gap.subject, gap.kind) for gap in routing.gaps] == [("scripts/tts/voices.py", "over-budget")]
+    assert routing.obligations == []
+
+
+def test_a_tool_without_a_component_of_its_own_is_a_gap_not_an_obligation_nobody_can_run(code_tree):
+    coverage = {"features": [{"id": "ACT.M4B.X", "tool": "m4b-maker", "source": [{"path": "scripts/tts/voices.py"}],
+                              "selection": ["tests/test_engine.py"]}]}
+    routing = route(code_tree, ("scripts/tts/voices.py", "M", None), policy=OVER_BUDGET, coverage=coverage)
+    assert routing.tests == ["tests/test_engine.py"] and not routing.obligations
+    assert {(gap.subject, gap.kind) for gap in routing.gaps} == {("scripts/tts/voices.py", "unmapped"),
+                                                                 ("scripts/tts/voices.py", "over-budget")}
+    assert any("m4b-maker" in gap.reason for gap in routing.gaps)
+
+
+def test_a_shared_source_owes_the_regression_of_every_tool_it_serves(code_tree):
+    coverage = {"features": [*TTS_FEATURE["features"],
+                             {"id": "ACT.TTS.Y", "tool": "tts-audiobook", "source": [{"path": "scripts/tts/voices.py"}], "selection": []}]}
+    routing = route(code_tree, ("scripts/tts/voices.py", "M", None), policy=OVER_BUDGET, coverage=coverage)
+    assert [item.subject for item in routing.obligations] == ["component:tts"], "one obligation per tool, not per feature"
+
+
+def test_a_deleted_test_of_the_old_suite_folder_is_routed_to_where_it_went_or_stays_a_gap(code_tree):
+    """v0.9.0 P07-A: a base older than P04-D shows the suite's old ``files/tests/`` paths. A module that now lives below
+    ``tests/`` under the same name is the route (Git need not have recognised the move); nothing that took its place is a
+    gap, never a silent drop."""
+    routing = route(code_tree, ("files/tests/test_other.py", "D", None))
+    assert routing.tests == ["tests/test_other.py"] and routing.gaps == []
+    assert routing.routes["files/tests/test_other.py"] == ["test tests/test_other.py"]
+    gone = route(code_tree, ("files/tests/test_nowhere.py", "D", None))
+    assert gone.tests == [] and [(gap.subject, gap.kind) for gap in gone.gaps] == [("files/tests/test_nowhere.py", "deleted-test")]
+    alive = route(code_tree, ("tests/test_other.py", "D", None))  # the working tree still holds it: routed as a changed test
+    assert alive.tests == ["tests/test_other.py"] and alive.gaps == []
+
+
+def test_a_deleted_current_test_that_moved_between_folders_follows_its_module_name(code_tree):
+    write(code_tree, "tests/area/test_moved.py", "def test_moved():\n    pass\n")
+    routing = route(code_tree, ("tests/test_moved.py", "D", None))
+    assert routing.tests == ["tests/area/test_moved.py"] and routing.gaps == []
+
+
+def test_the_old_side_of_a_git_rename_is_the_move_when_the_new_path_has_routes_and_a_gap_when_it_has_none(code_tree):
+    """v0.9.0 P07-A: the rename rule is not special to ``scripts/`` -> ``src/act/``: a test or a document moved anywhere is
+    the same fact, and a move whose new side routes nowhere keeps both gaps."""
+    write(code_tree, "tests/area/test_renamed.py", "def test_renamed():\n    pass\n")
+    routing = route(code_tree, ("tests/area/test_renamed.py", "R", "tests/test_old_name.py"))
+    assert routing.tests == ["tests/area/test_renamed.py"] and routing.gaps == []
+    assert routing.routes["tests/test_old_name.py"] == ["renamed to tests/area/test_renamed.py; see its test routes"]
+    write(code_tree, "md-instructions/New.md", "# moved\n")
+    document = route(code_tree, ("md-instructions/New.md", "R", "md-instructions/Old.md"))
+    assert document.gaps == [] and document.static_checks == ["docnames", "docs"], "both sides of a document move are static-routed"
+    write(code_tree, "somewhere/new_thing.bin", "x")
+    unrouted = route(code_tree, ("somewhere/new_thing.bin", "R", "elsewhere/old_thing.bin"))
+    assert {(gap.subject, gap.kind) for gap in unrouted.gaps} == {("somewhere/new_thing.bin", "unmapped"),
+                                                                 ("elsewhere/old_thing.bin", "unmapped")}
 
 
 def test_a_platform_specific_change_owes_the_other_platform(code_tree):
@@ -702,6 +767,141 @@ def test_markers_and_file_names_alone_classify_nothing(tmp_path):
 # --------------------------------------------------------------------------- #
 def _policy() -> dict:
     return json.loads((GATE_DIR / "verification.json").read_text(encoding="utf-8"))
+
+
+# ------------------------------------------------------------------ v0.9.0 P07-A: the real policy, coverage and suite
+def _tracked() -> set[str]:
+    done = subprocess.run(["git", "ls-files"], cwd=REPO_ROOT, capture_output=True, text=True, check=True)
+    return set(done.stdout.splitlines())
+
+
+def test_the_real_changed_policy_names_only_tracked_paths_and_tests_that_exist():
+    """Stale routes were the P04-F26 carry: 23 keys named paths P04 had moved (``scripts/``, the root ``config.toml``), and an
+    unrunnable component name hid beside them. Every key is a tracked file or a folder holding one (``scripts/`` is the one
+    declared exception: a legacy layout folder reappearing is exactly what its route, the layout canary, exists to catch), and
+    every test a route, a suite-wide control, an always-guard or a regression component names resolves."""
+    from helpers import inventory
+
+    policy, tracked = _policy(), _tracked()
+    changed = policy["changed"]
+    legacy_directory_routes = {"scripts/"}
+    gone = []
+    for section in ("routes", "static", "obligations", "suite_wide"):
+        for key in changed[section]:
+            if key in legacy_directory_routes and section == "routes":
+                continue
+            held = any(item.startswith(key) for item in tracked) if key.endswith("/") else key in tracked
+            if not held:
+                gone.append(f"{section}: {key}")
+    assert gone == [], gone
+    resolve = inventory.test_resolver(REPO_ROOT)
+    named = [*changed["always"], *policy["focused"]["required_guards"],
+             *(test for section in ("routes", "suite_wide") for tests in changed[section].values() for test in tests),
+             *(test for spec in policy["regression"]["components"].values() for test in spec.get("tests", []))]
+    unresolved = [test for test in named if (resolve(test) if "::" in test else (None if (REPO_ROOT / test).is_file() else "no file"))]
+    assert unresolved == [], unresolved
+    assert "no_selection" not in changed, "a key nothing reads (the evidence ledger that used it was retired in P01-A)"
+
+
+def test_every_tool_the_coverage_names_has_a_regression_component_of_its_own():
+    """The obligation a shared change owes is ``component:<id>``; ``--component`` accepts the id, so each coverage tool must map
+    to exactly one (``mp3-tool`` -> ``mp3``, the discrepancy P04-F4 recorded)."""
+    policy = _policy()
+    coverage = json.loads((GATE_DIR / "coverage.json").read_text(encoding="utf-8"))
+    tools = {feature["tool"] for feature in coverage["features"]}
+    mapped = {tool: selection.regression_component(policy, tool) for tool in sorted(tools)}
+    assert [tool for tool, component in mapped.items() if component is None] == []
+    assert len(set(mapped.values())) == len(mapped), "one component per tool"
+    assert mapped["mp3-tool"] == "mp3" and mapped["tts-audiobook"] == "tts" and mapped["m4b-maker"] == "maker"
+    assert set(mapped.values()) <= set(policy["regression"]["components"])
+
+
+REAL_CASES = {
+    "a TTS feature": [("M", "src/act/features/tts/dispatch.py", None)],
+    "an MP3 feature": [("M", "src/act/features/mp3/processing.py", None)],
+    "a shared core service": [("M", "src/act/core/preparation.py", None)],
+    "a shared media module": [("M", "src/act/media/metadata.py", None)],
+    "a relocated test, old path": [("D", "files/tests/test_mp3_preparation.py", None)],
+    "a relocated test, rename": [("R", "tests/features/mp3/test_mp3_preparation.py", "files/tests/test_mp3_preparation.py")],
+    "an unknown path": [("A", "somewhere/new_thing.xyz", None)],
+    "an unmapped new module": [("A", "src/act/core/brand_new_module.py", None)],
+    "the environment manifests": [("M", "env/pyproject.toml", None), ("M", "env/uv.lock", None)],
+    "the shipped configuration": [("M", "files/config/config.toml", None)],
+    "documents only": [("M", "md-instructions/Handoff.md", None), ("M", "README.md", None)],
+    "test-support infrastructure": [("M", "tests/support/routine_effects.py", None)],
+    "collection infrastructure": [("M", "tests/conftest.py", None), ("M", "tests/pytest.ini", None)],
+    "a changed test": [("M", "tests/features/mp3/test_mp3_preparation.py", None)],
+}
+
+
+@pytest.fixture(scope="module")
+def real_routing():
+    """The real policy, coverage and import index (read-only); each case resolves the real ``changed`` plan."""
+    policy = _policy()
+    coverage = json.loads((GATE_DIR / "coverage.json").read_text(encoding="utf-8"))
+    closures = import_closure.Closures(REPO_ROOT)
+    ctx = ep.Context(policy=policy, coverage=coverage, native_platform="windows",
+                     effects_for=effects.Classifier(REPO_ROOT, policy, closures), scenarios=policy.get("scenarios", {}),
+                     scenario_platform={name: "windows" for name in policy.get("scenarios", {})}, inventory=closures.inventory)
+    index = selection.ReverseIndex(REPO_ROOT, closures)
+    known = ctx.known_journeys()
+
+    def resolve_case(name: str) -> ep.ExecutionPlan:
+        found = [git_changes.Change(path=path, status=status, old_path=old, sources=("test",), present=(REPO_ROOT / path).exists())
+                 for status, path, old in REAL_CASES[name]]
+        ctx.routing = selection.route_changes(git_changes.ChangeSet(head="test", base=None, changes=found), policy, coverage, index,
+                                              native_platform="windows", known_journeys=known)
+        return ep.resolve(ep.Request(mode="changed"), ctx)
+
+    return resolve_case
+
+
+def _owed(plan: ep.ExecutionPlan, kind: str) -> set[str]:
+    return {item.subject for item in plan.obligations if item.kind == kind}
+
+
+def test_the_real_router_runs_what_a_source_change_verifies_and_names_what_it_still_owes(real_routing):
+    """v0.9.0 P07-A, on the real tree. Before it every source change was INCOMPLETE (317 of 330 test modules reach any source
+    file through the import graph, so the budget was always exceeded) and owed `component:mp3-tool`, which no command accepts."""
+    guard = "tests/repository/test_application_source_boundary.py"
+    for name, component, anchor in (("a TTS feature", {"component:tts"}, "tests/features/tts/"),
+                                    ("an MP3 feature", {"component:mp3"}, "tests/features/mp3/"),
+                                    ("a shared media module", {"component:shared"}, "tests/")):
+        plan = real_routing(name)
+        assert plan.status == "COMPLETE" and plan.gaps == (), (name, [(g.subject, g.kind) for g in plan.gaps])
+        assert guard in plan.ordinary and any(item.startswith(anchor) for item in plan.scope), name
+        assert _owed(plan, "regression") == component, (name, _owed(plan, "regression"))
+        assert _owed(plan, "native"), f"{name}: its native journeys are listed, never run"
+    shared = real_routing("a shared core service")
+    assert shared.status == "COMPLETE" and shared.gaps == ()
+    assert _owed(shared, "regression") == {"component:cover", "component:maker", "component:metadata", "component:mp3", "component:tts"}
+    assert {component.removeprefix("component:") for component in _owed(shared, "regression")} <= set(_policy()["regression"]["components"])
+
+
+def test_the_real_router_resolves_moved_tests_and_leaves_unknown_paths_visible(real_routing):
+    old = real_routing("a relocated test, old path")
+    assert old.status == "COMPLETE" and "tests/features/mp3/test_mp3_preparation.py" in old.ordinary and old.gaps == ()
+    moved = real_routing("a relocated test, rename")
+    assert moved.status == "COMPLETE" and moved.gaps == () and "tests/features/mp3/test_mp3_preparation.py" in moved.ordinary
+    for name, subject in (("an unknown path", "somewhere/new_thing.xyz"), ("an unmapped new module", "src/act/core/brand_new_module.py")):
+        plan = real_routing(name)
+        assert plan.status == "INCOMPLETE" and [(gap.subject, gap.kind) for gap in plan.gaps] == [(subject, "unmapped")], name
+    changed = real_routing("a changed test")
+    assert changed.status == "COMPLETE" and "tests/features/mp3/test_mp3_preparation.py" in changed.ordinary
+
+
+def test_the_real_router_separates_static_checks_obligations_and_collection_infrastructure(real_routing):
+    documents = real_routing("documents only")
+    assert documents.status == "COMPLETE" and {"docnames", "docs", "doc-links"} <= set(documents.static_checks)
+    assert _owed(documents, "archive") == {"archive:README.md"}, "README ships: archive evidence is owed, not run"
+    manifests = real_routing("the environment manifests")
+    assert manifests.status == "COMPLETE" and "deps" in manifests.static_checks
+    assert _owed(manifests, "qualification") == {"qualification:env/pyproject.toml", "qualification:env/uv.lock"}
+    assert real_routing("the shipped configuration").static_checks == ("config",)
+    for name in ("test-support infrastructure", "collection infrastructure"):
+        plan = real_routing(name)
+        assert plan.status == "INCOMPLETE" and {gap.kind for gap in plan.gaps} == {"over-budget"}, name
+        assert "tests/verification/test_routine_guard.py" in plan.scope, f"{name}: the representative controls are selected"
 
 
 def test_the_real_suite_has_no_unclassified_live_boundary():

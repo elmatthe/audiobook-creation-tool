@@ -779,11 +779,12 @@ def test_every_loader_of_the_marker_contract_names_the_one_file_beside_the_guard
 
     indexed = re.compile(r'Path\(__file__\)\.resolve\(\)\.parents\[(\d+)\] / "tests" / "support" / "routine_context\.py"')
     named = re.compile(r'"helpers" / "routine_context|helpers[/.]routine_context|"verification-gate" / "helpers"')
-    programs = [*GATE_DIR.rglob("*.py"), *(REPO_ROOT / "files" / "dev-tools").glob("*.py")]
+    listed = subprocess.run(["git", "ls-files", "--", "files/dev-work/verification-gate", "files/dev-tools"], cwd=REPO_ROOT,
+                            capture_output=True, text=True, check=True).stdout.splitlines()
+    programs = [REPO_ROOT / name for name in listed if name.endswith(".py")]
+    assert len(programs) > 50, "the tracked gate and developer-tool programs were listed"
     loaders, stale = 0, []
     for program in programs:
-        if "outputs" in program.relative_to(GATE_DIR).parts if GATE_DIR in program.parents else False:
-            continue
         text = program.read_text(encoding="utf-8")
         if named.search(text):
             stale.append(program.relative_to(REPO_ROOT).as_posix())
