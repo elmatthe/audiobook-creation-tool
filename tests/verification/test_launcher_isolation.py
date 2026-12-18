@@ -70,7 +70,7 @@ def _disposable_checkout(root: Path, *, settings: bytes | None) -> Path:
         (copy / "tests" / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(TESTS / relative, copy / "tests" / relative)
     # conftest.py installs the routine guard first; the guard and the marker contract it loads (v0.8.2 simplification).
-    for relative in ("tests/support/routine_effects.py", "files/dev-work/verification-gate/helpers/routine_context.py"):
+    for relative in ("tests/support/routine_effects.py", "tests/support/routine_context.py"):
         (copy / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO_ROOT / relative, copy / relative)
     logs = copy / "files" / "runtime-data" / "logs"

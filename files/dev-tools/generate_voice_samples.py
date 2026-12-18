@@ -990,13 +990,13 @@ ROUTINE_EFFECT = "real-engine"
 
 def _refuse_under_routine() -> None:
     """First thing as a program: inside routine verification refuse (exit 2) before any engine, network, folder or
-    sample is touched; ``--help``/``-h`` stays usable. The marker helper is the gate's, loaded by path; a copy of this
-    tool with no gate beside it refuses on the marker alone."""
+    sample is touched; ``--help``/``-h`` stays usable. The marker helper is the routine guard's (tests/support/routine_context.py),
+    loaded by path; a copy of this tool with no tests beside it refuses on the marker alone."""
     import importlib.util
     import os
 
     name = "act_gate_routine_context"
-    helper = _REPO_ROOT / "files" / "dev-work" / "verification-gate" / "helpers" / "routine_context.py"
+    helper = _REPO_ROOT / "tests" / "support" / "routine_context.py"
     context = sys.modules.get(name)
     if context is None and helper.is_file():
         spec = importlib.util.spec_from_file_location(name, helper)

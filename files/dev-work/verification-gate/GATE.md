@@ -83,10 +83,13 @@ records platform, interpreter, command, plan, candidate identity, results and cl
 ## The routine guard
 
 `tests/conftest.py` installs `tests/support/routine_effects.py` before any test module is imported, in every pytest
-process of this checkout (gate stage or direct run):
+process of this checkout (gate stage or direct run). The guard is self-contained in `tests/support/` (v0.9.0 P07-A): the
+marker contract it enforces is its sibling `routine_context.py`, the one authority of the marker, the effects and the
+entrypoint checks, and nothing of the gate folder is needed to install it. The gate, its adapters, the scaling and
+qualification programs and the developer tools load that same file by path:
 
 - **Marker.** `ACT_VERIFY_CONTEXT=routine` is set in the process environment, so every ordinary child inherits it. The
-  maintained heavyweight entrypoints check it themselves and refuse (`helpers/routine_context.py`
+  maintained heavyweight entrypoints check it themselves and refuse (`tests/support/routine_context.py`
   `refuse_under_routine` in their `__main__`, `check_operation` inside the callables that start real work: the gate's
   acceptance and scenario stages, the scaling programs, the native adapters, the real test drivers). The check is in their
   own bytes, so a copy anywhere refuses as the original does.
@@ -134,7 +137,7 @@ process of this checkout (gate stage or direct run):
   declaration it did not publish is set, is refused (the variable is taken out first), so the test that set it fails.
 - **Registered drivers (v0.9.0 P04-B/C-R5-A, D-R4-7; corrected in R5-A2).** The grant holds in its own pytest process
   only, and the marker reaches every child, so a real test driver refused itself in every route, a full run included. A
-  granted test may now start the one registered driver of its effect as its own direct child (`helpers/routine_context.py`
+  granted test may now start the one registered driver of its effect as its own direct child (`tests/support/routine_context.py`
   `ADMISSIBLE_DRIVERS`: `tests/support/macos_gui_driver.py`, `real-app-launch`).
   - **Holder.** A pytest process granted an admissible effect publishes `ACT_VERIFY_GRANT_HOLDER=<its pid>:<those
     effects>` at installation, and nothing more; every other routine process drops an inherited declaration, and the gate
@@ -286,7 +289,7 @@ source changed. Count results from pytest's own summary or JUnit XML, never from
   an OS update re-keys it; HOME-PC's cache holds such entries from 2026-12-09 and 2026-12-11) uv wrote there, and the
   session guard failed focused `3c29` for it. The check needs no package from a cache and passes offline from an empty
   one; setup and repair keep `env/cache/uv`. Since Phase 6 there is no switch for it: only a tree that
-  declares itself a synthetic gate fixture (`helpers/routine_context.py`), which has no uv, reports the check as not run;
+  declares itself a synthetic gate fixture (`tests/support/routine_context.py`), which has no uv, reports the check as not run;
   a real checkout always runs it. The frozen v0.8.1 requirement files are retired; `tests/runtime/test_dependency_locks.py`
   pins each project's qualified set (count and digest per platform) and the app's own lock reader against an independent
   walk. The workflow for changing a package is in `md-instructions/Briefing.md` (§4, Developer workflows). Since 5C this checkout's `.venv` carries no Kokoro and since 5D

@@ -71,6 +71,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.metadata
+import importlib.util
 import json
 import os
 import platform
@@ -94,12 +95,28 @@ _on_path = str(GATE_DIR) in sys.path
 if not _on_path:
     sys.path.insert(0, str(GATE_DIR))
 from helpers import acceptance_report, coverage_model, import_closure, pytest_reports, runstore, scratch as scratch_store, selection as selection_rules, winproc  # noqa: E402
-from helpers import effects as effect_rules, execution_plan, git_changes, routine_context  # noqa: E402
+from helpers import effects as effect_rules, execution_plan, git_changes  # noqa: E402
 from helpers import inventory as inventory_tools  # noqa: E402
 
 if not _on_path:
     sys.path.remove(str(GATE_DIR))
 
+
+
+def _load_routine_context():
+    """The routine guard's marker contract, ``tests/support/routine_context.py`` (v0.9.0 P07-A: the gate's ``helpers/`` before),
+    loaded by path under the one module name every refusing root shares, so this process holds one copy."""
+    name = "act_gate_routine_context"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "tests" / "support" / "routine_context.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+routine_context = _load_routine_context()
 SOURCE_ROOT = REPO_ROOT / "src"
 # The pytest suite is dev-only and lives under tests/ (not shipped; files/tests/ until v0.9.0 P04-D). Every pytest stage runs
 # with its explicit configuration, so tests/ is the rootdir and pytest names a test relative to it (core/test_x.py::t). The
@@ -169,7 +186,7 @@ _SCRUBBED_ENV_PREFIXES = ("PYTEST_", "_PYTEST", "ACT_GATE_")
 _SCRUBBED_ENV = {"PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT", "PYTHONBREAKPOINT", "PYTHONUSERBASE",
                  "PYTHONEXECUTABLE", "PYTHONPLATLIBDIR", "ACT_P2_EVIDENCE", "ACT_XHE_PROOF_APPLE_CAF", "ACT_MAC_FFMPEG",
                  "ACT_VERIFY_GRANTED_EFFECTS", "ACT_VERIFY_GRANT_HOLDER"}
-# v0.9.0 P04-B/C-R5-A2: ACT_VERIFY_GRANT_HOLDER (helpers/routine_context.py HOLDER_ENV) is published only by a granted
+# v0.9.0 P04-B/C-R5-A2: ACT_VERIFY_GRANT_HOLDER (tests/support/routine_context.py HOLDER_ENV) is published only by a granted
 # pytest process for its own direct children; an ambient one never reaches a stage.
 #: tests/support/routine_effects.py GRANTED_ENV: set by this gate on a full run's pytest stage alone (never inherited).
 GRANTED_ENV = "ACT_VERIFY_GRANTED_EFFECTS"
@@ -267,7 +284,7 @@ def check_requirements(projects: list | None = None) -> tuple[str, bool, str]:
     (:data:`DEPS_UV_CACHE`) replaces the copy's package cache ``env/cache/uv`` for these uv processes).
 
     v0.8.2 Phase 5C replaced the check of ``scripts/requirements.txt`` against its hash lock; Phase 6 retired those files.
-    The lock check is not run only for a declared synthetic gate fixture (``helpers/routine_context.synthetic_fixture``:
+    The lock check is not run only for a declared synthetic gate fixture (``routine_context.synthetic_fixture``:
     a test's disposable tree inside routine verification, which carries no uv of its own); the real checkout can never be
     one, and no policy setting turns it off (Phase 6 retired the ``deps.uv_lock_check`` switch).
     *projects*: the project folders to check (default: :func:`uv_projects`; tests pass their own copies)."""
@@ -2231,7 +2248,7 @@ def main(argv: list[str] | None = None) -> int:
     # v0.8.2 Phase 1A-1 (R1): inside routine verification (a pytest process, or any child of one) the gate never executes a
     # run, wherever it lies -- this checkout, another checkout, a copy; reading, planning and --help stay available. The one
     # exception is a reviewed synthetic fixture tree, whose journey and scenario launches still refuse unless they start a
-    # declared stand-in (helpers/routine_context.py; check_operation in run_acceptance and check_scenario).
+    # declared stand-in (tests/support/routine_context.py; check_operation in run_acceptance and check_scenario).
     routine_context.refuse_under_routine("verify.py", "native-desktop", argv=[], root=REPO_ROOT,
                                          origin=str(REPO_ROOT / routine_context.ORCHESTRATOR))
     return _execute_run(args, list(sys.argv if argv is None else argv), established, plan, plan_error)

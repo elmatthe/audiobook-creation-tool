@@ -1443,6 +1443,11 @@
         "tests/verification/test_routine_guard.py",
         "tests/repository/test_application_source_boundary.py"
       ],
+      "tests/support/routine_context.py": [
+        "tests/verification/test_suite_isolation.py",
+        "tests/verification/test_routine_guard.py",
+        "tests/repository/test_application_source_boundary.py"
+      ],
       "tests/support/routine_recipes/scripted_acceptance_runner.py": [
         "tests/verification/test_routine_guard.py",
         "tests/verification/test_verification_gate_contract.py",
@@ -1605,7 +1610,7 @@
     }
   },
   "entrypoints": {
-    "about": "v0.8.2 Phase 1A-1, decision ENTRY: every executable verification entrypoint (a __main__ block under the gate, files/dev-tools or the test helpers), classified. class: active (verification infrastructure, integrated with the controls), maintained (developer qualification tools: integrated or disabled until admitted in Phase 1A-2), obsolete (historical experiments; Phase 2 removed the four with no dependents, and the rest stay because a maintained tool or a test imports them), bounded (a reviewed short disposable fixture), support. routine: what a routine verification process may do with it -- refused (only --help), data-only (only --help and the listed data_only flags), bounded (permitted). Each refusing entrypoint checks the routine marker itself (helpers/routine_context.py; there is no launch interception since the v0.8.2 simplification); the contract test of helpers/effects.py keeps it equal to the tree.",
+    "about": "v0.8.2 Phase 1A-1, decision ENTRY: every executable verification entrypoint (a __main__ block under the gate, files/dev-tools or the test helpers), classified. class: active (verification infrastructure, integrated with the controls), maintained (developer qualification tools: integrated or disabled until admitted in Phase 1A-2), obsolete (historical experiments; Phase 2 removed the four with no dependents, and the rest stay because a maintained tool or a test imports them), bounded (a reviewed short disposable fixture), support. routine: what a routine verification process may do with it -- refused (only --help), data-only (only --help and the listed data_only flags), bounded (permitted). Each refusing entrypoint checks the routine marker itself (tests/support/routine_context.py; there is no launch interception since the v0.8.2 simplification); the contract test of helpers/effects.py keeps it equal to the tree.",
     "files/dev-work/verification-gate/verify.py": {
       "class": "active",
       "effects": [

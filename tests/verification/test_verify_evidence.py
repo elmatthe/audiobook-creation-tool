@@ -102,7 +102,7 @@ def fake_repo(tmp_path) -> Path:
     (root / "tests" / "test_tracked.py").write_text("def test_x():\n    pass\n", encoding="utf-8")
     (root / ".gitignore").write_text("files/dev-work/\n" + routine_effects.context.SYNTHETIC_DECLARATION + "\n",
                                      encoding="utf-8")
-    # v0.8.2 Phase 1A-1 R1: a reviewed synthetic gate fixture (helpers/routine_context.py): the gate run against this repository
+    # v0.8.2 Phase 1A-1 R1: a reviewed synthetic gate fixture (tests/support/routine_context.py): the gate run against this repository
     # inside routine verification is permitted only because this declaration names it, it lies in this session's disposable
     # root and it carries the real orchestrator's bytes (so the gate's own operation boundaries hold). It declares no stand-in.
     orchestrator = root / routine_effects.context.ORCHESTRATOR

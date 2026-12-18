@@ -79,7 +79,7 @@ it at run time. The packager runs those rules from its own checkout, so it refus
 **Inside routine verification (v0.9.0 P04-E3).** The gate classifies this tool ``release-build``, refused in routine
 processes (``verification.json`` ``entrypoints``). Run as a program it refuses itself first (exit 2; ``--help`` stays
 usable), and imported, its build and promotion refuse any destination outside the routine session's own disposable
-roots, the real ``files/releases`` above all (``helpers/routine_context.py``).
+roots, the real ``files/releases`` above all (``tests/support/routine_context.py``).
 """
 
 from __future__ import annotations
@@ -225,12 +225,12 @@ class ReleaseError(RuntimeError):
 #: How the gate's entrypoint table (``verification.json`` ``entrypoints``) names this tool, and the effect it classifies.
 ROUTINE_ENTRY = "files/dev-tools/release.py"
 ROUTINE_EFFECT = "release-build"
-_ROUTINE_CONTEXT = DEV_TOOLS_DIR.parent / "dev-work" / "verification-gate" / "helpers" / "routine_context.py"
+_ROUTINE_CONTEXT = DEV_TOOLS_DIR.parent.parent / "tests" / "support" / "routine_context.py"
 
 
 def _routine_context():
-    """The gate's routine marker helper, loaded by path as the gate's other refusing roots load it (sharing their module
-    name, so one process holds one copy); None in a copy of this tool with no gate beside it."""
+    """The routine guard's marker helper (tests/support/routine_context.py), loaded by path as the gate's other refusing roots
+    load it (sharing their module name, so one process holds one copy); None in a copy of this tool with no tests beside it."""
     import importlib.util
 
     name = "act_gate_routine_context"

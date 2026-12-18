@@ -314,12 +314,12 @@ class Scenario:
 
 
 def _refuse_under_routine(name: str, argv, *, effect: str = "real-app-launch") -> None:
-    """v0.8.2 Phase 1A-1: a qualification scenario never starts inside routine verification (helpers/routine_context.py,
-    loaded by path so this folder's imports stay as they are)."""
+    """v0.8.2 Phase 1A-1: a qualification scenario never starts inside routine verification (tests/support/routine_context.py,
+    loaded by path so this folder's imports stay as they are; the gate's helpers/ before v0.9.0 P07-A)."""
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("act_gate_routine_context",
-                                                  Path(__file__).resolve().parents[1] / "helpers" / "routine_context.py")
+                                                  Path(__file__).resolve().parents[4] / "tests" / "support" / "routine_context.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module.refuse_under_routine(f"qualification scenario {name}", effect, argv)

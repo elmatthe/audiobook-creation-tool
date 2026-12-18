@@ -62,7 +62,7 @@ class Tree:
         self.tests.mkdir(parents=True)
         shutil.copytree(GATE_DIR, self.gate, ignore=shutil.ignore_patterns("outputs", "__pycache__"))
         (self.tests / "support").mkdir()
-        for name in ("gate_session_probe.py", "write_tripwire.py", "routine_effects.py"):
+        for name in ("gate_session_probe.py", "write_tripwire.py", "routine_effects.py", "routine_context.py"):
             shutil.copyfile(TESTS_SOURCE / name, self.tests / "support" / name)
         self.write("tests/conftest.py", "import gate_session_probe\n\n\ndef pytest_configure(config):\n"
                                               "    gate_session_probe.register(config)\n")
@@ -73,7 +73,7 @@ class Tree:
         self.write("tests/pytest.ini", "[pytest]\ntestpaths = .\nnorecursedirs = dev-work\npythonpath = support\n")
         self.write(".gitignore", "__pycache__/\n*.pyc\nfiles/dev-work/*\n!files/dev-work/verification-gate/\n"
                                  "files/dev-work/verification-gate/outputs/\n" + routine_effects.context.SYNTHETIC_DECLARATION + "\n")
-        # A synthetic gate fixture (helpers/routine_context.py): its gate copy may orchestrate inside routine verification
+        # A synthetic gate fixture (tests/support/routine_context.py): its gate copy may orchestrate inside routine verification
         # because this declaration names the tree inside this session's basetemp; a real runner copied here still refuses
         # itself (its own __main__ check), and the gate starts only this tree's stand-ins.
         declare_fixture(root, {})
@@ -194,12 +194,12 @@ class Tree:
 
 
 def declare_fixture(root: Path, recipes: dict) -> None:
-    """Write the synthetic-fixture declaration of a disposable gate tree (helpers/routine_context.py synthetic_fixture)."""
+    """Write the synthetic-fixture declaration of a disposable gate tree (tests/support/routine_context.py synthetic_fixture)."""
     declaration = {"format": routine_effects.context.SYNTHETIC_FORMAT, "root": str(root.resolve()), "recipes": recipes,
                    "purpose": "test_verification_gate_contract.py synthetic gate tree"}
     if sys.platform != "win32":
         # Revision 47: this disposable tree's scenario runners are inert recipes, so its inner gate routes the Windows
-        # scenarios on this host as the tests intend (helpers/routine_context.synthetic_host_scenarios). Real trees, real
+        # scenarios on this host as the tests intend (routine_context.synthetic_host_scenarios). Real trees, real
         # runners and the production policy keep their platform (test_a_real_tree_never_routes_a_windows_scenario_here).
         declaration["host_scenarios"] = sorted(HOST_SCENARIOS)
     (root / routine_effects.context.SYNTHETIC_DECLARATION).write_text(json.dumps(declaration), encoding="utf-8")

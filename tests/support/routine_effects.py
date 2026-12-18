@@ -3,7 +3,7 @@
 ``conftest.py`` calls :func:`install` before any test module is imported, and the gate starts every pytest stage with the
 same environment already applied. The guard is deliberately small:
 
-* **Marker.** ``ACT_VERIFY_CONTEXT=routine`` (``helpers/routine_context.py``) is set in this process's environment, so every
+* **Marker.** ``ACT_VERIFY_CONTEXT=routine`` (``routine_context.py``, beside this file) is set in this process's environment, so every
   ordinary child inherits it; the real heavyweight entrypoints check it themselves and refuse.
 * **Scrub.** Ambient real-engine opt-ins (``ACT_*_REAL``) and destination overrides never reach a test or a child.
 * **In-process refusals** through one audit hook: a non-loopback network connection or lookup, a model library reading a
@@ -41,7 +41,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _PY = ".py"
-CONTEXT_PATH = REPO_ROOT / "files" / "dev-work" / "verification-gate" / "helpers" / ("routine_context" + _PY)
+CONTEXT_PATH = Path(__file__).resolve().with_name("routine_context" + _PY)
 
 
 def _load_context():
@@ -72,7 +72,6 @@ OPT_IN = re.compile(r"^ACT_[A-Z0-9_]*_REAL(_[A-Z0-9_]+)?$")
 #: Ambient destination and executable overrides a test must never inherit (v0.8.x P2 and P1A tools).
 OVERRIDES = frozenset({"ACT_P2_EVIDENCE", "ACT_XHE_PROOF_APPLE_CAF", "ACT_MAC_FFMPEG"})
 #: The files a copied runner in another tree (a synthetic gate fixture) needs beside it to install this same guard.
-RUNNER_SUPPORT = ("tests/support/routine_effects" + _PY, "files/dev-work/verification-gate/helpers/routine_context" + _PY)
 WEIGHTS = (".pt", ".pth", ".safetensors", ".onnx", ".ckpt", ".gguf")
 #: Libraries whose reading of a weight file is model initialization.
 MODEL_LIBRARIES = ("torch", "transformers", "huggingface_hub", "safetensors", "onnxruntime", "kokoro",

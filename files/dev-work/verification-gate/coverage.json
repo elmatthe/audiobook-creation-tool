@@ -31159,7 +31159,7 @@
           ]
         },
         {
-          "path": "files/dev-work/verification-gate/helpers/routine_context.py",
+          "path": "tests/support/routine_context.py",
           "symbols": [
             "refuse_under_routine",
             "check_operation",

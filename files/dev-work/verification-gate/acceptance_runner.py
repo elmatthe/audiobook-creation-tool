@@ -238,9 +238,7 @@ def main(argv=None) -> int:
     darwin = _darwin_map() if sys.platform == "darwin" else {}
     report["dialog_history"] = {"preflight": contained, "needle": "act-gate", "before": len(history_before)}
     save()
-    from helpers import routine_context  # v0.8.2 Phase 1A-1 R1: the operation, not only __main__
-
-    routine_context.check_operation("native-desktop", "acceptance_runner.py: native journeys (the desktop lease)")
+    _routine_context().check_operation("native-desktop", "acceptance_runner.py: native journeys (the desktop lease)")  # v0.8.2 Phase 1A-1 R1: the operation, not only __main__
     try:
         with native.DesktopLease():
             for index, identifier in enumerate(wanted):
@@ -263,8 +261,21 @@ def main(argv=None) -> int:
     return 0
 
 
-if __name__ == "__main__":
-    from helpers.routine_context import refuse_under_routine  # v0.8.2 Phase 1A-1: never inside routine verification
+def _routine_context():
+    """tests/support/routine_context.py, loaded by path so this program's own imports stay as they are (v0.8.2 Phase 1A-1 R1;
+    v0.9.0 P07-A: the gate's ``helpers/`` before)."""
+    import importlib.util
 
-    refuse_under_routine("acceptance_runner.py", "native-desktop", data_only={"--list"})
+    if "act_gate_routine_context" in sys.modules:
+        return sys.modules["act_gate_routine_context"]
+    spec = importlib.util.spec_from_file_location("act_gate_routine_context",
+                                                  Path(__file__).resolve().parents[3] / "tests" / "support" / "routine_context.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    sys.modules["act_gate_routine_context"] = module
+    return module
+
+
+if __name__ == "__main__":
+    _routine_context().refuse_under_routine("acceptance_runner.py", "native-desktop", data_only={"--list"})  # v0.8.2 Phase 1A-1: never inside routine verification
     sys.exit(main())

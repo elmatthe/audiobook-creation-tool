@@ -1,5 +1,11 @@
 """The routine verification marker and the heavyweight entrypoint checks (v0.8.2; simplified 2026-11-27).
 
+This file is the one authority of the marker contract. It lives beside the pytest-side guard that installs it
+(``tests/support/routine_effects.py``) so the routine guard needs nothing from the gate folder; the gate, its adapters,
+the scaling and qualification programs and the developer tools consult it by path (v0.9.0 P07-A: ``helpers/routine_context.py``
+in the gate folder before). Its module name, ``act_gate_routine_context``, is the key every loader shares, so one process holds
+one copy; the name is kept.
+
 A routine pytest session (``tests/conftest.py`` through ``tests/support/routine_effects.py``, and the gate's own stage
 environment) sets ``ACT_VERIFY_CONTEXT=routine``. Environment variables are inherited, so every ordinary child of that
 session carries the marker without any launch interception. The maintained heavyweight roots -- the gate, the acceptance
@@ -77,7 +83,6 @@ LAUNCH_ROOTS = {
     "src/act/runtime/stage0/bootstrap_host.ps1": "install",
     "src/act/runtime/stage0/bootstrap_host_macos.sh": "install",
     "src/act/runtime/stage0/bootstrap_host_fallback.cmd": "install",
-    "scripts/shared/release" + _PY: "release-build",
     "Setup_and_Run-audiobook-creation-tool.bat": "install",
     "Setup_and_Run-audiobook-creation-tool.command": "install",
 }
@@ -182,7 +187,7 @@ def synthetic_host_scenarios(root, known, environ=None) -> frozenset[str]:
 
 
 def _own_root() -> Path:
-    return Path(__file__).resolve().parents[4]
+    return Path(__file__).resolve().parents[2]
 
 
 def _guard():

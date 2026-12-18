@@ -609,9 +609,9 @@ def test_the_setup_launchers_tripwires_record_and_refuse_without_a_window(tmp_pa
     launcher = launcher.replace("HERE = Path(__file__).resolve().parent\nREPO_ROOT = HERE.parents[4]",
                                 f"HERE = Path({here!r})\nREPO_ROOT = HERE.parents[4]")
     # Revision 51: the routine guard is loaded from this gate too, not from beside the copy (where it does not exist).
-    helpers = "Path(__file__).resolve().parents[2] / \"helpers\" / \"routine_context.py\""
+    helpers = "Path(__file__).resolve().parents[5] / \"tests\" / \"support\" / \"routine_context.py\""
     assert launcher.count(helpers) == 1
-    launcher = launcher.replace(helpers, f"Path({str(GATE_DIR / 'helpers' / 'routine_context.py')!r})")
+    launcher = launcher.replace(helpers, f"Path({str(REPO_ROOT / 'tests' / 'support' / 'routine_context.py')!r})")
     guard = ('    _routine_context().refuse_under_routine("adapters/macos/setup_launcher.py", "native-desktop")'
              '  # v0.8.2 Phase 1A-1 R1: wherever it lies\n')
     assert launcher.count(guard) == 1

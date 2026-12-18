@@ -7,7 +7,9 @@ What routine verification must still guarantee, after the launch interception an
 * a refused effect fails the test that caused it even when the test swallowed the refusal, and fails the session;
 * network and desktop hand-offs are refused in-process; nothing grants a heavyweight effect;
 * every refusing entrypoint checks the marker in its own bytes, so a copy anywhere refuses as the original does;
-* the synthetic gate fixture exception covers a declared disposable tree only.
+* the synthetic gate fixture exception covers a declared disposable tree only;
+* the marker contract is one file beside the guard (``tests/support/routine_context.py``, v0.9.0 P07-A), and every program that
+  loads it by path names that file.
 """
 
 from __future__ import annotations
@@ -763,6 +765,37 @@ def test_the_relocated_developer_tools_refuse_routine_execution_before_any_effec
         assert result.returncode == 0 and "usage:" in result.stdout, (relative, args, result.stderr[-1500:])
     assert _tool_outputs() == before
     assert sorted(os.listdir(tmp_path)) == [], "nothing was written where the tools ran"
+
+
+def test_every_loader_of_the_marker_contract_names_the_one_file_beside_the_guard():
+    """v0.9.0 P07-A: the contract moved from the gate's ``helpers/`` to ``tests/support/`` so the routine guard needs nothing from
+    the gate folder. Each program that loads it by path computes the path from its own place; a wrong parent index would only
+    fail when that heavyweight program was started, so it fails here. One authority: no second copy, no loader that still
+    names the old place."""
+    target = REPO_ROOT / "tests" / "support" / "routine_context.py"
+    assert target.is_file() and effects.CONTEXT_PATH == target, "the guard loads its sibling"
+    assert not (GATE_DIR / "helpers" / "routine_context.py").exists(), "the gate holds no second copy"
+    import re
+
+    indexed = re.compile(r'Path\(__file__\)\.resolve\(\)\.parents\[(\d+)\] / "tests" / "support" / "routine_context\.py"')
+    named = re.compile(r'"helpers" / "routine_context|helpers[/.]routine_context|"verification-gate" / "helpers"')
+    programs = [*GATE_DIR.rglob("*.py"), *(REPO_ROOT / "files" / "dev-tools").glob("*.py")]
+    loaders, stale = 0, []
+    for program in programs:
+        if "outputs" in program.relative_to(GATE_DIR).parts if GATE_DIR in program.parents else False:
+            continue
+        text = program.read_text(encoding="utf-8")
+        if named.search(text):
+            stale.append(program.relative_to(REPO_ROOT).as_posix())
+        for match in indexed.finditer(text):
+            loaders += 1
+            assert program.resolve().parents[int(match.group(1))] / "tests" / "support" / "routine_context.py" == target, program
+    assert stale == [], f"still naming the gate's old place for the contract: {stale}"
+    assert loaders >= 17, f"expected the adapters, scaling programs and runners to load it by an indexed path, found {loaders}"
+    for relative, needle in (("files/dev-work/verification-gate/verify.py", 'REPO_ROOT / "tests" / "support" / "routine_context.py"'),
+                             ("files/dev-tools/release.py", 'DEV_TOOLS_DIR.parent.parent / "tests" / "support" / "routine_context.py"'),
+                             ("files/dev-tools/generate_voice_samples.py", '_REPO_ROOT / "tests" / "support" / "routine_context.py"')):
+        assert needle in (REPO_ROOT / relative).read_text(encoding="utf-8"), relative
 
 
 def test_every_refused_entrypoint_guards_itself_before_it_does_anything():
