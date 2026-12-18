@@ -11,7 +11,7 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
   independent planning review; not self-accepted. Verdict: the canonical Windows full gate is FAIL (exit 1) on ONE check only, the documented restricted `tts.kokoro-local` journey,
   exactly as `e4a3` and `1ec2` recorded it; every other check, test and required feature passes, no defect was found and nothing was corrected.** Start `f31376c` (tree
   `210f0c2e`, the macOS closeout); the gate ran on exactly that commit (the gate's own tree digest `93ff5634`); then the documents commit that follows (it changes no source, test, gate
-  or policy file). Agent-run, not independently reviewed. No sub-agent, no MCP server; the one skill used was `superpowers:verification-before-completion`; nothing was installed,
+  or policy file). Agent-run, not independently reviewed. No sub-agent; the one skill used was `superpowers:verification-before-completion`, and the one MCP call was a read-only look at the published commit through the GitHub connector, made after the push to confirm it; nothing was installed,
   downloaded, repaired, authenticated or acquired and no security or system setting changed. I made no Edge, model or network request of my own and pressed no Start myself: the only speech in the run is the gate's journeys, which replay Edge at the service boundary.
   - **Recorded from planning.** P06-A to P06-F ACCEPTED WITH QUALIFICATIONS (P06's six implementation checkpoints 100%); P06-F's native macOS confirmation and P06-CLOSEOUT-MAC (the macOS full
     gate `0bd7`, PASS on `6ddc6ec`, with its disclosed Edge deviation) ACCEPTED WITH QUALIFICATIONS; overall accepted progress **60%**, unchanged; this closeout awaits P06's final planning acceptance; P07 is not begun.
