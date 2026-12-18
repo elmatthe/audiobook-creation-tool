@@ -308,47 +308,20 @@ def module_of(nodeid: str) -> str:
     return nodeid.split("::", 1)[0]
 
 
-def partition_problems(ordinary: list[str], guarded: dict[str, list[str]], membership: dict[str, list[str]],
-                       disk_modules: set[str], tests_prefix: str, skipped_modules=frozenset(),
+def partition_problems(ordinary: list[str], disk_modules: set[str], tests_prefix: str, skipped_modules=frozenset(),
                        known_empty=frozenset()) -> list[str]:
-    """Ordinary and guarded collections must be disjoint, and together must account for every test module on disk.
+    """The collection must account for every test module on disk exactly once.
 
-    ``membership`` is each group's exact module list. A module moved to the ordinary suite, dropped from a group, listed
-    twice or collected nowhere is a defect in the partition, not a smaller test run. ``known_empty`` names modules the policy
-    says hold no pytest test, and a listed module that starts collecting tests is a stale entry, so the list cannot rot.
+    A node collected twice, a module on disk that collected nothing, or a collected module that is not on disk is a defect in
+    the partition, not a smaller test run. ``known_empty`` names modules the policy says hold no pytest test, and a listed
+    module that starts collecting tests is a stale entry, so the list cannot rot. (The guarded groups this once also
+    reconciled were retired in v0.9.0 P01-A and their inert split removed in P07-A.)
     """
     problems = []
     ordinary_set = set(ordinary)
     if len(ordinary_set) != len(ordinary):
         problems.append(f"{len(ordinary) - len(ordinary_set)} duplicated node(s) in the ordinary collection")
-    guarded_modules: dict[str, str] = {}
-    all_guarded: set[str] = set()
-    for group, modules in membership.items():
-        for module in modules:
-            name = f"{tests_prefix}/{module}"
-            if name in guarded_modules:
-                problems.append(f"{module} is listed in both {guarded_modules[name]} and {group}")
-            guarded_modules[name] = group
-    for group, nodes in guarded.items():
-        node_set = set(nodes)
-        if len(node_set) != len(nodes):
-            problems.append(f"{len(nodes) - len(node_set)} duplicated node(s) in group {group}")
-        if node_set & all_guarded:
-            problems.append(f"group {group} repeats {len(node_set & all_guarded)} node(s) of another group")
-        all_guarded |= node_set
-        collected_modules = {module_of(node) for node in nodes}
-        listed = {f"{tests_prefix}/{module}" for module in membership.get(group, [])}
-        for extra in sorted(collected_modules - listed):
-            problems.append(f"group {group} collected {extra}, which it does not list")
-        for omitted in sorted(listed - collected_modules - set(skipped_modules)):
-            problems.append(f"group {group} lists {omitted} but collected nothing from it")
-    overlap = ordinary_set & all_guarded
-    if overlap:
-        problems.append(f"{len(overlap)} node(s) are in both the ordinary and the guarded collections: {sorted(overlap)[:5]}")
-    moved = sorted({module_of(node) for node in ordinary_set} & set(guarded_modules))
-    for module in moved:
-        problems.append(f"{module} belongs to guarded group {guarded_modules[module]} but was collected as ordinary")
-    covered = {module_of(node) for node in ordinary_set | all_guarded} | set(skipped_modules)
+    covered = {module_of(node) for node in ordinary_set} | set(skipped_modules)
     empty = {f"{tests_prefix}/{module}" for module in known_empty}
     for module in sorted(empty & covered):
         problems.append(f"{module} is listed as holding no test, but tests were collected from it: remove the entry")

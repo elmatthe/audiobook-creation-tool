@@ -24,7 +24,6 @@ from helpers import effects, git_changes, import_closure, selection  # noqa: E40
 from helpers import execution_plan as ep  # noqa: E402
 
 GUARD = "tests/test_guard.py"
-GROUPS = {"heavy": ["test_guarded.py"]}
 
 
 def git(root: Path, *args: str) -> str:
@@ -37,7 +36,7 @@ def passthrough(selectors, explicit):
     return ep.EffectResult(executable=tuple(selectors))
 
 
-def context(*, policy=None, coverage=None, groups=None, effects_for=passthrough, **extra) -> ep.Context:
+def context(*, policy=None, coverage=None, effects_for=passthrough, **extra) -> ep.Context:
     base_policy = {"focused": {"required_guards": [GUARD]}, "changed": {"always": [GUARD]},
                    "quick": {"checks": [{"id": "docnames"}, {"id": "json-validity"}]},
                    "regression": {"components": {"mp3": {"tools": ["mp3-tool"]}, "gate": {"tools": [],
@@ -50,7 +49,7 @@ def context(*, policy=None, coverage=None, groups=None, effects_for=passthrough,
                                      {"kind": "owner", "what": "listen to it"}]}},
         {"id": "ACT.MP3.EMPTY", "tool": "mp3-tool", "selection": [], "verification": {"all_of": []}}]}
     return ep.Context(policy=policy or base_policy, coverage=coverage or base_coverage,
-                      groups=dict(GROUPS if groups is None else groups), native_platform="windows", effects_for=effects_for,
+                      native_platform="windows", effects_for=effects_for,
                       scenarios={"edge-low-memory": {"runner": "qualification/edge.py", "effects": ["external-network"]},
                                  "fresh-macos": {"runner": "qualification/mac.py"}},
                       scenario_platform={"edge-low-memory": "windows", "fresh-macos": "macos"}, **extra)
@@ -66,11 +65,11 @@ def resolve(mode, ctx=None, **selectors) -> ep.ExecutionPlan:
 def test_every_collection_of_a_plan_defaults_to_empty_and_empty_selects_nothing():
     plan = ep.ExecutionPlan(mode="focused", kind="focused", requested=(), native_platform="windows",
                             target_platforms=("windows",))
-    for name in ("static_checks", "guards", "scope", "ordinary", "guarded", "journeys", "effects", "obligations", "withheld",
-                 "gaps"):
+    for name in ("static_checks", "guards", "scope", "ordinary", "journeys", "effects", "obligations", "withheld", "gaps"):
         assert getattr(plan, name) == (), name
     assert plan.scenario is None and plan.release_partition is False and plan.executable_now is False
-    assert plan.status == "NOT RUN" and plan.record()["ordinary"] == [] and plan.record()["guarded"] == {}
+    assert plan.status == "NOT RUN" and plan.record()["ordinary"] == []
+    assert not hasattr(plan, "guarded") and "guarded" not in plan.record(), "the guarded-group split was removed (P07-A)"
     with pytest.raises(dataclasses.FrozenInstanceError):
         plan.ordinary = ("tests",)
 
@@ -78,7 +77,7 @@ def test_every_collection_of_a_plan_defaults_to_empty_and_empty_selects_nothing(
 def test_only_the_full_constructor_names_the_release_partition():
     full = resolve("full")
     assert full.ordinary == (ep.ORDINARY_PARTITION,) and full.release_partition is True
-    assert full.guarded == (("heavy", ("test_guarded.py",)),) and full.journeys == ("mp3.journey", "mp3.optional")
+    assert full.journeys == ("mp3.journey", "mp3.optional")
     assert full.executable_now and full.activation == ep.DELIBERATE_RUN and "no download" in full.activation
     assert "owner authorization" not in full.activation, "GATE.md: a deliberate agent run (v0.9.0 P01-A; D-90-1-R2)"
     assert [item.subject for item in full.obligations] == ["scenario:edge-low-memory"], "another platform's scenario is not owed here"
@@ -111,12 +110,6 @@ def test_focused_tests_keep_suite_order_drop_duplicates_and_add_the_required_gua
     assert plan.guards == (GUARD,) and plan.status == "COMPLETE" and plan.executable_now is True
     assert plan.requested == ("test:tests/test_b.py", "test:tests/test_a.py::test_x", "test:tests/test_a.py",
                               "test:tests/test_b.py")
-
-
-def test_a_guarded_module_keeps_its_group_membership():
-    plan = resolve("focused", tests=("tests/test_guarded.py::test_one", "tests/test_a.py"))
-    assert plan.ordinary == ("tests/test_a.py", GUARD)
-    assert plan.guarded == (("heavy", ("test_guarded.py::test_one",)),)
 
 
 def test_a_focused_feature_runs_its_tests_and_lists_its_journeys_and_owner_checks_as_obligations():
@@ -205,8 +198,8 @@ def test_a_changed_test_withheld_as_heavyweight_is_a_gap_not_a_skip():
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def valid_plan() -> ep.ExecutionPlan:
-    plan = resolve("focused", tests=("tests/test_a.py", "tests/test_guarded.py"))
-    ep.validate(plan, GROUPS)  # the no-change control: a resolved plan passes
+    plan = resolve("focused", tests=("tests/test_a.py", "tests/test_b.py"))
+    ep.validate(plan)  # the no-change control: a resolved plan passes
     return plan
 
 
@@ -217,9 +210,6 @@ def valid_plan() -> ep.ExecutionPlan:
     ({"scenario": "edge-low-memory"}, "routine modes never start native work"),
     ({"effects": ("real-engine",)}, "heavyweight effects"),
     ({"ordinary": ("tests/test_a.py",)}, "required guard"),
-    ({"guarded": (("nobody", ("test_guarded.py",)),)}, "unknown guarded group"),
-    ({"guarded": (("heavy", ("test_a.py",)),)}, "is not a module of guarded group"),
-    ({"guarded": (("heavy", ()),)}, "with no target"),
     ({"ordinary": ("tests/test_a.py", "tests/test_a.py", GUARD)}, "listed twice"),
     ({"ordinary": ("tests/test_a.py; rm x", GUARD)}, "not a test identity"),
     ({"ordinary": ("-k nothing", GUARD)}, "not a test identity"),
@@ -229,24 +219,22 @@ def valid_plan() -> ep.ExecutionPlan:
 def test_the_boundary_refuses_a_plan_resolve_could_not_have_made(valid_plan, change, needle):
     mutated = dataclasses.replace(valid_plan, **change)
     with pytest.raises(ep.PlanError) as raised:
-        ep.validate(mutated, GROUPS)
+        ep.validate(mutated)
     assert needle in str(raised.value)
 
 
 def test_the_full_plan_cannot_be_narrowed_at_the_boundary():
     full = resolve("full")
-    ep.validate(full, GROUPS)
+    ep.validate(full)
     for change in ({"ordinary": ("tests/test_a.py",)}, {"release_partition": False},
                    {"ordinary": (ep.ORDINARY_PARTITION, "tests/test_a.py")}):
         with pytest.raises(ep.PlanError):
-            ep.validate(dataclasses.replace(full, **change), GROUPS)
+            ep.validate(dataclasses.replace(full, **change))
 
 
-def test_split_matches_the_gates_long_standing_ordinary_and_guarded_split():
-    ordinary, guarded = ep.split(["tests/test_b.py", "tests/test_a.py::x", "tests/test_a.py",
-                                  "tests/test_guarded.py::t"], {"test_guarded.py": "heavy"})
-    assert ordinary == ["tests/test_a.py", "tests/test_b.py"]
-    assert guarded == (("heavy", ("test_guarded.py::t",)),)
+def test_order_keeps_suite_order_and_drops_a_node_of_a_module_selected_whole():
+    assert ep.order(["tests/test_b.py", "tests/test_a.py::x", "tests/test_a.py", "tests/test_c.py::t"]) == [
+        "tests/test_a.py", "tests/test_b.py", "tests/test_c.py::t"]
 
 
 # --------------------------------------------------------------------------- #
@@ -766,15 +754,14 @@ def test_the_real_policy_resolves_every_mode_without_importing_a_test():
     before = set(sys.modules)
     policy = _policy()
     coverage = json.loads((GATE_DIR / "coverage.json").read_text(encoding="utf-8"))
-    groups = {}  # v0.9.0 P01-A: the guarded runner is retired, so the real policy has no guarded group
     closures = import_closure.Closures(REPO_ROOT)
-    ctx = ep.Context(policy=policy, coverage=coverage, groups=groups, native_platform="windows",
+    ctx = ep.Context(policy=policy, coverage=coverage, native_platform="windows",
                      effects_for=effects.Classifier(REPO_ROOT, policy, closures), scenarios=policy.get("scenarios", {}),
                      scenario_platform={name: "windows" for name in policy.get("scenarios", {})})
     for mode, selectors in (("quick", {}), ("focused", {"tests": ("tests/verification/test_omnivoice_phase1.py",)}),
                             ("regression", {"components": ("gate",)}), ("full", {})):
         plan = ep.resolve(ep.Request(mode=mode, **selectors), ctx)
-        ep.validate(plan, groups)
+        ep.validate(plan)
     focused = ep.resolve(ep.Request(mode="focused", tests=("tests/verification/test_omnivoice_phase1.py",)), ctx)
     assert "tests/verification/test_omnivoice_phase1.py::test_real_clone_proof" not in focused.ordinary
     assert "test:tests/verification/test_omnivoice_phase1.py::test_real_clone_proof" in {item.subject for item in focused.obligations}
@@ -818,28 +805,19 @@ def _real_plan(*selectors: str) -> dict:
     return json.loads(text[text.index("{"):text.rindex("}") + 1])
 
 
-# ------------------------------------------------------------------ H4: canonical identity and guarded routing
+# ------------------------------------------------------------------ H4: canonical identity
 
 
-def test_r1_h4_a_guarded_basename_in_another_directory_is_not_a_test_identity_nor_a_member():
+def test_r1_h4_a_test_in_another_directory_is_not_a_test_identity():
     # v0.9.0 P04-D: an area folder below tests/ is a test identity now, so "another directory" is the old root.
     for raw in ("files/tests/test_p05b_isolation.py", "scripts/test_p05b_isolation.py",
                 "../elsewhere/tests/test_guarded.py"):
         with pytest.raises(selection.SelectorError):
             selection.parse_selector(raw)
     plan = resolve("focused", tests=("tests/test_a.py",))
-    for target in ("sub/test_guarded.py", "../x/test_guarded.py", "tests/sub/test_guarded.py::t"):
-        with pytest.raises(ep.PlanError, match="guarded"):
-            ep.validate(dataclasses.replace(plan, guarded=(("heavy", (target,)),)), GROUPS)
-
-
-@pytest.mark.parametrize("ordinary", [("tests/test_guarded.py", GUARD), ("tests/test_guarded.py::t", GUARD),
-                                      ("tests/test_Guarded.py", GUARD)])
-def test_r1_h4_a_guarded_module_placed_in_the_ordinary_list_is_refused(ordinary):
-    plan = resolve("focused", tests=("tests/test_a.py",))
-    mutated = dataclasses.replace(plan, ordinary=ordinary, scope=tuple(s for s in ordinary if s != GUARD))
-    with pytest.raises(ep.PlanError, match="guarded"):
-        ep.validate(mutated, GROUPS)
+    for target in ("sub/test_a.py", "../x/test_a.py", "tests/sub/dir name/test_a.py::t"):
+        with pytest.raises(ep.PlanError, match="not a test identity"):
+            ep.validate(dataclasses.replace(plan, ordinary=(target, GUARD)))
 
 
 @pytest.mark.parametrize("raw", [".\\tests\\test_a.py", "./tests/test_a.py", "tests//./test_a.py",
@@ -986,9 +964,9 @@ def test_r1_m3_an_omitted_required_guard_is_refused_against_the_policy():
 ], ids=["whole-module-and-its-node", "disjoint-reported-scope", "withheld-and-executable", "unrepresented-request"])
 def test_r1_m3_the_boundary_refuses_contradictory_scope(change, needle):
     plan = resolve("focused", tests=("tests/test_a.py",))
-    ep.validate(plan, GROUPS)
+    ep.validate(plan)
     with pytest.raises(ep.PlanError, match=needle):
-        ep.validate(dataclasses.replace(plan, **change(plan)), GROUPS)
+        ep.validate(dataclasses.replace(plan, **change(plan)))
 
 
 @pytest.mark.parametrize("mode, selectors", [("qualification", {"journeys": ("mp3.journey",)})])
@@ -996,7 +974,7 @@ def test_r1_m3_a_plan_only_mode_marked_executable_is_refused(mode, selectors):
     plan = resolve(mode, **selectors)
     assert plan.executable_now is False
     with pytest.raises(ep.PlanError, match="activated"):
-        ep.validate(dataclasses.replace(plan, executable_now=True), GROUPS)
+        ep.validate(dataclasses.replace(plan, executable_now=True))
 
 
 def test_r1_m3_a_heavyweight_selector_with_empty_declared_effects_is_reclassified_and_refused():
@@ -1019,7 +997,7 @@ def test_r1_m3_the_request_the_plan_claims_must_be_the_authoritative_one():
         ep.admit(plan, ep.Request(mode="focused", tests=("tests/test_b.py",)), context())
 
 
-@pytest.mark.parametrize("fact", ["status", "ordinary", "requested", "executable_now", "guarded"])
+@pytest.mark.parametrize("fact", ["status", "ordinary", "requested", "executable_now"])
 def test_r1_m3_a_supplemental_fact_never_overwrites_an_authoritative_field(fact):
     plan = resolve("focused", tests=("tests/test_a.py",))
     with pytest.raises(ep.PlanError, match="authoritative"):

@@ -30,7 +30,7 @@ def _gate():
 def _plan(mode: str = "quick") -> dict:
     static = list(_gate().execution_plan.STATIC_CHECKS)
     return {"format": "execution-plan/1", "kind": mode, "mode": mode, "status": "COMPLETE", "requested": [], "ordinary": [],
-            "guarded": {}, "journeys": [], "scenario": None, "static_checks": static, "guards": [], "scope": [], "effects": [],
+            "journeys": [], "scenario": None, "static_checks": static, "guards": [], "scope": [], "effects": [],
             "release_partition": False, "native_platform": "windows", "target_platforms": ["windows"], "executable_now": True,
             "activation": "", "obligations": [], "withheld": [], "gaps": [],
             "reasons": [{"selector": check, "why": "fixed quick check"} for check in static]}
@@ -81,6 +81,13 @@ def test_a_genuine_quick_pass_reads_pass_through_the_public_reader(tmp_path):
     assert (status["status"], status["problems"]) == ("PASS", [])
 
 
+def test_a_quick_pass_sealed_before_the_guarded_split_was_removed_still_reads_pass(tmp_path):
+    """v0.9.0 P07-A: plans sealed up to P06 carry an always-empty ``guarded`` map; the current plan has no such key. Both read the
+    same, and only a populated map (selected tests the quick run never ran) is refused (the parametrized case below)."""
+    status = _gate().runstore.read_run_status(_sealed(tmp_path, plan=dict(_plan(), guarded={})))
+    assert (status["status"], status["problems"]) == ("PASS", [])
+
+
 def _without(name):
     return lambda checks: [check for check in checks if check["name"] != name]
 
@@ -97,6 +104,7 @@ def _status_of(name, status):
     (lambda kw: kw.update(plan=dict(_plan(), static_checks=["docs", "unknown-check"])), "names no known static checks"),
     (lambda kw: kw.update(plan=dict(_plan(), ordinary=["tests/core/test_x.py::test_y"])), "selects tests"),
     (lambda kw: kw.update(plan=dict(_plan(), journeys=["a-journey"])), "selects tests"),
+    (lambda kw: kw.update(plan=dict(_plan(), guarded={"g": ["tests/core/test_x.py::test_y"]})), "selects tests"),
     (lambda kw: kw.update(plan=dict(_plan(), scenario="edge-low-memory")), "selects tests"),
     (lambda kw: kw.update(checks=_without("docs")(_checks(_plan()["static_checks"]))), "docs"),
     (lambda kw: kw.update(checks=_status_of("doc-links", "NOT APPLICABLE")(_checks(_plan()["static_checks"]))), "doc-links"),
@@ -107,7 +115,7 @@ def _status_of(name, status):
     (lambda kw: kw.update(counts=dict(_ZERO, collected=3)), "collected"),
     (lambda kw: kw.update(counts=dict(_ZERO, executed=1, passed=1)), "executed"),
 ], ids=["no-plan", "another-mode", "another-format", "no-static-checks", "unknown-static-check", "selects-tests",
-        "selects-journeys", "selects-a-scenario", "a-static-check-missing", "a-static-check-not-passed", "pytest-ran",
+        "selects-journeys", "populated-guarded-map", "selects-a-scenario", "a-static-check-missing", "a-static-check-not-passed", "pytest-ran",
         "acceptance-missing", "no-source-identity", "tree-not-passed", "collected-tests", "executed-tests"])
 def test_a_quick_pass_without_its_own_legitimate_evidence_reads_invalid(tmp_path, change, fragment):
     options: dict = {}

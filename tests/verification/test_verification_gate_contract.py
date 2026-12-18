@@ -412,7 +412,7 @@ def test_an_unknown_feature_is_an_invalid_invocation_before_anything_runs(tree):
 def test_a_known_feature_selects_its_tests_and_nothing_else(tree):
     """focused --feature runs the feature's tests and nothing else (v0.8.2: routine modes execute)."""
     plan = tree.plan("--mode", "focused", "--feature", "ACT.TEST.ONE").plan
-    assert plan["ordinary"] == ["tests/test_ordinary.py"] and plan["guarded"] == {} and plan["journeys"] == []
+    assert plan["ordinary"] == ["tests/test_ordinary.py"] and "guarded" not in plan and plan["journeys"] == []
     assert plan["status"] == "COMPLETE" and plan["executable_now"] is True and plan["release_partition"] is False
     outcome = tree.run("--mode", "focused", "--feature", "ACT.TEST.ONE")
     assert outcome.code == 0 and outcome.check("pytest")["status"] == "PASS", outcome
@@ -467,7 +467,7 @@ def test_a_plan_of_an_executable_focused_request_runs_nothing(tree):
 def test_only_the_full_plan_names_the_release_partition(tree):
     full = tree.plan("--mode", "full").plan
     assert full["ordinary"] == ["tests"] and full["release_partition"] is True
-    assert full["guarded"] == {}, "the guarded runner is retired (v0.9.0 P01-A)"
+    assert "guarded" not in full, "the guarded runner is retired (v0.9.0 P01-A) and its empty plan key removed (P07-A)"
     focused = tree.plan("--mode", "focused", "--test", "tests/test_ordinary.py").plan
     assert focused["release_partition"] is False and "tests" not in focused["ordinary"]
 
@@ -874,8 +874,8 @@ def test_a_junit_report_that_does_not_hold_together_is_rejected(tree, action, ne
 
 
 # --------------------------------------------------------------------------- #
-# The partition: every test module on disk is collected (the guarded half retired in v0.9.0 P01-A; pytest_reports still
-# takes the group arguments, inert, until P07)
+# The partition: every test module on disk is collected exactly once (the guarded half retired in v0.9.0 P01-A and its
+# inert arguments removed from pytest_reports in P07-A)
 # --------------------------------------------------------------------------- #
 
 
@@ -916,19 +916,22 @@ def test_the_partition_logic_on_each_way_it_can_break():
     from helpers import pytest_reports
 
     disk = {"t/test_a.py", "t/test_g.py"}
-    good = (["t/test_a.py::x"], {"g": ["t/test_g.py::y"]}, {"g": ["test_g.py"]}, disk, "t")
-    assert pytest_reports.partition_problems(*good) == []
+    good = (["t/test_a.py::x", "t/test_g.py::y"], disk, "t")
+    assert pytest_reports.partition_problems(*good) == [], "the no-change control: a complete collection is a partition"
     for arguments, needle in [
-        ((["t/test_a.py::x", "t/test_a.py::x"], {"g": ["t/test_g.py::y"]}, {"g": ["test_g.py"]}, disk, "t"), "duplicated node"),
-        ((["t/test_a.py::x", "t/test_g.py::y"], {"g": ["t/test_g.py::y"]}, {"g": ["test_g.py"]}, disk, "t"), "in both"),
-        ((["t/test_a.py::x", "t/test_g.py::z"], {"g": ["t/test_g.py::y"]}, {"g": ["test_g.py"]}, disk, "t"), "collected as ordinary"),
-        ((["t/test_a.py::x"], {"g": []}, {"g": ["test_g.py"]}, disk, "t"), "collected nothing"),
-        ((["t/test_a.py::x"], {"g": ["t/test_g.py::y", "t/test_b.py::z"]}, {"g": ["test_g.py"]}, disk, "t"), "does not list"),
-        ((["t/test_a.py::x"], {"g": ["t/test_g.py::y"]}, {"g": ["test_g.py"], "h": ["test_g.py"]}, disk, "t"), "both"),
-        (([], {"g": ["t/test_g.py::y"]}, {"g": ["test_g.py"]}, disk, "t"), "neither collection"),
+        ((["t/test_a.py::x", "t/test_a.py::x", "t/test_g.py::y"], disk, "t"), "duplicated node"),
+        ((["t/test_a.py::x"], disk, "t"), "on disk but neither collection holds a test from it"),
+        (([], disk, "t"), "on disk but neither collection holds a test from it"),
+        ((["t/test_a.py::x", "t/test_g.py::y", "t/test_b.py::z"], disk, "t"), "collected but is not a test module on disk"),
+        ((["t/test_a.py::x", "t/test_g.py::y"], disk, "t", frozenset(), {"test_g.py"}), "holding no test, but tests were collected"),
+        ((["t/test_a.py::x", "t/test_g.py::y"], disk, "t", frozenset(), {"test_gone.py"}), "not on disk"),
     ]:
         problems = pytest_reports.partition_problems(*arguments)
         assert any(needle in problem for problem in problems), (needle, problems)
+    declared_empty = pytest_reports.partition_problems(["t/test_a.py::x"], disk, "t", frozenset(), {"test_g.py"})
+    assert declared_empty == [], "a module the policy declares empty needs no collected test"
+    skipped = pytest_reports.partition_problems(["t/test_a.py::x"], disk, "t", {"t/test_g.py"})
+    assert skipped == [], "a module whose every test is skipped at module level is accounted for"
 
 
 # --------------------------------------------------------------------------- #
@@ -1743,7 +1746,7 @@ def test_changed_mode_maps_a_changed_test_and_never_claims_full_acceptance(tree)
     tree.write("tests/test_ordinary.py", PASSING + "\n\ndef test_three():\n    pass\n")
     tree.commit()
     plan = tree.plan("--mode", "changed", "--base", "base").plan
-    assert plan["kind"] == "changed" and plan["ordinary"] == ["tests/test_ordinary.py"] and plan["guarded"] == {}
+    assert plan["kind"] == "changed" and plan["ordinary"] == ["tests/test_ordinary.py"] and "guarded" not in plan
     assert plan["release_partition"] is False and plan["status"] == "COMPLETE" and plan["executable_now"] is True
     assert [item["path"] for item in plan["change"]["changes"]] == ["tests/test_ordinary.py"]
     outcome = tree.run("--mode", "changed", "--base", "base")
@@ -1767,7 +1770,7 @@ def test_changed_mode_reports_an_unmapped_path_as_a_gap_and_never_widens(tree):
 def test_changed_mode_with_no_relevant_change_is_not_run(tree):
     outcome = tree.plan("--mode", "changed")
     assert outcome.code == 3 and outcome.plan["status"] == "NOT RUN", outcome
-    assert outcome.plan["ordinary"] == [] and outcome.plan["guarded"] == {} and outcome.plan["gaps"] == []
+    assert outcome.plan["ordinary"] == [] and "guarded" not in outcome.plan and outcome.plan["gaps"] == []
 
 
 def test_changed_mode_sees_staged_unstaged_and_untracked_work_against_head(tree):

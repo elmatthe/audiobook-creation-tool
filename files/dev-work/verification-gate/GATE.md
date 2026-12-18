@@ -38,8 +38,9 @@ both of `--scenario` and `--journey`, `--plan` with `--preflight-only`/`--collec
 Selection (`helpers/execution_plan.py`, `helpers/selection.py`, `helpers/git_changes.py`, `helpers/repo_files.py`) is
 unchanged by the simplification: canonical selectors against a no-follow inventory, rename-aware Git change collection,
 reverse-import routing, gaps instead of widening, and `execution_plan.admit` re-resolving the plan at the execution
-boundary. The plan still carries an always-empty `guarded` map (the guarded-group split is inert since P01-A; P07 removes
-it).
+boundary. The plan carries no guarded-group split: the guarded runner was retired in P01-A, and v0.9.0 P07-A removed the
+inert `guarded` plan key, the group membership in the planner and the group arguments of the partition check. Run records
+sealed before P07-A hold an always-empty `guarded` map, which every reader treats as absent.
 
 Exit codes: 0 PASS for the requested scope, 1 FAIL, 2 BLOCKED, 3 NOT RUN or incomplete, 64 invalid invocation, 130
 interrupted (Ctrl-C); on POSIX also 143 interrupted by SIGTERM and 129 by SIGHUP (128 plus the signal's number).

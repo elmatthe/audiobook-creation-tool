@@ -493,9 +493,11 @@ def _quick_problems(directory: Path, results: dict) -> list[str]:
         static = [check for check in static if isinstance(check, str)] if isinstance(static, list) else []
     elif tuple(static) != execution_plan.STATIC_CHECKS:
         problems.append("the quick plan does not contain the fixed static checks in their resolved order")
-    if plan.get("ordinary") != [] or plan.get("guarded") != {} or plan.get("journeys") != [] or plan.get("scenario") is not None:
+    # A plan sealed before v0.9.0 P07-A also carries an always-empty ``guarded`` map; one sealed after it has no such key.
+    # Both read the same, and a populated one is still refused.
+    if plan.get("ordinary") != [] or plan.get("guarded", {}) != {} or plan.get("journeys") != [] or plan.get("scenario") is not None:
         problems.append("the quick plan selects tests, journeys or a scenario: "
-                        f"{ {key: plan.get(key) for key in ('ordinary', 'guarded', 'journeys', 'scenario')} }")
+                        f"{ {key: plan.get(key) for key in ('ordinary', 'guarded', 'journeys', 'scenario') if key in plan} }")
     checks: dict = {}
     for check in results.get("checks") or []:
         if isinstance(check, dict) and isinstance(check.get("name"), str):

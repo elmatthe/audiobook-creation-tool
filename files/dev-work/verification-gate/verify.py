@@ -1232,8 +1232,7 @@ class GateRun:
         # v0.9.0 P04-D: test modules live in the area folders below tests/ (tests/<area>/test_x.py), never in tests/ itself.
         disk = {path.relative_to(REPO_ROOT).as_posix() for path in TESTS_DIR.rglob("test_*.py")}
         problems = pytest_reports.partition_problems(
-            self.collected_ordinary or [], {}, {}, disk, prefix,
-            self.module_skips, set(inventory.get("modules_without_tests", {})))
+            self.collected_ordinary or [], disk, prefix, self.module_skips, set(inventory.get("modules_without_tests", {})))
         ordinary_count = len(self.collected_ordinary or [])
         if ordinary_count < inventory["minimum_ordinary"]:
             problems.append(f"{ordinary_count} ordinary tests collected, fewer than the required {inventory['minimum_ordinary']}")
@@ -2276,10 +2275,8 @@ def plan_request(args) -> execution_plan.Request:
 
 def plan_context(request: execution_plan.Request) -> execution_plan.Context:
     """Everything a plan is resolved from. Reads policy, coverage, Git and test source text; never imports a test module,
-    probes a capability, starts a child or writes anything. The guarded runner is retired (v0.9.0 P01-A), so there are no
-    guarded groups: the plan's group split is inert."""
+    probes a capability, starts a child or writes anything."""
     policy, coverage = load_policy(), load_coverage()
-    groups: dict[str, list[str]] = {}
     native = {"win32": "windows", "darwin": "macos"}.get(sys.platform, sys.platform)
     closures = import_closure.Closures(REPO_ROOT)
     classifier = effect_rules.Classifier(REPO_ROOT, policy, closures)
@@ -2292,7 +2289,7 @@ def plan_context(request: execution_plan.Request) -> execution_plan.Context:
     platforms.update({name: native for name in hosted})
     digest = _policy_digest()
     # One no-follow inventory per snapshot, shared by selector identity, the closures and the classifier (R1, H4 and C1).
-    context = execution_plan.Context(policy=policy, coverage=coverage, groups=groups, native_platform=native,
+    context = execution_plan.Context(policy=policy, coverage=coverage, native_platform=native,
                                      effects_for=classifier, scenarios=scenarios, scenario_platform=platforms,
                                      candidate=_candidate(policy, digest) if request.mode != "changed" else {},
                                      policy_digest=digest, inventory=closures.inventory)
