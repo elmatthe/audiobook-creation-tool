@@ -87,7 +87,7 @@ from act.core.jobs import FailureLog, FailureRecord, JobController, JobState, Ru
 from act.core.numbering import SuccessNumbers
 from act.features.m4b_metadata import processing as proc
 from act.core import staging
-from act.features.m4b_metadata.plan import BookPlan, EditorAction, RunPlan
+from act.features.m4b_metadata.plan import ACTION_LABELS, TOOL_KEY, BookPlan, RunPlan
 
 __all__ = [
     "BatchError",
@@ -96,7 +96,6 @@ __all__ = [
     "EditorRun",
     "STAGE_PREPARE",
     "FAULT_MESSAGE",
-    "ACTION_LABELS",
 ]
 
 #: The stage the reporter announces before the first Book.
@@ -104,13 +103,6 @@ STAGE_PREPARE = "prepare"
 
 #: What the user sees when the worker itself broke, as opposed to a Book.
 FAULT_MESSAGE = "The run stopped because of an internal error."
-
-#: The action names the reporter uses, one per Editor action.
-ACTION_LABELS: Mapping[EditorAction, str] = {
-    EditorAction.SAVE_TAGS: "Save Tags",
-    EditorAction.CLEAR_ALL_TAGS: "Clear All Tags",
-    EditorAction.REMOVE_SERIES_NUMBERING: "Remove Series Numbering",
-}
 
 #: Stages at which a failure is the Book's source's to retry. Anything else is
 #: a fatal, item-less failure: the plan itself cannot be run as it stands.
@@ -585,7 +577,7 @@ class EditorRun:
         if not keep:
             # v0.8.2 application closeout (C): a run that published nothing gives its empty numbered folder back once
             # no Retry Failed can use it. Only while empty; never a link.
-            output_paths.release_run_directory_if_empty(self.plan.run_directory, "m4b_metadata")
+            output_paths.release_run_directory_if_empty(self.plan.run_directory, TOOL_KEY)
             # v0.9.0 P05-E: from here the number may be another run's, which stages Books under the same names there.
             self._let_go = not problems
         return tuple(problems)

@@ -277,18 +277,24 @@ MP3_SPLITS = {relative: "mp3/mp3_tool.py" for relative in MP3_PANEL_MODULES[1:]}
 #: (reserving its destination and planning every Book, no Tk). A guard about "the Maker panel's source" reads both (:func:`maker_source`).
 MAKER_PANEL_MODULES = tuple(f"act/features/m4b_maker/{name}.py" for name in ("panel", "preparation"))
 MAKER_SPLITS = {relative: "m4b/maker/m4b_maker.py" for relative in MAKER_PANEL_MODULES[1:]}
+#: v0.9.0 P06-E: what was ``act/features/m4b_metadata/panel.py`` (relative to ``src``): the panel and the preparation worker's side of an
+#: action press (reserving its run folder and planning every Book, no Tk). A guard about "the Editor panel's source" reads both
+#: (:func:`metadata_source`).
+METADATA_PANEL_MODULES = tuple(f"act/features/m4b_metadata/{name}.py" for name in ("panel", "preparation"))
+METADATA_SPLITS = {relative: "m4b/metadata/m4b_metadata_editor.py" for relative in METADATA_PANEL_MODULES[1:]}
 #: v0.9.0 P06-D: what was ``act/features/m4b_converter/panel.py`` (relative to ``src``): the panel and the worker side of a
 #: run (preflight, the attempt, its settlement; no Tk). A guard about "the Converter panel's source" reads both
 #: (:func:`converter_source`).
 CONVERTER_PANEL_MODULES = tuple(f"act/features/m4b_converter/{name}.py" for name in ("panel", "worker"))
 CONVERTER_SPLITS = {relative: "m4b/converter/m4b_converter.py" for relative in CONVERTER_PANEL_MODULES[1:]}
 SPLIT_FROM_A_MOVED_MODULE = BOOTSTRAP_MODULES + ("act/core/job_reporting.py", "act/core/links.py", *MEDIA_SPLITS, *UI_SPLITS, *COVER_SPLITS,
-                                                *MP3_SPLITS, *MAKER_SPLITS, *CONVERTER_SPLITS)
+                                                *MP3_SPLITS, *MAKER_SPLITS, *METADATA_SPLITS, *CONVERTER_SPLITS)
 MOVED_NODE_PATHS.update(MEDIA_SPLITS)
 MOVED_NODE_PATHS.update(UI_SPLITS)
 MOVED_NODE_PATHS.update(COVER_SPLITS)
 MOVED_NODE_PATHS.update(MP3_SPLITS)
 MOVED_NODE_PATHS.update(MAKER_SPLITS)
+MOVED_NODE_PATHS.update(METADATA_SPLITS)
 MOVED_NODE_PATHS.update(CONVERTER_SPLITS)
 MOVED_NODE_PATHS["act/core/job_reporting.py"] = "shared/job_control.py"
 #: v0.9.0 P05-D: what a link is, out of ``act/core/output_paths.py`` (and the copy in ``maintenance``), one rule.
@@ -315,6 +321,11 @@ def mp3_source(modules: "tuple[str, ...]" = MP3_PANEL_MODULES) -> str:
 
 def maker_source(modules: "tuple[str, ...]" = MAKER_PANEL_MODULES) -> str:
     """The source text that was the Maker panel's one file: every module of :data:`MAKER_PANEL_MODULES` (or the *modules* named), in order."""
+    return "\n".join((UNIVERSAL / relative).read_text(encoding="utf-8") for relative in modules)
+
+
+def metadata_source(modules: "tuple[str, ...]" = METADATA_PANEL_MODULES) -> str:
+    """The source text that was the Editor panel's one file: every module of :data:`METADATA_PANEL_MODULES` (or the *modules* named), in order."""
     return "\n".join((UNIVERSAL / relative).read_text(encoding="utf-8") for relative in modules)
 
 

@@ -163,7 +163,9 @@ ADOPTED = ("act/features/cover_image/panel.py", "act/features/tts/panel.py",
             # v0.9.0 P06-C: the Maker's preparation worker (what a Build press froze, the destination it reserves, the plan of every Book).
             "act/features/m4b_maker/preparation.py",
             # v0.9.0 P06-D: the Converter's worker side of a run (preflight, the attempt, its settlement), out of its panel.
-            "act/features/m4b_converter/worker.py")
+            "act/features/m4b_converter/worker.py",
+            # v0.9.0 P06-E: the Editor's preparation worker (what an action press froze, the run it reserves, the plan of every Book).
+            "act/features/m4b_metadata/preparation.py")
 #: The adopters that are result-side engines: they settle a run from the foundation's own records and build no controller.
 RESULT_SIDE = ("act/features/mp3/processing.py", "act/features/cover_image/processing.py")
 #: v0.9.0 P06-B: the worker side of a tool's run. It drives the controller the panel built and builds none of its own.
@@ -960,7 +962,8 @@ def test_exactly_these_twenty_four_production_modules_are_authorized_to_adopt():
                        "act/features/cover_image/browser.py",
                        "act/features/mp3/attempt.py",
                        "act/features/m4b_maker/preparation.py",
-                       "act/features/m4b_converter/worker.py")
+                       "act/features/m4b_converter/worker.py",
+                       "act/features/m4b_metadata/preparation.py")
     assert set(UNADOPTED_PANELS) == {
         "act/app/launcher.py",
     }
@@ -1015,7 +1018,7 @@ def test_exactly_these_production_modules_have_adopted_the_foundation():
         if path not in FOUNDATION and imports_the_plan3_foundation(parse(path))
     }
     assert importers == set(ADOPTED), importers
-    assert len(importers) == 26, importers
+    assert len(importers) == 27, importers
 
 
 def test_the_adopting_panel_composes_the_foundation_and_reimplements_none_of_it():

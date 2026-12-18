@@ -17107,10 +17107,15 @@
           "path": "src/act/features/m4b_metadata/panel.py",
           "symbols": [
             "M4BMetadataEditorUI._start_action",
-            "_reserve_run",
             "M4BMetadataEditorUI._start_attempt",
             "M4BMetadataEditorUI._publish",
             "M4BMetadataEditorUI._default_thread"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_metadata/preparation.py",
+          "symbols": [
+            "reserve_run"
           ]
         },
         {
@@ -17136,7 +17141,8 @@
         "tests/features/m4b_metadata/test_m4b_metadata_editor_ui.py",
         "tests/features/m4b_metadata/test_m4b_metadata_plan.py",
         "tests/core/test_tool_output_integration.py",
-        "tests/features/m4b_metadata/test_metadata_panel_branches.py"
+        "tests/features/m4b_metadata/test_metadata_panel_branches.py",
+        "tests/features/m4b_metadata/test_metadata_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -17187,12 +17193,7 @@
         {
           "path": "src/act/features/m4b_metadata/panel.py",
           "symbols": [
-            "_ActionInputs",
             "_AttemptNotStarted",
-            "_reserve_run",
-            "_release_run",
-            "_plan_action",
-            "_action_refusal",
             "M4BMetadataEditorUI._start_action",
             "M4BMetadataEditorUI._prepare",
             "M4BMetadataEditorUI._show_preparing",
@@ -17208,6 +17209,17 @@
             "M4BMetadataEditorUI._fail_unstarted",
             "M4BMetadataEditorUI.is_preparing",
             "M4BMetadataEditorUI.flush_pending_editor_state"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_metadata/preparation.py",
+          "symbols": [
+            "ActionInputs",
+            "reserve_run",
+            "release_run",
+            "plan_action",
+            "action_refusal",
+            "prepare_action"
           ]
         },
         {
@@ -17252,7 +17264,8 @@
       "selection": [
         "tests/features/m4b_maker/test_m4b_preparation.py",
         "tests/features/m4b_metadata/test_m4b_metadata_editor_ui.py",
-        "tests/features/m4b_metadata/test_metadata_panel_branches.py"
+        "tests/features/m4b_metadata/test_metadata_panel_branches.py",
+        "tests/features/m4b_metadata/test_metadata_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -18667,7 +18680,6 @@
         {
           "path": "src/act/features/m4b_metadata/panel.py",
           "symbols": [
-            "_remembered_dir",
             "M4BMetadataEditorUI._ask_files",
             "M4BMetadataEditorUI._ask_folder",
             "M4BMetadataEditorUI._ask_artwork",

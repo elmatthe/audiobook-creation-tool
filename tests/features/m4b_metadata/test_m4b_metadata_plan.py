@@ -508,7 +508,11 @@ def test_the_editor_panel_now_freezes_its_actions_through_this_module():
     assert sha256_as_checked_out_on_windows(panel) != EDITOR_PHASE0_HASH
     tree = ast.parse(panel.read_text(encoding="utf-8"))
     calls = {ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
-    assert "mp.plan_run" in calls
+    # v0.9.0 P06-E: the call that freezes the plan is the preparation worker's (``preparation.py``, no Tk); the panel hands it the
+    # press and adopts what it plans.
+    assert "eprep.prepare_action" in calls
+    worker = ast.parse((SRC / "act" / "features" / "m4b_metadata" / "preparation.py").read_text(encoding="utf-8"))
+    assert "mp.plan_run" in {ast.unparse(node.func) for node in ast.walk(worker) if isinstance(node, ast.Call)}
     declared = {node.name for node in ast.walk(tree)
                 if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
     assert "plan_run" not in declared and "BookPlan" not in declared

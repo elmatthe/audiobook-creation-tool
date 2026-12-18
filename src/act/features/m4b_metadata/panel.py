@@ -112,7 +112,6 @@ import queue
 import threading
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass
 
 import tkinter as tk
 import tkinter.font as tkfont
@@ -134,7 +133,6 @@ from act.core import config as shared_config
 from act.core import job_reporting
 from act.core import logging_setup
 from act.core import output_paths
-from act.core import paths
 from act.core import settings
 from act.core.importing import source_readback
 from act.runtime.process import subprocess_utils as sp
@@ -175,14 +173,13 @@ from act.ui.widgets import action_style, style_name
 from act.core import preparation as prep
 from act.features.m4b_metadata import batch
 from act.features.m4b_metadata import plan as mp
+from act.features.m4b_metadata import preparation as eprep
 from act.features.m4b_metadata import workflow as wf
 from act.ui.artwork_picker import ArtworkControl
 from act.features.m4b_metadata.plan import EditorAction
 
 APP_TITLE = "M4B Metadata Editor"
 
-TOOL_KEY = "m4b_metadata"
-SLUG = paths.TOOL_SLUGS[TOOL_KEY]
 
 # settings.json keys (dialog locations only; the output folder is NOT persisted). v0.8.1: the import
 # history and the artwork history are separate, and Shared and Book artwork share the artwork one.
@@ -220,8 +217,6 @@ STATUS_PREPARATION_FAILED = "Not started"
 #: How many preparation messages one pump tick handles at most (one per Book plus one ending, normally).
 PREPARATION_DRAIN_LIMIT = 256
 
-#: The warning shown when no imported file could be read (v0.8.1's words).
-NOTHING_READABLE = "None of the imported files could be read, so there is nothing to write."
 
 #: Rules a line under the previous run's lines in both log panes.
 DIVIDER_MARK = "────"
@@ -296,9 +291,6 @@ PROGRESS_BAR_LENGTH = 160
 #: message wraps there instead of widening the row.
 TIGHT_STATUS_WRAP = 170
 
-#: The action labels the run announces and the log headings use.
-ACTION_LABELS = batch.ACTION_LABELS
-
 #: The one label of the destructive workspace reset, shared by the three
 #: multi-Book tools (v0.6.4 Phase 12 maintainer amendment). Not "Clear All":
 #: this tool's "Clear All Tags" is a different action on output copies.
@@ -312,35 +304,11 @@ REPLACEMENT_REFUSED = ("Import Folder: the Books were changed while the import w
 
 
 # ---------------------------
-# Utilities
+# What only the window holds: an import being read, an attempt that did not start
 # ---------------------------
-
-
-# ---------------------------
-# Preparing an action off the Tk thread (v0.8.2 Checkpoint 2)
-# ---------------------------
-
-
-@dataclass(frozen=True)
-class _ActionInputs:
-    """What an action press froze on Tk. The preparation worker reads nothing else.
-
-    Immutable values, plus the panel's ``IdFactory`` (a lock-guarded counter) so the run's snapshot ids come from the
-    same sequence as before. The Plan 6 capture -- with the frozen store's readable/unreadable answer -- is *derived*
-    from the frozen workspace on the worker, inside ``plan_run``, exactly as v0.8.1 took it there: it is a pure
-    function of immutable values, and taking it on Tk cost one ``RunSnapshot`` per file there (about 100 ms at 5,000
-    files, measured in v0.8.2 Checkpoint 2).
-    """
-
-    action: EditorAction
-    workspace: WorkspaceSnapshot
-    store: wf.ObservationStore
-    options: mp.EditorRunOptions
-    #: The one output configuration of the press: every Book's run snapshot records it and the reservation
-    #: resolves its output base from it.
-    run_config: object
-    id_factory: IdFactory
-    created_at: float
+#
+# Reserving a run and planning every Book for an action press is not here: it is the preparation worker's
+# (``preparation.py``, no Tk; v0.9.0 P06-E), which this panel starts and whose finished plan it adopts.
 
 
 class _PendingImport:
@@ -374,53 +342,6 @@ class _AttemptNotStarted(Exception):
     def __init__(self, detail: str) -> None:
         super().__init__(detail)
         self.detail = detail
-
-
-def _reserve_run(inputs: _ActionInputs) -> output_paths.RunReservation:
-    """Worker: the one standard numbered run of this action, the only kind the Editor has. v0.8.1's refusal text."""
-    try:
-        return output_paths.reserve_run_directory(TOOL_KEY, effective=inputs.run_config)
-    except output_paths.OutputPathError as exc:
-        raise prep.Refusal(exc.message, exc.detail) from exc
-
-
-def _release_run(reservation: output_paths.RunReservation) -> None:
-    """Give back a run nothing was written into: removed only while still empty. Any thread; never raises."""
-    try:
-        output_paths.release_if_empty(reservation)
-    except Exception:  # noqa: BLE001 - release_if_empty never raises; still, a worker must not
-        pass
-
-
-def _plan_action(inputs: _ActionInputs, reservation, checkpoint, progress) -> mp.RunPlan:
-    """Worker: plan every Book from the frozen inputs into the run just reserved.
-
-    A plan with no Book to write (every source unreadable) is refused here with v0.8.1's warning, so its run is
-    released by the worker before the panel hears of it.
-    """
-    plan = mp.plan_run(inputs.workspace, inputs.store, action=inputs.action, options=inputs.options,
-                       reservation=reservation, catalog=wf.EDITOR_CATALOG,
-                       import_options=ImportOptions.for_catalog(wf.EDITOR_CATALOG),
-                       effective_config=inputs.run_config, id_factory=inputs.id_factory,
-                       created_at=inputs.created_at, checkpoint=checkpoint, progress=progress)
-    if not plan.books:
-        raise prep.Refusal(NOTHING_READABLE, warning=True)
-    return plan
-
-
-def _action_refusal(action: EditorAction):
-    """The plan's own refusals, worded exactly as v0.8.1 reported them; anything else is a fault."""
-    def refusal(exc: BaseException) -> prep.Refusal | None:
-        if isinstance(exc, (wf.EditorValueError, mp.PlanError, output_paths.OutputPathError)):
-            detail = exc.detail if isinstance(exc, output_paths.OutputPathError) else ""
-            return prep.Refusal(f"{ACTION_LABELS[action]}: {exc}", detail)
-        return None
-    return refusal
-
-
-def _remembered_dir(key: str) -> Path:
-    """The saved folder for ``key`` while it is reachable, else the home dir (never erased)."""
-    return settings.remembered_dir(key)
 
 
 def _layout_hints(theme) -> dict:
@@ -602,7 +523,7 @@ class M4BMetadataEditorUI(ttk.Frame):
         self._replacing: tuple | None = None
 
         # Where the next run will go, shown read-only.
-        self.var_outdir = destination_hints.display(self, TOOL_KEY)
+        self.var_outdir = destination_hints.display(self, mp.TOOL_KEY)
 
         self._build(theme)
         # Registered only once every widget it recolors exists; ``close``
@@ -1364,7 +1285,7 @@ class M4BMetadataEditorUI(ttk.Frame):
     def _ask_files(self):
         chosen = tuple(filedialog.askopenfilenames(
             parent=self, title="Select M4B file(s)",
-            initialdir=str(_remembered_dir(KEY_INPUT_DIR)),
+            initialdir=str(settings.remembered_dir(KEY_INPUT_DIR)),
             filetypes=[("M4B Audiobooks", "*.m4b"), ("MP4 audio", "*.m4a *.mp4"),
                        ("All files", "*.*")]) or ())
         # Remembered only once the import commits (_settle_import_dir).
@@ -1374,7 +1295,7 @@ class M4BMetadataEditorUI(ttk.Frame):
     def _ask_folder(self):
         chosen = filedialog.askdirectory(
             parent=self, title="Select a folder of M4B files",
-            initialdir=str(_remembered_dir(KEY_INPUT_DIR)), mustexist=True)
+            initialdir=str(settings.remembered_dir(KEY_INPUT_DIR)), mustexist=True)
         self._pending_input_dir = settings.selected_dir(chosen, is_file=False)
         if not chosen:
             return ()
@@ -1391,7 +1312,7 @@ class M4BMetadataEditorUI(ttk.Frame):
 
     def _ask_artwork(self) -> str:
         return m4b_artwork_ui.ask_artwork(
-            self, initialdir=_remembered_dir(KEY_COVER_DIR), title="Select Artwork")
+            self, initialdir=settings.remembered_dir(KEY_COVER_DIR), title="Select Artwork")
 
     def _remember_cover_dir(self, chosen: str) -> None:
         """Shared and Book artwork share this tool's one artwork history, written only for accepted artwork."""
@@ -1939,7 +1860,7 @@ class M4BMetadataEditorUI(ttk.Frame):
         self.last_plan = None
         self.run = None
         self._attempt = None
-        self.var_outdir.set(output_paths.destination_hint(TOOL_KEY))
+        self.var_outdir.set(output_paths.destination_hint(mp.TOOL_KEY))
         if meaningful or had_run:
             self.log.divider(f"{DIVIDER_MARK} {CLEAR_IMPORTS_LABEL}")
         self.render()
@@ -2008,7 +1929,7 @@ class M4BMetadataEditorUI(ttk.Frame):
         commit = outcome.commit
         entries = commit.snapshot.files if kind == "folder" else commit.added
         readback = source_readback.SourceReadback(
-            "m4b_metadata", (entry.path for entry in entries), wf.source_readers())
+            mp.TOOL_KEY, (entry.path for entry in entries), wf.source_readers())
         pending = _PendingImport(readback, kind, outcome, replacing)
         self._pending_import = pending
         self._show_reading(pending)
@@ -2189,12 +2110,12 @@ class M4BMetadataEditorUI(ttk.Frame):
             except wf.EditorValueError as exc:
                 messagebox.showerror(APP_TITLE, f"Start Part: {exc}", parent=self)
                 return False
-        label = ACTION_LABELS[action]
+        label = mp.ACTION_LABELS[action]
         # Frozen here, on Tk, and never read again: the immutable workspace and observation store, the options, the
         # moment of the press and ONE output configuration -- the one in force at this press -- that both every
         # Book's run snapshot records and the reservation resolves its output base from. The run's Plan 6 capture
         # (readability is the frozen store's answer; no disk is read) is derived from these on the worker.
-        inputs = _ActionInputs(action=action, workspace=space, store=self.store, options=options,
+        inputs = eprep.ActionInputs(action=action, workspace=space, store=self.store, options=options,
                                run_config=shared_config.get_effective(), id_factory=self._ids,
                                created_at=self._clock())
         self._preparations += 1
@@ -2227,16 +2148,9 @@ class M4BMetadataEditorUI(ttk.Frame):
         """The preparation worker's whole body: reserve the run, then plan. Never raises.
 
         Reads only the frozen *preparation* and writes only the preparation queue -- no widget, no Tk variable, no
-        panel state. Everything it does is in module-level functions that are handed what they need.
+        panel state. Everything it does is in ``act.features.m4b_metadata.preparation``, which is handed what it needs.
         """
-        inputs = preparation.inputs
-        prep.prepare(
-            preparation, self._prep_q.put,
-            reserve=lambda: _reserve_run(inputs),
-            build=lambda reservation, progress: _plan_action(inputs, reservation, preparation.checkpoint,
-                                                             progress),
-            release=_release_run,
-            refusal=_action_refusal(inputs.action))
+        eprep.prepare_action(preparation, self._prep_q.put)
 
     # -- the preparation: Tk side --------------------------------------------- #
 
@@ -2377,12 +2291,7 @@ class M4BMetadataEditorUI(ttk.Frame):
         self._releases += 1
 
         def release() -> None:
-            released = False
-            try:
-                released = output_paths.release_if_empty(reservation)
-            except Exception:  # noqa: BLE001 - release_if_empty never raises; still, a worker must not
-                pass
-            if not released:
+            if not eprep.release_run(reservation):
                 logging_setup.get_logger().warning("M4B Metadata Editor: an unused run was left in place: %s",
                                                    reservation.run_directory)
 
@@ -2737,7 +2646,7 @@ class M4BMetadataEditorUI(ttk.Frame):
         # tool folder is shown then, as before any run.
         last = None if self.last_plan is None else self.output_dir()
         try:
-            sp.reveal_in_file_manager(output_paths.reveal_target(last, TOOL_KEY))
+            sp.reveal_in_file_manager(output_paths.reveal_target(last, mp.TOOL_KEY))
         except output_paths.OutputPathError as exc:
             messagebox.showerror(APP_TITLE, exc.message, parent=self)
 

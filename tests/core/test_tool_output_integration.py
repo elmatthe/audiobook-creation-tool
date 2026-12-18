@@ -42,7 +42,9 @@ TOOL_MODULES = {
 #: in a module that loads no Tk, and its panel only starts that worker.
 RESERVING_MODULES = {**TOOL_MODULES, "m4b_maker": "act.features.m4b_maker.preparation",
                      # v0.9.0 P06-D: the Converter's worker reserves, in a module that loads no Tk; its panel starts it.
-                     "m4b_converter": "act.features.m4b_converter.worker"}
+                     "m4b_converter": "act.features.m4b_converter.worker",
+                     # v0.9.0 P06-E: the Editor's preparation worker reserves, in a module that loads no Tk; its panel starts it.
+                     "m4b_metadata": "act.features.m4b_metadata.preparation"}
 EXPECTED_PARENTS = {
     "tts": "TTS-Audiobook-Outputs",
     "m4b_converter": "M4B-Converter-Outputs",
@@ -587,28 +589,35 @@ def test_cover_declining_confirmation_starts_nothing(fresh_root, output_base, tm
 def test_metadata_editor_reserves_per_action(output_base):
     """One reservation per action start, and only there (v0.6.4 Phase 10: the
     three actions share one start path, ``_start_action``, which reserves
-    through ``_reserve_run`` exactly once after validation).
+    through ``reserve_run`` exactly once after validation).
 
     v0.8.2 Checkpoint 2: the reservation moved off the Tk thread with the plan.
     ``_start_action`` validates and starts the one preparation worker,
-    ``_prepare``, whose body is the only caller of ``_reserve_run``; that is
-    still exactly one reservation per accepted action."""
+    ``_prepare``, which hands the shared hand-off ``prepare_action``; that is
+    still exactly one reservation per accepted action. v0.9.0 P06-E: the
+    worker's functions are ``preparation.py``'s (no Tk), the panel's are not."""
     import ast
 
-    source = (REPO_ROOT / "src" / "act" / "features" / "m4b_metadata" / "panel.py"
-              ).read_text(encoding="utf-8")
-    tree = ast.parse(source)
-    functions = {node.name: node for node in ast.walk(tree)
-                 if isinstance(node, ast.FunctionDef)}
-    reservers = [name for name, node in functions.items()
+    folder = REPO_ROOT / "src" / "act" / "features" / "m4b_metadata"
+    worker = ast.parse((folder / "preparation.py").read_text(encoding="utf-8"))
+    worker_functions = {node.name: node for node in ast.walk(worker) if isinstance(node, ast.FunctionDef)}
+    reservers = [name for name, node in worker_functions.items()
                  if any(isinstance(inner, ast.Call) and isinstance(inner.func, ast.Attribute)
                         and inner.func.attr == "reserve_run_directory"
                         for inner in ast.walk(node))]
-    assert reservers == ["_reserve_run"]
-    callers = [name for name, node in functions.items()
-               if any(isinstance(inner, ast.Call) and ast.unparse(inner.func) in ("_reserve_run", "self._reserve_run")
+    assert reservers == ["reserve_run"]
+    callers = [name for name, node in worker_functions.items()
+               if any(isinstance(inner, ast.Call) and ast.unparse(inner.func) == "reserve_run"
                       for inner in ast.walk(node))]
-    assert callers == ["_prepare"]
+    assert callers == ["prepare_action"]
+    source = (folder / "panel.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    functions = {node.name: node for node in ast.walk(tree)
+                 if isinstance(node, ast.FunctionDef)}
+    assert "reserve_run_directory" not in source, "the panel reserves nothing itself"
+    assert [name for name, node in functions.items()
+            if any(isinstance(inner, ast.Call) and ast.unparse(inner.func) == "eprep.prepare_action"
+                   for inner in ast.walk(node))] == ["_prepare"]
     preparers = [name for name, node in functions.items()
                  if any(isinstance(inner, ast.Call) and ast.unparse(inner.func) == "self._prepare"
                         for inner in ast.walk(node))]
@@ -769,10 +778,11 @@ def test_no_tool_reserves_output_outside_an_operation_start():
         "start_convert", "combine_mp3s", "time_edit", "write_id3", "build",
         "start_resize", "convert", "save", "on_clear_all_tags",
         "on_remove_series_numbering", "run_job", "_reserve_run", "_destination",
+        # v0.9.0 P06-E: the Editor's preparation worker reserves through this, started only by its three actions.
+        "reserve_run",
         "_start_frozen",  # v0.7.0: the second half of TTS run_job (shared with Install & Continue)
         "_prepare",  # v0.8.2: the MP3 Tool's preparation worker, started only by Write ID3 Tags / Combine
-        # v0.8.2 Checkpoint 2: the Maker's preparation worker reserves through this, started only by Build (the
-        # Editor's is ``_reserve_run``, above, started only by its three actions).
+        # v0.8.2 Checkpoint 2: the Maker's preparation worker reserves through this, started only by Build.
         "reserve_destination",
         # v0.8.2 Checkpoint 4: the TTS preparation worker's body, started only by _start_frozen (Start, or Install &
         # Continue after its install).
@@ -966,7 +976,9 @@ PLAN3_ADOPTERS = ("act.features.cover_image.panel", "act.features.tts.panel",
                   # v0.9.0 P06-C: the Maker's preparation worker, the same adoption in the module that holds it now.
                   "act.features.m4b_maker.preparation",
                   # v0.9.0 P06-D: the Converter's worker side of a run, the same adoption in the module that holds it now.
-                  "act.features.m4b_converter.worker")
+                  "act.features.m4b_converter.worker",
+                  # v0.9.0 P06-E: the Editor's preparation worker, the same adoption in the module that holds it now.
+                  "act.features.m4b_metadata.preparation")
 
 
 def _tool_path(relative: str) -> Path:

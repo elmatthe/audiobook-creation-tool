@@ -437,18 +437,18 @@ def test_the_hand_off_and_the_worker_side_name_no_tk_and_no_panel_state():
     imported |= {node.module or "" for node in ast.walk(shared) if isinstance(node, ast.ImportFrom)}
     assert not any("tkinter" in name or "job_ui" in name for name in imported), imported
     # v0.9.0 P06-C: the Maker's worker functions are ``preparation``'s (every function of that module is one, so none can be added
-    # unchecked); the Editor's are still its panel's. Each tool's panel starts them and reaches only its preparation queue.
+    # unchecked); v0.9.0 P06-E: the Editor's likewise. Each tool's panel starts them and reaches only its preparation queue.
     for relative, workers, panel_relative in (("act/features/m4b_maker/preparation.py", None, "act/features/m4b_maker/panel.py"),
-                                              ("act/features/m4b_metadata/panel.py",
-                                               ("_reserve_run", "_release_run", "_plan_action", "_action_refusal"),
-                                               "act/features/m4b_metadata/panel.py")):
+                                              ("act/features/m4b_metadata/preparation.py", None, "act/features/m4b_metadata/panel.py")):
         tree = ast.parse((SRC / relative).read_text(encoding="utf-8"))
         functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
         for name in (workers if workers is not None else tuple(functions)):
             names = {node.id for node in ast.walk(functions[name]) if isinstance(node, ast.Name)}
             assert not names & {"self", "tk", "ttk", "messagebox"}, (relative, name, names)
         if workers is None:
-            assert {"reserve_destination", "release_destination", "plan_build", "build_refusal"} <= set(functions), sorted(functions)
+            expected = ({"reserve_destination", "release_destination", "plan_build", "build_refusal"} if "maker" in relative
+                        else {"reserve_run", "release_run", "plan_action", "action_refusal", "prepare_action"})
+            assert expected <= set(functions), sorted(functions)
         tree = ast.parse((SRC / panel_relative).read_text(encoding="utf-8"))
         panel = next(node for node in tree.body
                      if isinstance(node, ast.ClassDef) and node.name in ("M4BMakerUI", "M4BMetadataEditorUI"))
@@ -978,7 +978,7 @@ def test_a_stale_preparations_offered_plan_is_released_and_never_run(panels, tmp
     assert tool.press(panel) is True
     current = panel._preparing
     stale_plan = types.SimpleNamespace(reservation=output_paths.reserve_run_directory(
-        editor.TOOL_KEY, effective=shared_config.get_effective()))
+        edp.TOOL_KEY, effective=shared_config.get_effective()))
     stale._offered = stale_plan
     panel._prep_q.put(prep.PreparationMessage(stale, prep.PREPARED))
     held[1]()

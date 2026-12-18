@@ -20,7 +20,7 @@ from act.core.jobs import JobState  # noqa: E402
 
 from act.features.m4b_metadata import panel as editor  # noqa: E402
 from act.features.m4b_metadata import workflow as wf  # noqa: E402
-from act.features.m4b_metadata.plan import EditorAction  # noqa: E402
+from act.features.m4b_metadata.plan import ACTION_LABELS, EditorAction  # noqa: E402
 
 from test_m4b_metadata_editor_ui import (  # noqa: E402,F401  (fixtures are collected by name)
     container,
@@ -35,7 +35,7 @@ from test_m4b_metadata_editor_ui import (  # noqa: E402,F401  (fixtures are coll
 from test_m4b_metadata_processing import png, sha  # noqa: E402
 from test_m4b_maker_ui import wait_until_prepared  # noqa: E402 - v0.8.2: the preparation helper
 
-SAVE = editor.ACTION_LABELS[EditorAction.SAVE_TAGS]
+SAVE = ACTION_LABELS[EditorAction.SAVE_TAGS]  # v0.9.0 P06-E: the labels are the plan's
 
 
 def settle(panel, rounds: int = 20) -> None:

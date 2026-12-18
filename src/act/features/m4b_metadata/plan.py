@@ -95,6 +95,8 @@ __all__ = [
     "EditorRunOptions",
     "BookPlan",
     "RunPlan",
+    "TOOL_KEY",
+    "ACTION_LABELS",
     "WORK_DIRNAME",
     "capture_for_run",
     "plan_run",
@@ -109,6 +111,18 @@ class EditorAction(Enum):
     SAVE_TAGS = "save_tags"
     CLEAR_ALL_TAGS = "clear_all_tags"
     REMOVE_SERIES_NUMBERING = "remove_series_numbering"
+
+
+#: The key an action reserves its numbered run folder under (``<output base>/M4B-Metadata-Outputs/M4B-Metadata-N``) and a settled
+#: run gives it back under: one spelling for the reservation, the release, the output hint and the source read-back's tool name.
+TOOL_KEY = "m4b_metadata"
+
+#: The action names the run reports, the log's headings and a refusal use, one per Editor action.
+ACTION_LABELS: Mapping[EditorAction, str] = MappingProxyType({
+    EditorAction.SAVE_TAGS: "Save Tags",
+    EditorAction.CLEAR_ALL_TAGS: "Clear All Tags",
+    EditorAction.REMOVE_SERIES_NUMBERING: "Remove Series Numbering",
+})
 
 
 #: The private, unpublished work area under the run — reserved with the planner

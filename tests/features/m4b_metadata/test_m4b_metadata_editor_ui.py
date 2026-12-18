@@ -1186,8 +1186,9 @@ def test_the_public_surface_the_launcher_expects_is_intact(tk_root):
     from act.core import paths
 
     assert callable(editor.build_ui) and callable(editor.main)
-    assert editor.TOOL_KEY == "m4b_metadata"
-    assert editor.SLUG == paths.TOOL_SLUGS["m4b_metadata"] == "M4B-Metadata"
+    # v0.9.0 P06-E: the tool's key has one definition, in the plan; the panel's unused ``SLUG`` is gone (the slug is ``paths``').
+    assert mp.TOOL_KEY == "m4b_metadata"
+    assert paths.TOOL_SLUGS["m4b_metadata"] == "M4B-Metadata"
     assert editor.KEY_INPUT_DIR == "m4b_metadata.input_dir"
     assert editor.KEY_COVER_DIR == "m4b_metadata.cover_dir"
     ui = editor.build_ui(ttk.Frame(tk_root))
@@ -1313,7 +1314,7 @@ def test_open_output_folder_reveals_the_tool_folder_then_the_last_run_and_explai
     monkeypatch.setattr(editor.sp, "reveal_in_file_manager", revealed.append)
     panel = make_panel()
     panel.open_outdir()
-    tool_folder = output_base / output_paths.ensure_tool_parent(editor.TOOL_KEY).name
+    tool_folder = output_base / output_paths.ensure_tool_parent(mp.TOOL_KEY).name
     assert revealed == [tool_folder] and tool_folder.is_dir() and not any(tool_folder.iterdir())
 
     def refused(tool_key, effective=None):

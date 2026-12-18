@@ -125,7 +125,9 @@ MAKER_FAMILY = ("act/features/m4b_maker/workflow.py", "act/features/m4b_maker/pl
                 # v0.9.0 P06-C: the preparation worker's side of a Build, no Tk; the same business family as the modules beside it.
                 "act/features/m4b_maker/preparation.py")
 EDITOR_FAMILY = ("act/features/m4b_metadata/workflow.py", "act/features/m4b_metadata/plan.py",
-                 "act/features/m4b_metadata/processing.py", "act/features/m4b_metadata/batch.py")
+                 "act/features/m4b_metadata/processing.py", "act/features/m4b_metadata/batch.py",
+                 # v0.9.0 P06-E: the preparation worker's side of an action press, no Tk; the same business family as the modules beside it.
+                 "act/features/m4b_metadata/preparation.py")
 PANELS = ("act/features/m4b_maker/panel.py", "act/features/m4b_metadata/panel.py")
 #: What the Maker, the Editor and the Edge narrator share about an M4B's own contents (``act/media/metadata.py`` before
 #: v0.9.0 P05-E).
@@ -201,9 +203,10 @@ def test_reservations_are_taken_only_by_tool_panels_through_the_shared_service()
                  if module != "act/core/output_paths.py" and "reserve_run_directory" in call_names(tree)}
     # v0.9.0 P06-C: every tool's reservation is made by its panel, except the Maker's: its panel starts the preparation worker, and that
     # worker (``preparation.py``, which loads no Tk) reserves through the same shared service. v0.9.0 P06-D: the Converter's
-    # likewise, by its worker module (``worker.py``, no Tk), which its panel starts on a thread.
+    # likewise, by its worker module (``worker.py``, no Tk), which its panel starts on a thread. v0.9.0 P06-E: the Editor's likewise,
+    # by its preparation worker (``preparation.py``, no Tk).
     assert reservers == {"act/features/cover_image/panel.py", "act/features/m4b_converter/worker.py",
-                         "act/features/m4b_maker/preparation.py", "act/features/m4b_metadata/panel.py",
+                         "act/features/m4b_maker/preparation.py", "act/features/m4b_metadata/preparation.py",
                          "act/features/mp3/panel.py", "act/features/tts/panel.py"}
 
 
