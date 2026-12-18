@@ -57,8 +57,8 @@ from act.media.ffmpeg import utils as ffmpeg_utils
 from act.core import output_paths
 from act.runtime.process import subprocess_utils as sp
 
-from act.media.m4b import commands as m4b_commands
-from act.media.m4b.chapters import ChapterUsability, plan_timeline, validate_chapters
+from act.media.m4b.chapters import (ChapterUsability, chapter_frames, half_up, micros, plan_timeline,
+                                    validate_chapters)
 from act.media.m4b.execution import tail_of
 
 #: Sample rates libmp3lame takes as they are. At any other rate FFmpeg resamples the *continuous* stream before the
@@ -154,26 +154,6 @@ class RouteDecision:
 # --------------------------------------------------------------------------- #
 # Which samples a chapter is
 # --------------------------------------------------------------------------- #
-
-
-def micros(text: str) -> int:
-    """The integer microseconds FFmpeg parses from a ``-ss``/``-t`` string written fixed-point to six places."""
-    whole, _, fraction = text.partition(".")
-    if not whole.isdigit() or len(fraction) != 6 or not fraction.isdigit():
-        raise ValueError(f"not a fixed-point microsecond time: {text!r}")
-    return int(whole) * 1_000_000 + int(fraction)
-
-
-def half_up(numerator: int, denominator: int) -> int:
-    """``numerator / denominator`` rounded to the nearest integer, a half upwards (both non-negative)."""
-    return (2 * numerator + denominator) // (2 * denominator)
-
-
-def chapter_frames(start: float, end: float, sample_rate: int) -> tuple[int, int]:
-    """The first sample and the sample count the seeking route keeps for ``[start, end)``."""
-    begin, span = m4b_commands.segment_times(start, end)
-    return (half_up(micros(begin) * sample_rate, 1_000_000),
-            half_up(micros(span) * sample_rate, 1_000_000))
 
 
 def prefix_seconds(starts: Iterable[float]) -> float:

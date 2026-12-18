@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 from mutagen.id3 import ID3
 
-from act.media.m4b import continuous as m4b_continuous, probe as m4b_probe
-from act.features.m4b_converter import processing as m4b_processing
+from act.media.m4b import chapters as m4b_chapters, probe as m4b_probe
+from act.features.m4b_converter import continuous as m4b_continuous, processing as m4b_processing
 from act.media.m4b.chapters import ChapterSpan
 from act.features.m4b_converter.metadata import MetadataMode
 from act.features.m4b_converter.plan import ConversionMode
@@ -101,7 +101,7 @@ def test_recovered_split_one_decode_matches_seeks_and_actual_source_samples(tmp_
         for number, segment in enumerate(item.segments):
             sought = work_for(item, segment)
             convert(sought)
-            first, count = m4b_continuous.chapter_frames(segment.start, segment.end, 44100)
+            first, count = m4b_chapters.chapter_frames(segment.start, segment.end, 44100)
             once = replace(sought, destination=segment.destination.with_name(f'once-{number}.mp3'),
                            continuous_decode=True, pcm_args=route.pcm_args())
             convert(once, feed=lambda write: decoder.feed(write, first, count, last=number == 2),

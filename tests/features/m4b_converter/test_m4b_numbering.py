@@ -52,6 +52,7 @@ from act.core import job_reporting, jobs as jc
 from act.core import output_paths
 
 from act.features.m4b_converter import panel as m4b_converter
+from act.features.m4b_converter import worker as m4b_worker
 from act.media.m4b import execution as m4b_execution
 from act.core import numbering as m4b_numbering
 from act.media.m4b.execution import ProcessResult
@@ -76,6 +77,8 @@ import tk_gate  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[3]
 UNIVERSAL = REPO_ROOT / "src" / "act"
 PANEL_SOURCE = UNIVERSAL / "features/m4b_converter/panel.py"
+#: v0.9.0 P06-D: the worker side of a run left the panel for ``worker.py``; "the panel" below reads both.
+WORKER_SOURCE = UNIVERSAL / "features/m4b_converter/worker.py"
 NUMBERING_SOURCE = UNIVERSAL / "core/numbering.py"
 PLAN_SOURCE = UNIVERSAL / "features/m4b_converter/plan.py"
 
@@ -388,7 +391,7 @@ def test_a_drift_breach_consumes_nothing(make_panel, tmp_path, run_env,
         seen.append(Path(path))
         return 1.0 if len(seen) == 2 else None
 
-    monkeypatch.setattr(m4b_converter, "measured_duration", measure)
+    monkeypatch.setattr(m4b_worker, "measured_duration", measure)
     convert(panel, tmp_path)
 
     assert track_for(run_env, "C.m4b") == 2, "the discarded book consumed nothing"
@@ -791,7 +794,7 @@ def test_the_positional_allocation_is_gone():
     rather than deleted: it now proves the positional form is absent *and* that
     the success-only allocator is present.
     """
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = PANEL_SOURCE.read_text(encoding="utf-8") + "\n" + WORKER_SOURCE.read_text(encoding="utf-8")
     assert "start_number + index" not in source
     tree = ast.parse(source)
     named = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
@@ -802,7 +805,7 @@ def test_the_positional_allocation_is_gone():
 
 def test_the_allocator_is_only_created_for_a_whole_run():
     """Eligibility is the run's mode, never the item's shape."""
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8") + "\n" + WORKER_SOURCE.read_text(encoding="utf-8"))
     call = next(node for node in ast.walk(tree)
                 if isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
@@ -828,7 +831,7 @@ def test_the_allocator_still_knows_nothing_about_retry():
     question to answer from the run's cumulative result, and answering it in here
     would put multi-attempt state inside the one pure module that has none.
     """
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8") + "\n" + WORKER_SOURCE.read_text(encoding="utf-8"))
     called = {node.func.attr for node in ast.walk(tree)
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
     assert "set_result" in called

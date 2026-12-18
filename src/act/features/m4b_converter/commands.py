@@ -54,6 +54,8 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
+from act.media.m4b.chapters import segment_times
+
 #: The MP3 encoder the Converter writes with.
 #:
 #: Deliberately a local literal and **not** ``ffmpeg_utils.FINAL_MP3_CODEC``.
@@ -66,23 +68,6 @@ _ENCODER = "libmp3lame"
 
 #: ``libmp3lame`` VBR quality: 0 is best, 9 is smallest.
 _QUALITY_RANGE = range(0, 10)
-
-#: Timestamps are rendered fixed-point to microseconds. Fixed-point, because
-#: ``str(1e-7)`` is ``'1e-07'`` and ffmpeg's time parser should never be handed
-#: exponent notation; microseconds, because it is far finer than any boundary
-#: this tool can express and coarse enough to stay exact in the output.
-_TIME_FORMAT = "{:.6f}"
-
-
-def _seconds(value: float, label: str) -> str:
-    """Render a timestamp for the command line, refusing nonsense."""
-    number = float(value)
-    if not math.isfinite(number):
-        raise ValueError(f"{label} must be finite, got {value!r}")
-    if number < 0:
-        raise ValueError(f"{label} must not be negative, got {value!r}")
-    return _TIME_FORMAT.format(number)
-
 
 def _arguments(values: Sequence[str], label: str) -> list[str]:
     """Copy a caller-supplied argument run, rejecting non-strings.
@@ -234,21 +219,6 @@ def whole_book_argv(
         seek=None,
         attached_picture=attached_picture,
     )
-
-
-def segment_times(start: float, end: float) -> tuple[str, str]:
-    """The ``-ss`` and ``-t`` strings of the span ``[start, end)``, exactly as :func:`segment_argv` writes them.
-
-    One function for both routes (v0.7.2 Phase 7B): the continuous route cuts the samples these two strings select, so
-    the strings it reads must be the strings the seeking route hands FFmpeg, not a second rendering that could differ by
-    a microsecond.
-    """
-    begin = _seconds(start, "start")
-    if not math.isfinite(float(end)):
-        raise ValueError(f"end must be finite, got {end!r}")
-    if float(end) <= float(start):
-        raise ValueError(f"end must be greater than start, got start={start!r} end={end!r}")
-    return begin, _seconds(float(end) - float(start), "duration")
 
 
 def segment_argv(

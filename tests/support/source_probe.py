@@ -181,10 +181,10 @@ MOVED_NODE_PATHS = {
     "act/media/image_capabilities.py": "shared/image_capabilities.py",
     "act/media/m4b/__init__.py": "m4b/__init__.py",
     "act/media/m4b/chapters.py": "m4b/m4b_chapters.py",
-    "act/media/m4b/commands.py": "m4b/m4b_commands.py",
-    "act/media/m4b/continuous.py": "m4b/m4b_continuous.py",
+    "act/features/m4b_converter/commands.py": "m4b/m4b_commands.py",  # v0.9.0 P06-D: out of act/media/m4b
+    "act/features/m4b_converter/continuous.py": "m4b/m4b_continuous.py",  # v0.9.0 P06-D: out of act/media/m4b
     "act/media/m4b/execution.py": "m4b/m4b_execution.py",
-    "act/media/m4b/naming.py": "m4b/m4b_naming.py",
+    "act/features/m4b_converter/naming.py": "m4b/m4b_naming.py",  # v0.9.0 P06-D: out of act/media/m4b
     "act/media/m4b/nero.py": "m4b/m4b_nero.py",
     "act/media/m4b/probe.py": "m4b/m4b_probe.py",
     "act/media/m4b/winaudio.py": "m4b/m4b_winaudio.py",
@@ -277,13 +277,19 @@ MP3_SPLITS = {relative: "mp3/mp3_tool.py" for relative in MP3_PANEL_MODULES[1:]}
 #: (reserving its destination and planning every Book, no Tk). A guard about "the Maker panel's source" reads both (:func:`maker_source`).
 MAKER_PANEL_MODULES = tuple(f"act/features/m4b_maker/{name}.py" for name in ("panel", "preparation"))
 MAKER_SPLITS = {relative: "m4b/maker/m4b_maker.py" for relative in MAKER_PANEL_MODULES[1:]}
+#: v0.9.0 P06-D: what was ``act/features/m4b_converter/panel.py`` (relative to ``src``): the panel and the worker side of a
+#: run (preflight, the attempt, its settlement; no Tk). A guard about "the Converter panel's source" reads both
+#: (:func:`converter_source`).
+CONVERTER_PANEL_MODULES = tuple(f"act/features/m4b_converter/{name}.py" for name in ("panel", "worker"))
+CONVERTER_SPLITS = {relative: "m4b/converter/m4b_converter.py" for relative in CONVERTER_PANEL_MODULES[1:]}
 SPLIT_FROM_A_MOVED_MODULE = BOOTSTRAP_MODULES + ("act/core/job_reporting.py", "act/core/links.py", *MEDIA_SPLITS, *UI_SPLITS, *COVER_SPLITS,
-                                                *MP3_SPLITS, *MAKER_SPLITS)
+                                                *MP3_SPLITS, *MAKER_SPLITS, *CONVERTER_SPLITS)
 MOVED_NODE_PATHS.update(MEDIA_SPLITS)
 MOVED_NODE_PATHS.update(UI_SPLITS)
 MOVED_NODE_PATHS.update(COVER_SPLITS)
 MOVED_NODE_PATHS.update(MP3_SPLITS)
 MOVED_NODE_PATHS.update(MAKER_SPLITS)
+MOVED_NODE_PATHS.update(CONVERTER_SPLITS)
 MOVED_NODE_PATHS["act/core/job_reporting.py"] = "shared/job_control.py"
 #: v0.9.0 P05-D: what a link is, out of ``act/core/output_paths.py`` (and the copy in ``maintenance``), one rule.
 MOVED_NODE_PATHS["act/core/links.py"] = "shared/output_paths.py"
@@ -309,6 +315,12 @@ def mp3_source(modules: "tuple[str, ...]" = MP3_PANEL_MODULES) -> str:
 
 def maker_source(modules: "tuple[str, ...]" = MAKER_PANEL_MODULES) -> str:
     """The source text that was the Maker panel's one file: every module of :data:`MAKER_PANEL_MODULES` (or the *modules* named), in order."""
+    return "\n".join((UNIVERSAL / relative).read_text(encoding="utf-8") for relative in modules)
+
+
+def converter_source(modules: "tuple[str, ...]" = CONVERTER_PANEL_MODULES) -> str:
+    """The source text that was the Converter panel's one file: every module of :data:`CONVERTER_PANEL_MODULES` (or the
+    *modules* named), in order."""
     return "\n".join((UNIVERSAL / relative).read_text(encoding="utf-8") for relative in modules)
 
 

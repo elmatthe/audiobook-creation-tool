@@ -371,7 +371,7 @@ def test_a_cancelled_run_with_no_click_instant_gets_the_whole_stop_bound(owner):
 
 
 def test_a_packet_scan_that_cannot_be_stopped_returns_inside_the_bound_and_is_never_a_cancellation(owner, tmp_path):
-    from act.media.m4b import continuous as mc
+    from act.features.m4b_converter import continuous as mc
 
     controller = _controller("r3-scan")
     probe = tmp_path / "ffprobe"

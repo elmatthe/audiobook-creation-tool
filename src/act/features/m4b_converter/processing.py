@@ -48,7 +48,8 @@ from act.core import output_paths
 from act.core.cancellation import ConversionCancelled
 from act.runtime.process import subprocess_utils as sp
 
-from act.media.m4b import commands as m4b_commands, execution as m4b_execution
+from act.media.m4b import execution as m4b_execution
+from act.features.m4b_converter import commands as m4b_commands
 from act.media.m4b.chapters import ChapterSpan
 from act.media.m4b.source import AttachedPicture
 from act.features.m4b_converter import metadata as m4b_metadata

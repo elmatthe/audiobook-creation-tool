@@ -56,6 +56,7 @@ from act.core import job_reporting, jobs as jc
 from act.core.importing.import_coordination import OutcomeStatus
 
 from act.features.m4b_converter import panel as m4b_converter
+from act.features.m4b_converter import worker as m4b_worker  # v0.9.0 P06-D: the run's worker side
 from act.media.m4b.execution import ProcessResult
 
 from test_import_coordination import RecordingThreads  # noqa: E402
@@ -77,6 +78,8 @@ import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "panel.py"
+#: v0.9.0 P06-D: the worker side of a run left the panel for ``worker.py``; "the panel" below reads both.
+WORKER_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "worker.py"
 
 
 # --------------------------------------------------------------------------- #
@@ -130,7 +133,8 @@ captured_run = run_env
 
 
 def parse_panel() -> ast.Module:
-    return ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    """The panel's former one file: the panel and (v0.9.0 P06-D) the worker module its run body moved to."""
+    return ast.parse(PANEL_SOURCE.read_text(encoding="utf-8") + "\n" + WORKER_SOURCE.read_text(encoding="utf-8"))
 
 
 def function(name: str) -> ast.FunctionDef:
@@ -172,7 +176,7 @@ def failure(snapshot, item_id, message="ffmpeg said no", retryable=True):
     """
     return jc.FailureRecord(
         item_id=item_id,
-        stage=m4b_converter.STAGE_CONVERT,
+        stage=m4b_worker.STAGE_CONVERT,
         display_message=message,
         technical_detail="",
         retryable=retryable,
@@ -230,7 +234,7 @@ def test_a_stray_completion_cannot_clear_an_unretried_failure(mixed):
     The attempt claims both B **and** C succeeded. Only B was asked for.
     """
     _panel, prior, snapshot, key = mixed
-    merged = m4b_converter.merge_attempt(
+    merged = m4b_worker.merge_attempt(
         prior, snapshot,
         retried_ids=(key["B.m4b"],),
         completed=(key["B.m4b"], key["C.m4b"]),
@@ -247,7 +251,7 @@ def test_a_stray_completion_cannot_clear_an_unretried_failure(mixed):
 def test_a_stray_failure_cannot_undo_an_earlier_success(mixed):
     """A succeeded on the first attempt and was never a retry candidate."""
     _panel, prior, snapshot, key = mixed
-    merged = m4b_converter.merge_attempt(
+    merged = m4b_worker.merge_attempt(
         prior, snapshot,
         retried_ids=(key["B.m4b"],),
         completed=(key["B.m4b"],),
@@ -263,7 +267,7 @@ def test_a_stray_record_cannot_replace_an_unretried_failure(mixed):
     """C keeps the reason it actually failed, not one this attempt invented."""
     _panel, prior, snapshot, key = mixed
     was = prior.failures.for_item(key["C.m4b"])
-    merged = m4b_converter.merge_attempt(
+    merged = m4b_worker.merge_attempt(
         prior, snapshot,
         retried_ids=(key["B.m4b"],),
         completed=(),
@@ -276,7 +280,7 @@ def test_a_stray_record_cannot_replace_an_unretried_failure(mixed):
 def test_an_empty_attempt_changes_nothing_at_all(mixed):
     """Nothing was retried, so nothing the attempt reports may be adopted."""
     _panel, prior, snapshot, key = mixed
-    merged = m4b_converter.merge_attempt(
+    merged = m4b_worker.merge_attempt(
         prior, snapshot,
         retried_ids=(),
         completed=(key["B.m4b"], key["C.m4b"]),
@@ -291,7 +295,7 @@ def test_an_empty_attempt_changes_nothing_at_all(mixed):
 def test_the_boundary_does_not_suppress_a_real_retry(mixed):
     """The control. Enforcing the boundary must not break the ordinary path."""
     _panel, prior, snapshot, key = mixed
-    merged = m4b_converter.merge_attempt(
+    merged = m4b_worker.merge_attempt(
         prior, snapshot,
         retried_ids=(key["B.m4b"], key["C.m4b"]),
         completed=(key["B.m4b"],),
@@ -311,10 +315,10 @@ def test_a_fatal_record_is_still_carried_across_the_boundary(mixed):
     outside the attempt of. Filtering item records must not swallow it."""
     _panel, prior, snapshot, key = mixed
     fatal = jc.FailureRecord(
-        item_id=None, stage=m4b_converter.STAGE_PREFLIGHT,
+        item_id=None, stage=m4b_worker.STAGE_PREFLIGHT,
         display_message="the run itself broke", technical_detail="",
         retryable=False, snapshot_id=snapshot.snapshot_id)
-    merged = m4b_converter.merge_attempt(
+    merged = m4b_worker.merge_attempt(
         prior, snapshot,
         retried_ids=(key["B.m4b"],),
         completed=(), records=(fatal,), cancelled=False)
@@ -326,7 +330,7 @@ def test_a_fatal_record_is_still_carried_across_the_boundary(mixed):
 def test_the_frozen_order_survives_the_boundary(mixed):
     """Ordering is the snapshot's, whatever order the attempt reported in."""
     _panel, prior, snapshot, key = mixed
-    merged = m4b_converter.merge_attempt(
+    merged = m4b_worker.merge_attempt(
         prior, snapshot,
         retried_ids=(key["C.m4b"], key["B.m4b"]),
         completed=(),
@@ -344,7 +348,7 @@ def test_a_cancelled_attempt_keeps_what_it_never_reached(mixed):
     are still the true and only known reason they were candidates.
     """
     _panel, prior, snapshot, key = mixed
-    merged = m4b_converter.merge_attempt(
+    merged = m4b_worker.merge_attempt(
         prior, snapshot,
         retried_ids=(key["B.m4b"], key["C.m4b"]),
         completed=(), records=(), cancelled=True)
@@ -360,7 +364,7 @@ def test_a_cancelled_attempt_keeps_what_it_never_reached(mixed):
 def test_the_boundary_holds_for_an_occurrence_outside_the_run_entirely(mixed):
     """A record naming an id the snapshot never had is not a way in either."""
     _panel, prior, snapshot, key = mixed
-    merged = m4b_converter.merge_attempt(
+    merged = m4b_worker.merge_attempt(
         prior, snapshot,
         retried_ids=(key["B.m4b"],),
         completed=("not-an-occurrence",),
@@ -759,6 +763,7 @@ def test_the_converter_local_modules_that_adopted_are_exactly_these():
     converter_local = {name for name in ADOPTED if pre_move_id(name).startswith(("m4b/", "artwork/m4b_"))}
     assert converter_local == {
         "act/features/m4b_converter/panel.py",
+        "act/features/m4b_converter/worker.py",  # v0.9.0 P06-D: the panel's run body, out of the same pre-move file
         "act/features/m4b_converter/destinations.py",
         "act/features/m4b_converter/plan.py",
         "act/features/m4b_maker/workflow.py",
@@ -776,7 +781,7 @@ def test_the_converter_local_modules_that_adopted_are_exactly_these():
 
 @pytest.mark.parametrize("relative", [
     "act/media/m4b/execution.py", "act/core/numbering.py", "act/media/m4b/probe.py",
-    "act/media/m4b/commands.py", "act/features/m4b_converter/metadata.py", "act/media/m4b/chapters.py",
+    "act/features/m4b_converter/commands.py", "act/features/m4b_converter/metadata.py", "act/media/m4b/chapters.py",
     "act/media/m4b/source.py", "act/features/m4b_converter/processing.py",  # v0.9.0 P05-E, out of two of the above
 ], ids=node_id)
 def test_the_pure_converter_modules_import_nothing_shared_and_no_tk(relative):

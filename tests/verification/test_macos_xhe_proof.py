@@ -31,7 +31,7 @@ NATIVE_MACOS = "native macOS only (P1A): bash 3.2 stage 0, POSIX process groups,
 STITCHED_FIXTURE = REPO_ROOT / "files" / "test-files" / "Reincarnated as a Sword.m4b"
 AAC_LC_CONTROL = REPO_ROOT / "files" / "test-files" / "Mistborn, Book 1_ The Final Empire.m4b"
 
-from act.media.m4b.commands import segment_argv, whole_book_argv  # noqa: E402
+from act.features.m4b_converter.commands import segment_argv, whole_book_argv  # noqa: E402
 from act.media.ffmpeg import portable as ffmpeg_portable, utils as ffmpeg_utils  # noqa: E402
 
 

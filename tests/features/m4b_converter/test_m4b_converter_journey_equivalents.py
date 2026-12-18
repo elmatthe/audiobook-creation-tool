@@ -23,7 +23,7 @@ import pytest
 from act.core import jobs as jc
 from act.core import output_paths
 
-from act.media.m4b import continuous as m4b_continuous
+from act.features.m4b_converter import continuous as m4b_continuous
 from act.features.m4b_converter.plan import ConversionMode
 
 from gate_locator import GATE_DIR, REPO_ROOT

@@ -45,6 +45,7 @@ from act.core.cancellation import ConversionCancelled  # noqa: E402
 from act.media.m4b import execution as m4b_execution
 from act.features.m4b_converter import processing as m4b_processing  # noqa: E402
 from act.features.m4b_converter import panel as m4b_converter  # noqa: E402
+from act.features.m4b_converter import worker as m4b_worker  # v0.9.0 P06-D: the run's worker side
 from act.features.m4b_converter.metadata import MetadataMode  # noqa: E402
 from act.features.m4b_converter.plan import ConversionMode  # noqa: E402
 from act.media.m4b.execution import ProcessResult
@@ -435,7 +436,7 @@ def test_cancel_during_a_books_final_validation_cancels_the_run_and_keeps_only_w
     stranger.write_text("not this run's", encoding="utf-8")
     params = start(panel)
     hold = Hold(nth=held_book)
-    monkeypatch.setattr(m4b_converter, "measured_duration", hold)
+    monkeypatch.setattr(m4b_worker, "measured_duration", hold)
 
     work_on_a_thread(panel, params, tmp_path, lambda: press_cancel_while_held(panel, hold))
 
@@ -458,7 +459,7 @@ def test_pause_during_the_final_validation_publishes_that_output_and_only_then_p
     add_files(panel, *books(tmp_path / "src", "A.m4b", "B.m4b"))
     params = start(panel)
     hold = Hold(nth=1)
-    monkeypatch.setattr(m4b_converter, "measured_duration", hold)
+    monkeypatch.setattr(m4b_worker, "measured_duration", hold)
 
     def pause_then_resume() -> None:
         assert hold.entered.wait(WAIT)
@@ -735,14 +736,14 @@ def test_the_control_the_real_journey_without_a_cancel_publishes_a_whole_book(re
     panel, children = real_run(tmp_path, ConversionMode.WHOLE)
     assert panel.run_result.state is jc.JobState.SUCCEEDED, list(panel.log.details)[-6:]
     book, = outputs(panel)
-    assert abs(m4b_converter.measured_duration(book) - sum(CHAPTERS_MS) / 1000) < 0.2
+    assert abs(m4b_worker.measured_duration(book) - sum(CHAPTERS_MS) / 1000) < 0.2
     assert temporaries(tmp_path) == [] and children, "real FFmpeg ran"
 
 
 def held_validation(monkeypatch, nth: int = 1) -> tuple[Hold, dict]:
     """The real measurement, entered and then held: Cancel is latched while the validation is in progress, and the real
     measurement then runs to its end on the finished file."""
-    real = m4b_converter.measured_duration
+    real = m4b_worker.measured_duration
     measured: dict = {}
 
     def measure(path):
@@ -751,7 +752,7 @@ def held_validation(monkeypatch, nth: int = 1) -> tuple[Hold, dict]:
         return measured["seconds"]
 
     hold = Hold(nth=nth, result=measure)
-    monkeypatch.setattr(m4b_converter, "measured_duration", hold)
+    monkeypatch.setattr(m4b_worker, "measured_duration", hold)
     return hold, measured
 
 

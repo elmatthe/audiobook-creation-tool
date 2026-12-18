@@ -13,7 +13,10 @@ and the complete-timeline partition computed from a verdict that passed. Nothing
 here runs ffprobe, opens a file, imports Tk or reaches the network, which is what
 lets the whole chapter contract be tested without media. Reading a real file is a
 later phase's job; this module fixes the shape of the answer, decides whether
-that answer is usable, and turns a usable one into spans.
+that answer is usable, and turns a usable one into spans. It also says where a
+span's samples are (:func:`segment_times`, :func:`chapter_frames`): the one
+rendering of a span that both Converter routes cut by and the probe's Nero check
+reads (v0.9.0 P06-D, out of the Converter's command and continuous modules).
 
 The three layers are kept apart deliberately. The types record what the source
 *said*; :func:`validate_chapters` decides whether what it said can be used; and
@@ -303,6 +306,64 @@ def validate_chapters(probe: ChapterProbe) -> ChapterValidation:
         previous = chapter
 
     return ChapterValidation(ChapterUsability.CHAPTERED)
+
+
+# --------------------------------------------------------------------------- #
+# Where a span's samples are: the one rendering both routes and the probe read (v0.9.0 P06-D: out of the Converter's
+# ``commands`` and ``continuous``, unchanged, so the probe's Nero check keeps it without importing the feature)
+# --------------------------------------------------------------------------- #
+
+
+#: Timestamps are rendered fixed-point to microseconds. Fixed-point, because
+#: ``str(1e-7)`` is ``'1e-07'`` and ffmpeg's time parser should never be handed
+#: exponent notation; microseconds, because it is far finer than any boundary
+#: this tool can express and coarse enough to stay exact in the output.
+_TIME_FORMAT = "{:.6f}"
+
+
+def _seconds(value: float, label: str) -> str:
+    """Render a timestamp for the command line, refusing nonsense."""
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"{label} must be finite, got {value!r}")
+    if number < 0:
+        raise ValueError(f"{label} must not be negative, got {value!r}")
+    return _TIME_FORMAT.format(number)
+
+
+def segment_times(start: float, end: float) -> tuple[str, str]:
+    """The ``-ss`` and ``-t`` strings of the span ``[start, end)``, exactly as the Converter's seeking command writes them.
+
+    One function for both routes (v0.7.2 Phase 7B): the continuous route cuts the samples these two strings select, so
+    the strings it reads must be the strings the seeking route hands FFmpeg, not a second rendering that could differ by
+    a microsecond.
+    """
+    begin = _seconds(start, "start")
+    if not math.isfinite(float(end)):
+        raise ValueError(f"end must be finite, got {end!r}")
+    if float(end) <= float(start):
+        raise ValueError(f"end must be greater than start, got start={start!r} end={end!r}")
+    return begin, _seconds(float(end) - float(start), "duration")
+
+
+def micros(text: str) -> int:
+    """The integer microseconds FFmpeg parses from a ``-ss``/``-t`` string written fixed-point to six places."""
+    whole, _, fraction = text.partition(".")
+    if not whole.isdigit() or len(fraction) != 6 or not fraction.isdigit():
+        raise ValueError(f"not a fixed-point microsecond time: {text!r}")
+    return int(whole) * 1_000_000 + int(fraction)
+
+
+def half_up(numerator: int, denominator: int) -> int:
+    """``numerator / denominator`` rounded to the nearest integer, a half upwards (both non-negative)."""
+    return (2 * numerator + denominator) // (2 * denominator)
+
+
+def chapter_frames(start: float, end: float, sample_rate: int) -> tuple[int, int]:
+    """The first sample and the sample count the seeking route keeps for ``[start, end)``."""
+    begin, span = segment_times(start, end)
+    return (half_up(micros(begin) * sample_rate, 1_000_000),
+            half_up(micros(span) * sample_rate, 1_000_000))
 
 
 # --------------------------------------------------------------------------- #

@@ -34,7 +34,7 @@ from pathlib import Path
 
 import pytest
 
-from act.media.m4b import commands as m4b_commands
+from act.features.m4b_converter import commands as m4b_commands
 from act.features.m4b_converter import metadata as m4b_metadata
 from act.media.m4b import source as m4b_source
 from act.features.m4b_converter.metadata import (

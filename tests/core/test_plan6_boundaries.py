@@ -702,8 +702,9 @@ def test_the_legacy_path_is_a_re_export_and_not_a_second_implementation():
 def test_both_import_paths_reach_the_very_same_objects():
     """The Converter binds the canonical allocator after the compatibility path retires."""
     from act.core import numbering
-    from act.features.m4b_converter import panel
-    assert panel.m4b_numbering is numbering
+    # v0.9.0 P06-D: the Converter's allocator is bound by its worker side, which left the panel for ``worker.py``.
+    from act.features.m4b_converter import worker
+    assert worker.m4b_numbering is numbering
 
 
 def test_the_promotion_changed_the_legacy_file_and_left_the_converter_alone():
@@ -716,8 +717,10 @@ def test_the_promotion_changed_the_legacy_file_and_left_the_converter_alone():
     """
     legacy = hashlib.sha256(legacy_blob("scripts/m4b/m4b_numbering.py").replace(CRLF, LF)).hexdigest()
     assert legacy != PHASE0_ALLOCATOR_HASH, "the promotion did not happen"
-    tree = parse(UNIVERSAL / "act/features/m4b_converter/panel.py")
-    defined = {node.name for node in ast.walk(tree)
+    # v0.9.0 P06-D: the panel's former one file is the panel and its worker module; the worker reaches the counter.
+    panel = parse(UNIVERSAL / "act/features/m4b_converter/panel.py")
+    tree = parse(UNIVERSAL / "act/features/m4b_converter/worker.py")
+    defined = {node.name for module in (panel, tree) for node in ast.walk(module)
                if isinstance(node, (ast.ClassDef, ast.FunctionDef))}
     assert not {"SuccessNumbers", "Tentative", "NumberingError"} & defined
     assert "m4b_numbering" in referenced_names(tree) | imported_names(tree)

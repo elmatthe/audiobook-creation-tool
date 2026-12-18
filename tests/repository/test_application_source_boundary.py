@@ -329,7 +329,8 @@ def test_a_layer_guard_over_legacy_roots_still_rejects_a_cross_layer_import():
         return {root for node in ast.walk(ast.parse(source)) for root in source_probe.legacy_import_roots(node)}
 
     allowed = {"__future__", "shared"}
-    real = (source_probe.SRC / "act" / "media" / "m4b" / "naming.py").read_text(encoding="utf-8")
+    # v0.9.0 P06-D: the Converter's naming left ``act/media/m4b`` for its feature package; its imports did not change.
+    real = (source_probe.SRC / "act" / "features" / "m4b_converter" / "naming.py").read_text(encoding="utf-8")
     assert roots(real) == allowed
     assert roots(real + "\nfrom act.features.m4b_maker import panel\n") == allowed | {"m4b"}
     assert not roots(real + "\nfrom act.features.mp3 import plan\n") <= allowed

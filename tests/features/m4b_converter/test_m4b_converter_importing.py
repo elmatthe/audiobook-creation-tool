@@ -70,6 +70,8 @@ import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "panel.py"
+#: v0.9.0 P06-D: the worker side of a run left the panel for ``worker.py``.
+WORKER_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "worker.py"
 
 
 @pytest.fixture(scope="module")
@@ -718,9 +720,10 @@ def test_phase_nine_job_control_arrived_and_is_the_shared_foundation():
     requires the panel to name the shared foundation, and
     ``test_m4b_converter_jobs.py`` proves it *composes* rather than
     reimplements it. The boundary that has not moved is asserted below and in
-    that module: Phases 10 to 13 are still absent.
+    that module: Phases 10 to 13 are still absent. Since v0.9.0 P06-D "the
+    panel" is the panel and the worker module its run body moved to.
     """
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = PANEL_SOURCE.read_text(encoding="utf-8") + "\n" + WORKER_SOURCE.read_text(encoding="utf-8")
     tree = ast.parse(source)
     named = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
     named |= {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
@@ -746,8 +749,9 @@ def test_phase_ten_arrived_and_phase_eleven_did_not():
     preflight and the immutable plan in, so the guard now requires them -- while
     still refusing everything the execution engine owns. The panel delegates:
     it names the two Converter-local modules and none of the media logic itself.
+    Since v0.9.0 P06-D "the panel" is the panel and its worker module.
     """
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = PANEL_SOURCE.read_text(encoding="utf-8") + "\n" + WORKER_SOURCE.read_text(encoding="utf-8")
     tree = ast.parse(source)
     named = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
     named |= {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}

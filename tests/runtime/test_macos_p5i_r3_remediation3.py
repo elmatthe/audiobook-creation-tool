@@ -575,7 +575,7 @@ def test_bounded_call_returns_by_its_bound():
 # --------------------------------------------------------------------------- 11
 
 def test_the_converter_stops_a_contained_encoder_and_its_decoder_in_one_window(tmp_path):
-    from act.media.m4b import continuous as mc
+    from act.features.m4b_converter import continuous as mc
     from act.media.m4b import execution as ex
     from act.features.m4b_converter import processing as m4b_processing
 

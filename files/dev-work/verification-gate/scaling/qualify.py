@@ -668,7 +668,10 @@ def main(argv=None) -> int:
     try:
         sys.path.insert(0, str(common.SOURCE_ROOT))
         try:
-            from act.media.m4b import continuous as m4b_continuous  # noqa: PLC0415
+            try:
+                from act.features.m4b_converter import continuous as m4b_continuous  # noqa: PLC0415
+            except ImportError:  # before v0.9.0 P06-D the route was an act.media module
+                from act.media.m4b import continuous as m4b_continuous  # noqa: PLC0415
         except ImportError as exc:
             status, reason = "BLOCKED", f"the application's M4B code is not here ({type(exc).__name__}: {exc})"
             return 2

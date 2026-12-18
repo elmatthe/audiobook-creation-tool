@@ -198,8 +198,9 @@ def test_reservations_are_taken_only_by_tool_panels_through_the_shared_service()
     reservers = {module for module, tree in TREES.items()
                  if module != "act/core/output_paths.py" and "reserve_run_directory" in call_names(tree)}
     # v0.9.0 P06-C: every tool's reservation is made by its panel, except the Maker's: its panel starts the preparation worker, and that
-    # worker (``preparation.py``, which loads no Tk) reserves through the same shared service.
-    assert reservers == {"act/features/cover_image/panel.py", "act/features/m4b_converter/panel.py",
+    # worker (``preparation.py``, which loads no Tk) reserves through the same shared service. v0.9.0 P06-D: the Converter's
+    # likewise, by its worker module (``worker.py``, no Tk), which its panel starts on a thread.
+    assert reservers == {"act/features/cover_image/panel.py", "act/features/m4b_converter/worker.py",
                          "act/features/m4b_maker/preparation.py", "act/features/m4b_metadata/panel.py",
                          "act/features/mp3/panel.py", "act/features/tts/panel.py"}
 
@@ -351,12 +352,14 @@ def test_the_launcher_registry_and_tool_families_are_exactly_as_expected():
     converter_own = {"act/media/m4b/execution.py",
                      # v0.9.0 P05-E: the facts the probe reports, and the segment transaction (out of m4b_execution).
                      "act/media/m4b/source.py", "act/features/m4b_converter/processing.py",
-                     "act/media/m4b/probe.py", "act/media/m4b/commands.py",
+                     "act/media/m4b/probe.py", "act/features/m4b_converter/commands.py",
                      "act/features/m4b_converter/metadata.py", "act/media/m4b/chapters.py",
                      "act/features/m4b_converter/destinations.py", "act/features/m4b_converter/plan.py",
-                     "act/media/m4b/naming.py", "act/media/m4b/winaudio.py",
+                     "act/features/m4b_converter/naming.py", "act/media/m4b/winaudio.py",
                      # v0.7.2 Phase 7B: the Converter's one-decode split route (ACT72-012).
-                     "act/media/m4b/continuous.py",
+                     "act/features/m4b_converter/continuous.py",
                      # v0.7.3: the Converter's Nero chapter recovery, read by m4b_probe and m4b_execution only.
-                     "act/media/m4b/nero.py"}
+                     "act/media/m4b/nero.py",
+                     # v0.9.0 P06-D: the Converter's worker side of a run, out of its panel.
+                     "act/features/m4b_converter/worker.py"}
     assert set(generic) <= converter_own, sorted(set(generic) - converter_own)

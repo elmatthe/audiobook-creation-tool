@@ -371,7 +371,7 @@ def test_settle_bound_finds_the_click_through_a_wrapping_check():
 # --------------------------------------------------------------------------- 8 (HIGH)
 
 def test_a_contained_decoder_not_confirmed_ended_never_blocks_close_on_its_pipe():
-    from act.media.m4b import continuous as mc
+    from act.features.m4b_converter import continuous as mc
 
     with setup("decoder") as (owner, ctl, work):
         path = program(work, "exec /bin/sleep 20\n")
@@ -469,7 +469,7 @@ def test_a_guardian_started_with_descriptors_above_1024_works():
 # --------------------------------------------------------------------------- 12 (MEDIUM)
 
 def test_the_released_packet_scan_runs_wherever_the_scan_is_not_contained(monkeypatch):
-    from act.media.m4b import continuous as mc
+    from act.features.m4b_converter import continuous as mc
 
     calls = []
     monkeypatch.setattr(mc, "_scan_packets_released", lambda *a, **k: calls.append(k) or "released")

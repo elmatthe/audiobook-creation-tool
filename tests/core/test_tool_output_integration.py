@@ -40,7 +40,9 @@ TOOL_MODULES = {
 }
 #: Where each tool's reservation is made. Every tool's is its panel's, except the Maker's (v0.9.0 P06-C): its preparation worker reserves,
 #: in a module that loads no Tk, and its panel only starts that worker.
-RESERVING_MODULES = {**TOOL_MODULES, "m4b_maker": "act.features.m4b_maker.preparation"}
+RESERVING_MODULES = {**TOOL_MODULES, "m4b_maker": "act.features.m4b_maker.preparation",
+                     # v0.9.0 P06-D: the Converter's worker reserves, in a module that loads no Tk; its panel starts it.
+                     "m4b_converter": "act.features.m4b_converter.worker"}
 EXPECTED_PARENTS = {
     "tts": "TTS-Audiobook-Outputs",
     "m4b_converter": "M4B-Converter-Outputs",
@@ -274,8 +276,14 @@ def test_converter_module_reserves_only_at_start(output_base):
     call text changed; what this test is about — that there is exactly one
     reservation and nothing reserves while the panel is being constructed — is
     unchanged and is now asserted structurally rather than by substring.
+
+    v0.9.0 P06-D: the one reservation is the worker's (``worker.py``), which the
+    panel starts on a thread from ``convert_worker``; the panel reserves nothing,
+    so nothing can reserve while it is being constructed.
     """
-    path = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "panel.py"
+    panel = (REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "panel.py").read_text(encoding="utf-8")
+    assert "reserve_run_directory" not in panel, "the panel must not reserve; its worker does, at start"
+    path = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "worker.py"
     source = path.read_text(encoding="utf-8")
 
     tree = ast.parse(source)
@@ -286,8 +294,8 @@ def test_converter_module_reserves_only_at_start(output_base):
     assert any(isinstance(a, ast.Name) and a.id == "TOOL_KEY" for a in calls[0].args), \
         "the reservation must name this tool"
 
-    before, _after = source.split("def start_convert", 1)
-    assert "reserve_run_directory" not in before, "reservation must not happen at build time"
+    before, _after = source.split("def _run_conversion", 1)
+    assert "reserve_run_directory" not in before, "reservation must happen inside the run body only"
 
 
 # --------------------------------------------------------------------------- #
@@ -956,7 +964,9 @@ PLAN3_ADOPTERS = ("act.features.cover_image.panel", "act.features.tts.panel",
                   "act.features.cover_image.plan", "act.features.cover_image.processing",
                   "act.features.cover_image.browser",
                   # v0.9.0 P06-C: the Maker's preparation worker, the same adoption in the module that holds it now.
-                  "act.features.m4b_maker.preparation")
+                  "act.features.m4b_maker.preparation",
+                  # v0.9.0 P06-D: the Converter's worker side of a run, the same adoption in the module that holds it now.
+                  "act.features.m4b_converter.worker")
 
 
 def _tool_path(relative: str) -> Path:
@@ -1071,7 +1081,7 @@ class _Q:
     structurally in ``test_m4b_conversion_plan``; this host is what proves the
     claim behaviourally against a real ffmpeg.
 
-    These drive ``_run_conversion`` — the body — rather than ``convert_worker``,
+    These drive ``_run_conversion`` — the body, ``worker.ConversionWorker``'s since v0.9.0 P06-D — rather than ``convert``,
     which since Phase 17 is the guard that wraps it so a fault cannot end the
     worker thread with the window still locked. Driving the body keeps this
     host minimal, which is the whole point of it.
@@ -1143,14 +1153,14 @@ def _occurrences(*paths):
 @needs_ffmpeg
 def test_the_converter_worker_actually_writes_into_its_run(output_base, tmp_path):
     """End to end against a real ffmpeg: probe, plan, reserve, convert."""
-    from act.features.m4b_converter import panel as m4b_converter
+    from act.features.m4b_converter import worker as m4b_worker
 
     source = _tone(tmp_path / "src" / "Book.m4b", 1.0, 300, codec="aac")
     before = source.read_bytes()
 
     host = _Q()
     host.progress = type("P", (), {"update": lambda *a: None})()
-    m4b_converter.M4BConverterUI._run_conversion(host, _run_params(source))
+    m4b_worker.ConversionWorker._run_conversion(host, _run_params(source))
 
     plan = host.plan()
     assert plan is not None and plan.run_directory is not None, "no plan was produced"
@@ -1161,14 +1171,14 @@ def test_the_converter_worker_actually_writes_into_its_run(output_base, tmp_path
 
 @needs_ffmpeg
 def test_the_converter_worker_numbers_duplicate_stems(output_base, tmp_path):
-    from act.features.m4b_converter import panel as m4b_converter
+    from act.features.m4b_converter import worker as m4b_worker
 
     a = _tone(tmp_path / "one" / "Book.m4b", 1.0, 300, codec="aac")
     b = _tone(tmp_path / "two" / "Book.m4b", 1.0, 500, codec="aac")
 
     host = _Q()
     host.progress = type("P", (), {"update": lambda *a: None})()
-    m4b_converter.M4BConverterUI._run_conversion(host, _run_params(a, b))
+    m4b_worker.ConversionWorker._run_conversion(host, _run_params(a, b))
 
     plan = host.plan()
     assert plan is not None and plan.run_directory is not None
@@ -1186,8 +1196,8 @@ def test_an_unreadable_source_reserves_no_run_folder(output_base, tmp_path):
     before = sorted(p.name for p in op.ensure_tool_parent("m4b_converter").iterdir())
     host = _Q()
     host.progress = type("P", (), {"update": lambda *a: None})()
-    m4b_converter_module = __import__("act.features.m4b_converter.panel", fromlist=["x"])
-    m4b_converter_module.M4BConverterUI._run_conversion(host, _run_params(broken))
+    m4b_worker = __import__("act.features.m4b_converter.worker", fromlist=["x"])
+    m4b_worker.ConversionWorker._run_conversion(host, _run_params(broken))
 
     plan = host.plan()
     assert plan is not None

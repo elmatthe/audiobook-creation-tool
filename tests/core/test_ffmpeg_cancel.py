@@ -978,8 +978,8 @@ def _calls_in_order(function, first: str, then: tuple[str, ...]) -> bool:
     ("act/features/m4b_metadata/batch.py", "run"),
     ("act/features/mp3/attempt.py", "run"),           # v0.9.0 P06-B: the MP3 worker's body left the panel
     ("act/features/mp3/attempt.py", "_run_engine"),
-    ("act/features/m4b_converter/panel.py", "_settle_unexpected"),
-    ("act/features/m4b_converter/panel.py", "_run_conversion"),
+    ("act/features/m4b_converter/worker.py", "_settle_unexpected"),  # v0.9.0 P06-D: the Converter's worker left the panel
+    ("act/features/m4b_converter/worker.py", "_run_conversion"),
 ], ids=['m4b/maker/m4b_maker_batch.py-run', 'm4b/metadata/m4b_metadata_batch.py-run', 'mp3/mp3_tool.py-_worker', 'mp3/mp3_tool.py-_run_attempt', 'm4b/converter/m4b_converter.py-_settle_unexpected', 'm4b/converter/m4b_converter.py-_run_conversion'])
 def test_every_terminal_path_consults_containment_before_it_reports_a_clean_end(module, function):
     """v0.8.x P5-I-R3 (static guard over the tools whose terminal paths live in the window classes): each asks

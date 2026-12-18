@@ -28,8 +28,9 @@ from pathlib import Path
 
 import pytest
 
-from act.media.m4b import commands as m4b_commands
-from act.media.m4b.commands import segment_argv, whole_book_argv
+from act.features.m4b_converter import commands as m4b_commands
+from act.features.m4b_converter.commands import segment_argv, whole_book_argv
+from act.media.m4b import chapters as m4b_chapters
 from act.media.ffmpeg import utils as ffmpeg_utils
 
 from source_probe import legacy_import_roots
@@ -572,7 +573,19 @@ def called() -> set[str]:
 
 
 def test_the_module_imports_only_the_standard_library():
-    assert imported() <= {"__future__", "math", "collections"}
+    """v0.9.0 P06-D: and one module of its own media layer, ``act.media.m4b.chapters``, for :func:`segment_times`
+    alone. It left this module so the probe's Nero check (media) can read the same rendering without importing the
+    Converter; ``chapters`` is itself standard-library only, which is asserted here, so the builders stay pure.
+    """
+    own = {name for name in imported_modules() if name.startswith("act.")}
+    assert own <= {"act.media.m4b.chapters", "act.media.m4b.chapters.segment_times"}, own
+    assert imported() - {"m4b"} <= {"__future__", "math", "collections"}
+    chapters = ast.parse(Path(m4b_chapters.__file__).read_text(encoding="utf-8"))
+    below = set()
+    for node in ast.walk(chapters):
+        if isinstance(node, ast.Import) or (isinstance(node, ast.ImportFrom) and node.module):
+            below |= legacy_import_roots(node)
+    assert below <= {"__future__", "math", "dataclasses", "enum"}, below
 
 
 def test_the_module_does_not_import_shared():
@@ -663,11 +676,16 @@ def test_the_public_surface_is_exactly_four_builders():
     ``pcm_argv``. It adds ``segment_times``, which renders a span's ``-ss`` and
     ``-t`` strings for ``segment_argv`` and for the continuous route's cut, so
     the two cannot read different strings. It builds no command line.
+
+    v0.9.0 P06-D moved ``segment_times`` to ``act.media.m4b.chapters`` (the probe's Nero
+    check reads it too); this module imports that one function, so the four builders
+    and both routes still read one rendering.
     """
     public = {node.name for node in tree().body
               if isinstance(node, ast.FunctionDef) and not node.name.startswith("_")}
     assert public == {"whole_book_argv", "segment_argv", "attach_artwork_argv",
-                      "pcm_argv", "segment_times"}
+                      "pcm_argv"}
+    assert m4b_commands.segment_times is m4b_chapters.segment_times
 
 
 def test_the_tts_bitrate_contract_is_not_borrowed():

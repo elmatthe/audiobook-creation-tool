@@ -1051,11 +1051,12 @@ def test_the_module_imports_no_tk_subprocess_or_network():
 def test_every_tool_panel_consumes_the_shared_service():
     """The guard flipped with the phase boundary: Phase 4 migrated all six."""
     tool_modules = [
-        "act/features/cover_image/panel.py", "act/features/m4b_converter/panel.py",
+        "act/features/cover_image/panel.py", "act/features/m4b_converter/worker.py",
         "act/features/m4b_maker/preparation.py", "act/features/m4b_metadata/panel.py",
         "act/features/mp3/panel.py", "act/features/tts/panel.py",
     ]
     # v0.9.0 P06-C: the Maker's reservation is made by its preparation worker, which the panel starts and which loads no Tk.
+    # v0.9.0 P06-D: the Converter's likewise, by its worker module (``worker.py``), which the panel starts on a thread.
     for relative in tool_modules:
         source = (REPO_ROOT / "src" / relative).read_text(encoding="utf-8")
         assert "output_paths" in source, relative

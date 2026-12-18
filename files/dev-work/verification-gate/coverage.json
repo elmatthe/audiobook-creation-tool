@@ -10966,9 +10966,16 @@
             "M4BConverterUI._record_timing",
             "M4BConverterUI._settle",
             "M4BConverterUI._finish_idle",
-            "M4BConverterUI.convert_worker",
-            "M4BConverterUI._settle_unexpected",
-            "M4BConverterUI._run_conversion"
+            "M4BConverterUI.convert_worker"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/worker.py",
+          "symbols": [
+            "ConversionWorker",
+            "ConversionWorker.convert",
+            "ConversionWorker._settle_unexpected",
+            "ConversionWorker._run_conversion"
           ]
         },
         {
@@ -11005,7 +11012,8 @@
       "selection": [
         "tests/features/m4b_converter/test_m4b_converter_jobs.py",
         "tests/features/m4b_converter/test_m4b_conversion_plan.py",
-        "tests/features/m4b_converter/test_m4b_converter_importing.py"
+        "tests/features/m4b_converter/test_m4b_converter_importing.py",
+        "tests/features/m4b_converter/test_converter_package.py"
       ],
       "journeys": [
         "converter.whole-book-replace-metadata",
@@ -11075,8 +11083,13 @@
         {
           "path": "src/act/features/m4b_converter/panel.py",
           "symbols": [
-            "M4BConverterUI.start_convert",
-            "M4BConverterUI._run_conversion"
+            "M4BConverterUI.start_convert"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/worker.py",
+          "symbols": [
+            "ConversionWorker._run_conversion"
           ]
         },
         {
@@ -11093,7 +11106,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/commands.py",
+          "path": "src/act/features/m4b_converter/commands.py",
           "symbols": [
             "whole_book_argv"
           ]
@@ -11114,7 +11127,8 @@
       "selection": [
         "tests/features/m4b_converter/test_m4b_conversion_plan.py",
         "tests/media/test_m4b_execution.py",
-        "tests/media/test_m4b_commands.py"
+        "tests/media/test_m4b_commands.py",
+        "tests/features/m4b_converter/test_converter_package.py"
       ],
       "journeys": [
         "converter.whole-book-replace-metadata"
@@ -11163,8 +11177,13 @@
         {
           "path": "src/act/features/m4b_converter/panel.py",
           "symbols": [
-            "M4BConverterUI.start_convert",
-            "M4BConverterUI._run_conversion"
+            "M4BConverterUI.start_convert"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/worker.py",
+          "symbols": [
+            "ConversionWorker._run_conversion"
           ]
         },
         {
@@ -11178,11 +11197,12 @@
           "path": "src/act/media/m4b/chapters.py",
           "symbols": [
             "ChapterSpan",
-            "plan_timeline"
+            "plan_timeline",
+            "chapter_frames"
           ]
         },
         {
-          "path": "src/act/media/m4b/naming.py",
+          "path": "src/act/features/m4b_converter/naming.py",
           "symbols": [
             "segment_filename"
           ]
@@ -11200,7 +11220,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/commands.py",
+          "path": "src/act/features/m4b_converter/commands.py",
           "symbols": [
             "segment_argv"
           ]
@@ -11210,12 +11230,6 @@
           "symbols": [
             "_passes",
             "prune_empty_folders"
-          ]
-        },
-        {
-          "path": "src/act/media/m4b/continuous.py",
-          "symbols": [
-            "chapter_frames"
           ]
         }
       ],
@@ -11232,7 +11246,8 @@
         "tests/media/test_m4b_execution.py",
         "tests/features/m4b_converter/test_m4b_numbering.py",
         "tests/features/m4b_converter/test_m4b_retry.py",
-        "tests/media/test_m4b_continuous.py"
+        "tests/media/test_m4b_continuous.py",
+        "tests/features/m4b_converter/test_converter_package.py"
       ],
       "journeys": [
         "converter.split-by-chapter"
@@ -11313,9 +11328,9 @@
           ]
         },
         {
-          "path": "src/act/features/m4b_converter/panel.py",
+          "path": "src/act/features/m4b_converter/worker.py",
           "symbols": [
-            "M4BConverterUI._run_conversion"
+            "ConversionWorker._run_conversion"
           ]
         }
       ],
@@ -11328,7 +11343,8 @@
       "selection": [
         "tests/features/m4b_converter/test_m4b_conversion_plan.py",
         "tests/features/m4b_converter/test_m4b_destinations.py",
-        "tests/media/test_m4b_chapter_validation.py"
+        "tests/media/test_m4b_chapter_validation.py",
+        "tests/features/m4b_converter/test_converter_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -11493,9 +11509,9 @@
           ]
         },
         {
-          "path": "src/act/features/m4b_converter/panel.py",
+          "path": "src/act/features/m4b_converter/worker.py",
           "symbols": [
-            "M4BConverterUI._run_conversion"
+            "ConversionWorker._run_conversion"
           ]
         }
       ],
@@ -11507,7 +11523,8 @@
       ],
       "selection": [
         "tests/media/test_m4b_nero_recovery.py",
-        "tests/media/test_m4b_nero_execution.py"
+        "tests/media/test_m4b_nero_execution.py",
+        "tests/features/m4b_converter/test_converter_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -11575,8 +11592,13 @@
         {
           "path": "src/act/features/m4b_converter/panel.py",
           "symbols": [
-            "M4BConverterUI.start_convert",
-            "M4BConverterUI._run_conversion"
+            "M4BConverterUI.start_convert"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/worker.py",
+          "symbols": [
+            "ConversionWorker._run_conversion"
           ]
         },
         {
@@ -11608,7 +11630,8 @@
         "tests/core/test_tool_output_integration.py",
         "tests/features/m4b_converter/test_m4b_retry.py",
         "tests/media/test_m4b_probe_encoding.py",
-        "tests/media/test_m4b_continuous.py"
+        "tests/media/test_m4b_continuous.py",
+        "tests/features/m4b_converter/test_converter_package.py"
       ],
       "journeys": [
         "converter.corrupt-source"
@@ -11659,23 +11682,18 @@
       },
       "source": [
         {
-          "path": "src/act/media/m4b/commands.py",
+          "path": "src/act/features/m4b_converter/commands.py",
           "symbols": [
-            "_seconds",
             "_core",
-            "segment_argv",
-            "segment_times"
+            "segment_argv"
           ]
         },
         {
           "path": "src/act/media/m4b/chapters.py",
           "symbols": [
-            "plan_timeline"
-          ]
-        },
-        {
-          "path": "src/act/media/m4b/continuous.py",
-          "symbols": [
+            "plan_timeline",
+            "_seconds",
+            "segment_times",
             "micros",
             "half_up",
             "chapter_frames"
@@ -11777,7 +11795,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/commands.py",
+          "path": "src/act/features/m4b_converter/commands.py",
           "symbols": [
             "_core",
             "whole_book_argv",
@@ -11916,7 +11934,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/commands.py",
+          "path": "src/act/features/m4b_converter/commands.py",
           "symbols": [
             "_arguments"
           ]
@@ -12100,7 +12118,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/commands.py",
+          "path": "src/act/features/m4b_converter/commands.py",
           "symbols": [
             "_media_args",
             "attach_artwork_argv"
@@ -12196,8 +12214,13 @@
         {
           "path": "src/act/features/m4b_converter/panel.py",
           "symbols": [
-            "M4BConverterUI.read_options",
-            "M4BConverterUI._run_conversion"
+            "M4BConverterUI.read_options"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/worker.py",
+          "symbols": [
+            "ConversionWorker._run_conversion"
           ]
         },
         {
@@ -12217,7 +12240,8 @@
         "tests/features/m4b_converter/test_m4b_numbering.py",
         "tests/core/test_book_numbering.py",
         "tests/features/m4b_converter/test_m4b_retry.py",
-        "tests/features/m4b_converter/test_converter_panel_branches.py"
+        "tests/features/m4b_converter/test_converter_panel_branches.py",
+        "tests/features/m4b_converter/test_converter_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -12292,9 +12316,14 @@
             "M4BConverterUI.open_outdir",
             "M4BConverterUI._adopt_plan",
             "M4BConverterUI._pump_queue",
-            "M4BConverterUI._run_conversion",
             "M4BConverterUI._reveal",
             "_reveal_failure_reporter"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/worker.py",
+          "symbols": [
+            "ConversionWorker._run_conversion"
           ]
         }
       ],
@@ -12310,7 +12339,8 @@
         "tests/features/m4b_converter/test_m4b_conversion_plan.py",
         "tests/core/test_tool_output_integration.py",
         "tests/features/m4b_converter/test_converter_panel_branches.py",
-        "tests/core/test_reveal_in_file_manager.py"
+        "tests/core/test_reveal_in_file_manager.py",
+        "tests/features/m4b_converter/test_converter_package.py"
       ],
       "journeys": [
         "converter.split-by-chapter"
@@ -12381,7 +12411,7 @@
       },
       "source": [
         {
-          "path": "src/act/media/m4b/naming.py",
+          "path": "src/act/features/m4b_converter/naming.py",
           "symbols": [
             "flatten_title",
             "segment_filename"
@@ -12506,7 +12536,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/commands.py",
+          "path": "src/act/features/m4b_converter/commands.py",
           "symbols": [
             "pcm_argv"
           ]
@@ -12524,9 +12554,9 @@
           ]
         },
         {
-          "path": "src/act/features/m4b_converter/panel.py",
+          "path": "src/act/features/m4b_converter/worker.py",
           "symbols": [
-            "M4BConverterUI._run_conversion"
+            "ConversionWorker._run_conversion"
           ]
         },
         {
@@ -12558,7 +12588,8 @@
         "tests/media/test_m4b_probe_encoding.py",
         "tests/media/test_m4b_continuous.py",
         "tests/media/test_m4b_winaudio_real.py",
-        "tests/media/test_media_read_cancel.py"
+        "tests/media/test_media_read_cancel.py",
+        "tests/features/m4b_converter/test_converter_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -12693,10 +12724,10 @@
           ]
         },
         {
-          "path": "src/act/features/m4b_converter/panel.py",
+          "path": "src/act/features/m4b_converter/worker.py",
           "symbols": [
             "measured_duration",
-            "M4BConverterUI._run_conversion"
+            "ConversionWorker._run_conversion"
           ]
         },
         {
@@ -12716,7 +12747,8 @@
       "selection": [
         "tests/media/test_m4b_execution.py",
         "tests/media/test_m4b_continuous.py",
-        "tests/features/m4b_converter/test_m4b_publication_order.py"
+        "tests/features/m4b_converter/test_m4b_publication_order.py",
+        "tests/features/m4b_converter/test_converter_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -12795,8 +12827,13 @@
         {
           "path": "src/act/features/m4b_converter/panel.py",
           "symbols": [
-            "M4BConverterUI.cancel",
-            "M4BConverterUI._run_conversion"
+            "M4BConverterUI.cancel"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/worker.py",
+          "symbols": [
+            "ConversionWorker._run_conversion"
           ]
         },
         {
@@ -12823,7 +12860,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/continuous.py",
+          "path": "src/act/features/m4b_converter/continuous.py",
           "symbols": [
             "ContinuousDecoder"
           ]
@@ -12861,7 +12898,8 @@
         "tests/runtime/test_macos_p5i_r3_remediation6.py",
         "tests/runtime/test_macos_p5i_r3_remediation7.py",
         "tests/features/m4b_converter/test_m4b_converter_journey_equivalents.py",
-        "tests/media/test_media_read_cancel.py"
+        "tests/media/test_media_read_cancel.py",
+        "tests/features/m4b_converter/test_converter_package.py"
       ],
       "journeys": [
         "converter.cancel-during-encode"
@@ -12995,8 +13033,13 @@
           "path": "src/act/features/m4b_converter/panel.py",
           "symbols": [
             "M4BConverterUI.pause",
-            "M4BConverterUI.resume",
-            "M4BConverterUI._run_conversion"
+            "M4BConverterUI.resume"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/worker.py",
+          "symbols": [
+            "ConversionWorker._run_conversion"
           ]
         }
       ],
@@ -13011,7 +13054,8 @@
         "tests/features/m4b_converter/test_m4b_conversion_plan.py",
         "tests/features/m4b_converter/test_m4b_retry.py",
         "tests/media/test_m4b_continuous.py",
-        "tests/features/m4b_converter/test_m4b_publication_order.py"
+        "tests/features/m4b_converter/test_m4b_publication_order.py",
+        "tests/features/m4b_converter/test_converter_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -13062,9 +13106,14 @@
         {
           "path": "src/act/features/m4b_converter/panel.py",
           "symbols": [
+            "M4BConverterUI.retry_failed"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/worker.py",
+          "symbols": [
             "merge_attempt",
-            "M4BConverterUI.retry_failed",
-            "M4BConverterUI._run_conversion"
+            "ConversionWorker._run_conversion"
           ]
         },
         {
@@ -13075,7 +13124,7 @@
           ]
         },
         {
-          "path": "src/act/media/m4b/continuous.py",
+          "path": "src/act/features/m4b_converter/continuous.py",
           "symbols": [
             "ContinuousDecoder"
           ]
@@ -13093,7 +13142,8 @@
         "tests/features/m4b_converter/test_m4b_hardening.py",
         "tests/features/m4b_converter/test_m4b_converter_jobs.py",
         "tests/media/test_m4b_continuous.py",
-        "tests/features/m4b_converter/test_m4b_publication_order.py"
+        "tests/features/m4b_converter/test_m4b_publication_order.py",
+        "tests/features/m4b_converter/test_converter_package.py"
       ],
       "journeys": [],
       "verification": {
@@ -13304,7 +13354,7 @@
       },
       "source": [
         {
-          "path": "src/act/media/m4b/commands.py",
+          "path": "src/act/features/m4b_converter/commands.py",
           "symbols": [
             "segment_argv"
           ]
@@ -13333,12 +13383,17 @@
           "path": "src/act/features/m4b_converter/panel.py",
           "symbols": [
             "M4BConverterUI._record_timing",
-            "M4BConverterUI._run_conversion",
             "M4BConverterUI.convert_worker"
           ]
         },
         {
-          "path": "src/act/media/m4b/continuous.py",
+          "path": "src/act/features/m4b_converter/worker.py",
+          "symbols": [
+            "ConversionWorker._run_conversion"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/continuous.py",
           "symbols": [
             "ContinuousRoute",
             "RouteDecision",
@@ -13399,7 +13454,8 @@
         "tests/media/test_m4b_winaudio.py",
         "tests/features/m4b_converter/test_m4b_converter_jobs.py",
         "tests/media/test_m4b_continuous.py",
-        "tests/features/m4b_converter/test_m4b_converter_input_index.py"
+        "tests/features/m4b_converter/test_m4b_converter_input_index.py",
+        "tests/features/m4b_converter/test_converter_package.py"
       ],
       "journeys": [],
       "verification": {

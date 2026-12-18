@@ -63,6 +63,8 @@ from act.core.importing.importing import (
 )
 
 from act.features.m4b_converter import panel as m4b_converter, plan as m4b_plan
+from act.features.m4b_converter import worker as m4b_worker  # v0.9.0 P06-D: the run's worker side
+from act.media.m4b import probe as m4b_probe_module
 from act.media.m4b import execution as m4b_execution, probe as m4b_probe
 from act.media.m4b.chapters import ChapterProbe, ProbeStatus, SourceChapter
 from act.features.m4b_converter.metadata import MetadataMode
@@ -86,6 +88,8 @@ import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "panel.py"
+#: v0.9.0 P06-D: the worker side of a run (preflight, the attempt, its settlement) left the panel for this module.
+WORKER_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "worker.py"
 PLAN_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "plan.py"
 PROBE_SOURCE = REPO_ROOT / "src" / "act" / "media" / "m4b" / "probe.py"
 
@@ -271,13 +275,13 @@ def install_conversion_stubs(monkeypatch, state: dict) -> dict:
     monkeypatch.setattr(m4b_converter.sp, "reveal_in_file_manager", lambda target: None)
     # Nothing real was encoded, so nothing real can be measured. The drift guard
     # is exercised against actual media in the Phase 11 module instead.
-    monkeypatch.setattr(m4b_converter, "measured_duration", lambda path: None)
+    monkeypatch.setattr(m4b_worker, "measured_duration", lambda path: None)
 
     def probe(path, **kwargs):
         state["probed"].append(Path(path))
         return state["reports"].get(Path(path).name, state["default_report"])
 
-    monkeypatch.setattr(m4b_converter.m4b_probe, "probe_source", probe)
+    monkeypatch.setattr(m4b_probe_module, "probe_source", probe)
 
     def run_argv(argv, *, cancelled, workspace, **kwargs):
         joined = [str(part) for part in argv]
@@ -1274,9 +1278,10 @@ def test_the_panel_never_probes_on_the_tk_thread():
     """Structural: neither the probe seam nor ffprobe is named outside the worker.
 
     The worker body is ``_run_conversion`` since Phase 17; ``convert_worker`` is
-    the guard that wraps it.
+    the guard that wraps it. Since v0.9.0 P06-D both live in ``worker.py``; the
+    rule covers every function of the panel and the worker.
     """
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8") + "\n" + WORKER_SOURCE.read_text(encoding="utf-8"))
     worker = next(node for node in ast.walk(tree)
                   if isinstance(node, ast.FunctionDef) and node.name == "_run_conversion")
     worker_calls = {node.func.attr for node in ast.walk(worker)
@@ -1299,8 +1304,11 @@ def test_the_worker_reads_no_widget():
     Phase 17 moved the run body into ``_run_conversion`` so a fault in the
     execution loop can no longer end the worker thread with the window still
     locked. The rule follows the body; the wrapper gets its own narrow set.
+    v0.9.0 P06-D moved both into ``worker.ConversionWorker`` (``convert`` is the
+    wrapper); the panel's ``convert_worker`` only hands that worker the same three
+    values.
     """
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    tree = ast.parse(WORKER_SOURCE.read_text(encoding="utf-8"))
     worker = next(node for node in ast.walk(tree)
                   if isinstance(node, ast.FunctionDef) and node.name == "_run_conversion")
     reached = {node.attr for node in ast.walk(worker)
@@ -1311,11 +1319,19 @@ def test_the_worker_reads_no_widget():
     assert reached == {"_cancel_event", "_cancel_decision", "_log_q"}, reached
 
     wrapper = next(node for node in ast.walk(tree)
-                   if isinstance(node, ast.FunctionDef) and node.name == "convert_worker")
+                   if isinstance(node, ast.FunctionDef) and node.name == "convert")
     outer = {node.attr for node in ast.walk(wrapper)
              if isinstance(node, ast.Attribute)
              and isinstance(node.value, ast.Name) and node.value.id == "self"}
     assert outer == {"_run_conversion", "_settle_unexpected"}, outer
+
+    panel = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    handoff = next(node for node in ast.walk(panel)
+                   if isinstance(node, ast.FunctionDef) and node.name == "convert_worker")
+    handed = {node.attr for node in ast.walk(handoff)
+              if isinstance(node, ast.Attribute)
+              and isinstance(node.value, ast.Name) and node.value.id == "self"}
+    assert handed == {"_cancel_event", "_cancel_decision", "_log_q"}, handed
 
 
 def test_the_options_are_read_once_on_the_main_thread(make_panel, tmp_path, run_env):
@@ -1483,8 +1499,8 @@ def test_the_denominator_is_published_once(make_panel, tmp_path, run_env):
     add(panel, *[book(tmp_path / "src", f"{n}.m4b") for n in "AB"])
     convert(panel, tmp_path, run_env)
     counted = _progress(panel)
-    assert counted[0] == (m4b_converter.STAGE_PREFLIGHT, 0, None)
-    assert counted[1] == (m4b_converter.STAGE_CONVERT, 0, 2)
+    assert counted[0] == (m4b_worker.STAGE_PREFLIGHT, 0, None)
+    assert counted[1] == (m4b_worker.STAGE_CONVERT, 0, 2)
     assert [entry[1] for entry in counted[1:]] == [0, 1, 2]
 
 
@@ -1513,7 +1529,7 @@ def test_the_two_stages_are_reported_in_order(make_panel, tmp_path, run_env):
     convert(panel, tmp_path, run_env)
     stages = [e.stage for e in panel.jobs.stream.events
               if e.kind is job_reporting.JobEventKind.STAGE_CHANGED]
-    assert stages == [m4b_converter.STAGE_PREFLIGHT, m4b_converter.STAGE_CONVERT]
+    assert stages == [m4b_worker.STAGE_PREFLIGHT, m4b_worker.STAGE_CONVERT]
 
 
 # --------------------------------------------------------------------------- #
@@ -1564,7 +1580,7 @@ def test_a_pause_settles_between_two_sources(make_panel, tmp_path, run_env):
             assert release.wait(WAIT), "the first probe was never released"
         return report()
 
-    with mock.patch.object(m4b_converter.m4b_probe, "probe_source", gated), \
+    with mock.patch.object(m4b_probe_module, "probe_source", gated), \
             mock.patch.object(output_paths, "reserve_run_directory",
                               side_effect=_reservation(tmp_path)):
         worker = RealThread(target=panel.convert_worker, args=(params,),
@@ -1606,7 +1622,7 @@ def test_resume_continues_the_preflight(make_panel, tmp_path, run_env):
             assert release.wait(WAIT)
         return report()
 
-    with mock.patch.object(m4b_converter.m4b_probe, "probe_source", gated), \
+    with mock.patch.object(m4b_probe_module, "probe_source", gated), \
             mock.patch.object(output_paths, "reserve_run_directory",
                               side_effect=_reservation(tmp_path)):
         worker = RealThread(target=panel.convert_worker, args=(params,))
@@ -1860,7 +1876,8 @@ def test_success_only_numbering_arrived_and_the_plan_stayed_immutable():
     about one attempt's execution rather than part of the run's frozen
     description.
     """
-    panel = PANEL_SOURCE.read_text(encoding="utf-8")
+    # v0.9.0 P06-D: the allocator is created on the worker side, which left the panel; the rule reads both.
+    panel = PANEL_SOURCE.read_text(encoding="utf-8") + "\n" + WORKER_SOURCE.read_text(encoding="utf-8")
     assert "SuccessNumbers" in panel
     assert "start_number + index" not in panel, "the positional form is retired"
 

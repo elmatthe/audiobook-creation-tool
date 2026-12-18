@@ -37,27 +37,26 @@ from act.core import output_paths
 from act.core import job_reporting, jobs as jc
 from act.runtime.process import subprocess_utils as sp
 
-from act.media.m4b import commands as m4b_commands, continuous as m4b_continuous
+from act.media.m4b import chapters as m4b_chapters
+from act.features.m4b_converter import commands as m4b_commands, continuous as m4b_continuous
 from act.features.m4b_converter import processing as m4b_processing
 from act.features.m4b_converter import panel as m4b_converter
 from act.features.m4b_converter.metadata import MetadataMode
 from act.media.m4b.source import AttachedPicture, SourceTags
 from act.features.m4b_converter.plan import ConversionMode, PlanOptions, assemble_plan
-from act.media.m4b.continuous import (
+from act.media.m4b.chapters import chapter_frames, half_up, micros  # v0.9.0 P06-D: shared with the probe
+from act.features.m4b_converter.continuous import (
     AAC_FRAME_SAMPLES,
     ContinuousDecodeError,
     ContinuousDecoder,
     ContinuousRoute,
     check_packet_lines,
-    chapter_frames,
-    half_up,
-    micros,
     qualify,
     static_refusal,
 )
 from act.media.m4b.execution import ProcessResult, run_argv_streaming
 from act.features.m4b_converter.processing import SegmentWork, convert_segment
-from act.media.m4b.naming import segment_filename
+from act.features.m4b_converter.naming import segment_filename
 from act.media.m4b.probe import AudioStreamFacts, SourceReport
 
 from test_m4b_conversion_plan import (  # noqa: E402
@@ -115,7 +114,7 @@ MEASURED = [
 def test_the_cut_is_the_samples_the_seek_was_measured_to_keep(rate, s, d, first, count):
     start = float(s)
     end = start + float(d)
-    assert m4b_commands.segment_times(start, end) == (s, d)
+    assert m4b_chapters.segment_times(start, end) == (s, d)
     assert chapter_frames(start, end, rate) == (first, count)
 
 
@@ -127,7 +126,7 @@ def test_the_cut_rounds_a_half_sample_up_and_less_than_half_down():
         start_us = _tie_micros(rate, tenths, 2_000_000)
         span_us = 1_000_000
         start = start_us / 1_000_000
-        begin, span = m4b_commands.segment_times(start, start + span_us / 1_000_000)
+        begin, span = m4b_chapters.segment_times(start, start + span_us / 1_000_000)
         assert micros(begin) == start_us and micros(span) == span_us, (begin, span)
         exact = start_us * rate // 1_000_000
         assert chapter_frames(start, start + span_us / 1_000_000, rate)[0] == exact + (1 if expect_up else 0), tenths
@@ -138,7 +137,7 @@ def test_the_cut_reads_the_strings_the_seeking_route_writes():
     argv = m4b_commands.segment_argv(ffmpeg="ff", source="b.m4b", destination="o.mp3", quality=2,
                                      start=12.94, end=19.822993)
     at = argv.index("-ss")
-    assert (argv[at + 1], argv[at + 3]) == m4b_commands.segment_times(12.94, 19.822993)
+    assert (argv[at + 1], argv[at + 3]) == m4b_chapters.segment_times(12.94, 19.822993)
     assert argv.index("-i") < at, "the seeking route still seeks on the output side"
 
 
@@ -150,7 +149,7 @@ def test_every_chapter_is_cut_at_its_absolute_position_not_a_running_sum():
         starts.append(round(starts[-1] + 1.5 + (index * 37 % 11) / 1000 + 0.0000005, 6))
     cuts = [chapter_frames(a, b, rate) for a, b in zip(starts, starts[1:])]
     for (a, _b), (first, _count) in zip(zip(starts, starts[1:]), cuts):
-        assert first == half_up(micros(m4b_commands.segment_times(a, a + 1)[0]) * rate, 1_000_000)
+        assert first == half_up(micros(m4b_chapters.segment_times(a, a + 1)[0]) * rate, 1_000_000)
     seams = [first + count - following for (first, count), (following, _c) in zip(cuts, cuts[1:])]
     assert max(abs(seam) for seam in seams) <= 1, "neighbours overlap or gap by rounding, a sample at most"
     # The control: a running sum of rounded durations wanders far from the absolute positions.

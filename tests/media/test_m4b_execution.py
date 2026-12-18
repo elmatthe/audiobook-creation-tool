@@ -60,6 +60,7 @@ from act.core import job_reporting, jobs as jc
 from act.runtime.process import subprocess_utils as sp
 
 from act.features.m4b_converter import panel as m4b_converter
+from act.features.m4b_converter import worker as m4b_worker  # v0.9.0 P06-D: the run's worker side
 from act.media.m4b import execution as m4b_execution
 from act.features.m4b_converter import processing as m4b_processing
 from act.media.m4b.execution import ProcessLaunchError, ProcessResult, run_argv, tail_of
@@ -100,6 +101,8 @@ import tk_gate  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 UNIVERSAL = REPO_ROOT / "src" / "act"
 PANEL_SOURCE = UNIVERSAL / "features" / "m4b_converter" / "panel.py"
+#: v0.9.0 P06-D: the worker side of a run (the allocator, the attempt) left the panel for ``worker.py``.
+WORKER_SOURCE = UNIVERSAL / "features" / "m4b_converter" / "worker.py"
 EXECUTION_SOURCE = UNIVERSAL / "media" / "m4b" / "execution.py"
 #: v0.9.0 P05-E: one segment's whole transaction is the Converter's own module; the child runner stayed in media.
 SEGMENT_SOURCE = UNIVERSAL / "features" / "m4b_converter" / "processing.py"
@@ -1035,7 +1038,7 @@ def test_there_is_no_per_item_mode_anywhere():
     from act.features.m4b_converter.plan import ItemPlan, SegmentPlan
     for holder in (ItemPlan, SegmentPlan):
         assert "mode" not in holder.__dataclass_fields__, holder.__name__
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = PANEL_SOURCE.read_text(encoding="utf-8") + "\n" + WORKER_SOURCE.read_text(encoding="utf-8")
     assert source.count("var_mode") >= 1
     assert "item_mode" not in source and "per_item" not in source
 
@@ -1249,7 +1252,7 @@ def real_work(source: Path, destination: Path, **kwargs) -> SegmentWork:
 
 def execute(work: SegmentWork) -> SegmentOutcome:
     return convert_segment(work, ffmpeg=ffmpeg_utils.ffmpeg_cmd(),
-                           cancelled=never, measure=m4b_converter.measured_duration,
+                           cancelled=never, measure=m4b_worker.measured_duration,
                            poll_seconds=0.01)
 
 
@@ -1794,7 +1797,8 @@ def test_success_only_numbering_arrived_and_stayed_out_of_the_executor():
     nothing about it**. Numbering is a layer around one metadata value, not part
     of the process lifecycle.
     """
-    panel = PANEL_SOURCE.read_text(encoding="utf-8")
+    # v0.9.0 P06-D: "the panel that orchestrates a run" is the panel and its worker module.
+    panel = PANEL_SOURCE.read_text(encoding="utf-8") + "\n" + WORKER_SOURCE.read_text(encoding="utf-8")
     execution = execution_layer_text()
 
     assert "SuccessNumbers" in panel
@@ -1839,6 +1843,7 @@ def test_the_executor_re_plans_nothing():
 
 def test_the_panel_stays_classic():
     assert "ACT." not in PANEL_SOURCE.read_text(encoding="utf-8")
+    assert "ACT." not in WORKER_SOURCE.read_text(encoding="utf-8")
 
 
 # --------------------------------------------------------------------------- #

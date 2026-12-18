@@ -43,7 +43,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from act.media.metadata import ffmpeg_metadata_args
-from act.media.m4b import commands as m4b_commands
+from act.features.m4b_converter import commands as m4b_commands
 from act.media.m4b.source import BOOK_FIELDS, AttachedPicture, SourceTags
 
 

@@ -252,7 +252,7 @@ def _recover_chapters(path, report: SourceReport, streams: list) -> SourceReport
         return report
     try:
         from act.media.m4b.nero import read_nero_chapters
-        from act.media.m4b.continuous import chapter_frames
+        from act.media.m4b.chapters import chapter_frames
 
         # A recovered table cannot vouch for a missing/contradictory audio extent.
         # Exact comparisons only; no duration or timestamp tolerance is invented.

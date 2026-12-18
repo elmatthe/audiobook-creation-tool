@@ -431,7 +431,7 @@ def test_every_ffmpeg_execution_resolves_through_the_shared_helpers():
     """Positive half: the consumers that do run FFmpeg ask the authority."""
     expected = {
         "act/features/m4b_maker/processing.py", "act/media/m4b/probe.py",
-        "act/features/mp3/processing.py", "act/features/m4b_converter/panel.py",
+        "act/features/mp3/processing.py", "act/features/m4b_converter/worker.py",  # v0.9.0 P06-D: out of its panel
         # tts/chatterbox_synth.py until v0.9.0 P01-D removed it; the local engines' shared publication asks instead.
         "act/media/m4b/chapter_titles.py", "act/features/tts/engines/local_synthesis.py",
         "act/features/tts/edge/epub2tts_edge.py",

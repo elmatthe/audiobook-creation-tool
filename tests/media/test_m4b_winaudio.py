@@ -39,7 +39,8 @@ from pathlib import Path
 
 import pytest
 
-from act.media.m4b import commands as m4b_commands, execution as m4b_execution, winaudio as m4b_winaudio
+from act.media.m4b import execution as m4b_execution, winaudio as m4b_winaudio
+from act.features.m4b_converter import commands as m4b_commands
 from act.features.m4b_converter import processing as m4b_processing
 from act.features.m4b_converter import plan as m4b_plan
 from act.features.m4b_converter.processing import SegmentWork

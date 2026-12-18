@@ -193,7 +193,7 @@ def test_the_orderly_end_ends_a_start_stalled_after_its_guardian_was_lost():
 # --------------------------------------------------------------------------- 4
 
 def test_the_converters_contained_step_returns_within_c2_when_forced_stops_are_refused(tmp_path):
-    from act.media.m4b import continuous as mc
+    from act.features.m4b_converter import continuous as mc
     from act.media.m4b import execution as ex
 
     root = tmp_path.resolve()

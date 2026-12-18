@@ -23,8 +23,8 @@ from pathlib import Path
 
 import pytest
 
-from act.media.m4b import naming as m4b_naming
-from act.media.m4b.naming import flatten_title, segment_filename
+from act.features.m4b_converter import naming as m4b_naming
+from act.features.m4b_converter.naming import flatten_title, segment_filename
 from act.core import output_paths
 
 from source_probe import SRC, legacy_import_roots
@@ -37,7 +37,7 @@ def imported_modules(path: Path) -> set[str]:
     """Every module an import statement in ``path`` names: ``from a.b import c`` counts as ``a.b`` and ``a.b.c``.
 
     P04-B/C: ``m4b_naming`` / ``m4b_chapters`` named every import of those modules in the source text; the moved
-    modules are imported as ``from act.media.m4b import naming``, which those tokens do not match."""
+    modules are imported as ``from act.features.m4b_converter import naming``, which those tokens do not match."""
     names: set[str] = set()
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
@@ -300,7 +300,7 @@ def test_the_shared_sanitiser_itself_is_unchanged_by_this_phase():
     shared_source = Path(output_paths.__file__).read_text(encoding="utf-8")
     for name in ("flatten_title", "segment_filename", "m4b_naming", "chapter"):
         assert name not in shared_source, name
-    assert "act.media.m4b.naming" not in imported_modules(Path(output_paths.__file__))
+    assert "act.features.m4b_converter.naming" not in imported_modules(Path(output_paths.__file__))
 
 
 def test_both_sanitiser_passes_are_kept():
@@ -341,9 +341,10 @@ def test_the_naming_seam_is_pure():
 
 
 def test_the_naming_seam_is_converter_local():
-    # A location: ``scripts/m4b/`` (not ``scripts/shared/``) before P04-B/C, the M4B media package now.
-    assert MODULE_PATH.parent.name == "m4b"
-    assert MODULE_PATH.resolve().parent == (SRC / "act" / "media" / "m4b").resolve()
+    # A location: ``scripts/m4b/`` (not ``scripts/shared/``) before P04-B/C, the M4B media package until v0.9.0 P06-D,
+    # the Converter's own feature package now (its only consumer is the Converter's plan).
+    assert MODULE_PATH.parent.name == "m4b_converter"
+    assert MODULE_PATH.resolve().parent == (SRC / "act" / "features" / "m4b_converter").resolve()
 
 
 def test_no_phase_five_or_later_vocabulary_exists_here():
@@ -404,5 +405,5 @@ def test_the_converter_panel_still_delegates_this_layer():
     source = PANEL_PATH.read_text(encoding="utf-8")
     for name in ("m4b_naming", "segment_filename", "flatten_title", "m4b_chapters"):
         assert name not in source, name
-    for module in ("act.media.m4b.naming", "act.media.m4b.chapters"):
+    for module in ("act.features.m4b_converter.naming", "act.media.m4b.chapters"):
         assert module not in imported_modules(PANEL_PATH), module

@@ -61,6 +61,9 @@ from act.ui import job_ui, main_thread  # noqa: E402
 from act.core import output_paths  # noqa: E402
 
 from act.features.m4b_converter import panel as m4b_converter
+from act.features.m4b_converter import worker as m4b_worker  # v0.9.0 P06-D: the run's worker side
+from act.media.m4b import probe as m4b_probe_module
+from act.core.job_reporting import TimingSample
 from act.media.m4b import execution as m4b_execution  # noqa: E402
 
 from test_import_coordination import RecordingThreads  # noqa: E402
@@ -76,9 +79,11 @@ import tk_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "panel.py"
+#: v0.9.0 P06-D: the worker side of a run left the panel for ``worker.py``; "the panel" below reads both.
+WORKER_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "worker.py"
 
 #: The genuine probe: ``run_env`` replaces the one the panel reaches.
-REAL_PROBE = m4b_converter.m4b_probe.probe_source
+REAL_PROBE = m4b_probe_module.probe_source
 
 #: Every wait here is bounded, so a deadlock fails rather than hangs.
 WAIT = 5.0
@@ -215,8 +220,13 @@ def work(panel, tmp_path, run_env):
     return params
 
 
+def panel_text() -> str:
+    """The text that was the panel's one file: the panel and (v0.9.0 P06-D) the worker module its run body moved to."""
+    return PANEL_SOURCE.read_text(encoding="utf-8") + "\n" + WORKER_SOURCE.read_text(encoding="utf-8")
+
+
 def parse_panel() -> ast.Module:
-    return ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    return ast.parse(panel_text())
 
 
 def named(tree: ast.AST) -> set[str]:
@@ -433,10 +443,18 @@ def test_the_worker_names_no_widget_and_holds_no_estimator():
     """
     body = self_attributes(function("_run_conversion"))
     assert body == {"_cancel_event", "_cancel_decision", "_log_q"}, body
-    assert values_assigned_to("_cancel_decision") == ["threading.Lock()"]
+    # v0.9.0 P06-D: the worker stores the one lock the panel hands it; the panel still creates nothing else.
+    assert values_assigned_to("_cancel_decision") == ["threading.Lock()", "cancel_decision"]
 
-    wrapper = self_attributes(function("convert_worker"))
+    wrapper = self_attributes(function("convert"))
     assert wrapper == {"_run_conversion", "_settle_unexpected"}, wrapper
+
+    handoff = function("convert_worker")
+    assert self_attributes(handoff) == {"_cancel_event", "_cancel_decision", "_log_q"}
+    handed = {keyword.arg: ast.unparse(keyword.value) for node in ast.walk(handoff) if isinstance(node, ast.Call)
+              for keyword in node.keywords}
+    assert handed == {"cancel_event": "self._cancel_event", "cancel_decision": "self._cancel_decision",
+                      "log_q": "self._log_q"}, handed
 
     settle = self_attributes(function("_settle_unexpected"))
     assert settle == {"_log_q"}, settle
@@ -800,7 +818,7 @@ def test_nothing_in_this_panel_can_suspend_or_kill_a_process():
     for banned in ("Popen", "terminate", "kill", "suspend", "resume_process",
                    "send_signal", "SIGSTOP", "SIGCONT", "psutil", "TerminateProcess"):
         assert banned not in body, banned
-    text = PANEL_SOURCE.read_text(encoding="utf-8")
+    text = panel_text()
     assert "the run pauses" not in text.lower() or True   # wording is free
     assert "ffmpeg is paused" not in text.lower()
     assert "process is paused" not in text.lower()
@@ -842,7 +860,7 @@ def test_a_cancel_that_stops_the_examination_is_a_cancel_never_an_unreadable_boo
     paths_ = books(tmp_path / "src", *queue)
     add_files(panel, *paths_)
     params = start(panel)
-    planned = m4b_converter.m4b_probe.probe_source
+    planned = m4b_probe_module.probe_source
 
     def check_output(cmd, **kwargs):
         panel.job_controller.request_cancel()
@@ -850,7 +868,7 @@ def test_a_cancel_that_stops_the_examination_is_a_cancel_never_an_unreadable_boo
 
     monkeypatch.setattr(m4b_converter.sp, "check_output", check_output)
     monkeypatch.setattr(m4b_converter.ffmpeg_utils, "ffprobe_path", lambda: "/sandbox/ffprobe")
-    monkeypatch.setattr(m4b_converter.m4b_probe, "probe_source",
+    monkeypatch.setattr(m4b_probe_module, "probe_source",
                         lambda path, **kwargs: real_probe(path) if Path(path).name == queue[-1] else planned(path))
     reserve = mock.Mock(side_effect=_reservation(tmp_path))
     with mock.patch.object(output_paths, "reserve_run_directory", reserve):
@@ -933,7 +951,7 @@ def test_the_cancel_button_is_the_shared_one(make_panel, tmp_path, run_env):
 def test_the_panel_no_longer_owns_a_second_cancel_button():
     """One cooperative request, one control. The legacy button is retired."""
     assert not hasattr(m4b_converter.M4BConverterUI, "btn_cancel")
-    text = PANEL_SOURCE.read_text(encoding="utf-8")
+    text = panel_text()
     assert "btn_cancel" not in text
 
 
@@ -1149,7 +1167,8 @@ def test_milestones_are_not_duplicated_into_the_session_log(
 
 
 def test_the_panel_writes_no_summary_line_of_its_own():
-    body = named(function("convert_worker"))
+    # v0.9.0 P06-D: the wrapper's body is the worker's ``convert`` now; the panel's ``convert_worker`` only hands it over.
+    body = named(function("convert_worker")) | named(function("convert"))
     for banned in ("summary_lines", "detail_lines", "project_summary",
                    "set_summary", "set_details", "state_message"):
         assert banned not in body, banned
@@ -1191,8 +1210,8 @@ def test_one_finished_segment_advances_exactly_one_unit(make_panel, tmp_path, ru
 
     counted = [(e.stage, e.completed, e.total) for e in panel.jobs.stream.events
                if e.kind is job_reporting.JobEventKind.PROGRESS]
-    assert counted[0] == (m4b_converter.STAGE_PREFLIGHT, 0, None)
-    assert counted[1:] == [(m4b_converter.STAGE_CONVERT, done, 3)
+    assert counted[0] == (m4b_worker.STAGE_PREFLIGHT, 0, None)
+    assert counted[1:] == [(m4b_worker.STAGE_CONVERT, done, 3)
                            for done in (0, 1, 2, 3)]
 
 
@@ -1243,7 +1262,7 @@ def test_the_denominator_is_the_plans_segment_count(make_panel, tmp_path, run_en
     panel = make_panel()
     add_files(panel, *books(tmp_path / "src", "A.m4b", "B.m4b", "C.m4b"))
     run_env["reports"]["C.m4b"] = report(
-        status=m4b_converter.m4b_probe.ProbeStatus.PROBE_FAILED, duration=None)
+        status=m4b_probe_module.ProbeStatus.PROBE_FAILED, duration=None)
     work(panel, tmp_path, run_env)
 
     plan = panel.run_plan
@@ -1261,7 +1280,7 @@ def test_the_run_reports_exactly_two_stages(make_panel, tmp_path, run_env):
     work(panel, tmp_path, run_env)
     stages = [e.stage for e in panel.jobs.stream.events
               if e.kind is job_reporting.JobEventKind.STAGE_CHANGED]
-    assert stages == [m4b_converter.STAGE_PREFLIGHT, m4b_converter.STAGE_CONVERT]
+    assert stages == [m4b_worker.STAGE_PREFLIGHT, m4b_worker.STAGE_CONVERT]
 
 def test_the_estimator_is_the_shared_one(make_panel, tmp_path, run_env):
     panel = make_panel()
@@ -1311,9 +1330,9 @@ def test_two_samples_are_still_not_enough(make_panel, tmp_path, run_env):
     start(panel)
     panel._pump.tick()
     for _ in range(2):
-        panel._record_timing(m4b_converter.TimingSample(
+        panel._record_timing(TimingSample(
             run_id=panel.run_snapshot.snapshot_id, attempt=1,
-            category=m4b_converter.ETA_CATEGORY, duration=2.0))
+            category=m4b_worker.ETA_CATEGORY, duration=2.0))
     panel.jobs.render()
     assert panel.job_estimator.sample_count == 2
     assert panel.jobs.status.eta_text == job_reporting.CALCULATING
@@ -1331,12 +1350,12 @@ def test_three_samples_produce_an_estimate(make_panel, tmp_path, run_env):
     add_files(panel, *books(tmp_path / "src", "A.m4b", "B.m4b", "C.m4b", "D.m4b"))
     start(panel)
     panel._publish(panel._reporter.progress(
-        0, 4, stage=m4b_converter.STAGE_CONVERT))
+        0, 4, stage=m4b_worker.STAGE_CONVERT))
     panel._pump.tick()
     for _ in range(3):
-        panel._record_timing(m4b_converter.TimingSample(
+        panel._record_timing(TimingSample(
             run_id=panel.run_snapshot.snapshot_id, attempt=1,
-            category=m4b_converter.ETA_CATEGORY, duration=2.0))
+            category=m4b_worker.ETA_CATEGORY, duration=2.0))
     panel.jobs.render()
     assert panel.job_estimator.sample_count == 3
     assert panel.jobs.status.eta_text == job_reporting.format_duration(8.0)   # 4 outputs left
@@ -1361,9 +1380,9 @@ def test_a_sample_from_another_run_is_inert(make_panel, tmp_path, run_env):
     panel = make_panel()
     add_files(panel, *books(tmp_path / "src", "A.m4b"))
     start(panel)
-    assert panel._record_timing(m4b_converter.TimingSample(
+    assert panel._record_timing(TimingSample(
         run_id="some-other-run", attempt=1,
-        category=m4b_converter.ETA_CATEGORY, duration=2.0)) is False
+        category=m4b_worker.ETA_CATEGORY, duration=2.0)) is False
     assert panel.job_estimator.sample_count == 0
 
 
@@ -1371,9 +1390,9 @@ def test_a_sample_from_an_earlier_attempt_is_inert(make_panel, tmp_path, run_env
     panel = make_panel()
     add_files(panel, *books(tmp_path / "src", "A.m4b"))
     start(panel)
-    assert panel._record_timing(m4b_converter.TimingSample(
+    assert panel._record_timing(TimingSample(
         run_id=panel.run_snapshot.snapshot_id, attempt=0,
-        category=m4b_converter.ETA_CATEGORY, duration=2.0)) is False
+        category=m4b_worker.ETA_CATEGORY, duration=2.0)) is False
     assert panel.job_estimator.sample_count == 0
 
 
@@ -1394,7 +1413,7 @@ def test_the_panel_computes_no_estimate_of_its_own():
                if isinstance(node, (ast.ClassDef, ast.FunctionDef))}
     for banned in ("EtaEstimator", "estimate", "format_duration", "eta"):
         assert banned not in defined, banned
-    text = PANEL_SOURCE.read_text(encoding="utf-8")
+    text = panel_text()
     assert "Calculating" not in text, "the shared estimator owns that word"
 
 
@@ -1552,7 +1571,7 @@ def test_phase_eleven_arrived_and_phase_twelve_did_not():
     process primitive itself. What must remain absent is the
     numbering allocator and Retry Failed.
     """
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    tree = parse_panel()
     # P04-B/C: ``from m4b.converter import m4b_plan`` is ``from act.features.m4b_converter import plan as m4b_plan``
     # now, so the module bound by a ``from package import module`` is named by its dotted path, not its old file name.
     modules: set[str] = set()
@@ -1572,7 +1591,7 @@ def test_phase_eleven_arrived_and_phase_twelve_did_not():
         assert banned not in body, banned
 
 def test_the_panel_is_still_classic():
-    text = PANEL_SOURCE.read_text(encoding="utf-8")
+    text = panel_text()
     assert "ACT." not in text
 
 
@@ -1668,7 +1687,7 @@ def _flip_config_during_preflight(monkeypatch, panel, to_base):
     Deterministic: the probe seam runs between those two points, so this needs
     no sleep and races nothing.
     """
-    original = m4b_converter.m4b_probe.probe_source
+    original = m4b_probe_module.probe_source
     flipped = {"done": False}
 
     def probe_then_flip(path, **kwargs):
@@ -1677,7 +1696,7 @@ def _flip_config_during_preflight(monkeypatch, panel, to_base):
             flipped["done"] = True
         return original(path, **kwargs)
 
-    monkeypatch.setattr(m4b_converter.m4b_probe, "probe_source", probe_then_flip)
+    monkeypatch.setattr(m4b_probe_module, "probe_source", probe_then_flip)
 
 
 def test_an_accepted_run_keeps_the_output_base_it_started_with(

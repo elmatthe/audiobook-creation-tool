@@ -355,10 +355,17 @@ def main(argv=None) -> int:
     from act.media.m4b import execution as m4b_execution, probe as m4b_probe
     from act.features.m4b_converter import processing as m4b_processing  # noqa: E402
     try:
-        from act.media.m4b import continuous as m4b_continuous  # noqa: E402
-    except ImportError:  # the v0.7.1 reference tree (204c33b) has only the seeking route
-        m4b_continuous = None
+        from act.features.m4b_converter import continuous as m4b_continuous  # noqa: E402
+    except ImportError:
+        try:  # before v0.9.0 P06-D the route was an act.media module
+            from act.media.m4b import continuous as m4b_continuous  # noqa: E402
+        except ImportError:  # the v0.7.1 reference tree (204c33b) has only the seeking route
+            m4b_continuous = None
     from act.features.m4b_converter import panel as m4b_converter  # noqa: E402
+    try:
+        from act.features.m4b_converter import worker as m4b_worker  # v0.9.0 P06-D: the run's worker side
+    except ImportError:  # before P06-D the panel held the worker side
+        m4b_worker = m4b_converter
     from act.features.m4b_converter.metadata import MetadataMode  # noqa: E402
     from act.features.m4b_converter.plan import ConversionMode  # noqa: E402
 
@@ -483,7 +490,7 @@ def main(argv=None) -> int:
         return result
 
     m4b_execution.run_argv, m4b_execution.run_argv_streaming = run_argv, run_argv_streaming
-    real_measure = m4b_converter.measured_duration
+    real_measure = m4b_worker.measured_duration
 
     def measured_duration(path):
         t0 = time.perf_counter()
@@ -493,7 +500,7 @@ def main(argv=None) -> int:
             if current["seg"] is not None:
                 current["seg"]["measure_s"] = time.perf_counter() - t0
 
-    m4b_converter.measured_duration = measured_duration
+    m4b_worker.measured_duration = measured_duration
     real_convert = m4b_processing.convert_segment
 
     def convert_segment(work, **k):

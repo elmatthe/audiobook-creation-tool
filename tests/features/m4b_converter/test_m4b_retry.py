@@ -57,6 +57,8 @@ from act.core import job_reporting, jobs as jc
 from act.core import output_paths
 
 from act.features.m4b_converter import panel as m4b_converter
+from act.features.m4b_converter import worker as m4b_worker  # v0.9.0 P06-D: the run's worker side
+from act.core.job_reporting import TimingSample
 from act.media.m4b import execution as m4b_execution
 from act.media.m4b.chapters import ProbeStatus
 from act.media.m4b.execution import ProcessResult
@@ -84,6 +86,8 @@ from source_probe import legacy_import_roots  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PANEL_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "panel.py"
+#: v0.9.0 P06-D: the worker side of a run left the panel for ``worker.py``; "the panel" below reads both.
+WORKER_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "worker.py"
 PLAN_SOURCE = REPO_ROOT / "src" / "act" / "features" / "m4b_converter" / "plan.py"
 
 #: Every wait here is bounded, so a deadlock fails rather than hangs.
@@ -204,8 +208,13 @@ def ids(panel) -> dict:
             for entry in panel.run_snapshot.files.files}
 
 
+def panel_text() -> str:
+    """The text that was the panel's one file: the panel and (v0.9.0 P06-D) the worker module its run body moved to."""
+    return PANEL_SOURCE.read_text(encoding="utf-8") + "\n" + WORKER_SOURCE.read_text(encoding="utf-8")
+
+
 def parse_panel() -> ast.Module:
-    return ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    return ast.parse(panel_text())
 
 
 def function(name: str) -> ast.FunctionDef:
@@ -353,7 +362,7 @@ def test_an_execution_failure_is_retryable(make_panel, tmp_path, run_env):
     work(panel, tmp_path, run_env)
 
     record = panel.run_result.failures.for_item(ids(panel)["B.m4b"])
-    assert record.stage == m4b_converter.STAGE_CONVERT
+    assert record.stage == m4b_worker.STAGE_CONVERT
     assert record.retryable is True
 
 
@@ -519,7 +528,7 @@ def test_a_retryable_id_with_no_plan_entry_is_refused_truthfully(
     broken = jc.RunResult.settle(
         panel.run_snapshot,
         jc.FailureLog(snapshot_id=panel.run_snapshot.snapshot_id, records=(
-            jc.FailureRecord(item_id=bad, stage=m4b_converter.STAGE_PREFLIGHT,
+            jc.FailureRecord(item_id=bad, stage=m4b_worker.STAGE_PREFLIGHT,
                              display_message="it went wrong", technical_detail="",
                              retryable=True,
                              snapshot_id=panel.run_snapshot.snapshot_id),)),
@@ -774,13 +783,13 @@ def test_a_late_sample_from_the_previous_attempt_is_inert(
     first = work(panel, tmp_path, run_env)
     retry(panel)
 
-    stale = m4b_converter.TimingSample(
+    stale = TimingSample(
         run_id=first["run_id"], attempt=first["attempt"],
-        category=m4b_converter.ETA_CATEGORY, duration=9.0)
+        category=m4b_worker.ETA_CATEGORY, duration=9.0)
     assert panel._record_timing(stale) is False
-    current = m4b_converter.TimingSample(
+    current = TimingSample(
         run_id=first["run_id"], attempt=panel._attempt,
-        category=m4b_converter.ETA_CATEGORY, duration=9.0)
+        category=m4b_worker.ETA_CATEGORY, duration=9.0)
     assert panel._record_timing(current) is True
 
 
@@ -861,7 +870,7 @@ def test_the_mixed_case_end_to_end(make_panel, tmp_path, run_env):
     assert available(panel) is False
     # C kept its own reason; nothing overwrote it with the retry's story.
     assert result.failures.for_item(by_name["C.m4b"]).stage == (
-        m4b_converter.STAGE_PREFLIGHT)
+        m4b_worker.STAGE_PREFLIGHT)
 
 
 def test_a_repeated_failure_replaces_its_record_and_stays_offered(
@@ -918,7 +927,7 @@ def test_merge_keeps_a_prior_failure_the_attempt_never_reached(
 
 def test_merge_attempt_is_pure_and_reads_no_filesystem():
     """**Structural.** The cumulative rule is arithmetic over immutable values."""
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    tree = parse_panel()
     merge = next(node for node in ast.walk(tree)
                  if isinstance(node, ast.FunctionDef) and node.name == "merge_attempt")
     body = named(merge)
@@ -929,7 +938,7 @@ def test_merge_attempt_is_pure_and_reads_no_filesystem():
 
 def test_the_cumulative_result_is_built_from_public_shared_types():
     """No shared production was extended to express a multi-attempt run."""
-    tree = ast.parse(PANEL_SOURCE.read_text(encoding="utf-8"))
+    tree = parse_panel()
     merge = next(node for node in ast.walk(tree)
                  if isinstance(node, ast.FunctionDef) and node.name == "merge_attempt")
     constructed = {node.func.id for node in ast.walk(merge)
@@ -996,10 +1005,10 @@ def test_a_non_default_start_number_carries_across_a_retry(
 
 def test_the_next_number_is_derived_from_the_result_not_the_filesystem():
     """**Structural.** Nothing reads a name, a tag or a directory to find it."""
-    worker = function("convert_worker")
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    # v0.9.0 P06-D: the wrapper's body is the worker's ``convert``; the panel's ``convert_worker`` hands it over.
+    source = PANEL_SOURCE.read_text(encoding="utf-8") + "\n" + WORKER_SOURCE.read_text(encoding="utf-8")
     assert "prior.completed_ids" in source
-    body = named(worker)
+    body = named(function("convert_worker")) | named(function("convert"))
     for banned in ("iterdir", "glob", "listdir", "scandir", "stat"):
         assert banned not in body, banned
 
@@ -1260,13 +1269,13 @@ def test_there_is_exactly_one_retry_control(make_panel):
     buttons = [action for action in panel.jobs.controls.buttons
                if action is jc.JobAction.RETRY_FAILED]
     assert len(buttons) == 1
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = panel_text()
     assert source.count("on_retry=") == 1
 
 
 def test_nothing_sets_the_retry_button_state_by_hand():
     """**Structural.** Availability is derived by the shared bar, never asserted."""
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = panel_text()
     assert "RETRY_FAILED" not in source
     assert "JobAction" not in source
 
@@ -1370,11 +1379,17 @@ def test_the_retry_worker_reads_no_widget():
                and isinstance(node.value, ast.Name) and node.value.id == "self"}
     assert reached <= {"_cancel_event", "_cancel_decision", "_log_q"}, sorted(reached)
 
-    wrapper = function("convert_worker")
+    # v0.9.0 P06-D: the wrapper is the worker's ``convert``; the panel's ``convert_worker`` hands over three values.
+    wrapper = function("convert")
     outer = {node.attr for node in ast.walk(wrapper)
              if isinstance(node, ast.Attribute)
              and isinstance(node.value, ast.Name) and node.value.id == "self"}
     assert outer <= {"_run_conversion", "_settle_unexpected"}, sorted(outer)
+    handoff = function("convert_worker")
+    handed = {node.attr for node in ast.walk(handoff)
+              if isinstance(node, ast.Attribute)
+              and isinstance(node.value, ast.Name) and node.value.id == "self"}
+    assert handed <= {"_cancel_event", "_cancel_decision", "_log_q"}, sorted(handed)
 
 
 # --------------------------------------------------------------------------- #
@@ -1575,7 +1590,7 @@ def test_closing_during_a_retry_stops_it_and_leaves_nothing_scheduled(
 
 def test_the_retry_path_contains_no_planning_vocabulary():
     """Nothing on the retry route may produce a new answer."""
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
+    source = panel_text()
     tree = ast.parse(source)
     worker = next(node for node in ast.walk(tree)
                   if isinstance(node, ast.FunctionDef) and node.name == "_run_conversion")
