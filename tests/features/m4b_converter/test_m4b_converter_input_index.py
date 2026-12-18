@@ -400,7 +400,7 @@ def _convert(work, **kwargs):
 
     with monkeypatch_attr(m4b_execution, "run_argv", fake_run):
         result = m4b_processing.convert_segment(work, ffmpeg="ffmpeg", cancelled=lambda: False,
-                                               measure=lambda p: None, **kwargs)
+                                               measure=lambda p: work.expected_duration, **kwargs)
     return result, started
 
 

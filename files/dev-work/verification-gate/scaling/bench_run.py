@@ -492,10 +492,10 @@ def main(argv=None) -> int:
     m4b_execution.run_argv, m4b_execution.run_argv_streaming = run_argv, run_argv_streaming
     real_measure = m4b_worker.measured_duration
 
-    def measured_duration(path):
+    def measured_duration(path, **kwargs):
         t0 = time.perf_counter()
         try:
-            return real_measure(path)
+            return real_measure(path, **kwargs)
         finally:
             if current["seg"] is not None:
                 current["seg"]["measure_s"] = time.perf_counter() - t0

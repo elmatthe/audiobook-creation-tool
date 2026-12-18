@@ -43,6 +43,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
+from fractions import Fraction
 from pathlib import Path
 from types import MappingProxyType
 
@@ -72,6 +73,13 @@ ARTWORK_AMBIGUOUS = "artwork_ambiguous"
 #: the whole point -- ffmpeg would exit 0 having silently dropped 23.91% of
 #: the audio, and the person would wait out a full encode to be told so.
 UNDECODABLE_SOURCE = "undecodable_source"
+
+#: v0.9.0 P06-D: the file's audio ends before the end it declares (``SourceReport.audio_tail``): it was cut short, most
+#: likely an unfinished download or copy. Refused here because FFmpeg converts such a file without a word, short.
+INCOMPLETE_SOURCE = "incomplete_source"
+#: How far short of its declared end a source's last packet may stop, in samples at its rate: one HE-AAC frame. A whole
+#: file's packets run exactly to it; a cut one stops a packet or more early.
+TAIL_SLACK_SAMPLES = 2048
 
 #: The reason recorded when an occurrence never produced a report at all. A
 #: defensive route: preflight probes every frozen occurrence, so reaching this
@@ -194,10 +202,48 @@ class ItemPlan:
     #: Recovered Whole navigation, replacing the contradictory input map.
     #: Empty for ordinary books and split fragments, which keep existing policy.
     recovered_chapters: tuple[ChapterSpan, ...] = ()
+    #: v0.9.0 P06-D: where the source's audio stream says its samples are, ``(first, end)`` in source seconds, from the
+    #: same probe (:func:`declared_audio`), or ``None`` when it did not say. What each output must hold is decided from
+    #: this and the frozen spans (:meth:`expected_audio`), never from the output.
+    audio_extent: tuple[float, float] | None = None
+    #: The audio stream's sample rate from the same probe, or ``None``: the unit of the length check's allowance.
+    sample_rate: int | None = None
 
     @property
     def total_segments(self) -> int:
         return len(self.segments)
+
+    def expected_audio(self, segment: SegmentPlan) -> float:
+        """How many seconds of audio *segment*'s output must hold (v0.9.0 P06-D).
+
+        A whole book is read to its end, so its one output holds all the audio the stream declares. A fragment is cut
+        to its span, so it holds the span, ending early only where the declared audio itself ends. Without the stream's
+        facts, the planned span.
+        """
+        if self.audio_extent is None:
+            return segment.duration
+        first, end = self.audio_extent
+        if not self.fragment:
+            return end - first
+        return max(0.0, min(segment.end, end) - segment.start)
+
+
+def declared_audio(stream) -> tuple[float, float] | None:
+    """``(first, end)`` of the audio a probe's stream facts declare, in seconds, or ``None`` when they do not say.
+
+    ``start_pts`` and ``duration_ts`` counted in ``time_base``, exactly as FFprobe reported them (a missing start is
+    zero). Nothing is estimated: without a duration and a time base there is no declared extent.
+    """
+    if stream is None or not getattr(stream, "duration_ts", None) or not getattr(stream, "time_base", ""):
+        return None
+    try:
+        base = Fraction(stream.time_base)
+    except (ValueError, ZeroDivisionError):
+        return None
+    if base <= 0 or stream.duration_ts <= 0:
+        return None
+    first = Fraction(stream.start_pts or 0) * base
+    return float(first), float(first + stream.duration_ts * base)
 
 
 @dataclass(frozen=True, slots=True)
@@ -273,6 +319,24 @@ class ConversionPlan:
             if item.occurrence_id == occurrence_id:
                 return item
         return None
+
+
+def missing_tail(report: SourceReport) -> str | None:
+    """Why *report*'s file is incomplete -- its audio ends before the end it declares -- or ``None`` (v0.9.0 P06-D).
+
+    The declared end is the audio stream's own (:func:`declared_audio`), else the container's duration; where the audio
+    really ends is what the probe read near that end (``SourceReport.audio_tail``). Nothing read decides nothing.
+    """
+    tail = getattr(report, "audio_tail", None)
+    if tail is None or report.probe.duration is None:
+        return None
+    extent = declared_audio(report.stream)
+    declared = extent[1] if extent is not None else float(report.probe.duration)
+    rate = (report.stream.sample_rate if report.stream is not None else None) or 8000
+    if float(tail) >= declared - TAIL_SLACK_SAMPLES / rate:
+        return None
+    return (f"no audio after {float(tail):.3f}s is in the file, but it declares {declared:.3f}s: "
+            f"at least {declared - float(tail):.3f}s of the book is missing")
 
 
 def _failure(entry, reason: str, message: str, detail: str = "") -> ItemFailure:
@@ -389,6 +453,18 @@ def assemble_plan(
                 report.artwork.message, report.artwork.detail))
             continue
 
+        # v0.9.0 P06-D: a file cut short after its index was written still reads and declares the whole book, and
+        # FFmpeg converts it to the cut without a word. Refused before anything is reserved, and not retryable: the
+        # file itself is short.
+        incomplete = missing_tail(report)
+        if incomplete is not None:
+            failures.append(_failure(
+                entry, INCOMPLETE_SOURCE,
+                "This file ends before the audio it declares, so it is incomplete (it may not have finished "
+                "downloading or copying). Nothing was converted from it.",
+                incomplete))
+            continue
+
         # xHE-AAC that ffmpeg cannot decode completely. On Windows the
         # built-in Media Foundation decoder handles it; with no such capability
         # the honest answer is to refuse now, before a run directory is
@@ -484,6 +560,8 @@ def assemble_plan(
             recovered_chapters=(plan_timeline(report.probe)
                                 if report.original_probe is not None
                                 and not (options.split and chaptered) else ()),
+            audio_extent=declared_audio(report.stream),
+            sample_rate=(report.stream.sample_rate if report.stream is not None else None),
             segments=tuple(
                 SegmentPlan(
                     order=order,

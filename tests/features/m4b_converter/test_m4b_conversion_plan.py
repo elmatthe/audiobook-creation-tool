@@ -63,7 +63,8 @@ from act.core.importing.importing import (
 )
 
 from act.features.m4b_converter import panel as m4b_converter, plan as m4b_plan
-from act.features.m4b_converter import worker as m4b_worker  # v0.9.0 P06-D: the run's worker side
+from act.features.m4b_converter import worker as m4b_worker
+from act.features.m4b_converter import processing as m4b_processing  # v0.9.0 P06-D: the run's worker side
 from act.media.m4b import probe as m4b_probe_module
 from act.media.m4b import execution as m4b_execution, probe as m4b_probe
 from act.media.m4b.chapters import ChapterProbe, ProbeStatus, SourceChapter
@@ -167,6 +168,7 @@ def report(
     codec: str = "aac",
     undecodable: bool = False,
     detail: str = "",
+    audio_tail: float | None = None,
 ) -> SourceReport:
     """One synthetic preflight reading. Immutable, and never touches a file."""
     return SourceReport(
@@ -178,6 +180,7 @@ def report(
         decoder_args=decoder_args,
         codec_name=codec,
         undecodable_xhe=undecodable,
+        audio_tail=audio_tail,
     )
 
 
@@ -273,9 +276,14 @@ def install_conversion_stubs(monkeypatch, state: dict) -> dict:
     monkeypatch.setattr(m4b_converter.ffmpeg_utils, "ffmpeg_cmd",
                         lambda: "/sandbox/ffmpeg")
     monkeypatch.setattr(m4b_converter.sp, "reveal_in_file_manager", lambda target: None)
-    # Nothing real was encoded, so nothing real can be measured. The drift guard
-    # is exercised against actual media in the Phase 11 module instead.
-    monkeypatch.setattr(m4b_worker, "measured_duration", lambda path: None)
+    # Nothing real was encoded, so nothing real can be measured -- and since
+    # v0.9.0 P06-D an output whose length cannot be confirmed is never published.
+    # These tests are about everything else, so the measurement and its verdict
+    # both stand aside here, as the measurement alone did before. The length check
+    # is proved against actual media in test_converter_audio_integrity.py and
+    # test_m4b_execution.py, and with its real verdict wherever a test restores it.
+    monkeypatch.setattr(m4b_worker, "measured_duration", lambda path, **kwargs: None)
+    monkeypatch.setattr(m4b_processing, "length_problem", lambda measured, work: None)
 
     def probe(path, **kwargs):
         state["probed"].append(Path(path))

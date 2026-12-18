@@ -106,6 +106,8 @@ def test_whole_book_carries_no_duration_limiter():
 def test_whole_book_shape_is_exact():
     assert whole_book_argv(**base()) == [
         FFMPEG, "-hide_banner", "-y",
+        # v0.9.0 P06-D: FFmpeg's own decoder may not drop a frame it rejects (commands.STRICT_DECODE).
+        "-max_error_rate", "0",
         "-i", SOURCE,
         "-vn",
         "-c:a", "libmp3lame", "-q:a", "4", "-threads", "0",
@@ -128,6 +130,8 @@ def test_whole_book_shape_is_exact():
 def test_whole_book_with_a_cover_shape_is_exact():
     assert whole_book_argv(**base(attached_picture=2)) == [
         FFMPEG, "-hide_banner", "-y",
+        # v0.9.0 P06-D: FFmpeg's own decoder may not drop a frame it rejects (commands.STRICT_DECODE).
+        "-max_error_rate", "0",
         "-i", SOURCE,
         "-i", SOURCE,
         "-map", "0:a:0",
@@ -260,6 +264,8 @@ def test_banner_and_overwrite_are_pinned():
 def test_split_shape_is_exact():
     assert segment_argv(**base(start=19.87, end=41.055)) == [
         FFMPEG, "-hide_banner", "-y",
+        # v0.9.0 P06-D: FFmpeg's own decoder may not drop a frame it rejects (commands.STRICT_DECODE).
+        "-max_error_rate", "0",
         "-i", SOURCE,
         "-ss", "19.870000", "-t", "21.185000",
         "-vn",
@@ -485,7 +491,8 @@ def test_output_args_cannot_reach_the_input_option_region():
     input option and change how the source is *decoded*."""
     argv = segment_argv(**base(start=1.0, end=2.0, output_args=["-ss", "999"]))
     assert argv.index("999") > index(argv, "-i")
-    assert argv[3:5] == ["-i", SOURCE]
+    # v0.9.0 P06-D: before the input, only the banner, the overwrite and the strict decoder option.
+    assert argv[:index(argv, "-i") + 2] == [FFMPEG, "-hide_banner", "-y", "-max_error_rate", "0", "-i", SOURCE]
 
 
 def test_output_args_cannot_displace_the_seek():

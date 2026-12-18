@@ -69,6 +69,19 @@ _ENCODER = "libmp3lame"
 #: ``libmp3lame`` VBR quality: 0 is best, 9 is smallest.
 _QUALITY_RANGE = range(0, 10)
 
+#: v0.9.0 P06-D: FFmpeg's own decoder is held to **no** decode errors. By default a packet the decoder rejects is
+#: dropped, the encode goes on, and FFmpeg exits 0: a damaged book was converted "successfully" with its audio missing
+#: (one bad AAC frame lost 1,024 samples, 43 lost 44,032, and both were published). ``-max_error_rate`` is a global
+#: option, the fraction of decoded frames that may fail; at ``0`` FFmpeg still decodes to the end and then exits
+#: :data:`DECODE_ERRORS_EXIT` if any frame failed, and only then. A decoder chosen by ``decoder_args`` (Apple's
+#: ``aac_at`` for xHE-AAC on macOS) is not held to it: how that decoder reports errors was never measured, and refusing
+#: on it unmeasured could refuse every xHE-AAC book there. Every route's output length is checked regardless
+#: (``processing.length_problem``).
+STRICT_DECODE = ("-max_error_rate", "0")
+
+#: What FFmpeg exits with when more of the decoded frames failed than ``-max_error_rate`` allows.
+DECODE_ERRORS_EXIT = 69
+
 def _arguments(values: Sequence[str], label: str) -> list[str]:
     """Copy a caller-supplied argument run, rejecting non-strings.
 
@@ -164,6 +177,9 @@ def _core(
     extra = _arguments(output_args, "output_args")
 
     argv = [ffmpeg, "-hide_banner", "-y"]
+    if not decoder:
+        # A global option, so its place among the options before -i is free; it is here, ahead of the inputs.
+        argv += list(STRICT_DECODE)
     # Input options. Anything placed here is read as a property of the *source*,
     # which is why the xHE-AAC decoder selection has to arrive before -i and why
     # the Phase 6 seam below deliberately cannot reach this region.

@@ -109,7 +109,9 @@ AUTHORITIES = {
     "the stoppable FFmpeg child": ("act/media/m4b/execution.py", (
         "run_argv", "run_argv_streaming", "ProcessResult", "ProcessLaunchError")),
     "one Converter segment": ("act/features/m4b_converter/processing.py", (
-        "convert_segment", "SegmentWork", "SegmentOutcome", "CommitGate", "drift_of", "drift_message")),
+        "convert_segment", "SegmentWork", "SegmentOutcome", "CommitGate",
+        # v0.9.0 P06-D: the length authority that replaced the 3 % drift guard, and its decoded measurement.
+        "length_problem", "length_message", "decoded_seconds")),
     "success numbering": ("act/core/numbering.py", ("SuccessNumbers",)),
     "M4B artwork service": ("act/media/artwork/m4b.py", (
         "load_cover", "cover_for", "apply_cover", "embed_cover", "M4BCover")),

@@ -53,6 +53,8 @@ from act.core import output_paths
 
 from act.features.m4b_converter import panel as m4b_converter
 from act.features.m4b_converter import worker as m4b_worker
+from act.features.m4b_converter import processing as m4b_processing
+from act.features.m4b_converter.processing import length_problem as REAL_LENGTH_PROBLEM
 from act.media.m4b import execution as m4b_execution
 from act.core import numbering as m4b_numbering
 from act.media.m4b.execution import ProcessResult
@@ -384,14 +386,17 @@ def test_a_drift_breach_consumes_nothing(make_panel, tmp_path, run_env,
                                          monkeypatch):
     """A file that was written but failed validation is not a success."""
     panel = whole_panel(make_panel, tmp_path, run_env, "A.m4b", "B.m4b", "C.m4b")
-    # Only B measures wrong, so only B breaches the 3% guard.
+    # Only B measures wrong, so only B breaches the length check. v0.9.0 P06-D: the
+    # real verdict, which the shared stubs stand aside, and A and C measure exactly
+    # the 600 s they should hold (an unmeasured output is refused now, too).
     seen: list = []
 
-    def measure(path):
+    def measure(path, **kwargs):
         seen.append(Path(path))
-        return 1.0 if len(seen) == 2 else None
+        return 1.0 if len(seen) == 2 else 600.0
 
     monkeypatch.setattr(m4b_worker, "measured_duration", measure)
+    monkeypatch.setattr(m4b_processing, "length_problem", REAL_LENGTH_PROBLEM)
     convert(panel, tmp_path)
 
     assert track_for(run_env, "C.m4b") == 2, "the discarded book consumed nothing"

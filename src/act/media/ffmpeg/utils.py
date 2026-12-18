@@ -304,7 +304,7 @@ def needs_special_aac_decoder(info: dict | None) -> bool:
 # --------------------------------------------------------------------------- #
 
 
-def decoded_length_argv(path, *input_options: str) -> list[str]:
+def decoded_length_argv(path, *input_options: str, progress: str = "pipe:1") -> list[str]:
     """The command that measures *path*'s first audio stream as FFmpeg **decodes** it, not as its header claims.
 
     A split MP3 can keep the original's Info/Xing frame count, and one without a Xing header only has an estimate, so
@@ -312,10 +312,14 @@ def decoded_length_argv(path, *input_options: str) -> list[str]:
     (after the decoder's own skip and padding), the null muxer discards the PCM, and only a small progress record
     reaches Python: about 1.4 s per hour of audio. How strict the decode must be is the caller's: *input_options* go
     before ``-i``, and judging the exit status and stderr stays with whoever runs it (and supervises it for Cancel).
+
+    *progress* is where that record is written: standard output unless the caller names a file (v0.9.0 P06-D: the M4B
+    Converter runs this as an owned child whose output goes to one diagnostics file, so its record needs a file of its
+    own).
     """
     return [ffmpeg_cmd(), "-hide_banner", "-nostdin", "-v", "error", *input_options, "-i", str(path),
             "-map", "0:a:0", "-af", "asetpts=N/SR/TB", "-c:a", "pcm_s16le", "-f", "null", "-",
-            "-nostats", "-progress", "pipe:1"]
+            "-nostats", "-progress", progress]
 
 
 def decoded_length_us(progress: str) -> int | None:

@@ -11607,7 +11607,9 @@
             "probe_source",
             "_failed",
             "_audio_stream",
-            "_number"
+            "_number",
+            "_audio_tail",
+            "TAIL_SECONDS"
           ]
         },
         {
@@ -11615,7 +11617,24 @@
           "symbols": [
             "ItemFailure",
             "_failure",
-            "assemble_plan"
+            "assemble_plan",
+            "missing_tail",
+            "INCOMPLETE_SOURCE",
+            "TAIL_SLACK_SAMPLES"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/commands.py",
+          "symbols": [
+            "STRICT_DECODE",
+            "DECODE_ERRORS_EXIT",
+            "_core"
+          ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/processing.py",
+          "symbols": [
+            "convert_segment"
           ]
         }
       ],
@@ -11623,7 +11642,9 @@
         "A file FFprobe cannot read, a file with no audio stream and a file with no usable duration are each refused at preflight with their own reason.",
         "A run in which nothing is usable converts nothing and creates no run folder.",
         "Usable books in the same run still convert; refused books count as failures but are not Retry Failed candidates.",
-        "Sources are never modified."
+        "Sources are never modified.",
+        "A source that opens but whose audio FFmpeg's own decoder rejects in part (a damaged file) is refused at the output holding the damage, whole or split, with a message that says the source is damaged; nothing of that book is published, it consumes no number and it stays a Retry Failed candidate (v0.9.0 P06-D: until then FFmpeg dropped the frames, exited 0 and the book was published short). A decoder chosen for xHE-AAC (macOS aac_at) is not held to strict decoding, its error reporting being unmeasured; its output's length is still checked.",
+        "A source whose audio stops before the end it declares (cut short: an unfinished download or copy, which FFmpeg converts to the cut without an error) is refused at preflight with its own reason (incomplete_source): the probe reads the audio packets near the declared end, nothing is reserved for it and it is not a Retry Failed candidate (v0.9.0 P06-D)."
       ],
       "selection": [
         "tests/features/m4b_converter/test_m4b_conversion_plan.py",
@@ -11631,7 +11652,8 @@
         "tests/features/m4b_converter/test_m4b_retry.py",
         "tests/media/test_m4b_probe_encoding.py",
         "tests/media/test_m4b_continuous.py",
-        "tests/features/m4b_converter/test_converter_package.py"
+        "tests/features/m4b_converter/test_converter_package.py",
+        "tests/features/m4b_converter/test_converter_audio_integrity.py"
       ],
       "journeys": [
         "converter.corrupt-source"
@@ -11665,6 +11687,38 @@
           {
             "kind": "media",
             "scenario": "converter.corrupt-source"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_a_damaged_whole_book_is_refused_and_publishes_nothing"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_on_the_seeking_route_only_the_chapter_holding_the_damage_is_refused[the-damaged-chapter]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_a_damaged_book_fails_alone_consumes_no_number_and_a_retry_repeats_the_same_plan"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_strict_decoding_is_on_every_command_ffmpeg_decodes_itself_and_nowhere_else"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_a_file_cut_at_a_packet_boundary_is_silent_to_ffmpeg"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_the_probe_reads_where_the_audio_really_ends"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_a_cut_file_is_refused_before_anything_is_reserved"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_m4b_retry.py::test_every_preflight_unusable_reason_is_typed_and_not_retryable[incomplete_source]"
           }
         ]
       },
@@ -12550,7 +12604,7 @@
         {
           "path": "src/act/features/m4b_converter/processing.py",
           "symbols": [
-            "drift_message"
+            "length_message"
           ]
         },
         {
@@ -12716,8 +12770,13 @@
           "symbols": [
             "SegmentWork",
             "SegmentOutcome",
-            "drift_of",
-            "drift_message",
+            "length_problem",
+            "length_message",
+            "allowed_difference",
+            "decoded_seconds",
+            "SHORTFALL_SAMPLES",
+            "FALLBACK_SAMPLE_RATE",
+            "EXCESS_SECONDS",
             "convert_segment",
             "remove_outputs",
             "CommitGate"
@@ -12736,10 +12795,17 @@
             "publish_new",
             "DestinationOccupied"
           ]
+        },
+        {
+          "path": "src/act/features/m4b_converter/plan.py",
+          "symbols": [
+            "ItemPlan.expected_audio",
+            "declared_audio"
+          ]
         }
       ],
       "contracts": [
-        "Each output is encoded into a temporary file beside its destination and moved onto its final name only after FFmpeg (and any cover pass) exit cleanly and the measured length is within 3% of the planned span.",
+        "Each output is encoded into a temporary file beside its destination and moved onto its final name only after FFmpeg (and any cover pass) exit cleanly and the output, measured by decoding it in a child the run owns and Cancel stops, holds what the plan froze from the source's own facts (its span, or the audio the stream declares): short by at most 2,048 samples at the source's rate, once and once more per minute of audio (the timing a stream-copy-joined book legitimately loses at its joins), and long by at most that and 0.5 s more, at any length. An output whose length cannot be established is refused (v0.9.0 P06-D; until then a 3% allowance on the header's duration, nothing judged at or under one second, and an unmeasurable output passed).",
         "A failed, cancelled or wrong-length output leaves nothing behind. An existing file at the planned name is never overwritten: the finished file is given its name by one operation that itself refuses a taken name (output_paths.publish_new), so a file that takes the name after the Converter looked, even in the instant before the move, is kept byte for byte and that output fails; the frozen plan is not renumbered (v0.7.2 Phase 9, ACT72-074).",
         "If one chapter of a split book fails, the book's chapters already written are removed; other books' outputs are untouched.",
         "FFmpeg's diagnostics go to a temporary file, never an undrained pipe; only a bounded tail reaches Details. Sources are never modified."
@@ -12748,7 +12814,8 @@
         "tests/media/test_m4b_execution.py",
         "tests/media/test_m4b_continuous.py",
         "tests/features/m4b_converter/test_m4b_publication_order.py",
-        "tests/features/m4b_converter/test_converter_package.py"
+        "tests/features/m4b_converter/test_converter_package.py",
+        "tests/features/m4b_converter/test_converter_audio_integrity.py"
       ],
       "journeys": [],
       "verification": {
@@ -12808,6 +12875,54 @@
           {
             "kind": "behavior",
             "test": "tests/features/m4b_converter/test_m4b_publication_order.py::test_replacing_a_file_in_place_is_still_what_atomic_replace_does_and_only_it"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_audio_missing_without_a_decoder_error_is_refused_and_a_framing_difference_is_not"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_a_short_span_is_judged_like_a_long_one"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_the_bounds[just-outside-short]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_the_bounds[too-long]"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_the_allowance_is_counted_in_the_sources_own_samples"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_one_frame_a_minute_is_the_legitimate_timing_of_a_joined_book_and_no_more"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_a_joined_book_publishes_whole_and_split"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_the_expectation_comes_from_the_source_and_not_the_output"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_an_output_whose_length_cannot_be_established_is_never_published"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_the_worker_measures_the_audio_that_decodes_not_what_the_header_claims"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_cancel_stops_the_measurement_and_nothing_is_published"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_converter/test_converter_audio_integrity.py::test_a_damaged_split_book_never_looks_complete_and_a_sound_one_is_exact"
           }
         ]
       },
@@ -13444,7 +13559,7 @@
         "Progress counts outputs and the ETA comes from measured per-output times of the current attempt.",
         "An eligible split book is decoded once by FFmpeg and its chapters are cut from that decode (v0.7.2 Phase 7B, ACT72-012): split mode, a chaptered book, FFmpeg's own decoder, one AAC-LC stream in fltp, a sample rate LAME takes as it is, mono or stereo with that layout, time base 1/rate, start 0, one AAC frame of priming or none, a packet timeline proven to be the running sample count with the declared total, a qualified FFmpeg build (by fingerprint), and an estimated saving, the prefix less PREFIX_PER_BOOK_SECOND times the duration, of at least the calibrated MIN_SAVED_PREFIX_SECONDS. The route is decided once at preflight and frozen into the plan; a retry keeps it with a fresh decoder.",
         "Every other book, every whole-book output and every chapterless book keeps the seeking route, unchanged; anything that cannot be proven keeps it too.",
-        "The continuous route holds at most 1 MiB of audio, writes no decoded audio to disk, and changes only the audio pass: the encoder settings, the cover pass, the measurement and drift guard, staging and publication are the seeking route's, and every output is byte-identical to it.",
+        "The continuous route holds at most 1 MiB of audio, writes no decoded audio to disk, and changes only the audio pass: the encoder settings, the cover pass, the measurement and length check, staging and publication are the seeking route's, and every output is byte-identical to it.",
         "A short feed, a stream ending part-way through a sample, a decoder that failed, was killed or produced other than the declared sample count fails the chapter, which takes its book back; nothing falls back to the seeking route part-way through a book.",
         "One run's 'never one of the inputs' check is one lookup per output (v0.8.2 Checkpoint 5): assemble_plan builds one InputIndex over every frozen occurrence, usable or not, before reserving, and plan_outputs and the final plan check both use it; each attempt builds one more for execution, which convert_segment uses. Destinations, chapter order, book containers and every refusal are the one-shot check's (1,000 whole books planned in 0.93 s instead of 348 s at fee286f).",
         "Platforms (v0.9.0 P04-F26, owner decision): macOS is seeking-only for v0.9.0. Its adopted FFmpeg build is not qualified for the continuous route, so every split book there keeps the seeking route, and what this inventory says about the continuous route (here and under PRIMING, CORRUPT, SAFE-PUBLISH, CANCEL, PAUSE and RETRY) is required on Windows only. Chapter boundaries, corrupt sources, safe publication, Cancel, Pause, Retry Failed and the choice of the seeking route are required on both platforms."
@@ -33126,6 +33241,19 @@
       ],
       "evidence": "v0.9.0 P01-A removed the 23 qualification entries that named the retired scenarios (ACT.TTS.SENTENCE-DATA (fresh-windows), ACT.TTS.INSTALL-AND-CONTINUE (optional-engines), ACT.TTS.LOCAL-ROUTE (optional-engines), ACT.TTS.ENGINE.KOKORO (optional-engines), ACT.TTS.ENGINE.CHATTERBOX (optional-engines), ACT.TTS.ENGINE.QWEN3 (optional-engines), ACT.TTS.ENGINE.OFFLINE-USE (optional-engines), ACT.TTS.SETUP.KOKORO (optional-engines), ACT.TTS.SETUP.CHATTERBOX (optional-engines), ACT.TTS.SETUP.QWEN3 (optional-engines), ACT.TTS.SETUP.QWEN3-ENVIRONMENT (optional-engines), ACT.TTS.SETUP.OMNIVOICE (fresh-windows), ACT.TTS.SETUP.HEALTH (fresh-windows), ACT.SETUP.LAUNCH (fresh-windows), ACT.SETUP.FIRST-RUN (fresh-windows), ACT.SETUP.APP-PYTHON (fresh-windows), ACT.SETUP.VENV-REPAIR (fresh-windows), ACT.SETUP.REPAIR (fresh-windows), ACT.SETUP.FFMPEG.PORTABLE (fresh-windows), ACT.SETUP.FFMPEG.REPAIR (fresh-windows), ACT.SETUP.ENGINE-SELF-HEAL (optional-engines), ACT.SETUP.OPTIONAL-VOICES (optional-engines), ACT.SETUP.OPTIONAL-VOICES (fresh-windows)). Their routine behaviour tests and owner checks stay mapped; nothing was satisfied by the removal. Chatterbox and Qwen3 entries leave with those engines (P01-C, P01-D).",
       "deferred": "v0.9.0 plan section 12: P03 (fresh first run from an extracted copy, Kokoro and OmniVoice install and independent repair, Windows and macOS), P08 (native acceptance) and P09 (fresh install from the final ZIPs)."
+    },
+    {
+      "id": "ACT72-083",
+      "severity": "Major",
+      "phase": "v0.9.0 P06-D",
+      "status": "closed",
+      "title": "Converter: a damaged or cut-short M4B that still opened was converted and published short, and the run said SUCCEEDED. FFmpeg's decoder dropped every frame it could not read and exited 0, and decoded a file cut at a packet boundary to the cut without a word; the 3% drift guard on the header's duration let the shortfall through (one bad AAC frame, 1,024 samples; a 2.9% truncation, 1.7 s), judged nothing at or under one second, and passed an output it could not measure",
+      "features": [
+        "ACT.CONVERTER.CORRUPT",
+        "ACT.CONVERTER.SAFE-PUBLISH"
+      ],
+      "evidence": "files/dev-work/p06d/d3-before-harness.json (76 runs through the real worker at the start source 1a031b0: damaged whole books and seeking-route chapters published), d3-before-analysis-*.json (exact decoded sample counts and content positions), d3-real-books.json (five real AAC-LC books decode to their declared length within one sample)",
+      "resolution": "Fixed in v0.9.0 P06-D, in three layers. (1) Preflight reads the audio packets near the declared end (probe._audio_tail) and refuses a file that stops short (plan.missing_tail, incomplete_source), before anything is reserved. (2) FFmpeg's own decoder runs with -max_error_rate 0 (commands.STRICT_DECODE), so a rejected frame fails the output with exit 69 and a message naming the damage. (3) Every output is measured by decoding it (processing.decoded_seconds, an owned child Cancel stops) and held to what the plan froze from the source (ItemPlan.expected_audio): short by at most 2,048 source samples once and once more per minute, long by that and 0.5 s, and an unmeasurable output is refused. Valid outputs are unchanged byte for byte (files/dev-work/p06d/d4-after-identity.json); tests/features/m4b_converter/test_converter_audio_integrity.py holds each layer against real FFmpeg."
     }
   ],
   "macos": {

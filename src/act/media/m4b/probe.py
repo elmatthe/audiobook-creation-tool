@@ -56,6 +56,9 @@ _ARGS = (
     "-show_chapters",
 )
 
+#: v0.9.0 P06-D: how far before its declared end a source is read to find where its audio really ends (:func:`_audio_tail`).
+TAIL_SECONDS = 5.0
+
 #: Source metadata keys ffprobe may use for each approved field. A container is
 #: free to spell these several ways, and the first non-blank match wins.
 _TAG_KEYS: dict[str, tuple[str, ...]] = {
@@ -123,6 +126,10 @@ class SourceReport:
     undecodable_xhe: bool = False
     #: The audio stream's own facts from the same read, for the continuous route's eligibility (v0.7.2 Phase 7B).
     stream: AudioStreamFacts | None = None
+    #: v0.9.0 P06-D: where the audio this file actually holds ends, in seconds, read near its declared end
+    #: (:func:`_audio_tail`), or ``None`` when that could not be read. A file cut short after its index was written ends
+    #: early here while its declared duration still claims the whole book.
+    audio_tail: float | None = None
     #: Only set after independently recovering a strictly valid Nero table.
     #: The contradictory FFprobe answer remains available verbatim for diagnosis.
     original_probe: ChapterProbe | None = None
@@ -237,6 +244,33 @@ def _stream_facts(streams: list, audio: dict) -> AudioStreamFacts:
         duration_ts=_integer(audio.get("duration_ts")),
         initial_padding=_integer(audio.get("initial_padding")),
     )
+
+
+def _audio_tail(path, duration: float, runner) -> float | None:
+    """Where the audio *path* actually holds ends near its declared end, in seconds; ``None`` when that could not be read.
+
+    v0.9.0 P06-D. A file cut short after its index was written -- an unfinished download or copy of a book whose index
+    is at the front -- still reads, still declares the whole book, and FFmpeg decodes it to the cut without one error or
+    warning and exits 0 (measured on the pinned build, at every strictness). So the file is asked directly: FFprobe seeks
+    by the index to :data:`TAIL_SECONDS` before the declared end and lists the audio packets it can read from there. A
+    whole file answers with packets running to its end; a cut one with none, or with packets that stop where it does.
+
+    The same *runner* as the main read (one seam for the tests), and the same reader: ``json.loads`` owns the decoding
+    here too. The answer always carries a ``packets`` list, empty when nothing is there; an answer without one, or one
+    that does not read (``None``), decides nothing. Only the run's own Cancel is raised.
+    """
+    start = max(0.0, float(duration) - TAIL_SECONDS)
+    argv = [ffmpeg_utils.ffprobe_cmd(), "-v", "error", "-select_streams", "a:0", "-read_intervals", f"{start:.6f}%",
+            "-show_entries", "packet=pts_time,duration_time", "-of", "json", str(path)]
+    try:
+        raw = runner(argv) if runner is not None else sp.check_output(argv)
+        packets = json.loads(raw or "")["packets"]
+        ends = [float(packet["pts_time"]) + float(packet["duration_time"]) for packet in packets]
+    except ConversionCancelled:
+        raise
+    except Exception:
+        return None
+    return max(ends, default=start)
 
 
 def _failed(detail: str) -> SourceReport:
@@ -391,5 +425,6 @@ def probe_source(path, *, runner: Callable[[list[str]], str | bytes] | None = No
         codec_name=_text(audio.get("codec_name")),
         undecodable_xhe=undecodable,
         stream=_stream_facts(streams, audio),
+        audio_tail=None if duration is None else _audio_tail(path, duration, runner),
     )
     return _recover_chapters(path, report, streams)

@@ -65,15 +65,21 @@ from act.media.m4b import execution as m4b_execution
 from act.features.m4b_converter import processing as m4b_processing
 from act.media.m4b.execution import ProcessLaunchError, ProcessResult, run_argv, tail_of
 from act.features.m4b_converter.processing import (
-    DRIFT_TOLERANCE,
+    EXCESS_SECONDS,
+    SHORTFALL_SAMPLES,
     SegmentOutcome,
     SegmentWork,
     convert_segment,
-    drift_message,
-    drift_of,
+    length_message,
+    length_problem,
     needs_artwork_pass,
     remove_outputs,
 )
+
+#: The slack these tests allow themselves on a duration read from a finished file's header (``_duration``). Before
+#: v0.9.0 P06-D this was the production drift tolerance; production now decodes and holds every output to
+#: ``SHORTFALL_SAMPLES``/``EXCESS_SECONDS``, and a test reading a header keeps its own, unchanged allowance.
+HEADER_SLACK = 0.03
 from act.features.m4b_converter.metadata import MetadataMode
 from act.media.m4b.source import AttachedPicture, SourceTags
 from act.features.m4b_converter.plan import ConversionMode
@@ -439,9 +445,15 @@ def whole_work(tmp_path, **kwargs) -> SegmentWork:
     return SegmentWork(**defaults)
 
 
-def stub_convert(work, *, outcome=ProcessResult(0), measure=lambda p: None,
+def stub_convert(work, *, outcome=ProcessResult(0), measure=None,
                  record=None, sources=()):
-    """Run ``convert_segment`` with the process replaced and nothing else."""
+    """Run ``convert_segment`` with the process replaced and nothing else.
+
+    Unless a test measures, the output measures exactly what it should hold (v0.9.0 P06-D: an unmeasured output is
+    refused, so "nothing measured" is no longer a neutral default)."""
+    if measure is None:
+        def measure(path):
+            return work.expected_duration
     def fake_run(argv, *, cancelled, workspace, **kwargs):
         if record is not None:
             record.append([str(part) for part in argv])
@@ -536,16 +548,23 @@ def test_drift_beyond_the_threshold_discards_the_candidate(tmp_path):
 
 
 def test_drift_inside_the_threshold_is_finalised(tmp_path):
+    """v0.9.0 P06-D: the threshold is the length check's, ``SHORTFALL_SAMPLES`` short and ``EXCESS_SECONDS`` long."""
     book(tmp_path / "src", "Book.m4b")
-    work = whole_work(tmp_path, expected_duration=600.0)
-    outcome = stub_convert(work, measure=lambda p: 600.0 * (1 + DRIFT_TOLERANCE / 2))
-    assert outcome.finalised and work.destination.exists()
+    for index, measured in enumerate((600.0 + EXCESS_SECONDS / 2, 600.0 - SHORTFALL_SAMPLES / 2 / 44100)):
+        work = whole_work(tmp_path, expected_duration=600.0, sample_rate=44100,
+                          destination=tmp_path / "run" / f"Book{index}.mp3")
+        outcome = stub_convert(work, measure=lambda p, _m=measured: _m)
+        assert outcome.finalised and work.destination.exists(), outcome.message
 
 
-def test_a_span_too_short_to_judge_is_not_judged(tmp_path):
-    assert drift_of(0.5, 0.4) is None
-    assert drift_of(None, 600.0) is None
-    assert drift_of(600.0, 600.0) == 0.0
+def test_a_short_span_is_judged_like_a_long_one(tmp_path):
+    """Superseded v0.9.0 P06-D: until then a span of a second or less was not judged at all, and an output nothing could
+    measure was passed. Both are judged now: a short span against the same allowance, an unmeasured output refused."""
+    short = whole_work(tmp_path, expected_duration=0.4, sample_rate=44100)
+    assert length_problem(0.4, short) is None
+    assert length_problem(0.3, short) is not None, "a tenth of a second missing from 0.4 s is refused"
+    assert length_problem(None, whole_work(tmp_path)) is not None, "an unmeasured output is refused"
+    assert length_problem(600.0, whole_work(tmp_path)) is None
 
 
 def test_a_split_segment_is_measured_against_its_own_span_not_the_book(tmp_path):
@@ -1376,7 +1395,7 @@ def test_a_long_covered_book_is_not_truncated_by_its_own_cover(long_media, tmp_p
     measured = _duration(destination)
     assert measured > 60.0, (
         f"truncated to {measured}s -- the same-input cover shape is back")
-    assert abs(measured - LONG_SECONDS) < LONG_SECONDS * DRIFT_TOLERANCE
+    assert abs(measured - LONG_SECONDS) < LONG_SECONDS * HEADER_SLACK
 
 
 def test_a_long_covered_book_keeps_its_chapters_and_cover(long_media, tmp_path):
@@ -1417,7 +1436,7 @@ def test_a_long_book_without_a_cover_was_never_affected(long_media, tmp_path):
         expected_duration=LONG_SECONDS, quality=9,
         metadata_mode=MetadataMode.PRESERVE, tags={"album": "A"}))
     assert outcome.finalised
-    assert abs(_duration(destination) - LONG_SECONDS) < LONG_SECONDS * DRIFT_TOLERANCE
+    assert abs(_duration(destination) - LONG_SECONDS) < LONG_SECONDS * HEADER_SLACK
     assert list(outcome.commands[0]).count("-i") == 1
 
 
@@ -1427,25 +1446,25 @@ def test_a_long_book_without_a_cover_was_never_affected(long_media, tmp_path):
 
 
 def test_a_drift_names_no_cause_the_plan_did_not_establish():
-    message = drift_message(0.3, 48693.0, 0.99, fragment=False)
+    message = length_message(0.3, 48693.0, fragment=False)
     assert "xHE" not in message and "decoder" not in message
-    assert "0s" in message and "48693s" in message
+    assert "0.3s" in message and "48693s" in message
     assert "Output discarded" in message
 
 
 def test_a_genuine_xhe_source_still_gets_the_specific_explanation():
-    message = drift_message(120.0, 3600.0, 0.97, fragment=False,
-                            undecodable_xhe=True)
+    message = length_message(120.0, 3600.0, fragment=False,
+                             undecodable_xhe=True)
     assert "xHE-AAC" in message
     assert "no compatible decoder" in message
     assert "Output discarded" in message
 
 
 def test_the_fragment_wording_stays_truthful_either_way():
-    assert drift_message(1.0, 10.0, 0.9, fragment=True).startswith("segment")
-    assert drift_message(1.0, 10.0, 0.9, fragment=False).startswith("output")
-    assert drift_message(1.0, 10.0, 0.9, fragment=True,
-                         undecodable_xhe=True).startswith("segment")
+    assert length_message(1.0, 10.0, fragment=True).startswith("segment")
+    assert length_message(1.0, 10.0, fragment=False).startswith("output")
+    assert length_message(1.0, 10.0, fragment=True,
+                          undecodable_xhe=True).startswith("segment")
 
 
 def test_the_default_is_the_non_accusing_wording():
@@ -1460,7 +1479,7 @@ def test_the_execution_layer_reads_the_frozen_truth_and_never_guesses():
     source = execution_layer_text()
     tree = ast.parse(source)
     body = next(node for node in ast.walk(tree)
-                if isinstance(node, ast.FunctionDef) and node.name == "drift_message")
+                if isinstance(node, ast.FunctionDef) and node.name == "length_message")
     names = {n.id for n in ast.walk(body) if isinstance(n, ast.Name)}
     assert "undecodable_xhe" in names
     for banned in ("probe_source", "probe_audio_stream", "is_xhe_aac"):
@@ -1923,11 +1942,11 @@ def test_a_routed_xhe_book_is_not_told_its_platform_has_no_decoder():
     platform restates the exact mistake this function's docstring was written to
     prevent. A short read on that route is real and must still be reported.
     """
-    routed = drift_message(30000.0, 35200.0, 0.1477, fragment=False,
-                           undecodable_xhe=True, windows_decode=True)
+    routed = length_message(30000.0, 35200.0, fragment=False,
+                            undecodable_xhe=True, windows_decode=True)
     assert "no compatible decoder" not in routed, routed
     assert "unexpected length" in routed and "discarded" in routed.lower()
 
-    unrouted = drift_message(30000.0, 35200.0, 0.1477, fragment=False,
-                             undecodable_xhe=True)
+    unrouted = length_message(30000.0, 35200.0, fragment=False,
+                              undecodable_xhe=True)
     assert "no compatible decoder" in unrouted, "the unrouted case is unchanged"

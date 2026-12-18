@@ -282,6 +282,9 @@ UNUSABLE_CASES = {
         duration=600.0,
         artwork=ArtworkProblem(message="This file has more than one cover.",
                                detail="2 attached pictures")),
+    # v0.9.0 P06-D: a file whose audio stops before the end it declares (cut
+    # short) is refused through its own branch too.
+    "incomplete_source": dict(duration=600.0, audio_tail=300.0),
 }
 
 

@@ -209,9 +209,15 @@ def whole_work(tmp_path: Path) -> SegmentWork:
                        metadata_mode=MetadataMode.PRESERVE, tags={"album": "A"})
 
 
-def run_segment(work, *, latch=None, measure=lambda path: None, commit=None, as_the_pass_ends=None, events=None):
-    """``convert_segment`` with the one function that starts a process replaced, and nothing else."""
+def run_segment(work, *, latch=None, measure=None, commit=None, as_the_pass_ends=None, events=None):
+    """``convert_segment`` with the one function that starts a process replaced, and nothing else.
+
+    Unless a test measures, the output measures exactly what it should hold (v0.9.0 P06-D: an unmeasured output is
+    refused, so "nothing measured" is no longer a neutral default)."""
     latch = latch or Latch()
+    if measure is None:
+        def measure(path):
+            return work.expected_duration
 
     def fake_run(argv, *, cancelled, workspace, **kwargs):
         if cancelled():
@@ -263,7 +269,7 @@ def test_the_control_with_no_cancel_the_steps_come_in_one_order_and_the_file_is_
     work, controller, events = whole_work(tmp_path), running_controller(), []
     recording_publication(monkeypatch, events)
     outcome = run_segment(work, commit=controller_gate(controller, events), events=events,
-                          measure=lambda path: events.append("measure"))
+                          measure=lambda path: events.append("measure") or work.expected_duration)
     assert outcome.finalised and not outcome.cancelled
     assert events == ["pass", "measure", "authorized", "publish", "given back"]
     assert [path.name for path in work.destination.parent.iterdir()] == ["Book.mp3"]
@@ -746,7 +752,8 @@ def held_validation(monkeypatch, nth: int = 1) -> tuple[Hold, dict]:
     real = m4b_worker.measured_duration
     measured: dict = {}
 
-    def measure(path):
+    def measure(path, **kwargs):
+        # The real measurement to its end, whatever the latch says meanwhile: the Cancel is what is being ordered here.
         measured["staged_bytes"] = Path(path).stat().st_size
         measured["seconds"] = real(path)
         return measured["seconds"]

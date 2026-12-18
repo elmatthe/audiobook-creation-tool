@@ -150,15 +150,15 @@ def merge_attempt(prior, snapshot, *, retried_ids, completed, records, cancelled
         snapshot, log, completed_ids=merged_completed, cancelled=cancelled)
 
 
-def measured_duration(path):
-    """How long a produced file actually is, or ``None`` if it cannot be read.
+def measured_duration(path, *, cancelled=None):
+    """How long a produced file is as FFmpeg decodes it, or ``None`` if that could not be established.
 
-    Handed to the executor so the drift guard can be exercised without media,
-    and kept at module level because the worker thread reaches for exactly two
-    attributes on the panel and this is not going to become a third.
+    v0.9.0 P06-D: decoded (:func:`~act.features.m4b_converter.processing.decoded_seconds`), where it was the header's
+    claim, and stopped by *cancelled* like every other child of the run. Handed to the executor bound to the run's
+    latch, so the length check can be exercised without media, and kept at module level because the worker thread
+    reaches for exactly three attributes on the panel and this is not going to become a fourth.
     """
-    info = ffmpeg_utils.probe_audio_stream(path)
-    return info.get("duration") if info else None
+    return m4b_processing.decoded_seconds(path, cancelled=cancelled)
 
 
 class ConversionWorker:
@@ -671,7 +671,10 @@ class ConversionWorker:
                     work = m4b_processing.SegmentWork(
                         source=in_file,
                         destination=segment.destination,
-                        expected_duration=segment.duration,
+                        # v0.9.0 P06-D: what this output must hold, from the frozen plan (its span, or the audio the
+                        # source declares), never from the output it is about to judge.
+                        expected_duration=item.expected_audio(segment),
+                        sample_rate=item.sample_rate,
                         quality=plan.quality,
                         metadata_mode=plan.metadata_mode,
                         tags=tags,
@@ -719,7 +722,7 @@ class ConversionWorker:
                         work,
                         ffmpeg=ffmpeg_utils.ffmpeg_cmd(),
                         cancelled=interrupted,
-                        measure=measured_duration,
+                        measure=lambda path: measured_duration(path, cancelled=interrupted),
                         sources=sources,
                         inputs=inputs,
                         on_command=announce,

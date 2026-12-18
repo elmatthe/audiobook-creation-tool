@@ -12,8 +12,9 @@ destination that looks finished. Every pass writes to a temporary file in the
 *destination's own folder* — the same filesystem, so the final move is a single
 rename rather than a copy — and the frozen destination only comes into
 existence once the process exited cleanly, the artwork pass (if any) also
-exited cleanly, and the measured duration matched what the plan asked for. A
-failure at any of those points leaves the folder exactly as it was.
+exited cleanly, and the produced audio, measured by decoding it, holds what the
+plan asked for (:func:`length_problem`, v0.9.0 P06-D). A failure at any of
+those points leaves the folder exactly as it was.
 
 **The order at the end** (v0.7.2 Phase 9, review findings P9-02 and P9-05).
 Between the last process and the destination there used to be nothing that
@@ -48,6 +49,7 @@ from act.core import output_paths
 from act.core.cancellation import ConversionCancelled
 from act.runtime.process import subprocess_utils as sp
 
+from act.media.ffmpeg import utils as ffmpeg_utils
 from act.media.m4b import execution as m4b_execution
 from act.features.m4b_converter import commands as m4b_commands
 from act.media.m4b.chapters import ChapterSpan
@@ -55,13 +57,28 @@ from act.media.m4b.source import AttachedPicture
 from act.features.m4b_converter import metadata as m4b_metadata
 from act.features.m4b_converter.metadata import MetadataMode
 
-#: The proportion by which a produced output may differ from the span the plan
-#: asked for. Unchanged from the guard this tool has always had.
-DRIFT_TOLERANCE = 0.03
+#: v0.9.0 P06-D: by how much an output's audio may legitimately differ from what it should hold, in samples at the
+#: source's own rate: one HE-AAC frame (two AAC-LC frames, 46 ms at 44.1 kHz), and one more for every minute of audio
+#: (:func:`allowed_difference`). Measured: every valid output decoded to exactly its span (0 samples) on every codec,
+#: rate and route tried, and five real books to within one sample; a container that overstates the priming it trims
+#: does so by one AAC frame (1,024 samples); and a book stream-copied from joined pieces decodes, without an error,
+#: about 1,008 samples short of its timeline at every join (the gate's long book: one join a minute, 1.35 s an hour).
+#: This replaces a 3 % allowance that let a damaged book's missing audio through, and a one-second floor under which
+#: nothing was judged at all. A frame the decoder rejects is refused before this, by the decoder itself
+#: (``commands.STRICT_DECODE``), and a file cut short is refused at preflight (``plan.missing_tail``); this is the check
+#: for audio missing without either -- a decoder that drops it silently, an encode or a seek that stops early -- and it
+#: applies to every route, the Windows decoder's and the continuous decode's included.
+SHORTFALL_SAMPLES = 2048
 
-#: Below this many seconds the ratio test is not meaningful — a hundredth of a
-#: second either way on a two-second segment is encoder framing, not corruption.
-DRIFT_FLOOR_SECONDS = 1.0
+#: The source's rate when its probe reported none: AAC's lowest ordinary rate, so the allowance is never stricter than
+#: a real source of that codec would be given.
+FALLBACK_SAMPLE_RATE = 8000
+
+#: How much more audio than it should hold an output may have, in seconds, beyond :func:`allowed_difference`. A decoder
+#: that does not apply a stream's end trim delivers the padding as audio (Media Foundation: 6,822 samples, 0.155 s, on a
+#: real xHE-AAC book; Apple's ``aac_at``: 6,810), and an Opus source decodes 168 samples past what it declares; this is
+#: about three times the largest of those. More is an output that is not the span it was asked for.
+EXCESS_SECONDS = 0.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +125,10 @@ class SegmentWork:
     #: seeking route's.
     continuous_decode: bool = False
     recovered_chapters: tuple[ChapterSpan, ...] = ()
+    #: v0.9.0 P06-D: the source audio's sample rate, from the same probe, or ``None``: the unit of the length check's
+    #: allowance (:data:`SHORTFALL_SAMPLES`). ``expected_duration`` is how much audio this output must hold
+    #: (``ItemPlan.expected_audio``), frozen with the plan, never read back from the output being judged.
+    sample_rate: int | None = None
 
     @property
     def fragment(self) -> bool:
@@ -315,22 +336,47 @@ def needs_artwork_pass(work: SegmentWork) -> bool:
             and m4b_metadata.wants_artwork(work.metadata_mode))
 
 
-def drift_of(measured: float | None, expected: float) -> float | None:
-    """How far a produced output is from the span that was asked for.
+def _seconds_text(value: float) -> str:
+    """Seconds for a person: two decimals, without the trailing zeros (``2s``, ``0.3s``, ``35199.78s``)."""
+    return f"{float(value):.2f}".rstrip("0").rstrip(".") + "s"
 
-    ``None`` when the comparison would not be meaningful — nothing measured, or
-    a span too short for a ratio to say anything an encoder's framing does not.
+
+def allowed_difference(expected: float, sample_rate: int | None) -> float:
+    """Seconds by which an output holding *expected* seconds may legitimately differ from it: :data:`SHORTFALL_SAMPLES`
+    at the source's rate (:data:`FALLBACK_SAMPLE_RATE` when unknown), once, and once more for every minute of audio."""
+    rate = float(sample_rate or FALLBACK_SAMPLE_RATE)
+    return SHORTFALL_SAMPLES * (1.0 + max(0.0, float(expected)) / 60.0) / rate
+
+
+def length_problem(measured: float | None, work: SegmentWork) -> tuple[str, str] | None:
+    """Why a produced output may not be published, judged by how much audio it holds; ``None`` when it may.
+
+    *measured* is the output's length as FFmpeg decodes it (:func:`decoded_seconds`), in seconds;
+    ``work.expected_duration`` is what the plan said this output must hold, decided from the source's own facts before
+    anything ran (``ItemPlan.expected_audio``) and never from the output being judged. Missing audio beyond
+    :func:`allowed_difference` and extra audio beyond that and :data:`EXCESS_SECONDS` are refused, at any length: a short
+    span is judged like a long one. An output whose length could not be established is refused too, never assumed good.
+
+    Returns ``(message, detail)`` for the refusal: the message for a person, the detail for Details.
     """
-    if measured is None or expected is None:
+    expected = float(work.expected_duration)
+    what = "segment" if work.fragment else "output"
+    if measured is None:
+        return (f"The finished {what}'s length could not be confirmed, so it was not published. Output discarded.",
+                f"decoding the finished file did not complete cleanly; it should hold {expected!r}s")
+    measured = float(measured)
+    allowed = allowed_difference(expected, work.sample_rate)
+    if expected - measured <= allowed and measured - expected <= allowed + EXCESS_SECONDS:
         return None
-    if expected <= DRIFT_FLOOR_SECONDS:
-        return None
-    return abs(float(measured) - float(expected)) / float(expected)
+    return (length_message(measured, expected, fragment=work.fragment, undecodable_xhe=work.undecodable_xhe,
+                           windows_decode=work.windows_decode),
+            f"measured {measured!r}s by decoding it, against the {expected!r}s it should hold "
+            f"(allowed: {allowed:.4f}s short, {allowed + EXCESS_SECONDS:.4f}s long)")
 
 
-def drift_message(measured: float, expected: float, drift: float,
-                  *, fragment: bool, undecodable_xhe: bool = False,
-                  windows_decode: bool = False) -> str:
+def length_message(measured: float, expected: float,
+                   *, fragment: bool, undecodable_xhe: bool = False,
+                   windows_decode: bool = False) -> str:
     """The user-facing reason a produced file was thrown away.
 
     **The measurement is the finding; the cause is not.** This used to assert
@@ -346,8 +392,9 @@ def drift_message(measured: float, expected: float, drift: float,
     was meant to be, and that it was discarded — and attributes nothing.
     """
     what = "segment" if fragment else "output"
-    head = (f"{what} length {measured:.0f}s != planned {expected:.0f}s "
-            f"({drift:.0%} off)")
+    difference = float(measured) - float(expected)
+    head = (f"{what} length {_seconds_text(measured)} != planned {_seconds_text(expected)} "
+            f"({_seconds_text(abs(difference))} {'short' if difference < 0 else 'long'})")
     # ``undecodable_xhe`` means *ffmpeg* cannot decode it. On a machine that
     # routed the book to Media Foundation there **is** a compatible decoder --
     # that routing is why the run got this far at all -- so saying otherwise
@@ -357,8 +404,51 @@ def drift_message(measured: float, expected: float, drift: float,
     if undecodable_xhe and not windows_decode:
         return (f"{head} — the source could not be decoded correctly (xHE-AAC "
                 "with no compatible decoder on this platform). Output discarded.")
+    if difference < 0:
+        return (f"{head} — ffmpeg reported success but produced an output of an "
+                "unexpected length: part of the audio is missing. Output discarded.")
     return (f"{head} — ffmpeg reported success but produced an output of an "
             "unexpected length. Output discarded.")
+
+
+def _never() -> bool:
+    return False
+
+
+def decoded_seconds(path, *, cancelled: Callable[[], bool] | None = None,
+                    poll_seconds: float = m4b_execution.DEFAULT_POLL_SECONDS,
+                    grace_seconds: float = m4b_execution.DEFAULT_GRACE_SECONDS,
+                    popen=None) -> float | None:
+    """How long *path* is as FFmpeg decodes it, in seconds, or ``None`` when that could not be established cleanly.
+
+    The MP3 Tool's rule for the same question (FIX-MP3-01): a complete decode through the pinned FFmpeg that reported
+    nothing (``ffmpeg_utils.decoded_length_argv`` with ``-xerror``), not a header's claim. The child is this run's,
+    started, stopped on Cancel and reaped like every encode (:func:`act.media.m4b.execution.run_argv`), with its
+    diagnostics in that runner's own temporary file and its progress record in a temporary file beside *path* that this
+    function owns and removes. Raises :class:`~act.core.cancellation.ConversionCancelled` when Cancel stopped it: a
+    stopped read says nothing about the file (no *cancelled*: nothing stops it). About two seconds per hour of audio
+    on HOME-PC (v0.9.0 P06-D).
+    """
+    path = Path(path)
+    cancelled = cancelled or _never
+    progress = output_paths.temporary_sibling(path, suffix=".progress")
+    try:
+        argv = ffmpeg_utils.decoded_length_argv(path, "-xerror", "-nofind_stream_info", progress=str(progress))
+        try:
+            result = m4b_execution.run_argv(argv, cancelled=cancelled, workspace=path.parent,
+                                            poll_seconds=poll_seconds, grace_seconds=grace_seconds, popen=popen)
+        except m4b_execution.ProcessLaunchError:
+            return None
+        if result.unreaped and sp.containment_owner() is not None:
+            return None  # contained (macOS): a child not confirmed ended is never a clean stop, so never "cancelled"
+        if result.cancelled:
+            raise ConversionCancelled()
+        if result.returncode != 0 or result.unreaped or result.detail.strip():
+            return None
+        microseconds = ffmpeg_utils.decoded_length_us(progress.read_text(encoding="utf-8", errors="replace"))
+        return None if microseconds is None else microseconds / 1_000_000
+    finally:
+        output_paths.discard_temporary(progress)
 
 
 def convert_segment(
@@ -396,8 +486,8 @@ def convert_segment(
     attempt begins: the "never one of the inputs" check is then one lookup instead of normalising every source again
     for every output. Without it the one-shot guard runs over *sources* exactly as before.
 
-    *measure* reads a produced file's duration; it is injected so the drift
-    guard can be exercised without media. *on_command* is a transcript hook —
+    *measure* reads a produced file's length (production: :func:`decoded_seconds`, bound to the run's Cancel); it is
+    injected so the length check can be exercised without media. *on_command* is a transcript hook —
     it renders nothing and decides nothing. *feed* supplies the audio of a pass
     that streams it (the Windows decoder, or the continuous decode of v0.7.2
     Phase 7B, which only the first pass of a fragment uses); *stop_feed* is
@@ -493,6 +583,15 @@ def convert_segment(
                     f"{destination.name} could not be stopped cleanly.",
                     "the ffmpeg child did not exit after terminate and kill")
             if result.returncode != 0:
+                if (result.returncode == m4b_commands.DECODE_ERRORS_EXIT
+                        and m4b_commands.STRICT_DECODE[0] in argv):
+                    # v0.9.0 P06-D: the decoder rejected part of the source. FFmpeg went on to the end and wrote a
+                    # file that looks finished, with that audio missing; this exit is the one sign of it.
+                    return refuse(
+                        f"{destination.name} was not written: part of the source's audio could not be "
+                        "decoded, so the source is damaged or incomplete.",
+                        f"ffmpeg exited {result.returncode}: decoding errors in the source "
+                        f"({' '.join(m4b_commands.STRICT_DECODE)})\n{result.detail}")
                 return refuse(
                     f"{destination.name} could not be written.",
                     f"ffmpeg exited {result.returncode}\n{result.detail}")
@@ -520,15 +619,9 @@ def convert_segment(
             return stopped()
         if cancelled():
             return stopped()
-        drift = drift_of(measured, work.expected_duration)
-        if drift is not None and drift > DRIFT_TOLERANCE:
-            return refuse(
-                drift_message(float(measured), float(work.expected_duration),
-                              drift, fragment=work.fragment,
-                              undecodable_xhe=work.undecodable_xhe,
-                              windows_decode=work.windows_decode),
-                f"measured {measured!r}s against a planned "
-                f"{work.expected_duration!r}s span")
+        problem = length_problem(measured, work)
+        if problem is not None:
+            return refuse(*problem)
 
         # The plan reserved this name and nothing has written it since. If
         # something else has, that is not a collision to renumber around — the

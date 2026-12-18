@@ -641,7 +641,8 @@ def test_metadata_policy_cannot_reach_the_input_option_region():
     for token in ("-map_metadata", "-map_chapters", "-metadata"):
         if token in argv:
             assert index(argv, token) > boundary, token
-    assert argv[1:4] == ("-hide_banner", "-y", "-i")
+    # v0.9.0 P06-D: and the strict decoder option, a global one, before the input.
+    assert argv[1:6] == ("-hide_banner", "-y", "-max_error_rate", "0", "-i")
 
 
 # --------------------------------------------------------------------------- #
