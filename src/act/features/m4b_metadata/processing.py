@@ -267,7 +267,7 @@ def validate_staged(book: BookPlan, staged: Path, *, series_part: int | None = N
     Bounded to what the plan can be checked against: a regular, non-empty
     file with a readable audio stream; every frozen write present exactly;
     for a Clear, every text field that was not written absent; for a Remove,
-    no Series Part left and the observed Series Name still there; the cover
+    no Series Part left and the Series Name the source carries still there; the cover
     present exactly when the action leaves one; the expected chapter titles in
     order; the source's chapter count and boundaries, with a complete chapter
     text track whenever the remux rebuilt one; and, when the batch numbered the
@@ -326,7 +326,9 @@ def validate_staged(book: BookPlan, staged: Path, *, series_part: int | None = N
         if _text(tags, "series_part"):
             raise ProcessingError(f"{staged.name} still carries a Series Part",
                                   stage="validate", detail=repr(tags.get("series_part")))
-        if observed.series and _text(tags, "series") != observed.series:
+        # A name the source carries must survive. An album-implied one is not carried: the reader infers it from the track number this
+        # action just removed, so it is not in the copy's tags even though the album it came from is untouched (and checked below).
+        if observed.series and not observed.series_name_implied and _text(tags, "series") != observed.series:
             raise ProcessingError(f"{staged.name} lost its Series Name", stage="validate",
                                   detail=f"found {tags.get('series')!r}, "
                                          f"observed {observed.series!r}")

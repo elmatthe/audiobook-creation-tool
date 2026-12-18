@@ -572,6 +572,42 @@ def test_remove_series_numbering_keeps_a_vendor_or_movement_series_name(containe
     assert not m_tags.get("series_part")
 
 
+def test_remove_series_numbering_on_an_album_implied_series_keeps_the_album_and_publishes(container, sources, reserve):
+    """The tone / "Chapter and Verse" shape (P06-E): the series name is only the album, the position only the track number.
+
+    Removing the numbering takes the track number, so the name the reader inferred from it is no longer inferred -- while the album,
+    the one tag that "carried" it, is untouched. Until P06-E validation looked for the *inferred* name in the finished copy and
+    failed the Book with "lost its Series Name"; an inference is not a value the source carries (``SourceObservation.source_value``).
+    """
+    path = m4b(container, sources / "i.m4b", title="Gamma", album="Gamma Series", series_part="2")
+    seen = m4b_tags.read_m4b_tags(path)
+    assert seen["series"] == "Gamma Series" and seen["series_source"] == "album-implied", "the fixture is the shape under test"
+    result = wf.import_folder(wf.new_workspace(id_factory=_IDS), ImportedFileSnapshot(Revision(1), (imported(sources, "i.m4b", path),)),
+                              id_factory=_IDS, store=ObservationStore())
+    made = plan(result.mutation.workspace, result.store, reserve, EditorAction.REMOVE_SERIES_NUMBERING)
+    entry = made.books[0]
+    assert run(made, entry).succeeded
+    tags = m4b_tags.read_m4b_tags(entry.published)
+    assert tags["album"] == "Gamma Series" and tags["title"] == "Gamma" and tags["has_cover"] is True
+    assert not tags.get("series_part") and "trkn" not in raw_atoms(entry.published)
+    assert audio_md5(entry.published) == audio_md5(path)
+    assert m4b_chapter_titles.read_chapter_titles(entry.published) == ["Opening", "Closing"]
+
+
+def test_validation_still_refuses_a_remove_that_lost_an_explicit_series_name(container, sources, reserve):
+    """The protection the album-implied case does not touch: a series name the source really carries must survive the removal."""
+    path = m4b(container, sources / "a.m4b", series="Saga", series_part="4")
+    result = wf.import_folder(wf.new_workspace(id_factory=_IDS), ImportedFileSnapshot(Revision(1), (imported(sources, "a.m4b", path),)),
+                              id_factory=_IDS, store=ObservationStore())
+    made = plan(result.mutation.workspace, result.store, reserve, EditorAction.REMOVE_SERIES_NUMBERING)
+    entry = made.books[0]
+    assert proc.stage_book(entry, work_root=made.work_root).succeeded
+    proc.validate_staged(entry, entry.staged)  # the copy as the action made it passes
+    m4b_tags.clear_series_numbering(entry.staged)  # the shared default strips the name as well: what the action must never do
+    with pytest.raises(ProcessingError, match="lost its Series Name"):
+        proc.validate_staged(entry, entry.staged)
+
+
 def test_the_shared_authority_gained_a_keep_series_name_option_with_the_old_default(
         container, sources):
     path = m4b(container, sources / "a.m4b", series="Saga", series_part="4")

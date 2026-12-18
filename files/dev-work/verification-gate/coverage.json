@@ -17484,6 +17484,7 @@
       "contracts": [
         "After a confirmation, copies lose the Series Part, the track number and the movement index in every tagger namespace",
         "The Series Name (on whichever tag carried it), chapters, cover and every other tag are kept",
+        "A series name the source only implies (from its album and track number) is not a tag to keep: the track number goes, the album stays and the Book publishes (v0.9.0 P06-E)",
         "Pending Shared or Book edits, artwork and chapter renames are not applied, and Auto-number is ignored",
         "The originals are never written"
       ],
@@ -17507,6 +17508,14 @@
           {
             "kind": "behavior",
             "test": "tests/features/m4b_metadata/test_m4b_metadata_processing.py::test_remove_series_numbering_keeps_a_vendor_or_movement_series_name"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_metadata/test_m4b_metadata_processing.py::test_remove_series_numbering_on_an_album_implied_series_keeps_the_album_and_publishes"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/features/m4b_metadata/test_m4b_metadata_processing.py::test_validation_still_refuses_a_remove_that_lost_an_explicit_series_name"
           },
           {
             "kind": "behavior",
