@@ -6,6 +6,65 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P06 closeout, native Windows (P06-CLOSEOUT-WINDOWS: the phase's native Windows full gate) — 2026-12-18, Claude Code (Sonnet 5.5, confirmed from the
+  session's own model, reasoning effort High as the assignment set it) on HOME-PC (Windows 11; the computer's name is `ELIJAHMATTHEW`), branch `feature/p06-closeout-windows`. STOP for
+  independent planning review; not self-accepted. Verdict: the canonical Windows full gate is FAIL (exit 1) on ONE check only, the documented restricted `tts.kokoro-local` journey,
+  exactly as `e4a3` and `1ec2` recorded it; every other check, test and required feature passes, no defect was found and nothing was corrected.** Start `f31376c` (tree
+  `210f0c2e`, the macOS closeout); the gate ran on exactly that commit (the gate's own tree digest `93ff5634`); then the documents commit that follows (it changes no source, test, gate
+  or policy file). Agent-run, not independently reviewed. No sub-agent, no MCP server; the one skill used was `superpowers:verification-before-completion`; nothing was installed,
+  downloaded, repaired, authenticated or acquired and no security or system setting changed. I made no Edge, model or network request of my own and pressed no Start myself: the only speech in the run is the gate's journeys, which replay Edge at the service boundary.
+  - **Recorded from planning.** P06-A to P06-F ACCEPTED WITH QUALIFICATIONS (P06's six implementation checkpoints 100%); P06-F's native macOS confirmation and P06-CLOSEOUT-MAC (the macOS full
+    gate `0bd7`, PASS on `6ddc6ec`, with its disclosed Edge deviation) ACCEPTED WITH QUALIFICATIONS; overall accepted progress **60%**, unchanged; this closeout awaits P06's final planning acceptance; P07 is not begun.
+  - **The canonical gate.** `verify.py --mode full`, `2026-12-18_122737_full_e5dc`, **FAIL, exit 1**, 12:27:37 to 13:45:12 (77 min 35 s; pytest 4,275.6 s). Plan COMPLETE first (the `tests` partition, 4 static
+    checks, 56 journeys, 0 withheld, 0 gaps, 3 qualification obligations NOT RUN as planned). **pytest: 16,714 collected and executed = 16,067 passed + 647 skipped, 0 failed, 0 errors** (counted from the JUnit
+    report itself, 16,714 test cases), 75 warnings; every skip within its rule (the same 647 as `1ec2`: macOS or POSIX mechanics, links this account may not create, folded names, the Jack Ryan fixture).
+    Journeys **55 PASS and 1 FAIL** (`tts.kokoro-local`), none blocked, none not applicable. Coverage **267 of 267 required** mapped and satisfied here (270 features; release-pending owner 20, qualification 6; five
+    routine items of one entry inapplicable on Windows by explicit policy). Policy, source identity, interpreter, process ownership, error mode, partition, deps, docs, docnames, config, cleanup, error-mode-held (one
+    non-critical flag drift repaired at a test boundary), skips, inventory, coverage inventory (270 features, 314 static and 245 live surfaces, every application source file mapped), self-tests and tree: PASS.
+    Visual baselines and the three obligations: NOT RUN (89 picture candidates for the owner; none compared or approved). `failures.md` names the journey only. The macOS gate collected 16,717: the same constant
+    three-test platform difference as `e4a3` against `6da7` (16,189 and 16,192) and `1ec2` against `1b32` (16,320 and 16,323). Against `1ec2` (P05) the suite grew by 394 collected tests.
+  - **The six P06 package guards, natively on Windows, all in the full gate:** Cover 42, Converter 81, Maker 52, Metadata 53, MP3 49, TTS 62, every one passed (the same counts as the macOS gate).
+  - **The restricted Kokoro journey (disposition kept, not waived).** `tts.kokoro-local` FAIL with the exact refusal `EngineBusy: whether the Kokoro voice engine is in use could not be checked (Permission denied); nothing
+    was changed.` (application log, `[tts-run-1] Second Story.txt could not be converted`); the run ended `COMPLETED_WITH_FAILURES` with 0 MP3s (the journey's two failing checks: the run ended, found
+    `COMPLETED_WITH_FAILURES`, expected `SUCCEEDED`; one MP3, found 0, expected 1); the headline `IndexError` is the journey indexing its empty output list (`journeys/tts.py` line 379), a secondary effect. The words match
+    `e4a3`'s and `1ec2`'s exactly. `files/runtime-data/kokoro/engine.lock` is 0 bytes, last written 2026-12-02 08:53:56 and carries inherited entries only (no explicit integrity label, so Medium); the journey's
+    application is born at Low integrity and cannot open it for writing. That is F11's documented refusal and nothing else; it is not a restricted-journey PASS and it is not generalised. No lock, ownership,
+    containment or applicability rule changed, and the P08 release-disposition investigation was not begun. Ordinary-integrity Kokoro narration was established by P06-F on the final source (a 5.61 s file read back by a
+    separate FFmpeg); this run adds no Kokoro speech evidence.
+  - **The first attempt, kept as a record.** `2026-12-18_114655_full_f856` (11:46:55): its journeys came back 53 PASS, 2 FAIL, 1 BLOCKED: `control.partly-hidden-window-is-not-pictured` FAIL (the gate's own control, at that moment, did not find its window at any of its 25 probe points), `inventory.live-surfaces` BLOCKED (`ForegroundLost`: the foreground window belonged to process 39784, not the owned 16940), and the expected `tts.kokoro-local`. Neither extra non-pass is an
+    application result: each is a foreign window taking the desktop for about two seconds, the failure the gate's refusals exist to report. A recorder I started (`tools/fgwatch.py`, which sends no input and has no window) showed
+    that **another project's session was running its own native GUI test gate (Novel-Tool) on this same desktop from 11:58**, its Tk windows appearing by the hundred; the window and process 39784 were gone before I looked, so the
+    11:47 intruder is not proven to be that session. My own tool calls create no windows (the recorder showed none). I stopped `f856` at 21 % of pytest (INCOMPLETE; status read back INCOMPLETE; every process of
+    mine ended; its 1.3 GB scratch removed by exact path after its owner file named my run and its pid was dead) rather than run two sessions' GUI tests into each other, waited about 23 minutes for that
+    session's gate to go quiet (it ran two, back to back), and started the canonical run after 3 minutes of quiet. In `e5dc` the same two journeys PASS, and the recorder saw only ACT's own windows (the app, its file dialogs, popdowns,
+    message boxes) through the six minutes of journeys. **Disclosed overlap:** from 13:33:58 to the end (13:44:45) Novel-Tool windows from ten processes appeared again during `e5dc`'s last eleven minutes of pytest. No
+    ACT test failed or errored in that stage, so no disturbance showed in it; a disturbance can fail a native test, it cannot make one pass. Classification (AGENTS.md section 6): an unsupported test environment (a shared desktop),
+    not an application, fixture or gate defect; nothing changed.
+  - **Document links.** The full gate holds no `doc-links` check (its four static checks are deps, docs, docnames and config; all PASS). The owner's local deletions (18 tracked files, 13 under `files/plans/` and 5 under
+    `files/release-history/`, including `ACT-v0.8.2-Phase9A-Review.md` and `ACT-v0.8.2-Application-Closeout.md`; `.gitignore` is modified locally) were not restored and nothing was weakened. Quick on these documents in place (before their commit), `2026-12-18_135229_quick_8c2b`: FAIL on `doc-links` alone; policy, source identity, interpreter, process ownership, error mode, docnames, docs, json-validity,
+    deps, config, import-smoke, cleanup, coverage inventory (270 features) and tree PASS. `tools/linkcheck.py` applies the same seven documents and rule separately to the committed tree and the working tree: the committed tree of `f31376c`: 7 documents, 81 relative
+    links, 0 broken (this assignment's text adds no link); the working tree: 43 broken, every one a link to one of two owner-deleted tracked files (`ACT-v0.8.2-Phase9A-Review.md`, `ACT-v0.8.2-Application-Closeout.md`), none to anything else. The failure is the owner's local deletion, not a product or document defect;
+    it clears when the deletion is committed or the links retired. `inventory.py check`: 0 problems, 270 features.
+  - **Effect on the macOS evidence.** None. This assignment changed no application source, test, gate, policy, lock or manifest. The tested commit `f31376c` differs from the macOS-tested `6ddc6ec` in five documents
+    only, `src` is unchanged since P06-F's `8f043cf`, and `tests` since `37a45b5` differ only in the three macOS-only files `6ddc6ec` repointed. Both full gates therefore ran the same application source and
+    the same tests. The macOS gate `0bd7` (16,717 collected, 16,241 passed, 476 skipped, 0 failed, 49 of 49 journeys, 267 of 267) stands as accepted; no opposite-platform run is owed.
+  - **Architecture reconciliation (A to F), as P06-CLOSEOUT-MAC recorded it, unchanged.** Six feature packages each held by its own guard (above); `core`, `media`, `ui` and `app` import no feature code; no feature
+    imports another; one run-folder reserving module per tool; FIX-MP3-01, P06-D's source-tail refusal, strict decoding and decoded-length check (its documented residual limits stand), the Editor's album-implied
+    series-name correction with its explicit-name protection, TTS's shared preparation, frozen run options, dispatch, cancellation and publication contracts, all 270 feature ids and 267 required features,
+    the standard-library-only process-entry prologues and the sole `act.*` namespace. D11b (no cross-process recovery of unverifiable work areas on macOS) and D11c (macOS Converter seeking-only; the Windows continuous
+    route stays qualified) remain authoritative. Nothing was refactored.
+  - **Preservation.** The 14 protected remote references verified unchanged before the work and again after publication. The preservation inventory (`tools/state.py`: 711 content files, 8,186 earlier evidence files, 580 owner-local
+    untracked files, 116,049 `env/` entries, 43,993 runtime-data entries) is identical before and after except for the two new gate run folders; `settings.json` byte-identical (`e45cf26c…7fb82c`); the three archive hashes
+    (Windows `6efbe6c8…1ad5`, macOS `4196d74f…586a`, manifest `2e0c72ab…6d88`) identical; the Kokoro lock untouched; the owner-local Git status identical (the deleted files, the modified `.gitignore`, the untracked `scripts/`,
+    `files/run-temp/` and plans folder untouched). The owner's v0.8.2 application and the other project's session were left alone. Free space: 174 GiB at the start.
+  - **Qualifications carried, unchanged.** The restricted-Windows `tts.kokoro-local` FAIL (P08's disposition); the owner-local document-link failure on HOME-PC; the Smart App Control investigation of OmniVoice on Windows (P08);
+    P08's other compatibility and native qualifications; historical census mismatches and P07's verification simplification; the six deferred OmniVoice previews (none generated); owner listening and visual acceptance (89 picture
+    candidates, none approved); ACT72-082 and the final extracted-copy synthesis; final-source packaging and any explicitly authorised release promotion (P09); macOS D11b and D11c.
+  - **Verification limits.** The journeys use real mouse and keyboard at Low integrity on a desktop another session shared for part of the day (above); the pytest stage's real-application tests ran under the gate's grant (`native-desktop`, `real-app-launch`, `real-engine`). Edge
+    speech was replayed at the service boundary. No person looked at the screen: layout, appearance and sound stay the owner's to approve. No feature campaign, no macOS run and no packaging was repeated or begun.
+  - **Evidence (ignored):** `files/dev-work/p06-closeout-windows/` (preflight and preservation records, the plan, both consoles, the window recorder's two logs, the tools). Gate runs: `files/dev-work/verification-gate/outputs/`
+    `2026-12-18_114655_full_f856` (stopped, INCOMPLETE) and `2026-12-18_122737_full_e5dc` (FAIL, exit 1).
+  - **Next action:** STOP for independent planning review of the P06 closeout. P06 is not self-accepted, overall progress is not advanced past 60%, P07 is not authorised and not started, nothing is merged, tagged or released.
 - **v0.9.0 P06 closeout, native macOS (P06-CLOSEOUT-MAC: P06-F's owed native macOS confirmation and the phase's native macOS full gate) — 2026-12-18, Claude Code
   (Sonnet 5.5, confirmed from the session's own model, reasoning effort High) on HOME-MacOS (Apple M4 Pro, macOS 27.0.1), branch `feature/p06-closeout-macos`. STOP for
   independent planning review; not self-accepted. Verdict: PASS at its scope: the canonical macOS full gate passes on the tested commit after one test-only correction;

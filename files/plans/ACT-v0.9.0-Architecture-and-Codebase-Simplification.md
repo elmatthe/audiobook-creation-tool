@@ -19,6 +19,11 @@ owner chose Option A in principle, approving no specific removal; its replacemen
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
 nothing retired; not yet reviewed.**
 
+**Latest status, 2026-12-18 (P06 closeout, native Windows): P06-A to P06-F ACCEPTED WITH QUALIFICATIONS (P06's six implementation checkpoints 100%); P06-F's native macOS
+confirmation and P06-CLOSEOUT-MAC ACCEPTED WITH QUALIFICATIONS (the macOS full gate `0bd7`, PASS on `6ddc6ec`); overall 60%. The Windows full gate `e5dc` on `f31376c` is FAIL for
+the documented restricted `tts.kokoro-local` journey alone (16,067 passed, 0 failed, 55 of 56 journeys, 267 of 267 features); no source, test or gate changed. P06 awaits its final
+planning acceptance (section 12, P06); P07 is not authorized. The paragraph below is the status before that.**
+
 **Latest status, 2026-12-18 (P06-F): P06-E ACCEPTED WITH QUALIFICATIONS (its native Windows confirmation done in P06-F); overall 60%, P06 83.3% (5 of 6
 accepted). P06-F is done and awaits independent review (section 12, P06); P06 is not closed and P07 is not authorized. The paragraph below is the
 status before that.**
@@ -965,6 +970,16 @@ publication, cancel, pause, retry or settings change; no shared production code 
 the end; real Kokoro and OmniVoice narration at ordinary integrity succeed; `tts` + `shared` regression, `close-during-work` and 14 of 15 journeys PASS
 and `tts.kokoro-local` stays the documented restricted-Windows FAIL (engine-lock refusal at Low integrity). P06-E's native Windows confirmation is done.
 Owed: P06-F's native macOS confirmation, then one P06 closeout review; implementation `8f043cf`.
+
+**P06 CLOSEOUT DONE 2026-12-18 (Claude Code, Sonnet 5.5; macOS on HOME-MacOS, branch `feature/p06-closeout-macos`; Windows on HOME-PC, branch `feature/p06-closeout-windows`; awaiting the
+final P06 review).** macOS: P06-F's native confirmation and the full gate (`0bd7`, PASS on `6ddc6ec`: 16,717 collected, 16,241 passed, 476 policy skips, 0 failed, 49 of 49 applicable
+journeys, 267 of 267 features) after one test-only correction (three macOS-only tests patched the TTS panel for a constant now in `worker.py`); one verification session of that assignment
+made unauthorised live Edge requests (disclosed; every native session that Starts a run is now network-sandboxed). Windows: the full gate (`e5dc` on `f31376c`: 16,714 collected, 16,067
+passed, 647 policy skips, 0 failed, 55 of 56 journeys, 267 of 267 features) is FAIL for the documented restricted `tts.kokoro-local` journey alone, not waived; no source, test or gate
+changed, so the two platforms' gates ran the same application source and tests. A first Windows attempt (`f856`) was stopped when another project's GUI session shared the desktop.
+Owed to later phases, not to P06: the restricted Kokoro release disposition, the Windows OmniVoice Smart App Control investigation and P08's other native qualifications, P07's
+verification simplification and the historical census mismatches, the six deferred OmniVoice previews, the owner's listening and visual acceptance, ACT72-082 and the extracted-copy
+synthesis, final-source packaging and any release promotion (P09).
 
 
 ### P07 — Developer experience consolidation

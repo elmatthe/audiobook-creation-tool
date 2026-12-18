@@ -31,6 +31,14 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P06 closeout, native Windows (2026-12-18).** Decisions: 2026-12-18 "v0.9.0 P06 closeout, native Windows".
+
+**Developers**
+- The Windows full gate on the P06 tree ran 16,714 tests with 16,067 passed, 647 skipped within policy and 0 failed, 55 of 56 native journeys and 267 of 267 required features; its verdict is FAIL for one journey only,
+  `tts.kokoro-local`, whose application at Low integrity is refused Kokoro's engine lock (the documented, unchanged restricted-Windows condition; ordinary-integrity narration works). No application source, test or gate
+  changed, and the accepted macOS full gate ran the same source and tests.
+- A first Windows attempt was stopped when another project's native GUI tests shared the desktop and took the foreground from two journeys; the gate's refusals reported it as designed. A native gate run now waits for a desktop of its own.
+
 **P06 closeout, native macOS (2026-12-18).** Decisions: 2026-12-18 "v0.9.0 P06 closeout, native macOS".
 
 **Developers**

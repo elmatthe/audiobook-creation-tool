@@ -93,6 +93,8 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P06 closeout, native Windows (2026-12-18):** no feature added or removed (270; 267 required), no required test id removed, no `coverage.json` change, no source or test change. The Windows full gate on the same tree satisfied 267 of 267 (its journeys 55 of 56; the one FAIL is the documented restricted `tts.kokoro-local`).
+
 **v0.9.0 P06 closeout, native macOS (2026-12-18):** no feature added or removed (270; 267 required), no required test id removed, no `coverage.json` change; three macOS-only tests (`test_macos_p5i_r3_remediation3`, `5`, `6`) now patch `act.features.tts.worker`. The macOS full gate satisfied 267 of 267.
 
 **v0.9.0 P06-F (2026-12-18):** no feature added or removed (270; 267 required), no required test id removed. `coverage.json` names the TTS panel's moved symbols under `plan.py`, `preparation.py`, `dispatch.py` and `worker.py` (66 symbols; the retired private hand-off classes `_Preparation` and `_PreparationMessage` are the shared `act/core/preparation.py`'s `Preparation` and `PreparationMessage`), and adds `test_tts_package.py` to `ACT.TTS.RUN`, `PREPARATION`, `DIRECT` and `LOCAL-ROUTE`. The TTS feature map names the five modules by their real paths.
