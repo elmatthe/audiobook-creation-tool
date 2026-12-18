@@ -783,19 +783,6 @@ def load_coverage(path: Path | None = None) -> dict:
     return coverage
 
 
-def coverage_problems(coverage: dict) -> list[str]:
-    """The seed's own honesty: every test module and source it names must exist. It proves nothing about coverage."""
-    problems = []
-    for feature in coverage.get("features", []):
-        for selector in feature.get("selection", []):
-            if not (REPO_ROOT / selector).is_file():
-                problems.append(f"{feature['id']} selects {selector}, which does not exist")
-        for source in feature.get("source", []):
-            if not (REPO_ROOT / source["path"]).is_file():
-                problems.append(f"{feature['id']} names source {source['path']}, which does not exist")
-    return problems
-
-
 # --------------------------------------------------------------------------- #
 # One gate run
 # --------------------------------------------------------------------------- #

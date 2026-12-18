@@ -182,35 +182,9 @@ def tracked_private_count(root: Path, local_only, *, case_sensitive: bool | None
     return sum(1 for path in _git(Path(root), "ls-files", "-z", "--cached")[1].split("\0") if private(path))
 
 
-def require_untracked_private(root: Path, local_only, *, case_sensitive: bool | None = None) -> None:
-    count = tracked_private_count(root, local_only, case_sensitive=case_sensitive)
-    if count:
-        raise PrivacyViolation(f"{count} tracked path(s) at owner-declared local-only entries (names withheld): local-only "
-                               "files are never tracked, and nothing is read or recorded until they are untracked")
-
-
 def linked_count(inventory, paths) -> int:
     """How many of ``paths`` are a link or lie below one, by the no-follow inventory (``lstat`` only, nothing read)."""
     return sum(1 for path in paths if inventory.classify(path) in (repo_files.LINK, repo_files.INSIDE_LINK))
-
-
-def admit_index(root: Path, local_only, inventory) -> list[str]:
-    """Phase 1A-1 R3 (C2): the whole index, admitted before any Git operation that compares or hashes working-tree content.
-
-    Names only (``ls-files -z``; no content). The policy must be usable (:func:`require_policy`); a tracked local-only path
-    raises :class:`PrivacyViolation` and a tracked path that is a link or lies below one raises :class:`LinkedPath`, both
-    without naming it. Returns the index's names."""
-    private = private_predicate(local_only, case_sensitive=inventory.case_sensitive)
-    names = [path for path in _git(Path(root), "ls-files", "-z", "--cached")[1].split("\0") if path]
-    count = sum(1 for path in names if private(path))
-    if count:
-        raise PrivacyViolation(f"{count} tracked path(s) at owner-declared local-only entries (names withheld): local-only "
-                               "files are never tracked, and nothing is read or recorded until they are untracked")
-    linked = linked_count(inventory, names)
-    if linked:
-        raise LinkedPath(f"{linked} tracked path(s) are links or lie below a link or reparse point (names withheld): Git "
-                         "would read through them, so nothing is compared or hashed")
-    return names
 
 
 def resolve_base(root: Path, base: str, head: str) -> dict:
