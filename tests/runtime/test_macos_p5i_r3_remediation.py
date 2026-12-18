@@ -495,7 +495,9 @@ def test_the_converter_asks_containment_before_it_settles_its_one_result():
 
     from source_probe import UNIVERSAL
 
-    tree = ast.parse((UNIVERSAL / "act/features/m4b_converter/panel.py").read_text(encoding="utf-8"))
+    # v0.9.0 P06-D moved the run body (``_run_conversion``) out of the panel into ``worker.py``; this macOS-only guard still read the panel
+    # and so failed with a StopIteration. P06-E's native macOS regression found it (a Windows run skips this module).
+    tree = ast.parse((UNIVERSAL / "act/features/m4b_converter/worker.py").read_text(encoding="utf-8"))
     body = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_run_conversion")
     calls = [(n.lineno, getattr(n.func, "attr", getattr(n.func, "id", ""))) for n in ast.walk(body)
              if isinstance(n, ast.Call)]
