@@ -19,6 +19,10 @@ owner chose Option A in principle, approving no specific removal; its replacemen
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
 nothing retired; not yet reviewed.**
 
+**Latest status, 2026-12-18 (P06-E): P06-D ACCEPTED WITH QUALIFICATIONS (its native macOS confirmation done in P06-E's E2); P06-C's Windows
+confirmation accepted and complete; overall 60%, P06 66.7% (4 of 6). P06-E is done and awaits independent review (section 12, P06); P06-F is not
+authorized. The paragraph below is the status before that.**
+
 **Latest status, 2026-12-17 (P06-D): P06-C ACCEPTED WITH QUALIFICATIONS (its native Windows confirmation owed; done in P06-D's D1); overall 60%,
 P06 50% (3 of 6). P06-D is done and awaits independent review (section 12, P06); P06-E is not authorized. The paragraph below is the status
 before that.**
@@ -938,6 +942,16 @@ convert to the same bytes (40 of 40 runs, 151 files); damaged sources published 
 regressions, ten journeys, `close-during-work` (with P06-C's owed Windows confirmation) and the root `.bat` PASS on Windows; implementation
 `328c16f` and `10448c4`; no full gate, no macOS run: strict decoding, the tail read and the length check owe native macOS confirmation. For
 P06-E: keep the direction and the package guards, split only at clear seams.
+
+**P06-E DONE 2026-12-18 (Claude Code, Sonnet 5.5, HOME-MacOS, branch `feature/p06e-m4b-metadata-refactoring`; awaiting review).** The M4B Metadata
+Editor is six modules: `workflow.py` 672, `plan.py` 409, `processing.py` 520, `batch.py` 583, `preparation.py` 116 (new: the worker side of an
+action press, no Tk; the one module that reserves its run folder) and `panel.py` 2,727 lines (2,818 before). `TOOL_KEY` and the action labels have
+one owner (`plan.py`); the source read-back stays in the panel. Outputs, dialogs and widget tree identical to the start source (26 outputs, 16
+views); a defect the verification found is corrected in its own commit: Remove Series Numbering failed books whose series name is only
+album-implied (Decisions 2026-12-18). P06-D's native macOS confirmation is done (228 of 228 checks of a real-window matrix on the seeking route,
+a real xHE-AAC book through `aac_at`, ten journeys, `close-during-work`): no Converter defect (one stale macOS-only guard test repointed). `m4b` and `shared` regressions, the Editor's
+journeys, `macos-close-during-work`, the root `.command` and a real mouse-and-keyboard session PASS on macOS; no full gate; implementation `48940da`,
+`1cc2132` and `48740af`. For P06-F: keep the direction and the package guards, split only at clear seams.
 
 ### P07 — Developer experience consolidation
 

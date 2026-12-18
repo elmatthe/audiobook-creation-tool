@@ -6,6 +6,117 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P06-E (M4B Metadata Editor refactor, with P06-D's owed native macOS confirmation) — 2026-12-18, Claude Code (Sonnet 5.5, confirmed
+  from the session's own model) on HOME-MacOS (Apple M4 Pro, macOS 27.0.1), branch `feature/p06e-m4b-metadata-refactoring`. STOP for independent
+  planning review; not self-accepted. Verdict: PASS at its scope (no full gate).** Start `a1f0bff` (tree `7e0d0befee342eedb4162271edf1a67e4904be6c`);
+  implementation `48940da` (the refactor, tree `fde3cc60`), `1cc2132` (the correction below, tree `e3d43dac`) and `48740af` (a stale P06-D guard test
+  repointed, tree `6c23d693`), then this documents commit.
+  Agent-run, not independently reviewed. One forked sub-agent of the same model ran E2 (the Converter's native confirmation) in parallel on the
+  unchanged source; it edited, staged and committed nothing.
+  - **Recorded from planning.** P06-D ACCEPTED WITH QUALIFICATIONS (independently inspected; ACT72-083's demonstrated failure class corrected,
+    residual limitations kept, native Mac confirmation owed: done here); P06-C's native Windows confirmation accepted and complete. Overall
+    accepted progress **60%**; P06 **66.7%** (A to D); P06-E awaits review; P06-F is not authorized and not started.
+  - **What changed** ([Decisions](Decisions.md), 2026-12-18 "v0.9.0 P06-E"). (1) The Editor's worker side of an action press is
+    `preparation.py` 116 lines (`ActionInputs`, `reserve_run`, `release_run`, `plan_action`, `action_refusal`, `prepare_action`; no Tk, never
+    imports the panel, the one module that reserves the run folder); `panel.py` 2,727 lines (2,818 before: 91 fewer, 3.2%); `workflow.py` 672,
+    `plan.py` 409 (395), `processing.py` 520 (518), `batch.py` 583 (591). One direction: `workflow` <- `plan` <- `processing` <- `batch`;
+    `preparation` imports `plan` and `workflow`; `panel` imports the other five. `tests/features/m4b_metadata/test_metadata_package.py` holds it
+    (53 tests, one of them a fresh interpreter that imports the five windowless modules and finds no Tk). (2) `TOOL_KEY` and `ACTION_LABELS`
+    are `plan.py`'s alone (`batch` had spelled the key out and the labels in a table of its own); the unused `SLUG` and the `_remembered_dir`
+    pass-through are gone. The existing `act.core.preparation` hand-off, `EditorRun`/`Attempt`, the source read-back (`_PendingImport`, kept
+    with the workspace it coordinates with) and every behaviour are unchanged. (3) Remove Series Numbering no longer fails a Book whose series
+    name is only implied (below).
+  - **A defect found by the verification and corrected (not the refactor's).** Driving all three actions over books of each tag shape through
+    the real window at the start source: Remove Series Numbering failed any Book whose series name is album-implied (no SERIES or movement atom;
+    the album is the name and the track number the position, the shape tone and Libation rips have). The reader infers that name from the track
+    number, the action removes the track number, and `validate_staged` then looked for the inferred name in the copy: "lost its Series Name",
+    retryable, and again on every retry (Retry Failed was offered; seen with a real click and the native confirmation too). Corrected in
+    `processing.validate_staged`: an inferred name is not carried by the source, so only a name it carries must survive (the album is still
+    checked with the other text fields). Two tests pin it (the album-implied copy publishes with album, grouping, title, cover, chapters and audio
+    intact; a stripped explicit name is still refused); the stripped-name branch had no test before; mutating either side is caught.
+  - **P06-D's native macOS confirmation (E2; the Converter source was unchanged, `a1f0bff`).** Real window and Converter panel, generated media,
+    every output re-decoded by a separate FFmpeg: **228 of 228 checks**. Valid AAC-LC stereo 44.1 kHz, mono 22.05 kHz and a one-hour
+    stream-copy-joined book, whole and split, on the seeking route: 6 of 6, decoded length equal to the source's own decode (the joined hour
+    declares 158,761,024 samples and decodes 158,822,384: 61,360 longer here, 42% of the long-side allowance whole and 27 to 30% per chapter
+    split; P06-D's Windows book was shorter). A 0.6 s chapter converts exactly. Cut at a packet boundary (0.5, 2, 2.9%), whole and split: 6 of 6
+    refused at preflight (`incomplete_source`, not retryable, no folder, no number). Zeroed 1, 5 and 43 packets and random 1 and 5, whole and
+    split: 10 of 10 publish nothing, retryable; a separate strict decode of each of the 16 damaged sources exits 69. An unmeasurable output and
+    one measured 5 s short are refused; Retry Failed then publishes the first. Cancel in preflight, conversion, validation (the finished hour is
+    not published) and split ended CANCELLED in 0.05 to 0.19 s with nothing left; numbering (auto-number from 5: tracks 5 and 6, the damaged
+    book none, the repaired one 7), Retry Failed and the split rollback (chapter 3 failed: no files, no empty folder, then rebuilt into its
+    frozen folder) as designed; 122 FFmpeg/ffprobe processes sampled every 15 ms, none alive after any run; 31 sources byte-identical. Real
+    xHE-AAC (the owner-approved `Reincarnated as a Sword.m4b`, read in place, SHA-256 equal to its approved record): `aac_at`, seeking, whole 154 s
+    decoded +6,810 samples over Apple's own frame count (the approved end padding), 15 chapters, cover and title carried; split 545 s, 15 outputs,
+    total +6,810. **Not shown:** `aac_at`'s error reporting on a damaged xHE-AAC file (no damaged real fixture exists and none was made; the route
+    is not strict-decoded). The ten Converter, launcher and inventory journeys through the gate's own runner: 10 of 10; `macos-close-during-work`
+    on the start source `2026-12-18_030531_qualification_8559` PASS; `test_real_retry_writes_nothing_outside_the_original_run_directory` 20 of
+    20 (the P06-D observation did not recur; the module's 80 tests pass); `test_converter_audio_integrity.py` and `test_converter_package.py` 110
+    passed. macOS D11c unchanged (seeking-only; no Mac pair qualified; the 14 nodes untouched).
+  - **The Editor, before and after (generated M4Bs: AAC-LC with real chapters; A freeform series and cover, B movement series, C album-implied
+    series mono 22.05 kHz with a PNG cover, D not an M4B; 30 and 300 small books).** The real launcher window driven through the Editor's
+    widgets: 26 outputs across Save Tags (typed and Shared values, a no-op copy, Shared artwork), Clear All Tags (declined, then confirmed),
+    Remove Series Numbering (declined, then confirmed), Auto-number with an injected retryable failure and Retry Failed, Pause, Resume, Cancel,
+    Cancel while paused, eight Cancel-then-action cycles, Cancel Import, Cancel during preparation, an all-unreadable refusal, close during work.
+    Two runs at the start source are identical; the refactor commit's run is **byte-identical in all 26 outputs** with identical states, stages,
+    summaries and dialogs, and the widget tree is identical in 16 views (4 sizes, Light and Dark, empty and with Books); the final source differs
+    from the start in exactly one place, the corrected Book (C published, 25 of 25 others byte-identical). Independent oracles (the sources' own
+    facts, not the code under test): every copy's audio packets and decoded audio equal the source's (an `ffmpeg -c copy` md5 and a decode md5),
+    chapter boundaries equal and titles as typed (a blank line keeps its chapter), tags exactly the typed fields, covers byte-identical or the
+    chosen picture; Clear All Tags keeps audio and chapters and loses tags and cover; Remove Series Numbering keeps the name, album, cover and
+    chapters; a no-op Save Tags is byte-identical to the original; declined confirmations reserve nothing; Auto-number gave 4, 5 for the successes
+    and 6 to the retried Book; every source unchanged. A second assertion drive (16 checks: Add Files and duplicates, natural order, one Book per
+    file, Remove Book, a declined replacement, per-Book and Shared values, mixed readable/unreadable, Clear All Imports forgetting Retry Failed)
+    PASS. **Real mouse and keyboard in the Aqua window, start source and final source, each 70 of 70** (the native Open panel by keys, clicks on
+    Light/Dark, Next, Previous, Save Tags, Clear All Tags and Remove Series Numbering with their native confirmations answered by key, Pause,
+    Resume, Cancel, Cancel Import, typed Shared Genre, Title, Year and chapter text, five Cancel-then-Save cycles and a Save straight after a Cancel
+    with the numbered folder still there a second later, Cmd+Q during Save Tags: exit 0 in 0.37 s, no child, no staging, sources identical). The
+    eight pictures are pixel-identical between start and final except the two that show the corrected run ("Finished with failures" with Retry
+    Failed became "Finished.") and a Pause caught at a different progress. Performance, start against final: 300 Books imported and read 11.32 s
+    both, longest Tk gap 33 and 35 ms; Save Tags returned in 1 ms with the job prepared, longest gap 23 and 16 ms; Cancel 0.04 s.
+    Mutation: the unchanged control passes (55 tests) and 10 of 10 mutants are caught (the release dropped, refusals untranslated, the
+    nothing-readable refusal removed, another tool key, the worker reaching panel state, Tk imported into the worker, the panel reserving again, the
+    key repeated in `batch`, and the two sides of the corrected check).
+  - **Evidence on the final source.** The drives, journeys, `macos-close-during-work`, the `.command` check and the native session ran on `1cc2132`;
+    `48740af` changed one macOS-only test file (below) and the documents commit that follows changes no source. Regression `m4b` and `shared` `2026-12-18_042023_regression_d6b1` 6,672 items: 6,546 passed, 126
+    skipped within policy, tree unchanged, 1,170 s (it carries the Converter's integrity and package tests, the Maker's and the Editor's
+    package tests, so E2's regression and E5's are one run: the Converter and shared sources are identical to the P06-D start's). Journeys through the
+    gate's own runner, 10 of 10 PASS (`metadata.save-tags-then-clear`, `metadata.confirmation-declined`, `metadata.unreadable-file`,
+    `shutdown.metadata-close-during-work`, `shutdown.metadata-close-forced-landing`, the three launcher ones, `inventory.live-surfaces`,
+    `shutdown.close-during-folder-scan`). `macos-close-during-work` `2026-12-18_035701_qualification_2c3d` PASS (11 checks, 7 runs, tree
+    unchanged). Root `.command` through Finder's route: the app process 0.71 s after `open`, bootstrap returned 2.29 s, a real macOS Quit ended the
+    app 0.16 s later, nothing left, `settings.json` byte-identical; Terminal made two new session files (`~/.zsh_sessions` 95 to 97) and
+    `~/.zsh_history` is unchanged at 1,376 lines. Direct runs on the way: the Editor's feature tests with the Maker's preparation guards, the 62 modules that read the Editor's source (3,014 passed, 88 skipped, and the 7 failures below), the guard set (506 passed) and the coverage inventory test (50 passed). Coverage inventory 0 problems, 270 features, 267 required; 2 required test ids
+    added (`ACT.METADATA.REMOVE-SERIES-NUMBERING`), none removed; the package test is selected by `RUN-START` and `PREPARATION`; the 37 census ids no
+    test matches are the frozen v0.8.x census's (carried to P07). `quick` `2026-12-18_044018_quick_c8c3` PASS on the final source.
+  - **Failures, corrections, retests.** (1) The 62 test modules that read the Editor's source: 7 failed at first: six source-text guards that
+    named the panel for code that had moved (`test_output_paths`, `test_plan3_boundaries` twice, `test_tool_output_integration` twice,
+    `test_m4b_structural_authority`; later two more by name, the adopter list and the Converter hardening set), by exact path and with every
+    assertion kept; and `test_every_tool_fits_every_supported_size[light]` in the long combined order, which passes alone and in its own module
+    (a Tk-in-a-long-process observation as the memory notes record, not diagnosed further; it passed in the final regression). (2) The inventory
+    named the moved symbols and the dropped `_remembered_dir`; repointed. (3) My native session's first typing landed mid-field (a click puts the
+    cursor where it lands): the session now presses End or Control+Home first; no application defect. (4) **A stale P06-D guard, found by the
+    native macOS regression** (`2026-12-18_035843_regression_b158`, 1 failed of 6,672 on `1cc2132`, tree unchanged):
+    `tests/runtime/test_macos_p5i_r3_remediation.py::test_the_converter_asks_containment_before_it_settles_its_one_result` parsed
+    `m4b_converter/panel.py` for `_run_conversion`, which P06-D moved to `worker.py` (`ConversionWorker._run_conversion`), so it raised
+    `StopIteration`. The module is macOS-only (Windows skips it), which is why P06-D's Windows regression did not see it; it is a test defect,
+    not a Converter one: the worker still asks `containment_problem` before it settles (`merge_attempt`, `RunResult.settle`). Repointed at
+    `worker.py` in `48740af` with its ordering assertion unchanged (16 of 16 in the module); no other macOS-only test reads the Converter, Maker
+    or Editor panel for moved code (the full `m4b` and `shared` regression is the proof). Rerun on `48740af`: `2026-12-18_042023_regression_d6b1` PASS. No Windows follow-up for it.
+  - **Verification limits.** No full gate. Every native check is agent-driven (CGEvent input and files and logs as proof); no person looked at the
+    screen, so `ACT.METADATA.LAYOUT` and the Editor's appearance stay the owner's to approve. The drives press widget commands, the native session
+    and the journeys real input. No Apple events were sent by me (no System Events); the maintained Quit helper (`NSRunningApplication.terminate`)
+    and the gate's own scenario are the only Quit route used. Cancel's landing point in a 30-Book run depends on milliseconds (5 or 6 Books
+    published before it), so that scenario compares the Books both runs published. The Editor was not measured at 5,000 Books (300 readable
+    ones). Real xHE-AAC strictness on `aac_at` and a damaged real xHE-AAC file are still not shown; below the allowance (about 2.8 s per hour at
+    44.1 kHz) silent loss with no decoder error or gap is not detected by the Converter. The Windows long-side allowance is as P06-D left it; a
+    join every 30 s rather than 60 s would approach it on the Mac build.
+    **Windows follow-up (exact):** nothing here ran on Windows and no behaviour in the change is platform-specific. On HOME-PC at the P06-E
+    commit: `verify.py --mode regression --component metadata --component shared` (it carries `test_metadata_package.py` and the two new
+    processing tests), the five Editor journeys, `launcher.six-tools-at-three-sizes` and `close-during-work` (qualification, once), and the root
+    `.bat`. No shared or Converter source changed, so P06-D's Windows evidence is unaffected.
+  - **Evidence (ignored):** `files/dev-work/p06e/` (tools, start/refactor/final drive manifests and logs, widget trees, native pictures and logs,
+    journeys, mutation results, the E2 report and matrix under `e2/`; generated media removed).
+  - **Next action:** STOP for independent planning review of P06-E. P06-F (TTS Audiobook) is not authorized and not started.
 - **v0.9.0 P06-D (M4B Converter refactor and audio integrity, with P06-C's owed native Windows confirmation) — 2026-12-17, Claude Code on
   HOME-PC, branch `feature/p06d-m4b-converter-refactoring`. STOP for independent planning review; not self-accepted. Verdict: PASS at its
   scope (no full gate).** Start `1a031b0` (tree `9ee98064`); implementation `328c16f` (D2, tree `ffe0e91f`) and `10448c4` (D4, tree

@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-18 — v0.9.0 P06-E: P06-D ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 66.7%); the M4B Metadata Editor's worker side of an action press is `preparation.py` (no Tk, never imports the panel; it alone reserves the Editor's run folder, so the guards that named `panel.py` for that now name `preparation.py`), `TOOL_KEY` and `ACTION_LABELS` have one owner (`plan.py`), the Editor's source read-back and `_PendingImport` stay in the panel, D11b and D11c unchanged; Remove Series Numbering no longer fails a Book whose series name is only album-implied (validation asks for the name only when the source carries it); P06-D's native macOS confirmation was run and is recorded (seeking route, real xHE-AAC through `aac_at`; `aac_at`'s error reporting still not shown); a stale macOS-only P06-D guard test repointed at the Converter's worker; P06-E awaits review
 - 2026-12-17 — v0.9.0 P06-D: P06-C ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 50%); the M4B Converter's worker side is `worker.py` (no Tk, never imports the panel; the one module that reserves its run folder); `naming`, `commands` and `continuous` moved from `act.media.m4b` into the feature, the rest stay as format facts and process primitives; no bridge left.
 - 2026-12-17 — v0.9.0 P06-C: P06-B ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 33.3%); the M4B Maker's worker side of a Build is `preparation.py` (no Tk, never imports the panel; it alone reserves the Maker's run folder, so the two guards that named `panel.py` for that now name `preparation.py`), `TOOL_KEY` has one owner (`plan.py`), D11b unchanged; P06-A's Cover and P06-B's MP3 macOS confirmations were run and are recorded; P06-C awaits review
 - 2026-12-17 — v0.9.0 P06-B: P06-A ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 16.7%); the MP3 Tool's worker side is `attempt.py` (no Tk, builds no controller) and its artwork widget `artwork_control.py`, both named by the guards; its preparation hand-off is the shared one, without the first-paint wait; engines, planning and workspace model unchanged; P06-B awaits review
@@ -213,6 +214,67 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-18 — v0.9.0 P06-E the M4B Metadata Editor's worker side is a module; its tool key and action labels have one owner; Remove Series Numbering no longer fails an album-implied series name
+
+**Recorded from planning (the owner's P06-E assignment).** P06-D is ACCEPTED WITH QUALIFICATIONS (independently inspected: the repository
+comparison, commits, architecture, strict decoding, decoded-length authority, tail check, tests and coverage changes; ACT72-083's demonstrated
+failure class corrected, residual limitations retained, native Mac confirmation owed). P06-C's native Windows confirmation is accepted and
+complete. Overall 60%; P06 66.7% (A to D). P06-E authorized on HOME-MacOS with P06-D's native macOS confirmation, to be owned start to finish.
+The assignment named Sonnet 5.5 and required the actual model to be established first: it was, from the session itself, and no other model was
+used or escalated to (a same-model fork ran E2).
+
+**Decision (Claude Code, P06-E; awaiting review).**
+1. The tool already had `workflow`, `plan`, `processing` and `batch`; they stay as they were, apart from two names. Out of `panel.py` comes one
+   clear seam: `preparation.py`, the worker side of an action press (what the press froze, reserving the numbered run folder, planning every Book,
+   giving back a run nothing will write into, translating a refusal into the Editor's words). `workflow.py` 672, `plan.py` 409, `processing.py`
+   520, `batch.py` 583, `preparation.py` 116 and `panel.py` 2,727 lines (2,818 before). The window, the confirmations, the adoption of a
+   finished plan, the run's controller and the source read-back stay in the panel.
+2. One direction: `workflow` imports nothing of the package; `plan` imports `workflow`; `processing` imports `plan`; `batch` imports `plan` and
+   `processing`; `preparation` imports `plan` and `workflow`; `panel` imports the other five. Every module but the panel loads no Tk and a fresh
+   interpreter imports them without it. Held by `tests/features/m4b_metadata/test_metadata_package.py`.
+3. `TOOL_KEY = "m4b_metadata"` and `ACTION_LABELS` (now a read-only mapping) are defined once, in `plan.py`, next to the action they name; `batch`
+   (which spelled the key out for its release and kept the labels in a table of its own), `preparation` and the panel use them. The panel's
+   unused `SLUG` (the slug is `act.core.paths`'; the one test that named `editor.SLUG` now names `paths.TOOL_SLUGS`) and its `_remembered_dir`
+   pass-through to `settings.remembered_dir` are gone.
+4. Guards widened by exact path only, assertions kept: `test_tool_output_integration` (the list of reserving modules and the starters),
+   `test_m4b_structural_authority` (the reserving set, and the Editor's family now includes `preparation.py`), `test_output_paths`, Plan 3's
+   adopted lists (importers 26 to 27), the Converter hardening test's expected set, the preparation worker-side guard (every function of
+   `preparation.py` is held to no `self`, Tk or `messagebox`) and `test_m4b_metadata_plan`'s source reading, which now finds `plan_run` in
+   `preparation.py` and `eprep.prepare_action` in the panel. `source_probe` knows the split (`metadata_source`). `coverage.json` points
+   `ACT.METADATA.RUN-START` and `PREPARATION` at the new module and drops `_remembered_dir`.
+5. What was weighed and left in the panel. `_PendingImport` and the read-back lifecycle (`_begin_readback`, `_finish_readback`,
+   `_abandon_readback`, `_project_import`) are coordinated with the real workspace and its current replacement identity and run on the Tk thread
+   only to adopt what a worker read; moving them would only have lowered a line count. `book_status_for` and the run's job-area installation read the
+   panel's own state. No universal MP3/Maker/Editor framework, no copy of the Maker's custom destination, no Converter decoding checks in a
+   metadata-only tool (the Editor never decodes or re-encodes audio, and its copies are checked against the plan and the source's chapters).
+6. **Remove Series Numbering** (a defect the verification found, corrected in its own commit). The tag reader reports a name it infers from the
+   album, when there is a part but no SERIES or movement name, as album-implied. Remove Series Numbering takes the part (the track number) away, so
+   the finished copy no longer implies a name, and `validate_staged` demanded the observed (inferred) name in the copy: "lost its Series Name",
+   retryable, every retry. The check now asks for the name only when the source carries it (`not observed.series_name_implied`, the same
+   distinction `SourceObservation.source_value` makes); the album is still compared with the other text fields. A freeform, vendor or movement
+   series name that is stripped is still refused, and that branch has a test now. Nothing else of the Editor's behaviour changed (26 outputs
+   byte-identical before and after the refactor; the final source differs from the start in that one Book).
+7. **A stale P06-D guard.** P06-E's native macOS regression was the first run to execute a macOS-only source-text guard
+   (`test_macos_p5i_r3_remediation.py`) that still read the Converter's panel for `_run_conversion`, which P06-D moved to `worker.py`. It is
+   repointed at `worker.py` and its assertion (the containment problem is asked before every settlement) is unchanged; it is a test defect, the
+   Converter's behaviour is as P06-D left it.
+8. D11b stays authoritative: nothing here adds or claims a cross-process work-area recovery on macOS. D11c is unchanged (seeking-only, no Mac pair
+   in `QUALIFIED_BUILDS`, the 14 nodes untouched). The panel's paint-before-work scheduling, the exactly-once hand-off and the process-entry
+   prologue are untouched.
+
+**P06-D's native macOS confirmation.** Done against the unchanged Converter source (Handoff, P06-E, for every figure): 228 of 228 checks of a
+real-window matrix on the seeking route (valid AAC-LC in three shapes, whole and split; cut and damaged sources refused with nothing published;
+the measurement and the cancel, retry, numbering and rollback paths; no process left), the real xHE-AAC book through `aac_at`, ten journeys, the
+close-during-work qualification and the P06-D observation not recurring in 20 runs (no Converter defect; one stale macOS-only guard, item 7). It confirms strict decoding, the tail read and the decoded-length
+check on macOS's seeking route; it does not show `aac_at`'s error reporting (not strict-decoded; no damaged real xHE-AAC fixture) and it does not change
+any limit P06-D recorded (below the allowance, about 2.8 s per hour at 44.1 kHz, silent loss with no decoder error or gap is not detected; the
+Mac build's joined hour decodes 61,360 samples longer than it declares, so a join more often than every 30 s would approach the long-side allowance).
+
+**Why.** The worker's code lived in the panel's file, so only reading could show that it touched no widget; a module that loads no Tk and does not
+import the panel shows it by construction. The key and the labels were spelled in three modules; one place cannot disagree with itself. The
+correction is the smallest one that keeps the protection it narrows: a name nothing carries cannot be missing from a copy. Nothing the tool does for a
+person changed except that books of the album-implied shape can now have their numbering removed.
 
 ## 2026-12-17 — v0.9.0 P06-D the M4B Converter's worker side is a module; the Converter publishes only complete audio
 

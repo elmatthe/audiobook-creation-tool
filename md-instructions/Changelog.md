@@ -31,6 +31,18 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P06-E M4B Metadata Editor refactor (2026-12-18).** Decisions: 2026-12-18 "v0.9.0 P06-E".
+
+**Fixed**
+- Remove Series Numbering works on books whose series name is only their album, the way tone and Libation rips are tagged (the album is the
+  name and the track number the position). Until now such a book failed with "lost its Series Name", and Retry Failed failed it again. The
+  track number goes, the album stays, and the copy is published; a series name stored in a series or movement tag is still kept.
+
+**Developers**
+- The Editor's worker side of an action press is `features/m4b_metadata/preparation.py` (no Tk; the one module that reserves its run folder);
+  `TOOL_KEY` and `ACTION_LABELS` are `plan.py`'s. Behaviour is otherwise unchanged. A macOS-only guard test that still read the Converter's panel for moved code reads its worker. P06-D's strict decoding, tail read and length check were
+  confirmed on macOS's seeking route.
+
 **P06-D M4B Converter refactor and audio integrity (2026-12-17).** Decisions: 2026-12-17 "v0.9.0 P06-D".
 
 **Fixed**

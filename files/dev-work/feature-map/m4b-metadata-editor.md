@@ -4,7 +4,7 @@ Part of the ACT feature map (`README.md`). Written in v0.7.2 Phase 4 from the so
 
 ## M4B Metadata Editor
 
-The M4B Metadata Editor changes the tags, chapter titles and cover art of audiobooks that already exist (`.m4b`, `.m4a`, `.mp4`). It never edits a file in place: every action writes edited copies into a new numbered run folder and leaves the originals untouched. The workflow is: import files (one file becomes one Book page), review what each file already carries, type changes per Book or once for all Books in the Shared fields, then run one of three actions: **Save Tags**, **Clear All Tags (keep chapters)** or **Remove Series Numbering**. The panel lives in `src/act/features/m4b_metadata/panel.py`; the rules sit in four Tk-free modules beside it: `m4b_metadata_workflow.py` (workspace, source observation, what counts as an edit), `m4b_metadata_plan.py` (the frozen plan for one action), `m4b_metadata_processing.py` (one Book: stage, edit, validate, publish) and `m4b_metadata_batch.py` (the run over all Books, numbering, pause/cancel/retry). It reuses the shared Book navigator, Shared/Book field surface, artwork control, importer, job controls and Summary | Detailed log.
+The M4B Metadata Editor changes the tags, chapter titles and cover art of audiobooks that already exist (`.m4b`, `.m4a`, `.mp4`). It never edits a file in place: every action writes edited copies into a new numbered run folder and leaves the originals untouched. The workflow is: import files (one file becomes one Book page), review what each file already carries, type changes per Book or once for all Books in the Shared fields, then run one of three actions: **Save Tags**, **Clear All Tags (keep chapters)** or **Remove Series Numbering**. The panel lives in `src/act/features/m4b_metadata/panel.py`; the rules sit in five Tk-free modules beside it: `workflow.py` (workspace, source observation, what counts as an edit), `plan.py` (the frozen plan for one action; the tool key and the three action labels), `processing.py` (one Book: stage, edit, validate, publish), `batch.py` (the run over all Books, numbering, pause/cancel/retry) and `preparation.py` (the worker side of an action press: reserve the run folder, plan every Book, release what a cancelled or refused press held; since v0.9.0 P06-E, in the panel's file before). It reuses the shared Book navigator, Shared/Book field surface, artwork control, importer, job controls and Summary | Detailed log.
 
 ### Open the Metadata Editor panel
 `ACT.METADATA.PANEL-ENTRY`
@@ -131,7 +131,7 @@ The M4B Metadata Editor changes the tags, chapter titles and cover art of audiob
 `ACT.METADATA.REMOVE-SERIES-NUMBERING`
 
 - Asks "Remove series numbering?" first. The copies lose the Series Part, the track number (Explorer's # column) and the movement index in every tagger's namespace.
-- The Series Name stays on whichever tag carried it; chapters, cover and all other tags stay.
+- The Series Name stays on whichever tag carried it; chapters, cover and all other tags stay. A series name the file only implies (its album, with the track number as the position: the shape tone and Libation rips have) is not a tag of its own: the track number goes, the album stays, and the Book publishes (v0.9.0 P06-E; until then validation looked for the inferred name in the copy and failed the Book, retryably and again on every retry).
 - Pending edits on the pages, artwork choices and chapter renames are not applied, and Auto-number is ignored.
 
 ### Declining a confirmation
