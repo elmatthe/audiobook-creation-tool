@@ -93,6 +93,8 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P06-D (2026-12-17):** no feature added or removed (270; 267 required), no required test id removed. `coverage.json` names the Converter's worker under `worker.py` and its moved modules under the feature (15 features re-pathed); `ACT.CONVERTER.SAFE-PUBLISH` names the length check (`length_problem`, `allowed_difference`, `decoded_seconds`, `ItemPlan.expected_audio`) in place of `drift_of` and `drift_message`, and `ACT.CONVERTER.CORRUPT` names strict decoding (`STRICT_DECODE`) and the preflight tail read (`missing_tail`, `_audio_tail`), with a contract each; 20 required test ids added (`test_converter_audio_integrity.py`, and the retry module's `incomplete_source` case). Issue ACT72-083 recorded, closed.
+
 **v0.9.0 P06-C (2026-12-17):** no feature added or removed (270; 267 required), no required test id removed. `coverage.json` names the
 Maker's moved symbols under `preparation.py` (`ACT.MAKER.IMPORT-FOLDER`, `RUN-FOLDER`, `CUSTOM-DESTINATION`, `PREPARATION`, `STAGING`),
 `TOOL_KEY` under `plan.py`, drops `_remembered_dir`, and adds `test_maker_package.py` to those five and one test to `ACT.MAKER.PREPARATION`

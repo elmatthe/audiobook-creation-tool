@@ -11,6 +11,7 @@ earlier one only where this index or the entry itself says so. The index lists w
 not listed is history, recoverable here and through Git.
 
 **Documents, Git and process**
+- 2026-12-17 — v0.9.0 P06-D: P06-C ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 50%); the M4B Converter's worker side is `worker.py` (no Tk, never imports the panel; the one module that reserves its run folder); `naming`, `commands` and `continuous` moved from `act.media.m4b` into the feature, the rest stay as format facts and process primitives; no bridge left.
 - 2026-12-17 — v0.9.0 P06-C: P06-B ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 33.3%); the M4B Maker's worker side of a Build is `preparation.py` (no Tk, never imports the panel; it alone reserves the Maker's run folder, so the two guards that named `panel.py` for that now name `preparation.py`), `TOOL_KEY` has one owner (`plan.py`), D11b unchanged; P06-A's Cover and P06-B's MP3 macOS confirmations were run and are recorded; P06-C awaits review
 - 2026-12-17 — v0.9.0 P06-B: P06-A ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 16.7%); the MP3 Tool's worker side is `attempt.py` (no Tk, builds no controller) and its artwork widget `artwork_control.py`, both named by the guards; its preparation hand-off is the shared one, without the first-paint wait; engines, planning and workspace model unchanged; P06-B awaits review
 - 2026-12-17 — v0.9.0 P06-A: P05 ACCEPTED WITH QUALIFICATIONS (overall 60%, P06 0%); 9A-03's force-quit part closed; Cover Image is five modules with one direction (`plan` <- `processing`, `browser_model` <- `browser`, `panel` over them), the first three without Tk; only `browser.py` beside a panel may use `act.ui`; Cover's preparation hand-off is the shared one; P06-A awaits review
@@ -187,6 +188,7 @@ not listed is history, recoverable here and through Git.
 - 2026-11-20 — Expedited macOS release readiness: Cancel acknowledgment about 1 s; D16 route C; no further wholesale containment redesign (route C was overtaken: v0.8.1 shipped both ZIPs).
 
 **Output, cancellation and data safety**
+- 2026-12-17 — v0.9.0 P06-D: the M4B Converter publishes only complete audio (ACT72-083): a file cut short is refused at preflight, FFmpeg's own decoder runs with `-max_error_rate 0`, and every output is measured by decoding it against what the plan froze from the source (2,048 source samples once and once more per minute short, that and 0.5 s long; unmeasurable is refused). Supersedes the 3 % drift guard.
 - 2026-11-03 — TTS output is published atomically through one contract; Overwrite is off unless ticked for a run.
 - 2026-11-05 — Cancel stops active work promptly, finished narration included; only Pause drains active files.
 - 2026-11-04 — No low-memory path can hang: every Edge FFmpeg route is supervised and stoppable.
@@ -211,6 +213,55 @@ entries moved unchanged, byte for byte and in their original order, to two per-e
 12 November 2026, with the eight late-appended entries at its end) and [v0.5.0 to v0.6.6](../files/documentation-history/decisions/Decisions-v0.5.0-to-v0.6.6.md)
 (July to September 2026). The ordering breaks above are in those files. The whole file before the split:
 `git show dabb02d:md-instructions/Decisions.md`.
+
+## 2026-12-17 — v0.9.0 P06-D the M4B Converter's worker side is a module; the Converter publishes only complete audio
+
+**Recorded from planning (the owner's P06-D assignment).** P06-C is ACCEPTED WITH QUALIFICATIONS, its native Windows confirmation owed
+(done in P06-D's D1): overall 60%, P06 3 of 6 checkpoints (50%). P06-D authorized on HOME-PC: the Converter's refactor, and a root-cause
+investigation of damaged input and the 3% drift guard.
+
+**Decision (Claude Code, P06-D; awaiting review).**
+1. Out of `panel.py` comes one clear seam: `worker.py` (`ConversionWorker`: preflight, plan, the attempt, settlement; the measurement it hands
+   the executor). It loads no Tk, never imports the panel and is the one module that reserves the Converter's run folder; the panel hands it
+   exactly `_cancel_event`, `_cancel_decision` and `_log_q`. `panel.py` 1,856 lines (2,694 before), `worker.py` 880. `TOOL_KEY` is `plan.py`'s.
+2. Of the modules P05-E left in `act.media.m4b` for the Converter alone, the three that are its policy move into the feature: `naming.py`
+   (its output names), `commands.py` (its FFmpeg argument lists) and `continuous.py` (the one-decode split route, its eligibility and its
+   calibration). The segment-time helpers the probe and the commands share move into `act.media.m4b.chapters`. What stays in media is format
+   knowledge and process primitives below any tool: `probe`, `source`, `nero` and `chapters` read an M4B (`chapters` also serves
+   `chapter_titles`, which the Maker and the Metadata Editor use), `execution` runs and stops one contained FFmpeg, `winaudio` decodes with
+   Windows. Media imports no feature; no bridge or forwarding module was left; FFmpeg identities and decoder-route policy are unchanged.
+   `tests/features/m4b_converter/test_converter_package.py` holds the direction; the guards that named the panel name the worker.
+3. An output is published only if it holds the audio its source holds, by three independent checks (ACT72-083):
+   - *Preflight reads where the audio really ends.* FFprobe lists the audio packets from 5 s before the declared end (`probe._audio_tail`,
+     JSON through `json.loads` like the main read). A file whose packets stop more than 2,048 samples short of the end its stream declares is
+     refused before anything is reserved (`plan.missing_tail`, reason `incomplete_source`, not retryable). An answer that does not read
+     decides nothing.
+   - *FFmpeg's own decoder is strict.* Every command in which FFmpeg decodes the source itself carries `-max_error_rate 0`
+     (`commands.STRICT_DECODE`): a frame the decoder rejects makes it finish and exit 69, and that output is refused as a damaged source
+     (retryable, nothing of the book published, no number consumed). A route with a chosen decoder (macOS `aac_at` for xHE-AAC) is not made
+     strict, its error reporting being unmeasured. The option is global, so valid outputs are byte-identical.
+   - *Each output is measured by decoding it*, in an owned child the run's Cancel stops (`processing.decoded_seconds`), against what the plan
+     froze from the source before anything ran (`ItemPlan.expected_audio`: the chapter span; for a whole book the audio the stream declares,
+     from its time base, start and duration). Allowed: short by at most 2,048 samples at the source's rate once and once more per minute of
+     audio; long by that and 0.5 s; at any length. An output that cannot be measured is refused.
+4. macOS D11c stays as it was: seeking-only for v0.9.0, no Mac pair in `QUALIFIED_BUILDS`, the 14-node policy unchanged. The three checks apply
+   to macOS's seeking route; their native confirmation is owed. The Windows continuous route, the Media Foundation decoder and xHE-AAC
+   compatibility are unchanged (the real xHE book converts to the same bytes).
+
+**Why.** Reproduced at the start source through the real panel: 13 of 36 damaged-source runs published and said SUCCEEDED. FFmpeg drops a
+frame it cannot decode and exits 0; a file cut at a packet boundary decodes to the cut with exit 0 and no message at any strictness; the 3%
+allowance on the header's duration let 108 s go on an hour, judged nothing at or under 1 s, and passed an output it could not measure. A
+smaller percentage would have kept every one of those faults. Each check catches what the others cannot: the tail read the silent cut,
+strict decoding the damage inside, the measurement whatever reaches the output short. The bounds are measured, not chosen: 2,048 samples is
+one HE-AAC frame (two AAC-LC frames), the framing a boundary may add or trim; real AAC-LC books decode to their declared length within one
+sample; and a book joined by stream copy declares more than decodes at each join, with no audio missing (1,008 samples per join in the
+gate's own Long Book, 3,601.37 s declared and 3,600.02 s decoded; 336 in the generated joined book), so a fixed bound refused every
+15-minute chapter of a valid book. One frame a minute covers
+joins up to once a minute. The excess allowance is 0.5 s because a longer output is not missing audio.
+
+**What is not detected.** Audio missing without a decoder error and without a timestamp gap, below the allowance (about 2.8 s per hour at
+44.1 kHz); nothing can see that without a second reference. The Media Foundation and `aac_at` routes are not strict-decoded. The continuous
+route's refusal names the chapter that ended the decode.
 
 ## 2026-12-17 — v0.9.0 P06-C the M4B Maker's worker side is a module; its tool key has one owner
 

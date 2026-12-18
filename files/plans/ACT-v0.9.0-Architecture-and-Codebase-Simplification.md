@@ -19,6 +19,10 @@ owner chose Option A in principle, approving no specific removal; its replacemen
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
 nothing retired; not yet reviewed.**
 
+**Latest status, 2026-12-17 (P06-D): P06-C ACCEPTED WITH QUALIFICATIONS (its native Windows confirmation owed; done in P06-D's D1); overall 60%,
+P06 50% (3 of 6). P06-D is done and awaits independent review (section 12, P06); P06-E is not authorized. The paragraph below is the status
+before that.**
+
 **Latest status, 2026-12-17 (P06-C): P06-B ACCEPTED WITH QUALIFICATIONS; overall 60%, P06 33.3% (2 of 6). P06-C is done and awaits
 independent review (section 12, P06); P06-D is not authorized. The paragraph below is the status before that.**
 
@@ -340,7 +344,7 @@ target under `src/act/`. Phase = when it happens.
 | `shared/ffmpeg_health.py`, `ffmpeg_portable.py`, `ffmpeg_utils.py`, `macho.py` | M; P05-A removes their private root derivation | `media/ffmpeg/` (`health.py`, `portable.py`, `utils.py`, `macho.py`) |
 | `shared/metadata.py`, `image_capabilities.py` | M, D (P05-E) | `media/metadata.py` (values and their FFmpeg spelling), `media/m4b/tags.py`, `media/m4b/chapter_titles.py`; `media/image_capabilities.py` |
 | `artwork/m4b_artwork.py`, `artwork/mp3_artwork.py` | M, D (P05-E) | `media/artwork/images.py` (loading, shared), `media/artwork/m4b.py` and `media/artwork/mp3.py` (one writer per container) |
-| `m4b/m4b_probe.py`, `m4b_commands.py`, `m4b_execution.py`, `m4b_continuous.py`, `m4b_chapters.py`, `m4b_nero.py`, `m4b_naming.py`, `m4b_winaudio.py` | M, D (P05-E) | `media/m4b/`; `media` imports no feature: the facts a probe reports are `media/m4b/source.py`, the Converter's segment transaction `features/m4b_converter/processing.py` (from `execution.py`, which keeps the FFmpeg child). After P05-E only the Converter uses the probe, commands, chapters, Nero, naming, continuous and Windows-decoder modules; P06-D decides whether they move into it |
+| `m4b/m4b_probe.py`, `m4b_commands.py`, `m4b_execution.py`, `m4b_continuous.py`, `m4b_chapters.py`, `m4b_nero.py`, `m4b_naming.py`, `m4b_winaudio.py` | M, D (P05-E) | `media/m4b/`; `media` imports no feature: the facts a probe reports are `media/m4b/source.py`, the Converter's segment transaction `features/m4b_converter/processing.py` (from `execution.py`, which keeps the FFmpeg child). After P05-E only the Converter uses the probe, commands, chapters, Nero, naming, continuous and Windows-decoder modules; P06-D decides whether they move into it. P06-D: `naming`, `commands` and `continuous` moved (Converter policy); `probe`, `source`, `chapters`, `nero`, `execution` and `winaudio` stay (format facts and process primitives; `chapters` also serves the Maker and the Metadata Editor through `chapter_titles`) |
 | `m4b/m4b_staging.py`, `m4b_preparation.py` | M, I | `media/m4b/staging.py`, `media/m4b/preparation.py` (P04); P05-D decided they belong in `core` (§6.2): `core/staging.py`, `core/preparation.py` |
 | `tts/ffmpeg_watch.py`, `tts/disk_assembly.py`, `tts/audio_tail.py` | R in TTS (Edge/narration-specific) | `features/tts/audio/` |
 
@@ -923,6 +927,17 @@ identical; `mp3` and `shared` regressions and the five MP3 journeys (with the la
 `cover`, `mp3`, `converter` and `metadata` regressions, 20 journeys, the macOS close-during-work scenario, the root `.command` and a real-input Maker
 session PASS on macOS (P06-A's and P06-B's macOS follow-ups included); no full gate; implementation `ffb13b5`. For P06-D: keep the direction and the
 package guards, split only at clear seams.
+
+**P06-D DONE 2026-12-17 (Claude Code, HOME-PC, branch `feature/p06d-m4b-converter-refactoring`; awaiting review).** The Converter's worker
+side is `worker.py` 880 lines (`ConversionWorker`; no Tk; the one module that reserves the run folder) and `panel.py` is 1,856 lines (2,694
+before). `naming.py`, `commands.py` and `continuous.py` moved from `act.media.m4b` into the feature; the segment times are
+`act.media.m4b.chapters`'. The 3 % drift guard is replaced (Decisions 2026-12-17 "v0.9.0 P06-D", ACT72-083): preflight refuses a file whose
+audio stops before its declared end, FFmpeg's own decoder runs strict (`-max_error_rate 0`), and each output is measured by decoding it
+against what the plan froze from the source (2,048 source samples once and once more per minute short, that and 0.5 s long). Sound sources
+convert to the same bytes (40 of 40 runs, 151 files); damaged sources published in 13 of 36 runs before and in none after. `m4b` and `shared`
+regressions, ten journeys, `close-during-work` (with P06-C's owed Windows confirmation) and the root `.bat` PASS on Windows; implementation
+`328c16f` and `10448c4`; no full gate, no macOS run: strict decoding, the tail read and the length check owe native macOS confirmation. For
+P06-E: keep the direction and the package guards, split only at clear seams.
 
 ### P07 — Developer experience consolidation
 

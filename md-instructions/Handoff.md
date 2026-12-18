@@ -6,6 +6,72 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P06-D (M4B Converter refactor and audio integrity, with P06-C's owed native Windows confirmation) — 2026-12-17, Claude Code on
+  HOME-PC, branch `feature/p06d-m4b-converter-refactoring`. STOP for independent planning review; not self-accepted. Verdict: PASS at its
+  scope (no full gate).** Start `1a031b0` (tree `9ee98064`); implementation `328c16f` (D2, tree `ffe0e91f`) and `10448c4` (D4, tree
+  `f9eeb52c`), then this documents commit. Agent-run, not independently reviewed. The assignment named Sonnet 5.5; the session ran on the
+  model its harness provided (Opus 5.5), with no switch and no escalation.
+  - **Recorded from planning.** P06-C ACCEPTED WITH QUALIFICATIONS (its native Windows confirmation owed; done here). Overall accepted
+    progress **60%**; P06 50% (3 of 6 checkpoints); P06-D awaits review; P06-E is not authorized and not started.
+  - **What changed** ([Decisions](Decisions.md), 2026-12-17 "v0.9.0 P06-D"). (1) The Converter's worker side is `worker.py` 880 lines
+    (`ConversionWorker`; no Tk, never imports the panel, the one module that reserves the run folder); `panel.py` 1,856 lines (2,694 before:
+    838 fewer, 31%). `naming.py`, `commands.py` and `continuous.py` moved from `act.media.m4b` into the feature (Converter policy);
+    `probe`, `source`, `chapters`, `nero`, `execution` and `winaudio` stay in media; the segment times are `act.media.m4b.chapters`'. No bridge
+    or forwarding module; FFmpeg identities and decoder routes unchanged; `tests/features/m4b_converter/test_converter_package.py` holds the
+    direction. (2) The Converter publishes only complete audio (ACT72-083): a file cut short is refused at preflight (`incomplete_source`,
+    not retryable), FFmpeg's own decoder runs with `-max_error_rate 0` (a damaged book is refused, retryable, takes no number), and every output
+    is measured by decoding it against what the plan froze from the source: 2,048 source samples once and once more per minute short, that and
+    0.5 s long, at any length; an unmeasurable output is refused. The 3% guard is gone. macOS D11c unchanged (seeking-only).
+  - **P06-C's Windows confirmation.** At the start source: `maker` and `shared` regression `2026-12-17_163047_regression_524e` PASS (4,874
+    passed, 194 skipped within policy); the five Maker journeys and `launcher.six-tools-at-three-sizes` PASS; the root `.bat` showed the window
+    in 2.39 s and retired in 0.35 s with settings byte-identical. `close-during-work` ran once, on the final source, for both tools (below).
+  - **The damaged-input reproduction (D3, start source, bounded synthetic copies; no owner book altered).** Through the real panel and worker,
+    13 of 36 damaged-source runs published and the run said SUCCEEDED: whole books truncated by 0.5, 2 and 2.9%, with 1, 5 or 43 packets
+    randomised or zeroed, and seeking-route splits with 1 or 5. FFmpeg's decoder drops a frame it cannot read and exits 0; a file cut at a packet
+    boundary decodes to the cut with exit 0 and no message at every strictness; the 3% guard on the header's duration allowed 108 s on an
+    hour, judged nothing at or under 1 s and passed an unmeasurable output. Five real AAC-LC books decode to their declared length within one
+    sample; the real xHE-AAC book, through Media Foundation, is 6,822 samples (0.155 s) long.
+  - **Evidence on the final source `10448c4`.**
+    Regression `m4b` and `shared` `2026-12-17_203654_regression_f8fb` PASS (6,423 passed, 194 skipped within policy, all 1,137 scope items, tree
+    unchanged); a direct run of the 87 affected modules 4,470 passed, 162 skipped, 0 failed. Journeys through the gate's runner, 10 of 10 PASS:
+    `converter.split-by-chapter`, `converter.whole-book-replace-metadata`, `converter.corrupt-source`, `converter.cancel-during-encode`,
+    `shutdown.converter-close-during-work`, `shutdown.converter-close-forced-landing`, `launcher.switch-tools-during-work`,
+    `launcher.six-tools-at-three-sizes`, `launcher.settings-survive-relaunch`, `inventory.live-surfaces`. `close-during-work`
+    `2026-12-17_210051_qualification_562d` PASS (the Converter and the Maker, plain and forced, and the bypassed-stops control: 9 checks, 5 runs).
+    Root `.bat`: window 2.24 s, gone 0.05 s after its close button, processes 0.35 s, settings byte-identical, nothing left.
+    Before and after, the same 76 runs through the real panel: D2 left all 76 the same (184 files byte-identical); after D4 the 40 sound-source
+    runs are the same (151 files byte-identical) and the 36 damaged-source runs publish nothing (12 cut files refused at preflight, 24 damaged
+    ones at the damaged output, retryable). Real books: The Villainess (8.1 h, 33 chapters) whole, split, and split forced to seek (its packet
+    timeline keeps it off the continuous route), every output within 1 sample; ToA 4 (13.4 h, 44 chapters) continuous 176.9 s and forced seeking 574.5 s, the
+    44 outputs byte-identical across routes and within 1 sample; the xHE-AAC book (Media Foundation) whole, byte-identical to the start
+    source's output, and split, within 12 samples; the gate's joined Long Book whole and split at 47.6% and 46.1% of the allowance. All 33
+    sources unchanged (hash, size, time).
+    Cost: measuring decodes each output once: 17.5 s of 146.6 s for The Villainess whole, 19.7 s of 415 s split, 23.3 s of 176.9 s for ToA 4
+    continuous, 21.2 s of 193 s for the xHE book; the preflight tail read 0.14 to 0.31 s per real book.
+    Mutation: the unchanged source passes (124 tests); 9 of 9 mutants caught (strict decoding off, the verdict always passing, an unmeasured
+    output passing, the header read back, the old 3% with a 3 s floor, no per-minute term, the expectation from chapters, no tail check, the
+    tail from the header). In the first run the header mutant survived: the structural test's substring matched a docstring; it now asserts the
+    call, and a behavioural test pins the decoded length against the header's claim.
+    Coverage inventory 0 problems, 270 features, 267 required; 20 required test ids added, none removed; the 37 census ids no test matches
+    are the frozen v0.8.x census's (carried to P07).
+  - **Failures, corrections, retests.** (1) D2's first run (47 failed, 260 errors): fixtures still patched `panel.measured_duration` and
+    source-text guards named the panel; repointed to the worker (assertions kept), then one hardening set, then green. (2) D4's first run: the
+    Long Book cancel-budget test timed out because a fixed 2,048-sample bound refused every 15-minute chapter of the gate's joined book
+    (1,008 samples declared per join beyond what decodes), hence the per-minute term; finding that a file cut at a packet boundary is
+    silent to FFmpeg led to the tail read. (3) The tail
+    read first decoded bytes by hand, which `test_m4b_probe_encoding`'s guard forbids; it reads JSON through `json.loads` now, guard unchanged.
+    (4) Open observation: in one targeted run `test_m4b_retry.py::test_real_retry_writes_nothing_outside_the_original_run_directory` failed
+    (Retry Failed not offered: one book was refused at preflight that run). Not reproduced in 160 later runs (120 under four parallel loads),
+    the exact media probes the same every time, and the 87-module run passed with failure recording on; the cause is not identified.
+  - **Verification limits.** No full gate. No macOS run: strict decoding, the tail read and the length check owe native macOS confirmation
+    (the seeking route; the `aac_at` route is not strict-decoded). No xHE-AAC claim beyond the one owner book on Windows Media Foundation.
+    Below the allowance (about 2.8 s per hour at 44.1 kHz) audio missing without a decoder error or a timestamp gap is not detected. The
+    continuous route's refusal names the chapter that ended the decode. Journeys and harness runs are agent-driven.
+    **macOS follow-up (exact):** on HOME-MacOS at the P06-D commit: `verify.py --mode regression --component m4b --component shared` (it
+    carries `test_converter_audio_integrity.py` and `test_converter_package.py`), the Converter journeys and `macos-close-during-work`.
+  - **Evidence (ignored):** `files/dev-work/p06d/` (tools, run matrices and reports, before/after identity, mutation, journeys, logs; the large
+    generated media removed).
+  - **Next action:** STOP for independent planning review of P06-D. P06-E (M4B Metadata Editor) is not authorized and not started.
 - **v0.9.0 P06-C (M4B Maker feature refactor, with P06-A's and P06-B's owed macOS confirmations) — 2026-12-17, Claude Code (Sonnet 5.5) on
   HOME-MacOS, branch `feature/p06c-m4b-maker-refactoring`. STOP for independent planning review; not self-accepted. Verdict: PASS at its scope
   (no full gate).** Start `e1e6ab0` (tree `4bcc410e`); implementation `ffb13b5` (tree `b7897dc6`), then this documents commit. Agent-run, not
@@ -6464,6 +6530,15 @@ layouts (neither engine's production installer uses it any more: Qwen3 since 5A,
 Status words: **FAIL**, **BLOCKED** (could not run), **NOT RUN**, **PENDING** (owner), **UNVERIFIED**. Agent-reported verification is not independent
 review. Items marked (?) could not be proven closed from the record and are kept on purpose.
 
+**v0.9.0 P06-D (HOME-PC, agent-run, not independently reviewed; Execution Snapshot, P06-D)**
+- **UNVERIFIED on macOS:** the Converter's strict decoding, preflight tail read and decoded-length check (native confirmation owed; the
+  `aac_at` route is not strict-decoded).
+- **Open observation (?):** `test_m4b_retry.py::test_real_retry_writes_nothing_outside_the_original_run_directory` failed once in a
+  16-module targeted run (one book refused at preflight, so Retry Failed was not offered); not reproduced in 160 later runs or the
+  87-module run; cause not identified.
+- **Known limit (by design):** audio missing without a decoder error or a timestamp gap, below the length allowance (about 2.8 s per
+  hour at 44.1 kHz), is not detected.
+
 **v0.9.0 P02-D (HOME-PC, agent-run, not independently reviewed; plan §16.27)**
 - **(Resolved by P04-F5, 2026-12-14) A Windows full gate would fail its skip check on 2 skips:** the sealed e12e test
   (retired, D-90-6) and the `num2words` comparison (one exact Windows rule; still not installed).
@@ -6472,7 +6547,8 @@ review. Items marked (?) could not be proven closed from the record and are kept
 - **NOT RUN:** full gate; journeys; real installs, downloads and synthesis; native macOS (carried to P03-D: the
   corrected record-folder test, the Windows-only open-handle rule, the engine ownership paths).
 - **Carried:** the launch cost of the ownership checks (about 60 ms warm from P02-B-R2, P02-C's unmeasured; P03/P05);
-  ACT72-082 (P03-D, P08, P09); the M4B Converter drift guard (P06-D); README release text (P09, listed in plan §12).
+  ACT72-082 (P03-D, P08, P09); the M4B Converter drift guard (P06-D; replaced there 2026-12-17, ACT72-083, awaiting review); README
+  release text (P09, listed in plan §12).
 
 **v0.9.0 P02-C (HOME-PC, agent-run, not independently reviewed; plan §16.25)**
 - **Unrecorded engine environments are now refused**, including HOME-PC's `.venv-engines/kokoro` (untouched; P03 with
@@ -6513,7 +6589,7 @@ review. Items marked (?) could not be proven closed from the record and are kept
   change no environment; any reparse point on the way counts as a link (cloud-file placeholders not examined); a deleted
   or damaged record makes this copy refuse its own `.venv` (fail closed: the fresh-install advice).
 - **Left for P02-C:** the optional-engine foreign-folder policy, the unreachable `foreign-python`/`interpreter-mismatch`
-  branches, `engine_env`'s `built_by_uv`. **For P06-D:** the M4B Converter's 3 % drift guard, unchanged (plan P06).
+  branches, `engine_env`'s `built_by_uv`. **For P06-D:** the M4B Converter's 3 % drift guard, unchanged (plan P06; replaced by P06-D, 2026-12-17).
 - **Not run:** full gate (as assigned; the P01 and P02-A full-gate FAIL records stand; P02-B, P02-B-R1 and P02-B-R2 NOT
   RUN), native journeys, native macOS, warm launch to the window (it needs an environment this copy recorded: adopting
   the owner's or building a duplicate, both excluded), a real uv-made environment through the new transaction (uv's
@@ -6545,7 +6621,7 @@ order, the uv-pin refusal and the file-evidence limit below are corrected there)
   begin at 15:59; then seek to about 15:27 and see whether the clock runs ahead of the audio.
 - **For review, not changed:** the Xing table's precision on very long MP3s is the format's (no ACT change proposed); the
   M4B Converter's separate 3 % drift guard (`m4b_execution.DRIFT_TOLERANCE`) has the same proportional shape for a
-  different job (converting arbitrary codecs) and was left as it is.
+  different job (converting arbitrary codecs) and was left as it is (P06-D, 2026-12-17: replaced by a decoded-length check, ACT72-083).
 - Memory of the corrected path was not measured (the probe's counter failed); by inspection it adds one header read.
 
 **v0.9.0 P02-B (HOME-PC, agent-run, not independently reviewed)**

@@ -31,6 +31,21 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P06-D M4B Converter refactor and audio integrity (2026-12-17).** Decisions: 2026-12-17 "v0.9.0 P06-D".
+
+**Fixed**
+- The M4B Converter no longer publishes a damaged or cut-short audiobook as if it were complete (ACT72-083). A file that ends before
+  the audio it declares (an unfinished download or copy) is refused before anything is written, with a message that says so; a book
+  whose audio FFmpeg cannot decode in part is refused at the file holding the damage, nothing of it is kept, and Retry Failed stays
+  available; every finished file is measured by decoding it and must hold the audio the source holds, at any length. Until now one bad
+  frame, a 2.9% truncation or any chapter of a second or less went through and the run said it succeeded. Sound books convert to
+  exactly the same files as before.
+
+**Developers**
+- The Converter's worker side is `features/m4b_converter/worker.py` (no Tk; the one module that reserves its run folder), and
+  `naming.py`, `commands.py` and `continuous.py` moved from `act.media.m4b` into the feature; `act.media.m4b.chapters` holds the
+  segment times. The 3% drift guard (`DRIFT_TOLERANCE`) is replaced by `processing.length_problem`.
+
 **P06-C M4B Maker refactor (2026-12-17).** Decisions: 2026-12-17 "v0.9.0 P06-C".
 
 **Developers**
