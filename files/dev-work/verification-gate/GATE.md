@@ -13,6 +13,8 @@ sandbox. P01-A retired the owner-operated heavyweight admission (`helpers/admiss
 their exact and semantic contracts and offline-repair arms, and `coverage.json`'s per-file review stamps (`restamp`).
 Git history and `md-instructions/Decisions.md` hold them. The v0.8.2 simplification (2026-11-27) had already retired
 Phase 1A-1's universal routine envelope.
+v0.9.0 P07-A (2026-12-18) removed the guarded-group split that P01-A had left inert in the plan, moved the routine marker contract into `tests/support/` and made `changed` routing canonical (see "Changed routing" below); the
+native journeys, adapters, qualification scenarios and modes are retained pending the owner decisions listed in plan 16.61.
 
 ## Modes
 

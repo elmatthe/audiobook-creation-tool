@@ -19,6 +19,10 @@ owner chose Option A in principle, approving no specific removal; its replacemen
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
 nothing retired; not yet reviewed.**
 
+**Latest status, 2026-12-18 (P07-A): P06 is ACCEPTED WITH QUALIFICATIONS (100%, planning's final independent acceptance after the two native closeouts, recorded by the P07-A
+assignment); overall accepted progress 70%; P07 is authorized and its first checkpoint, P07-A (verification gate simplification and canonical changed-file routing), is done and awaits
+independent review (16.61); P07-B is not authorized. The paragraph below is the status before that.**
+
 **Latest status, 2026-12-18 (P06 closeout, native Windows): P06-A to P06-F ACCEPTED WITH QUALIFICATIONS (P06's six implementation checkpoints 100%); P06-F's native macOS
 confirmation and P06-CLOSEOUT-MAC ACCEPTED WITH QUALIFICATIONS (the macOS full gate `0bd7`, PASS on `6ddc6ec`); overall 60%. The Windows full gate `e5dc` on `f31376c` is FAIL for
 the documented restricted `tts.kokoro-local` journey alone (16,067 passed, 0 failed, 55 of 56 journeys, 267 of 267 features); no source, test or gate changed. P06 awaits its final
@@ -993,6 +997,9 @@ agent-navigation review.
 
 Carried from P04 (owner, P04-F26): canonical changed verification and the changed-routing improvements.
 
+P07-A (2026-12-18, 16.61) is done: the inert guarded-group split is gone, the routine guard is self-contained in `tests/support/`, and `changed` routing is canonical; nothing in the
+D-90-1 family was retired (its consolidated owner-decision list is 16.61 E). B to F are not begun.
+
 ### P08 — Compatibility and regression closeout
 
 A bounded OmniVoice Windows Smart App Control investigation (section 14, R3); B native Windows application acceptance;
@@ -1111,7 +1118,7 @@ baseline (`files/dev-work/v0.9.0-baseline/`) on the same machine and the same wo
 
 | Id | Question | Recommendation | Needed by |
 |---|---|---|---|
-| D-90-1 | Native GUI journeys (`journeys/`, `adapters/`, `acceptance_runner.py`), the `m4b-scaling` scenario and their baselines: port to the new layout or retire? | Retire. Acceptance is agent-driven actual application use plus the retained pytest suite; archive `scaling/reference.json` digests for P08's representative Converter comparison. **P01-A (2026-12-02): not authorized for unrestricted retirement; all of it was preserved unchanged** (journeys, adapters, runner, large-workload coverage, `m4b-scaling` and its reference digests); separating their valuable assertions from orchestration waits for an owner decision. **D-90-1 implementation (2026-12-08, 16.49): the owner approved the coverage review; replacement coverage E1–E5 built and mapped beside the journeys (Windows evidence); nothing retired; the retain/replace/retire matrix in 16.49 awaits review and the owner's retirement decision**. **Reviewed (recorded by D-90-1-R1): Option A chosen in principle (retire orchestration selectively, keep meaningful coverage); E1–E5 QUALIFIED PASS as additive Windows coverage; no removal approved. D-90-1-R1 (16.51) closed the review's gaps and added native macOS evidence; its assertion-level matrix awaits review and specific removal authorization** | Before P04-B (the planner let it wait through P04-A, which moves no module; recorded by P04-A, 16.47) |
+| D-90-1 | Native GUI journeys (`journeys/`, `adapters/`, `acceptance_runner.py`), the `m4b-scaling` scenario and their baselines: port to the new layout or retire? | Retire. Acceptance is agent-driven actual application use plus the retained pytest suite; archive `scaling/reference.json` digests for P08's representative Converter comparison. **P01-A (2026-12-02): not authorized for unrestricted retirement; all of it was preserved unchanged** (journeys, adapters, runner, large-workload coverage, `m4b-scaling` and its reference digests); separating their valuable assertions from orchestration waits for an owner decision. **D-90-1 implementation (2026-12-08, 16.49): the owner approved the coverage review; replacement coverage E1–E5 built and mapped beside the journeys (Windows evidence); nothing retired; the retain/replace/retire matrix in 16.49 awaits review and the owner's retirement decision**. **Reviewed (recorded by D-90-1-R1): Option A chosen in principle (retire orchestration selectively, keep meaningful coverage); E1–E5 QUALIFIED PASS as additive Windows coverage; no removal approved. D-90-1-R1 (16.51) closed the review's gaps and added native macOS evidence; its assertion-level matrix awaits review and specific removal authorization**. **P07-A (2026-12-18, 16.61 E): the remaining candidates are one consolidated owner-decision list; nothing retired** | Before P04-B (the planner let it wait through P04-A, which moves no module; recorded by P04-A, 16.47) |
 | D-90-2 | Preferences & Data "Remove Earlier-Version Files…" exists only for migration. Remove the control with migration? | Remove (consistent with fresh install; a visible but retired-feature change). **APPROVED by the owner 2026-12-04, Option A:** the control and its exclusive implementation removed; existing local files untouched. Done in P02-A (16.11) | P02-A |
 | D-90-3 | The canonical checkout's old `.venv` (14 GB), `.venv-engines/{chatterbox,kokoro}` (4.1 GB), `files/runtime-data/uv`, `uvc` (2.2 GB) and Qwen3 models: delete after `env/` works? | Yes, after P03-D passes, listed with sizes, only with explicit approval. **P03-D Windows (16.37): exact inventory presented (31,627 MiB, about 33.2 GB, of candidates, VS Code's isort server still runs on the old `.venv`); nothing deleted; PENDING the owner's explicit decision. P03-D macOS (16.39): Mac inventory presented (4,205 MiB of environment, tooling and cache candidates, plus 135 GiB logical of earlier development copies in `files/dev-work`, eight of them registered Git worktrees); the old `.venv` is still the agent shell's PATH Python only; nothing deleted; PENDING** | P03-D (owner) |
 | D-90-4 | The owner's untracked `scripts/project-status.py`: where should it live when `scripts/` disappears? | `files/dev-tools/project-status.py` (left untracked unless the owner says otherwise) | P04-E |
@@ -4802,3 +4809,86 @@ opened), earlier scratch (`$TMPDIR/act-gate/1d5c`, `35a4`). Kept from this check
 STOP for the planning/review agent's independent final closeout review of D-90-1 (R5 proposes the disposition in 16.59 I;
 not self-accepted). No retirement is authorized; P04-B/C are not authorized. Accepted progress unchanged: overall 40%,
 P00–P03 100%, P04 16.7% (P04-A).
+
+### 16.61 P07-A outcome — verification gate simplification and canonical changed-file routing (DONE 2026-12-18, HOME-PC, Claude Code)
+
+Claude Code (Sonnet 5.5, `claude-sonnet-5-5` confirmed at startup, reasoning effort High as assigned) on HOME-PC, branch `feature/p07-developer-experience` (from `a905c4a`, tree `d53f7f07`). Four code commits
+(`45cfced`, `c64c2c8`, `bb33fb8`, `5a22ba4`; tree `7492c64e`; no application source, so no `src/` file, changed) and one documents commit. Agent-run; no sub-agent; nothing installed, authenticated, configured,
+downloaded or acquired; no live Edge, model or security-setting action; no native journey run or needed. Not self-accepted.
+
+**A. Recorded from planning.** P06 ACCEPTED WITH QUALIFICATIONS (100%): macOS full gate `0bd7` PASS on `6ddc6ec` (16,717 collected, 16,241 passed, 476 skipped, 0 failed, 49 of 49 journeys, 267 of 267); Windows full gate
+`e5dc` on `f31376c` FAIL on the one restricted `tts.kokoro-local` journey only (16,714 collected, 16,067 passed, 647 skipped, 0 failed, 55 of 56 journeys, 267 of 267), accepted for P06's milestone and not waived for release (P08
+decides); the interrupted `f856` stays INCOMPLETE; both gates tested the same application source and tests; P06 owes no further native verification. Overall 70%; P07 0% accepted.
+
+**B. Baseline (A1).** The starting commit, tree and the fifteen protected references matched; the environment was healthy (`env/.venv`, Python 3.12.15, pytest 9.1.1), no Python process and no other project's GUI session on the desktop, 173 GB
+free; collection 16,714 (the accepted figure); the owner-local state (18 deleted tracked files, `.gitignore`, `scripts/`, `files/plans/archived-plans/`, `files/run-temp/`) recorded and never staged. Classification of what the gate holds: active
+safeguards (the routine guard, collection protection, the selector, source-identity and cleanup checks); active native obligations (journeys, qualification scenarios); useful utilities (`inventory.py`, `release.py`); inert remnants (the
+guarded-group split, a legacy launch root, stale routes); duplicate infrastructure (the routine marker contract kept in the gate folder though the suite's own guard consults it); historical readers (the quick-plan reader of sealed
+records); retirement candidates needing an owner (E below).
+
+**C. Implemented (A2, A3), each with the safeguards it must keep.**
+
+| Change | Why it was safe | Safeguards kept |
+|---|---|---|
+| The guarded-group split removed from `execution_plan.py`, the pytest partition report and `verify.py` (commit `45cfced`) | `guarded_pytest.py` and `guarded_groups.json` were retired in P01-A; the map was always empty | complete ordinary selection, selector validation, duplicate and overlap detection, collection completeness, missing-module and node detection, requested-scope reconciliation; the quick-plan reader still reads a sealed `guarded: {}` and still refuses a populated map |
+| `routine_context.py` moved from the gate's `helpers/` to `tests/support/` beside `routine_effects.py` (`c64c2c8`); 18 loaders updated together | one authority, and the suite no longer reaches into the gate folder (section 10) | the marker contract, `refuse_under_routine`, every heavyweight entrypoint's refusal; new test resolves all 18 loaders against the real tree (a wrong depth in two loaders fails it) |
+| Three dead functions (`git_changes.require_untracked_private` and `admit_index`, `verify.coverage_problems`), `RUNNER_SUPPORT`, the legacy launch root `scripts/shared/release`, the `gate_controls` rule, the unread `no_selection` key, 22 stale `scripts/*` routes, the root `config.toml` route and a `Cloned-Voice-Uploads` route (`c64c2c8`, `bb33fb8`, `5a22ba4`) | no reference in any tracked Python, JSON or Markdown file; each belonged to retired admission, the v0.7.2 seed check or the pre-v0.9.0 layout | `inventory.py check` (which replaced `coverage_problems`), the layout canary (one `scripts/` directory route replaces the 22), the policy guard that every routed path exists |
+| Canonical `changed` routing (`bb33fb8`) | reverse-import reaching no longer discriminates (317 of 330 test modules reach `src/act` through the launcher and string-named hubs; even without them 90 or more reach a leaf source), so every source change was INCOMPLETE (`over-budget`) | see D |
+
+**D. Canonical changed-file routing, before and after** (the cases are in `files/dev-work/p07a/baseline/routing-*.json`; each is a real plan of the router over a synthetic change of the real tree).
+
+| Change | Before | After |
+|---|---|---|
+| a TTS, MP3, core, shared-media or deleted application source | INCOMPLETE, gap `over-budget`, one component named by a tool id no component carried (`mp3-tool`) | COMPLETE: its reviewed feature tests run and its component regression is owed as an obligation (`component:tts`, `mp3`, `shared`; core owes cover, maker, metadata, mp3 and tts) |
+| a moved source (rename) | INCOMPLETE | COMPLETE; the old side clears when the new side routes |
+| a relocated test at its old `files/tests/` path, or its rename | INCOMPLETE, `unmapped` | COMPLETE: it routes to the same-named module under `tests/` |
+| a legacy `scripts/` source | INCOMPLETE, `unmapped` | COMPLETE: the layout canary |
+| an unknown path, an unknown Python module | INCOMPLETE, `unmapped` | INCOMPLETE, `unmapped` (a visible gap, never a PASS; unchanged) |
+| `tests/support/`, `tests/conftest.py`, `tests/pytest.ini` | INCOMPLETE (pytest.ini COMPLETE with four controls) | INCOMPLETE, `over-budget`: suite-wide infrastructure selects representative controls and owes a broader regression, all three alike |
+| config, env manifests, docs only, gate source, policy, coverage, a changed test | COMPLETE | COMPLETE (unchanged) |
+
+The router now keeps four things apart: executable tests, static checks, native and qualification obligations, and gaps. A tool without a regression component of its own is a gap, not a guess; a test guard holds that every coverage tool
+maps to exactly one component. For the candidate itself, `changed --base a905c4a` is INCOMPLETE by design (three gaps: `tests/support/routine_context.py` and `routine_effects.py`, which are suite-wide, and one withheld heavyweight native
+test; 42 selectors, 2 static checks, 64 obligations). **The 37 historical census ids** (the frozen v0.8.x `macos.features.*.failing` lists in `coverage.json`) are exactly the ids that no longer resolve, none missing coverage:
+10 Qwen3 and Chatterbox layout tests (removed by P01-C), 1 parametrization renamed with the OmniVoice conversion environment, 6 long-path boundary parametrizations whose numbers moved, 17 `omnivoice_layout` and 3 `omnivoice_setup` tests
+(removed with the cross-version migration and the pre-uv installer by v0.8.2 Phase 5B, P02-A and P02-C). Recorded, not edited: `coverage.json` is history and the file's reshaping is P07-C. **OmniVoice `test_real_clone_proof`** is skipped
+at collection by `skipif(not admitted("real-engine"))`, a constant true at import in every mode, so even a granted full run never executes it; it is the only node of an otherwise complete module listed as a qualification obligation.
+Left as it is: a test-time skip would load a multi-gigabyte model in a full gate through `files/dev-tools/omnivoice_p1.py`, which still names the retired `.venv-omnivoice` layout, and would widen engine use. For P08 (retire the stale tool or
+update it, then decide the test).
+
+**Verification of the committed candidate `5a22ba4`** (agent-run; no tree change during any run): collection 16,714 to 16,720, the same unique ids after the last commit (16 removed: the guarded-group-only tests and one superseded
+over-budget test; 22 added: routing, loader and reader tests); `inventory.py check` 0 problems, 270 features, 267 required, no required test id removed (the only ids that do not resolve are the 37 above); `regression --component gate`
+`2026-12-18_151216_regression_4292` PASS (832 passed, 1 skipped, 118 of 118 scope items executed); the 42 reviewed selectors of the candidate's own changed plan, `focused` `2026-12-18_152504_focused_c8a5` PASS (2,287 passed, 60 skipped each
+within its rule, 0 failed); earlier targeted runs of the verification, repository and routing modules passed (one failure in a 1,706-test run came from a repository-local pytest basetemp and passes outside the repository; one meta-guard
+failure from a raw `rglob` in the new loader test was fixed in the test). `quick` `2026-12-18_151141_quick_87ad`: FAIL on `doc-links` alone, the owner's deleted files (the committed tree: 81 relative links, 0 broken; the working tree: 43
+broken, every one to `ACT-v0.8.2-Phase9A-Review.md` or `ACT-v0.8.2-Application-Closeout.md`; nothing restored or weakened). Negative controls, each mutated, shown to fail, restored byte-identical, with a no-change control: a wrong parent
+index in two loaders, a stale route with a missing target, one component serving two tools.
+
+**E. Retained, and the consolidated owner-decision list (nothing below is retired or authorized; every item stays registered, mapped and runnable).** Recommendation key: retain / replace / retire.
+
+| # | Mechanism | What it uniquely establishes | Replacement evidence | Recommendation | Authorization needed |
+|---|---|---|---|---|---|
+| 1 | Native journeys, `adapters/{windows,macos}`, `acceptance_runner.py` | physical input, real file dialogs and message boxes, native clean shutdown, macOS off-thread Tk audit; crash controls | E1 to E5 scenario tests (Windows and macOS evidence, 16.49 to 16.59) | retain now; later replace with the smallest native acceptance surface (one consolidated smoke carrying a clean close, one real message box, one physical click, one real file dialog and the macOS audit); retire only the journeys 16.59 I marks eligible, after the smoke exists | the owner's approval of the smoke's scope and of each named removal |
+| 2 | Qualification scenarios and runners: `m4b-scaling` with its reference digests, `edge-low-memory`, `close-during-work`, `macos-native-dialogs`, `macos-visual`, `macos-kx10`, `macos-close-during-work`, the interrupted-qualification contract tests | the large Converter workload, the macOS continuous-route proof, low-memory Edge, native dialogs, visual and KX-10 behaviour | none for the large workload and the macOS continuous route | retain through P08 (the Converter comparison needs the digests); decide after P08's performance comparison | the owner, after P08 |
+| 3 | Gate modes `qualification`, `full`, `regression --component`, `--plan` | they produced every P06 acceptance verdict | none | retain; section 10's retire column stays a target for after the release acceptance (P08, P09) | the owner, after that acceptance |
+| 4 | `coverage.json` (270 features, 267 required) and `verification.json` beyond `quick` | the product-feature ledger the full gate judges | none | retain; P07-C reduces what they must name; whether `coverage.json` stays the authority is the owner's | the owner |
+| 5 | Reverse-import routing (`helpers/import_closure.py`, `selection.ReverseIndex`) | nothing discriminating: nearly every test module reaches a source file through the launcher and string-named hubs; routing now rests on reviewed feature tests, the budget and component obligations | the source and test correspondence (P07-C) | retire after P07-C proves the correspondence (the plan already approves this conditional retirement) | none beyond confirming the condition |
+| 6 | Gate self-test campaigns (section 9.4's list) | the retained gate's own behaviour | none | retire only with the mechanism each tests; retained while it exists | with its mechanism |
+| 7 | D-90-6: `test_r3_a_sealed_historical_run_still_reads_back_and_its_own_identity_is_current` | the integrity of a sealed historical run that no longer exists (it skips; a Windows full gate counts that skip) | synthetic reading and identity tests | retire that one test | the owner (still pending) |
+| 8 | OmniVoice `test_real_clone_proof` and `files/dev-tools/omnivoice_p1.py` | a real clone proof the retired layout can no longer run | none | P08: retire the stale tool or update it, then decide the test | the owner, with the engine-use decision |
+
+**F. Remaining P07 work (none begun).** P07-B: Ruff, pinned and conservative, a developer command, no mass reformat (it adds a development dependency and updates its lock). P07-C: the final source and test correspondence and
+collection protection, the census reshaping, and the retirement in E5. P07-D: the canonical documents consolidated (Briefing, Handoff, Feature Map, Decisions, Changelog). P07-E: historical resources and evidence organized. P07-F:
+repository cleanliness and an agent-navigation review.
+
+**G. Preserved, and what is owed.** The fifteen protected references were verified unchanged before the work and again before publication; `settings.json`, the archives (Windows `6efbe6c8…1ad5`, macOS `4196d74f…586a`, manifest
+`2e0c72ab…6d88`), historical `dist/` archives, the packaging allowlist and the OmniVoice clone-reference identities were not touched; the owner-local Git state is unchanged (the 18 deleted tracked files, `.gitignore`, `scripts/`,
+`files/plans/archived-plans/`, `files/release-history/ACT-v0.8.0-HOME-PC-Cleanup.md`, `files/run-temp/`); the owner's v0.8.2 application and the other project's session were left alone. **Native macOS confirmation owed (bounded; no GUI
+campaign):** on the Mac, `regression --component gate` and the same 42 selectors run as one `focused` request (the list is `files/dev-work/p07a/baseline/focused-args.txt`); they hold the Darwin-only tests that skip here
+(`test_macos_p5_first_run_choices`, `test_macos_p5_clear_downloaded_data`, `test_macos_p5_platform_exception`, `test_macos_p1b_gate`, `test_macos_p1b_closeout_gate`, `test_macos_p1b_visual_remediation`). The macOS adapters and
+runners load the guard from its new place, proven here by the loader test only; the next macOS native run confirms them at run time. Evidence: `files/dev-work/p07a/` (ignored).
+
+### 16.62 Next action — STOP for independent review of P07-A
+
+STOP for planning's independent review of P07-A (not self-accepted). Overall accepted progress stays 70%; P07 0% accepted until reviewed. Recommended next, if accepted: P07-B (Ruff), which is independent of the rest; P07-C may
+equally go first and is where E5 and the census reshaping land. Nothing is merged, tagged or released; P07-B and P08 are not authorized.

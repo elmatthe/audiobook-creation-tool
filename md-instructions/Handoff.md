@@ -6,6 +6,33 @@ why: `Decisions.md` index; what shipped: `Changelog.md` index.
 
 ## Execution Snapshot
 
+- **v0.9.0 P07-A (verification gate simplification and canonical changed-file routing) — 2026-12-18, Claude Code (Sonnet 5.5, `claude-sonnet-5-5` confirmed at startup, reasoning effort High as assigned) on HOME-PC, branch
+  `feature/p07-developer-experience` (from `a905c4a`, tree `d53f7f07`). STOP for independent planning review; not self-accepted. Verdict: the authorized simplification and the routing correction are implemented and verified, every gate protection
+  is kept, and nothing in the D-90-1 family was retired.** Four code commits (`45cfced`, `c64c2c8`, `bb33fb8`, `5a22ba4`; tree `7492c64e`; no `src/` file changed) and one documents commit. Detail, the before/after routing table and the
+  retained list: plan 16.61. No sub-agent; nothing installed, authenticated, configured or downloaded; no live Edge, model or security-setting action; no native journey run or needed.
+  - **Recorded from planning.** P06 ACCEPTED WITH QUALIFICATIONS (100%) after both native closeouts: macOS `0bd7` PASS on `6ddc6ec`; Windows `e5dc` on `f31376c` FAIL on the one restricted `tts.kokoro-local` journey only (16,714 collected, 16,067
+    passed, 647 skipped, 0 failed, 55 of 56 journeys, 267 of 267), accepted for P06's milestone and not waived for release (P08 decides); `f856` stays INCOMPLETE; P06 owes no further native verification. Overall accepted progress **70%**; P07 0% accepted.
+    This supersedes the P06 closeout entries below that say P06 awaits its final acceptance.
+  - **Done.** The inert guarded-group split is gone from the execution plan, the partition report and `verify.py` (a sealed record with `guarded: {}` still reads; a populated map is still INVALID). The routine guard is one place:
+    `routine_context.py` moved from the gate's `helpers/` to `tests/support/` beside `routine_effects.py`, and all 18 loaders name it (a test resolves them against the real tree). Dead remnants removed (three functions, a launch root, a rule, 22
+    stale routes and three policy entries). `changed` routing is canonical: a source change that reaches too many tests runs its reviewed feature tests and owes its component regression instead of being INCOMPLETE; relocated, renamed and
+    deleted paths route; unresolved paths stay visible gaps; test-support, `conftest.py` and `pytest.ini` are suite-wide infrastructure (gap by design, representative controls selected).
+  - **Verified (committed candidate `5a22ba4`).** Collection 16,714 to 16,720 (16 removed, 22 added; unique ids); `inventory.py check` 0 problems, 270 features, 267 required, no required test id removed. `regression --component gate`
+    `2026-12-18_151216_regression_4292` PASS (832 passed, 1 skipped). The 42 reviewed selectors of the candidate's own changed plan, `focused` `2026-12-18_152504_focused_c8a5` PASS (2,287 passed, 60 skipped within rule, 0 failed). `quick`
+    `2026-12-18_151141_quick_87ad` FAIL on `doc-links` alone, the owner's local deletions (committed tree: 81 relative links, 0 broken; working tree: 43 broken, every one to `ACT-v0.8.2-Phase9A-Review.md` or `ACT-v0.8.2-Application-Closeout.md`;
+    nothing restored or weakened). Negative controls (wrong loader depth, stale route with a missing target, a component serving two tools) each fail the new guard and pass unmutated. `changed --base a905c4a` is INCOMPLETE by design: two
+    suite-wide test-support files and one withheld heavyweight test (64 obligations, all native or regression-component).
+  - **Census and OmniVoice.** The 37 historical census ids (`coverage.json` `macos.features.*.failing`) are exactly the ids that no longer resolve (retired Qwen3 and Chatterbox layout tests, the pre-uv OmniVoice installer and migration tests, six
+    renumbered long-path parametrizations, one renamed); recorded, not edited (reshaping is P07-C). OmniVoice `test_real_clone_proof` is skipped at collection by a constant `skipif(not admitted("real-engine"))` in every mode; kept, because a test-time
+    skip would load a multi-gigabyte model through `files/dev-tools/omnivoice_p1.py`, which still names the retired `.venv-omnivoice` layout (P08).
+  - **Retained (owner decisions consolidated in plan 16.61 E; nothing decided).** Every journey, adapter, `acceptance_runner.py`, qualification scenario and runner, the `qualification`/`full`/`regression` modes, `coverage.json` as the feature ledger, the
+    reverse-import index (to retire after P07-C's source/test correspondence) and the gate's self-test campaigns. **Remaining P07:** B Ruff (pinned, conservative), C correspondence and collection protection, D documentation, E historical resources, F cleanliness
+    and agent navigation; none begun.
+  - **Native macOS confirmation owed (bounded, no GUI campaign):** on the Mac, `regression --component gate` and the 42 selectors (`files/dev-work/p07a/baseline/focused-args.txt`) as one `focused` request; they hold the Darwin-only tests that skip here.
+  - **Preservation.** The fifteen protected references were verified unchanged before the work and before publication; owner-local Git state, `settings.json`, the archives and their hashes untouched; the owner's v0.8.2 application and the other project's
+    session left alone. Evidence: `files/dev-work/p07a/` (ignored).
+  - **Next action:** STOP for independent planning review of P07-A. It is not self-accepted, overall progress stays 70%, P07-B is not authorized and not started, nothing is merged, tagged or released.
+
 - **v0.9.0 P06 closeout, native Windows (P06-CLOSEOUT-WINDOWS: the phase's native Windows full gate) — 2026-12-18, Claude Code (Sonnet 5.5, confirmed from the
   session's own model, reasoning effort High as the assignment set it) on HOME-PC (Windows 11; the computer's name is `ELIJAHMATTHEW`), branch `feature/p06-closeout-windows`. STOP for
   independent planning review; not self-accepted. Verdict: the canonical Windows full gate is FAIL (exit 1) on ONE check only, the documented restricted `tts.kokoro-local` journey,
@@ -7573,6 +7600,7 @@ This is the current status. The earlier Phase 8 lists (checklists, "owed", "NOT 
 
 ## Pending Owner Decisions
 
+- **v0.9.0 P07-A (2026-12-18):** no owner decision is needed to continue. The retirement candidates left from D-90-1 are one list (plan 16.61 E; none is authorized or done), D-90-6 is still pending, and planning reviews P07-A. Still the owner's, before release: `listen-kokoro`, ACT72-082 and visual review.
 - **v0.9.0 P05 macOS closeout (2026-12-17):** nothing new for the owner to decide. Planning reviews P05 as a whole. Still the owner's, before release: `listen-kokoro`, ACT72-082 and visual review.
 - **v0.9.0 P04-F27 (2026-12-15):** nothing new to decide. The macOS full gate passes at `4703452`. Planning reviews F27; the Windows full verification session is next. Open for P06-D: damaged audio on the Converter's seeking route. Still the owner's, before release: `listen-kokoro` and visual review.
 - **v0.9.0 P04-F26 (2026-12-15):** the owner decided D11c (macOS seeking-only for v0.9.0), the narrow Windows Kokoro P04 exception and the carry-forward to P07 and P08 ([Decisions](Decisions.md)). Nothing is pending for P04's final native sessions. Still the owner's, before release: `listen-kokoro` and visual review.

@@ -93,6 +93,8 @@ publish, identity checks, first-run ordering, recovery of recorded folders only;
 `_discard_recorded`), `ACT.SETUP.LAUNCH` (the exact managed Python, cmd link checks, stage 0's link refusal) and
 `ACT.SETUP.MACOS-LAUNCH` (the `.command` never runs `.venv/bin/python`). 77 required test ids added, 4 renamed.
 
+**v0.9.0 P07-A (2026-12-18):** no feature added or removed (270; 267 required), no required test id removed (collection 16,714 to 16,720). `coverage.json` names `ACT.GATE.SELECTION`'s `order` (it was `split`) and `ACT.GATE.ROUTINE-EFFECTS`'s `tests/support/routine_context.py` (it was under the gate's `helpers/`); the changed-routing policy in `verification.json` now routes paths that exist and treats `tests/support/`, `conftest.py` and `pytest.ini` as suite-wide infrastructure.
+
 **v0.9.0 P06 closeout, native Windows (2026-12-18):** no feature added or removed (270; 267 required), no required test id removed, no `coverage.json` change, no source or test change. The Windows full gate on the same tree satisfied 267 of 267 (its journeys 55 of 56; the one FAIL is the documented restricted `tts.kokoro-local`).
 
 **v0.9.0 P06 closeout, native macOS (2026-12-18):** no feature added or removed (270; 267 required), no required test id removed, no `coverage.json` change; three macOS-only tests (`test_macos_p5i_r3_remediation3`, `5`, `6`) now patch `act.features.tts.worker`. The macOS full gate satisfied 267 of 267.

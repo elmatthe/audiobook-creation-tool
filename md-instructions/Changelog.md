@@ -31,6 +31,17 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P07-A verification gate simplification and changed-file routing (2026-12-18).** Decisions: 2026-12-18 "v0.9.0 P07-A".
+
+**Developers**
+- The gate's execution plan no longer carries the guarded-group split (retired with the guarded runner in P01-A); the routine guard's marker contract moved into `tests/support/` beside `routine_effects.py` and every loader names that one file.
+- `changed` verification now runs a changed source's reviewed feature tests and owes its component regression instead of ending INCOMPLETE for every source change; relocated, renamed and deleted tests and sources route, the legacy `scripts/` layout routes
+  to the layout canary, and unresolved paths stay visible gaps. A guard holds that every coverage tool maps to exactly one regression component.
+- Collection 16,714 to 16,720 (16 gate-only tests removed, 22 routing, loader and reader tests added); all 270 features and 267 required ids are preserved.
+
+**Removed**
+- Dead gate code: `git_changes.require_untracked_private` and `admit_index`, `verify.coverage_problems`, `RUNNER_SUPPORT`, a legacy launch root, an unused routing rule and 22 per-file routes of paths that no longer exist. No application file changed.
+
 **P06 closeout, native Windows (2026-12-18).** Decisions: 2026-12-18 "v0.9.0 P06 closeout, native Windows".
 
 **Developers**
