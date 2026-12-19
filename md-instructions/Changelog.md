@@ -31,6 +31,15 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P07-B conservative Ruff tooling and the consolidated P07-C correction (2026-12-18).** Decisions: 2026-12-18 "v0.9.0 P07-B".
+
+**Developers**
+- Added: Ruff 0.17.8, a developer-only linter. It is pinned in the `dev` group of `env/pyproject.toml` (installed by `bootstrap --profile dev`, never by a user profile or a release), locked with `win_amd64` and `macosx_11_0_arm64` wheels (`env/uv.lock` gains only ruff), and configured in one place, the `[tool.ruff]` table of `env/pyproject.toml`. Run it from the repository root: `env\.venv\Scripts\ruff.exe check --config env/pyproject.toml src tests files/dev-tools files/dev-work/verification-gate` (macOS `env/.venv/bin/ruff`). The rule set is conservative (syntax errors, undefined names, misused comparisons and format strings, real Pylint errors, Bugbear less nine noisy codes); it passes on all 638 tracked Python files, and a test fails if a tracked file falls outside the targets. Nothing is reformatted or auto-fixed. The wider default set (2,299 findings, mostly test-fixture parameters) and the nine ignored Bugbear codes (239) are a recorded backlog, not hidden.
+- Fixed: the sixteen real findings the first Ruff run found, with no behaviour change: a missing import in the base bootstrap and in the TTS panel, three test modules' missing imports or annotations, three callbacks that use an exception name after its handler (annotated with the reason), a bare expression and an import shadowed by a loop name in tests, and a zero-width space in a docstring.
+- Fixed: a deleted or renamed test module is resolved function by function. Each function it defined is verified by a similar body in a surviving test, retired as `coverage.json` records, or left unresolved and said so; a file or function name only finds candidates; an unresolved module with no surviving reviewed test is a gap, and the surviving tests still run. A rename clears the old path's gap only for the same kind of file. Verified on 321 renamed modules in this repository's history (9,967 functions: 9,930 verified, 27 without a successor, 10 under half a body).
+- Fixed: a P07-C test that wrote CRLF on Windows and compared it to LF now writes exact bytes.
+- Collection 16,731 to 16,749 on Windows (the baseline derived from macOS's 16,734); all 270 features and 267 required ids and every reviewed feature test id preserved. `changed` `…210515_changed_2de0`: 7,165 passed, 358 skipped, 0 failed; `regression --component gate` 852 passed; focused contracts 717 passed; `quick` passes except `doc-links`, which fails only on the owner's local plan deletions. Native macOS confirmation of the dev install and the Ruff command is owed. No application file changed, nothing was released.
+
 **P07-C source and test correspondence, the census ids and collection protections (2026-12-18).** Decisions: 2026-12-18 "v0.9.0 P07-C".
 
 **Developers**
