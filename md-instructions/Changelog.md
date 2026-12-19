@@ -18,7 +18,7 @@ Nothing is rewritten. Since DOC-1 (v0.8.2 Phase 2, 2026-11-27) this file keeps t
 down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentation-history/changelog/Changelog-v0.6.7-to-v0.7.3.md) and
 [v0.1.0 to v0.6.6](../files/documentation-history/changelog/Changelog-v0.1.0-to-v0.6.6.md). Find a section with its heading text.
 
-- `[Unreleased]` — v0.9.0 work in progress (P01-C, 2026-12-03, to P07-F, 2026-12-19; not released). The per-checkpoint entries as they stood through P07-B are word for word in the archive named in its status paragraph.
+- `[Unreleased]` — v0.9.0 work in progress (P01-C, 2026-12-03, to P08-A, 2026-12-19; not released). The per-checkpoint entries as they stood through P07-B are word for word in the archive named in its status paragraph.
 - `[0.8.2]` — published 2026-12-02 (UTC), Windows and macOS; tag `v0.8.2` at `7f7ffc9` (archives built from `2aadeaa`).
 - `[0.8.1]` — published 2026-11-21 (UTC), Windows and macOS; shipped on a maintainer exception.
 - `[0.8.0+macos.1]` — macOS-only revision; never tagged separately, it shipped inside 0.8.1 (its heading still reads as a candidate, as written then).
@@ -29,11 +29,11 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 - `[0.5.0]` 2026-07-06, `[0.4.0]` 2026-06-05, `[0.3.2]` and `[0.3.1]` 2026-06-04, `v0.2.0 — Installer Hardening (macOS)`, `[0.1.3]` to `[0.1.0]` 2026-05-29/30.
 - The file ends with early planning residue (`Decisions (Phase 0)`, `Open Questions`, `Session Log`); treat it as history.
 
-## [Unreleased] — v0.9.0 (branch `feature/p07-developer-experience`; work in progress, not released)
+## [Unreleased] — v0.9.0 (branch `feature/p08-compatibility-regression`; work in progress, not released)
 
 **Release status.** Not released. The shipped identity is still v0.8.2 (`VERSION` and `files/config/config.toml` change at P09 A); v0.8.2 is the published release (tag `v0.8.2` at
 `7f7ffc9`). v0.9.0 is a structural refactor and simplification, not a feature release: the six tools and v0.8.2's user experience stay, two engines go, installation is fresh-only, the
-code is one `src/act` package and the developer workflow is smaller. Nothing is merged into `master`, tagged or released; P08 (native compatibility and performance) and P09 (release
+code is one `src/act` package and the developer workflow is smaller. Nothing is merged into `master`, tagged or released; P08-A (the Windows compatibility investigation) is done and awaits review; P08-B to P08-E (native acceptance, performance, corrections) and P09 (release
 preparation) have not begun. Where the project stands and what is open: `Handoff.md`; why: `Decisions.md`. The per-checkpoint entries of this section as they stood through P07-B, with
 their run ids and measurements, are word for word in
 [the archive](../files/documentation-history/changelog/Changelog-v0.9.0-checkpoints-through-P07-B.md); each is dated and cites its Decisions entry.
@@ -88,10 +88,11 @@ their run ids and measurements, are word for word in
 - **P07-E (2026-12-19, accepted with qualifications):** retained history has one index, `files/documentation-history/README.md` (what every historical record is, its source commit and path, its cutoff, its status and what fixes it in place); the superseded v0.8.2 plan
   `Developer-Experience-Upgrade.md` moved unchanged (the same Git blob) to `files/documentation-history/plans/`; the archives named `…P07-C` are stated to hold the record through commit `93caf1d2`, P07-B included; the ignored local evidence is classified and its cleanup
   candidates are listed, none removed or authorized; GATE.md says a gate is started in the foreground and what the Ruff inclusion guard holds. Documents and one test docstring only: no application behaviour, verification policy, dependency or ledger changed.
-- **P07-F (2026-12-19, awaiting review):** the final developer-experience closeout. P07-D's small code change is confirmed on Windows (the documented Ruff command over all 638 tracked Python files, the Ruff and lock contracts and the correspondence guard pass; the five macOS-only tests are not applicable there). A cold-start read of `AGENTS.md` and the five documents found and fixed small defects, among them a stray regex artifact in the Briefing, a layout block that listed a private folder as tracked, macOS-only commands in the Handoff and the history index's cutoff wording. `quick` still FAILs on `doc-links` on HOME-PC's working tree only because of the owner's two deleted plans; the committed tree has no broken link. Documents only: no application source, test logic, ledger, gate, dependency or environment changed, and nothing was cleaned or retired.
+- **P07-F (2026-12-19, accepted with qualifications):** the final developer-experience closeout. P07-D's small code change is confirmed on Windows (the documented Ruff command over all 638 tracked Python files, the Ruff and lock contracts and the correspondence guard pass; the five macOS-only tests are not applicable there). A cold-start read of `AGENTS.md` and the five documents found and fixed small defects, among them a stray regex artifact in the Briefing, a layout block that listed a private folder as tracked, macOS-only commands in the Handoff and the history index's cutoff wording. `quick` still FAILs on `doc-links` on HOME-PC's working tree only because of the owner's two deleted plans; the committed tree has no broken link. Documents only: no application source, test logic, ledger, gate, dependency or environment changed, and nothing was cleaned or retired.
 - Not changed by P07: the application's behaviour, the 270 features and 267 required ids, every journey, adapter, scenario and gate mode (all registered and runnable; retirement is the owner's), and `test_real_clone_proof`.
 - Verification state: macOS full gate `0bd7` PASS on `6ddc6ec` and Windows full gate `e5dc` FAIL on the one restricted `tts.kokoro-local` journey on `f31376c` (P06 closeout, 2026-12-18); no full gate has run since
   (`Handoff.md`, `Decisions.md` §3).
+- **P08-A (2026-12-19, awaiting review):** the Windows compatibility investigation and native acceptance preparation, with no application change. OmniVoice's Smart App Control limitation (torch's unsigned `shm.dll`, 2026-12-02) does not currently apply to the installed engine on HOME-PC: it loads today under SAC enforce, and the same engine installed, was proved and narrated on 2026-12-06; its cause is unexplained and it stays a platform risk for a fresh copy. The restricted Windows Kokoro journey's FAIL is classified as a limitation of the Low-integrity journey against a Medium-created lock, not a regression of the supported product; its release disposition is the owner's. The OmniVoice download-consent requirement and the clone proof are prepared as owner choices (plan 16.73), nothing retired or changed. Verified by three `focused` runs (295, 93 and 63 passed, 0 failed) and read-only readings; no full gate, journey, narration or download.
 
 ## [0.8.2] - 2026-12-02
 

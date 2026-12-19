@@ -16,9 +16,8 @@ Status words used below: **Implemented** (in the shipped code), **Approved futur
 A desktop application for Windows and Apple Silicon Macs that turns PDF and TXT books into narrated MP3 audiobooks and prepares audiobook
 files: combining, converting, tagging and building M4B. Its users are **non-technical**: they download a ZIP, extract it, double-click one
 setup/launch file and use one window. No terminal, no console flashes, no manual installs, nothing silently overwritten. The current release is **v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
-**v0.9.0 is in progress, unreleased,** on branch `feature/p07-developer-experience` (from `0.9.0`): a structural refactor and simplification, not a feature release.
-Status: P00 to P06 accepted (overall accepted progress 70%); P07-A to P07-E accepted with qualifications (P07 83.3%, five of six checkpoints); P07-F, the final developer-experience
-closeout (the Windows confirmation, repository cleanliness and an agent-navigation review), is done and awaits review; P08 and P09 are not authorized. What v0.9.0 changes, phase by phase: §11 and the plan; what is open: `Handoff.md` §3. The source is
+**v0.9.0 is in progress, unreleased,** on branch `feature/p08-compatibility-regression` (from `0.9.0`): a structural refactor and simplification, not a feature release.
+Status: P00 to P07 accepted (overall accepted progress 80%: P07-F and the complete P07 milestone were accepted with qualifications on 2026-12-19; P06 and P07 100%); P08 is 0% accepted: P08-A, the Windows compatibility investigation and native acceptance preparation (Smart App Control and OmniVoice, the restricted Kokoro assessment, the download-consent and clone-proof preparation), is done and awaits review; P08-B to P08-E and P09 are not authorized. What v0.9.0 changes, phase by phase: §11 and the plan; what is open: `Handoff.md` §3. The source is
 GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
@@ -406,7 +405,7 @@ unknown paths and ACL-locked folders. Retention rules for agents' scratch and ga
 and the consolidation of the three remaining engines (20 voices); P02 installation simplification (fresh installation only, consent first, ownership by record); P03 everything generated under `env/`; P04 the `src/act`
 package, `tests/` and the developer tools in place; P05 each shared service with one owner; P06 the six tool packages (accepted with qualifications); P07-A the gate's simplification and canonical changed routing,
 P07-B Ruff and the deleted- and renamed-test correction, P07-C the one-hop correspondence, the 37 census ids and collection protection, P07-D the five documents consolidated with P07-B's native macOS confirmation, P07-E the index of retained history with the classified inventory of local evidence (all with
-qualifications). Overall accepted progress 70%, P07 83.3%. **P07-F** (the Windows confirmation of P07-D, repository cleanliness and an agent-navigation review) is done and awaits review. Each of the rest needs its own
+qualifications). Overall accepted progress 80%, P07 100% (P07-F and the milestone were accepted with qualifications by planning on 2026-12-19); **P08-A** (the Windows compatibility investigation) is done and awaits review. P08-B to P08-E and P09 each need their own
 authorization: P08 compatibility and
 regression closeout (native Windows and Apple Silicon acceptance, the performance comparison, the OmniVoice Windows Smart App Control investigation, the restricted Kokoro release disposition and the carried qualifications);
 P09 release preparation (VERSION 0.9.0, deterministic ZIPs, fresh-install acceptance from the extracted ZIPs, README and release notes; integration, tag and publication only with separate owner authorization).
