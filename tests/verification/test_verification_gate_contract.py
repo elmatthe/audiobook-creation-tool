@@ -3214,6 +3214,34 @@ def test_one_more_file_made_and_unlinked_directly_is_read_to_the_byte_and_fails_
 
 
 @WINDOWS_ONLY
+def test_a_directory_watch_that_is_stopped_between_two_reads_still_ends(tmp_path, monkeypatch):
+    """v0.9.0 P08-B. ``CancelIoEx`` cancels only a read pending at that moment. The watcher is held between two reads (a pause before
+    every read after the first, as when it is busy with the last notifications; the first goes at once so that the watch's own mark
+    is reported), the watch is stopped in that gap, and the read it then issues is the one nothing cancelled: the old ``stop`` closed
+    the handle under it and blocked for good (a full gate stalled there). The watch must end, promptly, with the handle closed. It is
+    stopped from a thread of its own here so that a hang fails the test and cannot hold the suite."""
+    import threading
+    staging = _scaling_module("staging")
+    real = staging._k.ReadDirectoryChangesW
+    reads = []
+
+    def slow_read(*args):
+        reads.append(1)
+        if len(reads) > 1:
+            time.sleep(0.4)
+        return real(*args)
+
+    monkeypatch.setattr(staging._k, "ReadDirectoryChangesW", slow_read)
+    watch = staging.DirectoryWatch(tmp_path)
+    assert watch.armed, watch.error
+    time.sleep(0.05)  # inside the pause that follows the mark's own notification
+    ended = threading.Event()
+    threading.Thread(target=lambda: (watch.stop(), ended.set()), daemon=True, name="stop-under-test").start()
+    assert ended.wait(30), "stop() never returned: the watch was closed under a read that nothing cancelled"
+    assert watch._handle is None and not watch._thread.is_alive() and watch.error is None, (watch._handle, watch.error)
+
+
+@WINDOWS_ONLY
 @pytest.mark.parametrize("how", ["os.truncate", "open-for-writing", "a-handle's-truncate", "a-descriptor's-truncate",
                                  "renamed-away", "written-over", "pathlib-unlink", "shutil-rmtree"])
 def test_every_way_of_lowering_what_is_staged_is_read_first(tmp_path, how):

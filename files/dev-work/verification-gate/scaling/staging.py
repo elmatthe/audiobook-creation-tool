@@ -52,6 +52,7 @@ import stat
 import struct
 import sys
 import threading
+import time
 
 TEMPORARY_PREFIX = ".act-tmp-"
 _EVENTS = frozenset({"open", "os.remove", "os.rename", "os.truncate"})
@@ -152,10 +153,21 @@ class DirectoryWatch:
             return self._seen.wait_for(lambda: name in self._marks or self.error is not None, timeout) and not self.error
 
     def stop(self) -> None:
+        """End the watch. ``CancelIoEx`` cancels only a read that is pending at that moment: asked while the watcher is between two
+        reads (it has just been told of events and is handling them) it finds nothing to cancel, the watcher then issues a read that
+        nothing will ever end, and closing the handle under that read blocks for good (v0.9.0 P08-B: a full gate's pytest stage
+        stalled there on 2026-12-19). So ask again until the watcher has ended, and never close a handle a watcher is still blocked in:
+        a watch that will not end is reported, and its handle is left to the process's end."""
         if self._handle is None:
             return
-        _k.CancelIoEx(self._handle, None)
-        self._thread.join(10)
+        deadline = time.monotonic() + 10
+        while self._thread.is_alive() and time.monotonic() < deadline:
+            _k.CancelIoEx(self._handle, None)
+            self._thread.join(0.05)
+        if self._thread.is_alive():
+            self.error = self.error or "the directory watch did not end when asked"
+            self._handle = None
+            return
         _k.CloseHandle(self._handle)
         self._handle = None
 
