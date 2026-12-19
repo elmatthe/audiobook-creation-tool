@@ -368,6 +368,9 @@ def omni(world, tmp_path_factory, monkeypatch):
     monkeypatch.setattr(ov, "pinned_packages", lambda: {ov.canonical_name(n): v for n, v in PINS})
     monkeypatch.setattr(ov, "locked_filenames", lambda: frozenset(WHEELS))
     monkeypatch.setattr(ov, "wheels_total_bytes", lambda: WHEEL_BYTES)
+    names = sorted(WHEELS)  # two sized by the lock and the last one measured elsewhere (as torch is, on Windows)
+    monkeypatch.setattr(ov, "wheels_size_sources", lambda: ov.WheelSizes(
+        len(names) - 1, sum(len(WHEELS[n]) for n in names[:-1]), (names[-1],), len(WHEELS[names[-1]])))
     monkeypatch.setattr(ov, "ENGINE_INSTALLED_BYTES", {"win32": ENV_BYTES, "darwin": ENV_BYTES})
     monkeypatch.setattr(ov, "reference_status", lambda voice: (True, "ok"))
     monkeypatch.setattr(setup_support, "HUB_URL", base_url + "/{repo}/resolve/{revision}/{path}")
@@ -472,8 +475,8 @@ def test_the_shipped_manifest_pins_every_wheel_and_model_file_exactly_as_phase_1
 #: What the pre-venv estimate must say a fresh install downloads on each supported platform: that platform's locked
 #: engine artifacts (the reviewed lock totals test_dependency_locks and test_omnivoice_uv_project pin, 88 packages on
 #: Windows and 86 on a Mac) plus the 11 model files (3,267,467,171 bytes), and the figure a person is shown.
-PRE_VENV_DOWNLOADS = {"win32": (3_663_315_198 + 3_267_467_171, "6.9 GB"),
-                      "darwin": (246_737_206 + 3_267_467_171, "3.5 GB")}
+PRE_VENV_DOWNLOADS = {"win32": (3_663_315_198 + 3_267_467_171, "about 6.9 GB"),
+                      "darwin": (246_737_206 + 3_267_467_171, "about 3.5 GB")}
 
 
 def test_the_pre_venv_estimate_is_the_manifest_upper_bound_and_proves_nothing(monkeypatch):
@@ -488,7 +491,11 @@ def test_the_pre_venv_estimate_is_the_manifest_upper_bound_and_proves_nothing(mo
         data = osu.plan_to_json(osu.estimate([OV]))
         assert component(data, OV)["readiness"] == proto.UNVERIFIED and data["upper_bound"], system
         assert data["acquire_units"] == [ENGINE, MODEL]
-        assert data["totals"]["download"] == fig(download, proto.MANIFEST), system
+        # P08-B (owner decision Q2 option A): uv, not the app, fetches the engine's packages, so their figure is an
+        # estimate and the total with them is too; the model's, which the app's own opener fetches, stays exact.
+        assert data["totals"]["download"] == fig(download, proto.APPROXIMATE), system
+        assert unit(data, ENGINE)["download"]["basis"] == proto.APPROXIMATE, system
+        assert unit(data, MODEL)["download"] == fig(3_267_467_171, proto.MANIFEST), system
         assert data["totals"]["disk"] == fig(ov.ENGINE_INSTALLED_BYTES[system] + 3_267_467_171, proto.APPROXIMATE)
         # uv unpacks the downloads in its own temporary folder before it copies them in: about the environment again
         assert data["totals"]["temp"] == fig(ov.ENGINE_INSTALLED_BYTES[system] + MARGIN, proto.APPROXIMATE), system
@@ -518,7 +525,9 @@ def test_nothing_installed_plans_the_full_pinned_download_and_disk(omni, tripwir
     assert unit(data, ENGINE)["source"] == osu.omnivoice_engine_source()
     assert unit(data, ENGINE)["source"].startswith("uv-lock:env/projects/omnivoice/uv.lock@sha256:")
     assert unit(data, MODEL)["source"].startswith("hf:k2-fsa/OmniVoice@" + "c" * 40 + "#manifest-sha256:")
-    assert data["totals"]["download"] == fig(WHEEL_BYTES + MODEL_BYTES, proto.MANIFEST)
+    assert data["totals"]["download"] == fig(WHEEL_BYTES + MODEL_BYTES, proto.APPROXIMATE)
+    assert unit(data, ENGINE)["download"] == fig(WHEEL_BYTES, proto.APPROXIMATE)
+    assert unit(data, MODEL)["download"] == fig(MODEL_BYTES, proto.MANIFEST)
     assert data["totals"]["disk"] == fig(ENV_BYTES + MODEL_BYTES, proto.APPROXIMATE)
     assert data["totals"]["temp"] == fig(ENV_BYTES + MARGIN, proto.APPROXIMATE)
     assert "downloaded and installed by uv" in unit(data, ENGINE)["note"]
@@ -605,7 +614,7 @@ def test_an_environment_that_is_not_the_pinned_one_is_damaged_never_adopted(omni
     entry = component(data, OV)
     assert (entry["readiness"], entry["consent_scope"]) == (proto.DAMAGED, proto.SCOPE_REPAIR)
     assert expected in entry["reason"] and osu.REBUILD_NOTE in entry["reason"]
-    assert unit(data, ENGINE)["download"] == fig(WHEEL_BYTES, proto.MANIFEST)
+    assert unit(data, ENGINE)["download"] == fig(WHEEL_BYTES, proto.APPROXIMATE)  # a rebuild fetches every package again
 
 
 def test_an_unfinished_install_by_this_app_is_damaged_and_says_so(omni):
@@ -614,7 +623,50 @@ def test_an_unfinished_install_by_this_app_is_damaged_and_says_so(omni):
     omni.model()
     data = omni.plan()
     assert component(data, OV)["readiness"] == proto.DAMAGED
-    assert unit(data, ENGINE)["note"] == osu.UNFINISHED_NOTE
+    engine = unit(data, ENGINE)
+    assert engine["note"].startswith(osu.UNFINISHED_NOTE)
+    # P08-B F3: the retry completes it in place, fetching only what is missing -- which is not known beforehand -- or builds
+    # it again; so the figure is the most it could be, said so, and no exact missing-package size is claimed.
+    assert engine["download"] == fig(WHEEL_BYTES, proto.AT_MOST)
+    text = client.disclosure(data)
+    assert f"Total download: at most {client.format_bytes(WHEEL_BYTES)}." in text
+    assert "only the packages that are missing" in text and "cannot tell beforehand" in text
+    assert "about" not in text.split("Total download:", 1)[1].split(".", 1)[0]
+
+
+def test_the_engine_packages_are_disclosed_as_an_estimate_that_nothing_counts_or_caps(omni, tripwire):
+    """P08-B, owner decision Q2 option A. uv, not the app, downloads the engine's locked packages: their figure is the lock's
+    total, an estimate, and the review says the app can neither count that transfer nor stop it at a maximum. What the app's
+    own opener fetches (the model) keeps its exact figure, and the consent's total still bounds it."""
+    data = omni.plan()
+    engine, model = unit(data, ENGINE), unit(data, MODEL)
+    assert engine["download"] == fig(WHEEL_BYTES, proto.APPROXIMATE)
+    assert model["download"] == fig(MODEL_BYTES, proto.MANIFEST), "the app's own downloads keep their exact figure"
+    assert data["totals"]["download"] == fig(WHEEL_BYTES + MODEL_BYTES, proto.APPROXIMATE)
+    assert ENGINE in proto.UV_MANAGED_UNITS and MODEL not in proto.UV_MANAGED_UNITS
+    assert proto.UV_TRANSFER_NOTE in data["notes"]
+    assert not any("upstream repositories" in note for note in data["notes"]), "the lock pins every package: not an upstream"
+    text = client.disclosure(data)
+    assert f"Total download: about {client.format_bytes(WHEEL_BYTES + MODEL_BYTES)}." in text
+    assert f"{engine['label']}: about {client.format_bytes(WHEEL_BYTES)}" in text
+    assert proto.UV_TRANSFER_NOTE in text and "neither count that transfer nor stop it at a maximum" in text
+    assert "every file is checked by size and SHA-256" not in text, "only the app's own downloads are held to a size"
+    # which sizes the lock states and which were measured elsewhere, kept apart, with who makes the transfer
+    assert "the app's lock states the size of 2 of the 3 packages" in engine["note"] and "for the other 1" in engine["note"]
+    assert "uv makes the transfer, and the app does not count or limit it" in engine["note"]
+    assert omni.fetched() == [] and tripwire == []
+
+
+def test_the_consent_still_fixes_the_total_the_apps_own_downloads_may_not_exceed(omni):
+    """The estimate changes what is said, not what is bound: the consent carries the same bytes as before, the byte budget is
+    the consent's, and only what the app's own opener fetched (the model) was charged to it -- uv's packages were not."""
+    shown = omni.plan()
+    consent = osu.consent_for(shown)
+    assert consent.download_bytes == WHEEL_BYTES + MODEL_BYTES and set(consent.units) == {ENGINE, MODEL}
+    acq = omni.acquirer()
+    code, result = omni.install(plan=shown, acq=acq)
+    assert result["state"] == proto.SUCCEEDED, result
+    assert acq.budget.limit == consent.download_bytes and acq.budget.used == MODEL_BYTES
 
 
 def test_a_receipt_for_another_folder_or_another_lock_never_vouches(omni):
@@ -948,8 +1000,8 @@ def test_a_cancel_during_the_sync_leaves_an_unfinished_environment_that_a_repair
     assert ov.read_receipt()["stage"] == ov.STAGE_CREATED and not ov.environment_status()[0]
     assert ov.assess_engine().state == ov.ENGINE_INCOMPLETE
     data = omni.plan()
-    assert component(data, OV)["readiness"] == proto.DAMAGED and unit(data, ENGINE)["note"] == osu.UNFINISHED_NOTE
-    assert unit(data, ENGINE)["download"] == fig(WHEEL_BYTES, proto.MANIFEST), "no package cache: at most all again"
+    assert component(data, OV)["readiness"] == proto.DAMAGED and unit(data, ENGINE)["note"].startswith(osu.UNFINISHED_NOTE)
+    assert unit(data, ENGINE)["download"] == fig(WHEEL_BYTES, proto.AT_MOST), "no package cache: at most all again"
     omni.runner.hang = None
     fetched, created = len(omni.hub.requests), omni.tree(ov.engine_venv_dir())["pyvenv.cfg"]
     code, result = omni.install(plan=data)
@@ -1054,6 +1106,55 @@ def test_a_busy_model_guard_fails_the_proof_without_rejecting(omni):
     code, result = omni.install()
     assert result["state"] == proto.FAILED and "another copy" in result["error"]["message"]
     assert ov.read_receipt() == {}
+
+
+def test_a_start_check_that_fails_after_the_install_is_not_called_an_incomplete_download(omni):
+    """P08-B F1 and F2, on a fresh install, so the packages and the model really were fetched and installed first. Smart App
+    Control refuses the engine's first loads every time: the person is told the files are in place and the check failed (not
+    that the download did not complete), in Windows' own words, ending once; nothing is rejected or removed, and a later
+    retry, which may fetch only what is missing, finishes it in place."""
+    omni.runner.sac = ovs.APPLICATION_CONTROL_ATTEMPTS
+    code, result = omni.install()
+    message = result["error"]["message"]
+    assert result["state"] == proto.FAILED and omni.runner.kinds()[:2] == ["venv", "sync"], "it really was built first"
+    assert message.startswith("The files are in place, but the start check did not pass: "), message
+    assert "download did not complete" not in message
+    assert "An Application Control policy has blocked this file." in message, "Windows' own words are kept"
+    assert ".." not in message, message
+    assert ov.read_receipt()["stage"] == ov.STAGE_CREATED and ov.assess_engine().state == ov.ENGINE_INCOMPLETE
+    data = omni.plan()
+    assert component(data, OV)["readiness"] == proto.DAMAGED and unit(data, ENGINE)["download"] == fig(WHEEL_BYTES, proto.AT_MOST)
+    omni.runner.sac, fetched = 0, len(omni.hub.requests)
+    code, result = omni.install(plan=data)
+    assert result["state"] == proto.SUCCEEDED, result
+    assert len(omni.hub.requests) == fetched and omni.runner.kinds()[-2:] == ["sync", "probe"], "completed in place"
+
+
+def test_a_failed_download_is_still_reported_as_one_and_ends_once(omni):
+    omni.runner.fail_sync = True
+    code, result = omni.install()
+    message = result["error"]["message"]
+    assert result["state"] == proto.FAILED and message.startswith("The download did not complete: "), message
+    assert "start check" not in message and ".." not in message, message
+
+
+@pytest.mark.parametrize("how, stage", [("download", ""), ("check", "check")], ids=["download", "check"])
+def test_the_acquisition_report_names_the_start_check_only_when_everything_before_it_succeeded(omni, how, stage):
+    from act.runtime.setup import lifecycle
+
+    assert lifecycle.STAGE_CHECK == "check"
+    omni.runner.fail_sync = how == "download"
+    omni.runner.sac = ovs.APPLICATION_CONTROL_ATTEMPTS if how == "check" else 0
+    shown = omni.plan()
+    report = omni.acquirer().acquire(shown, osu.consent_for(shown), progress=lambda p: None, cancel_check=lambda: False)
+    assert not report.completed and report.stage == stage, report
+
+
+def test_a_detail_that_already_ends_a_sentence_is_not_given_a_second_full_stop():
+    from act.runtime.setup import lifecycle
+
+    assert [lifecycle._sentence(text) for text in ("blocked this file.", "blocked this file", "  really?  ", "stop!")] == [
+        "blocked this file.", "blocked this file.", "really?", "stop!"]
 
 
 def test_an_engine_that_changed_after_the_plan_is_refused_and_unchanged(omni):

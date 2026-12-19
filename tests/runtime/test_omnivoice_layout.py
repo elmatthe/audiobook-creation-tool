@@ -347,7 +347,7 @@ def test_an_install_beside_an_earlier_version_s_engine_builds_its_own_and_leaves
     entry, engine = component(data, OV), unit(data, ENGINE)
     assert (entry["readiness"], entry["consent_scope"]) == (proto.MISSING, proto.SCOPE_INSTALL)
     assert engine["note"].startswith(f"{len(ov.pinned_packages())} locked packages, downloaded and installed by uv")
-    assert "earlier" not in engine["note"] and engine["download"] == fig(WHEEL_BYTES, proto.MANIFEST)
+    assert "earlier" not in engine["note"] and engine["download"] == fig(WHEEL_BYTES, proto.APPROXIMATE)
     assert engine["disk"]["bytes"] > 0, "a build, not an adoption: the earlier engine is never taken over"
     assert unit(data, MODEL)["state"] == proto.READY
 
@@ -391,8 +391,8 @@ def test_a_failed_or_cancelled_install_beside_earlier_engines_never_touches_them
     assert ov.voice_availability("omnivoice-male-1")[0] is False
     if failure == "sync cancelled":
         assert ov.read_receipt()["stage"] == ov.STAGE_CREATED and ov.assess_engine().state == ov.ENGINE_INCOMPLETE
-        assert ov.assess_engine().reason == ov.INCOMPLETE_MESSAGE and unit(omni.plan(), ENGINE)["note"] == \
-            osu.UNFINISHED_NOTE
+        assert ov.assess_engine().reason == ov.INCOMPLETE_MESSAGE and unit(omni.plan(), ENGINE)["note"].startswith(
+            osu.UNFINISHED_NOTE)
 
     omni.runner.fail_sync, omni.runner.probe_failure, omni.runner.hang = False, None, None
     code, result = omni.install()  # the safe retry, under a fresh plan and consent

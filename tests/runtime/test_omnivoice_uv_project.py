@@ -20,7 +20,7 @@ import json
 import re
 import tomllib
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlparse
 
 import pytest
 from packaging import tags
@@ -187,6 +187,50 @@ def test_the_download_shown_before_an_install_is_every_locked_wheel_of_this_plat
     assert engine_env.lock_download_bytes(REPO, "omnivoice", "win32", ov.UNSIZED_BYTES) == 3_663_315_198
     assert engine_env.lock_download_bytes(REPO, "omnivoice", "darwin", ov.UNSIZED_BYTES) == 246_737_206
     assert ov.wheels_total_bytes() == engine_env.lock_download_bytes(REPO, "omnivoice", ov.lock_platform(), ov.UNSIZED_BYTES)
+
+
+#: The two hosts the lock names today: PyPI's file host, and the PyTorch download site the Windows torch wheels come from.
+LOCK_HOSTS = {"files.pythonhosted.org", "download-r2.pytorch.org"}
+
+
+@pytest.mark.parametrize("platform", sorted(PLATFORMS))
+def test_every_artifact_uv_downloads_is_an_https_hashed_wheel_and_the_disclosed_total_is_exactly_its_sizes(platform, monkeypatch):
+    """P08-B (owner decision Q2 option A), offline, on both platforms: the figure a person agrees to is the sum of the sizes of
+    the artifacts uv will fetch, and each of those artifacts is identified by a SHA-256 in the lock, comes from https, is a
+    wheel (nothing is built) and is hosted where the lock says today. The lock's own sizes and the ones measured elsewhere
+    (the two Windows PyTorch wheels, which the lock cannot size) are kept apart, and a lock change that brings another
+    unsized file or another host fails here before it reaches a person."""
+    system = "win32" if platform == "windows" else "darwin"
+    installed = _installed(platform)  # an independent walk of the raw lock
+    chosen = engine_env.locked_artifacts(REPO, "omnivoice", system)  # the app's own reading
+    assert {n: a.filename for n, a in chosen.items()} == {n: i[1] for n, i in installed.items()}
+    wheels = {unquote(w["url"].rsplit("/", 1)[1]): w for p in _lock()["package"] for w in p.get("wheels", [])}
+    stated = measured = 0
+    unsized = set()
+    for name, (_version, filename, sha256, _source, size) in installed.items():
+        wheel = wheels[filename]
+        address = urlparse(wheel["url"])
+        assert address.scheme == "https" and address.hostname in LOCK_HOSTS, (name, wheel["url"])
+        assert filename.endswith(".whl") and re.fullmatch(r"[0-9a-f]{64}", sha256), name
+        if size is None:
+            unsized.add(filename)
+            measured += ov.UNSIZED_BYTES[filename]
+        else:
+            stated += size
+    assert unsized == (set(ov.UNSIZED_BYTES) if platform == "windows" else set()), "no stale or missing measured size"
+    total = engine_env.lock_download_bytes(REPO, "omnivoice", system, ov.UNSIZED_BYTES)
+    assert total == stated + measured == {"windows": 3_663_315_198, "mac": 246_737_206}[platform]
+    monkeypatch.setattr(ov, "_system", lambda: system)
+    monkeypatch.setattr(ov, "_machine", lambda: "arm64")
+    sizes = ov.wheels_size_sources()
+    assert (sizes.stated_bytes, sizes.measured_bytes, sizes.total, sizes.count) == (stated, measured, total, len(installed))
+    assert sizes.measured_files == tuple(sorted(unsized)) and sizes.stated_count == len(installed) - len(unsized)
+    assert ov.wheels_total_bytes() == total
+    from act.runtime.setup import planner
+
+    note = planner.engine_estimate_note()
+    assert f"states the size of {sizes.stated_count} of the {sizes.count} packages" in note
+    assert ("PyTorch's own download site states none" in note) == (platform == "windows")
 
 
 def test_the_model_manifest_holds_only_the_model_and_no_package_list_is_shipped():

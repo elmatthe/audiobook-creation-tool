@@ -430,6 +430,47 @@ def wheels_total_bytes() -> int:
         raise OmniVoiceUnavailable(f"The OmniVoice engine's package lock could not be read ({exc}).") from exc
 
 
+@dataclass(frozen=True)
+class WheelSizes:
+    """How :func:`wheels_total_bytes` is known (v0.9.0 P08-B, owner decision Q2 option A): the sizes the engine's lock itself
+    states, and the sizes it cannot (PyTorch's CUDA index publishes none) that come from :data:`UNSIZED_BYTES`, measured
+    when the v0.8.1 package list was reviewed. Neither is a count of what uv will actually transfer."""
+
+    stated_count: int
+    stated_bytes: int
+    measured_files: tuple[str, ...]
+    measured_bytes: int
+
+    @property
+    def count(self) -> int:
+        return self.stated_count + len(self.measured_files)
+
+    @property
+    def total(self) -> int:
+        return self.stated_bytes + self.measured_bytes
+
+
+def wheels_size_sources() -> WheelSizes:
+    """The locked artifacts of this platform, split by where their size comes from (:func:`wheels_total_bytes` is the sum)."""
+    from act.runtime.env import engine_env
+
+    try:
+        stated_count = stated_bytes = measured_bytes = 0
+        measured = []
+        for item in engine_env.locked_artifacts(repo_root(), ENGINE_KEY, lock_platform()).values():
+            if item.size is not None:
+                stated_count += 1
+                stated_bytes += int(item.size)
+            elif item.filename in UNSIZED_BYTES:
+                measured.append(item.filename)
+                measured_bytes += int(UNSIZED_BYTES[item.filename])
+            else:
+                raise engine_env.LockUnreadable(f"no size is known for {item.filename}")
+    except engine_env.LockUnreadable as exc:
+        raise OmniVoiceUnavailable(f"The OmniVoice engine's package lock could not be read ({exc}).") from exc
+    return WheelSizes(stated_count, stated_bytes, tuple(sorted(measured)), measured_bytes)
+
+
 def lock_identity() -> Optional[dict]:
     """The engine project's definition and lock (line endings normalised): what a new engine's receipts are bound to,
     and the engine unit's source (``act.runtime.env.engine_env.lock_identity``). ``None`` when either file is missing."""

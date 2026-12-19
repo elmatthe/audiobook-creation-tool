@@ -59,7 +59,7 @@ from typing import Callable, Iterable, Mapping, Optional
 from act.runtime import engine_policy
 from act.runtime.setup import protocol as proto
 from act.runtime.env import venv_layout
-from act.runtime.setup.protocol import (APPROXIMATE, BAD_BUNDLE, DAMAGED, EXACT, KOKORO, MANIFEST,
+from act.runtime.setup.protocol import (APPROXIMATE, AT_MOST, BAD_BUNDLE, DAMAGED, EXACT, KOKORO, MANIFEST,
                                             MISSING, NOT_KNOWN, OMNIVOICE, READY, UNSUPPORTED, UNVERIFIED, ZERO,
                                             Figure)
 from act.runtime.setup import model_assets as assets
@@ -380,8 +380,26 @@ ADOPT_NOTE = venv_layout.shown(
 REBUILD_NOTE = venv_layout.shown(
     "Repairing removes the app's OmniVoice environment in env\\.venv-engines\\omnivoice and builds it again from the "
     "locked packages, downloading them again (no package files are kept).")
-UNFINISHED_NOTE = ("This app's own earlier install of it did not finish; repairing completes it (or removes it and builds "
-                   "it again) from the locked packages, downloading what is missing.")
+UNFINISHED_NOTE = ("This app's own earlier install of it did not finish. Repairing completes it in place, and uv downloads "
+                   "only the packages that are missing; if it cannot be completed in place, it is removed and built again "
+                   "from the locked packages, downloading all of them. The download is therefore at most the figure "
+                   "shown, and the app cannot tell beforehand how much of it is already on this computer.")
+
+
+def engine_estimate_note() -> str:
+    """How the engine's package figure is known, for the person who is asked to agree to it (v0.9.0 P08-B, owner decision Q2
+    option A): the lock's own sizes and the measured ones kept apart, and that the transfer is uv's, not counted here."""
+    try:
+        sizes = ov.wheels_size_sources()
+    except ov.OmniVoiceUnavailable:
+        return ""
+    text = (f"The download figure is an estimate: the app's lock states the size of {sizes.stated_count} of the "
+            f"{sizes.count} packages ({runtime_support.format_bytes(sizes.stated_bytes)})")
+    if sizes.measured_files:
+        text += (f"; for the other {len(sizes.measured_files)} ({runtime_support.format_bytes(sizes.measured_bytes)}; "
+                 "PyTorch's own download site states none) it uses the size measured when this version's package list "
+                 "was reviewed")
+    return text + "; uv makes the transfer, and the app does not count or limit it."
 
 
 def _omnivoice_engine_unit() -> Unit:
@@ -410,10 +428,14 @@ def _omnivoice_engine_unit() -> Unit:
         note = UNFINISHED_NOTE
     else:
         note = f"{assessment.reason} {REBUILD_NOTE}"
+    # What uv downloads is never exact (it is neither counted nor capped here), and an unfinished install's retry fetches
+    # only what is missing, which is not known beforehand: so an estimate, and for that retry a ceiling.
+    basis = AT_MOST if assessment.state == ov.ENGINE_INCOMPLETE else APPROXIMATE
     return Unit(OMNIVOICE_ENGINE_UNIT, OMNIVOICE_ENGINE_LABEL, [OMNIVOICE],
                 MISSING if assessment.state == ov.ENGINE_ABSENT else DAMAGED,
-                download=Figure(fetch, MANIFEST), disk=environment,
-                temp=Figure(ov.install_temp_bytes(), APPROXIMATE), note=note, source=source)
+                download=Figure(fetch, basis), disk=environment,
+                temp=Figure(ov.install_temp_bytes(), APPROXIMATE), note=f"{note} {engine_estimate_note()}".strip(),
+                source=source)
 
 
 def _omnivoice_model_unit() -> Unit:
@@ -526,7 +548,7 @@ def _estimated_units(selected: tuple[str, ...]) -> list[Unit]:
     if OMNIVOICE in selected and ov.platform_supported():
         wheels, model = ov.wheels_total_bytes(), ov.model_total_bytes()
         units.append(Unit(OMNIVOICE_ENGINE_UNIT, OMNIVOICE_ENGINE_LABEL, [OMNIVOICE], MISSING,
-                          download=Figure(wheels, MANIFEST), disk=Figure(ov.engine_installed_bytes(), APPROXIMATE),
+                          download=Figure(wheels, APPROXIMATE), disk=Figure(ov.engine_installed_bytes(), APPROXIMATE),
                           temp=Figure(ov.install_temp_bytes(), APPROXIMATE), source=omnivoice_engine_source()))
         units.append(Unit(OMNIVOICE_MODEL_UNIT, OMNIVOICE_MODEL_LABEL, [OMNIVOICE], MISSING,
                           download=Figure(model, MANIFEST), disk=Figure(model, MANIFEST),
@@ -665,9 +687,12 @@ def _assemble(context: str, selected: tuple[str, ...], states: dict[str, tuple[s
     if upper_bound:
         notes.append("These are the most each choice could cost. Files already on this computer are found and reused "
                      "once the app's environment is ready, before anything is downloaded.")
-    if any(u.state in (MISSING, DAMAGED) and u.download.basis in (APPROXIMATE, proto.UNKNOWN) for u in merged.values()):
+    acquiring = [u for u in merged.values() if u.state in (MISSING, DAMAGED)]
+    if any(u.id not in proto.UV_MANAGED_UNITS and u.download.basis in (APPROXIMATE, proto.UNKNOWN) for u in acquiring):
         notes.append("Some downloads come from upstream repositories this app does not pin; their sizes were measured "
                      "once and may change. A download larger than agreed needs a new confirmation.")
+    if any(u.id in proto.UV_MANAGED_UNITS and (u.download.bytes is None or u.download.bytes > 0) for u in acquiring):
+        notes.append(proto.UV_TRANSFER_NOTE)  # uv's transfer is an estimate that nothing here counts or caps
     return Plan(context, selected, components, list(merged.values()), _hardware(facts, context), upper_bound, notes)
 
 
@@ -778,4 +803,4 @@ def format_bytes(figure: Figure) -> str:
     if figure.bytes is None:
         return "unknown"
     text = runtime_support.format_bytes(figure.bytes)
-    return {APPROXIMATE: f"about {text}", proto.AT_LEAST: f"at least {text}"}.get(figure.basis, text)
+    return proto.QUALIFIERS.get(figure.basis, "") + text

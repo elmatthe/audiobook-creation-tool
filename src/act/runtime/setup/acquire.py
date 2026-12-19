@@ -63,7 +63,7 @@ from act.runtime.setup import model_assets as assets
 from act.runtime.setup import planner as optional_setup
 from act.runtime import support as runtime_support
 from act.runtime.setup import downloads as setup_support
-from act.runtime.setup.lifecycle import AcquisitionReport
+from act.runtime.setup.lifecycle import STAGE_CHECK, AcquisitionReport
 
 #: Free space kept in reserve beyond a Kokoro/spaCy acquisition's own figures (OmniVoice's own, larger
 #: margin is already in the plan's temporary figure).
@@ -80,6 +80,11 @@ class AcquisitionRefused(Exception):
 
 class AcquisitionError(Exception):
     """One component's acquisition failed; the others may still go ahead."""
+
+
+class _CheckFailure(str):
+    """A failure line that is the engine's own start check failing after everything was downloaded and installed (not a
+    download that did not complete): the report names that stage so the person is not told otherwise (v0.9.0 P08-B, F2)."""
 
 
 # --------------------------------------------------------------------------- #
@@ -308,7 +313,8 @@ class RealAcquirer:
         except setup_support.SetupCancelled:
             return AcquisitionReport(False, tuple(done), "cancelled")
         complete = not failures and set(done) == set(wanted)
-        return AcquisitionReport(complete, tuple(done), "; ".join(failures))
+        checked = bool(failures) and all(isinstance(line, _CheckFailure) for line in failures)
+        return AcquisitionReport(complete, tuple(done), "; ".join(failures), STAGE_CHECK if checked else "")
 
     # -- Kokoro, spaCy ---------------------------------------------------------------------------------------------
     def _acquire_local(self, root, groups, units, done, failures, progress, cancel_check) -> None:
@@ -596,6 +602,8 @@ class RealAcquirer:
             # wheel folder. Nothing of an earlier version is moved or deleted.)
         except setup_support.SetupCancelled:
             raise
+        except ovs.ProofFailed as exc:  # everything was downloaded and installed; the start check did not pass
+            failures.append(_CheckFailure(f"{label}: {exc}"))
         except (ovs.OmniVoiceSetupError, ov.OmniVoiceUnavailable, AcquisitionRefused, setup_support.SetupError,
                 runtime_support.EngineUnavailable, OSError) as exc:
             failures.append(f"{label}: {exc}")

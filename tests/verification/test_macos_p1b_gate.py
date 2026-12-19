@@ -502,7 +502,8 @@ def test_every_feature_has_exactly_one_macos_standing_derived_from_the_census():
             assert re.fullmatch(r"P[2-7][A-Ca-c]?(/P[2-7][A-Ca-c]?)*", entry.get("phase", "")), feature_id
 
 
-CENSUS_CATEGORIES = {"retired-product", "retired-installer-or-migration", "renamed", "parameters-changed", "unresolved"}
+CENSUS_CATEGORIES = {"retired-product", "retired-installer-or-migration", "renamed", "parameters-changed", "unresolved",
+                     "redefined-by-owner-decision"}
 
 
 def test_every_census_id_that_no_longer_resolves_is_reconciled_once_and_its_counterpart_exists():
@@ -510,8 +511,9 @@ def test_every_census_id_that_no_longer_resolves_is_reconciled_once_and_its_coun
     a collected test: the Qwen3 and Chatterbox layout tests, the pre-uv OmniVoice installer and migration tests, six long-path rows
     and one parametrization that were renumbered or renamed. ``census_reconciliation`` says what became of each, so none is silently
     lost: an id whose test function is gone is in it exactly once (the node-level ids, whose parametrization changed, were established
-    against the real collection when it was written), every counterpart it names is still a real test, and the requirement that has
-    no counterpart stays an explicit UNRESOLVED entry until someone decides it."""
+    against the real collection when it was written), every counterpart it names is still a real test, and a requirement that has no
+    counterpart stays an explicit UNRESOLVED entry until someone decides it. v0.9.0 P08-B: the one such requirement (the OmniVoice
+    download consent) was decided by the owner (Q2, option A) and is redefined; its entry keeps its original verdict and note."""
     block = json.loads((GATE_DIR / "coverage.json").read_text(encoding="utf-8"))["macos"]
     resolves = inventory.test_resolver(REPO_ROOT)
     failing = {test: [fid for fid, entry in block["features"].items() if test in entry.get("failing", [])]
@@ -535,7 +537,16 @@ def test_every_census_id_that_no_longer_resolves_is_reconciled_once_and_its_coun
             assert entry["current"], f"{name}: an assertion that survives names where"
     unresolved = [entry for entry in entries if entry["category"] == "unresolved"]
     assert all(entry["note"].startswith("UNRESOLVED") for entry in unresolved)
-    assert len(unresolved) == 1, "one requirement has no current counterpart (engine packages are not bounded by the consent's byte budget)"
+    assert unresolved == [], "no requirement is left undecided: the one that was is redefined below (P08-B, owner decision Q2)"
+    redefined = [entry for entry in entries if entry["category"] == "redefined-by-owner-decision"]
+    assert [entry["id"] for entry in redefined] == [
+        "tests/runtime/test_omnivoice_setup.py::test_the_byte_budget_stops_a_download_larger_than_was_confirmed"]
+    (decided,) = redefined
+    assert decided["original_category"] == "unresolved" and decided["original_note"].startswith("UNRESOLVED"), \
+        "the historical verdict and its note are kept, never rewritten"
+    assert "option A" in decided["decision"] and "not an application-enforced cumulative maximum" in decided["decision"]
+    assert len(decided["current"]) >= 4 and all(resolves(current) is None for current in decided["current"]), \
+        "the decision is held by tests that exist"
 
 
 # --------------------------------------------------------------------------- #

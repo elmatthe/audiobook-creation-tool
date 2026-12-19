@@ -50,6 +50,18 @@ class AcquisitionReport:
     completed: bool
     units: tuple[str, ...]
     detail: str = ""
+    #: ``STAGE_CHECK`` when everything was downloaded, built or adopted and only the engine's own start check failed
+    #: afterwards (v0.9.0 P08-B, F2: that is not a download that did not complete); ``""`` for any other failure.
+    stage: str = ""
+
+
+STAGE_CHECK = "check"
+
+
+def _sentence(text: str) -> str:
+    """*text* as a sentence that ends once (F1: a detail that already ends with Windows' own full stop got a second)."""
+    text = text.strip()
+    return text if text.endswith((".", "!", "?")) else text + "."
 
 
 class Acquirer(Protocol):
@@ -190,8 +202,11 @@ class Operation:
             return self._finish(proto.CANCELLED_STATE, plan=data, error=(
                 proto.CANCELLED, "Cancelled. Anything partly downloaded is checked again before it is ever used."))
         if not isinstance(report, AcquisitionReport) or not report.completed:
-            detail = getattr(report, "detail", "") or "it did not finish"
-            return self._verify(data, failure=(proto.ACQUISITION_FAILED, f"The download did not complete: {detail}."))
+            detail = _sentence(getattr(report, "detail", "") or "it did not finish")
+            if getattr(report, "stage", "") == STAGE_CHECK:  # F2: the files are in place; the check that follows failed
+                return self._verify(data, failure=(
+                    proto.ACQUISITION_FAILED, f"The files are in place, but the start check did not pass: {detail}"))
+            return self._verify(data, failure=(proto.ACQUISITION_FAILED, f"The download did not complete: {detail}"))
         if set(report.units) != set(data["acquire_units"]):
             return self._finish(proto.FAILED, plan=data, error=(
                 proto.ACQUISITION_FAILED, "The download did not match the confirmed plan, so it is not trusted."))

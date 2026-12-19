@@ -122,8 +122,7 @@ def format_bytes(count: Optional[int]) -> str:
 def figure_text(figure: Optional[dict]) -> str:
     if not figure or figure.get("bytes") is None:
         return "unknown"
-    prefix = "about " if figure.get("basis") == proto.APPROXIMATE else ""
-    return prefix + format_bytes(figure["bytes"])
+    return proto.QUALIFIERS.get(figure.get("basis"), "") + format_bytes(figure["bytes"])
 
 
 def selected(shown_plan: dict) -> list[dict]:
@@ -184,10 +183,21 @@ def disclosure(shown_plan: dict) -> str:
     if terms:
         lines.append("")
         lines.extend(terms)
-    lines.append("Downloads come only from the pinned sources this version was tested with; every file is checked "
-                 "by size and SHA-256. Nothing is downloaded until you choose Install, and Cancel keeps what is "
-                 "already working.")
+    if uv_managed(shown_plan):
+        lines.append("")
+        lines.append(proto.UV_TRANSFER_NOTE)
+        lines.append("Downloads come only from the pinned sources this version was tested with. Nothing is downloaded "
+                     "until you choose Install, and Cancel keeps what is already working.")
+    else:
+        lines.append("Downloads come only from the pinned sources this version was tested with; every file is checked "
+                     "by size and SHA-256. Nothing is downloaded until you choose Install, and Cancel keeps what is "
+                     "already working.")
     return "\n".join(lines)
+
+
+def uv_managed(shown_plan: dict) -> list[str]:
+    """The units of *shown_plan* that would be acquired and whose packages uv downloads (``proto.UV_MANAGED_UNITS``)."""
+    return [unit_id for unit_id in shown_plan.get("acquire_units", ()) if unit_id in proto.UV_MANAGED_UNITS]
 
 
 def license_disclosure(shown_plan: dict) -> Optional[dict]:

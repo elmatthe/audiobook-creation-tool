@@ -367,6 +367,30 @@ def test_figures_keep_how_they_are_known():
     assert osu.format_bytes(proto.NOT_KNOWN) == "unknown"
 
 
+def test_a_ceiling_is_a_figure_that_says_it_is_the_most_and_never_a_floor():
+    """P08-B (Q2 option A, F3): what an unfinished install's repair might fetch is at most the whole set, which is not what
+    it will fetch. Said so wherever a figure is shown, and a ceiling adds nothing to the least a sum could be."""
+    from act.runtime.setup import client
+
+    ceiling = proto.Figure(10, proto.AT_MOST)
+    assert proto.BASES.index(proto.APPROXIMATE) < proto.BASES.index(proto.AT_MOST) < proto.BASES.index(proto.AT_LEAST)
+    assert proto.add_figures([ceiling, proto.Figure(5, proto.EXACT)]) == proto.Figure(15, proto.AT_MOST)
+    assert proto.add_figures([ceiling, proto.Figure(5, proto.APPROXIMATE)]) == proto.Figure(15, proto.AT_MOST)
+    assert proto.add_figures([ceiling, proto.NOT_KNOWN]) == proto.NOT_KNOWN, "a ceiling says nothing of the least"
+    assert proto.add_figures([ceiling, proto.Figure(5, proto.EXACT), proto.NOT_KNOWN]) == proto.Figure(5, proto.AT_LEAST)
+    assert osu.format_bytes(proto.Figure(4_500_000_000, proto.AT_MOST)) == "at most 4.5 GB"
+    for basis, words in ((proto.EXACT, ""), (proto.MANIFEST, ""), (proto.APPROXIMATE, "about "), (proto.AT_MOST, "at most "),
+                         (proto.AT_LEAST, "at least ")):
+        figure = {"bytes": 12_000_000, "basis": basis}
+        assert client.figure_text(figure) == words + "12.0 MB" and osu.format_bytes(proto.Figure(12_000_000, basis)) \
+            == words + "12 MB", basis
+    assert client.figure_text({"bytes": None, "basis": proto.UNKNOWN}) == "unknown"
+
+
+def test_the_units_whose_packages_uv_downloads_are_the_two_engines():
+    assert set(proto.UV_MANAGED_UNITS) == {osu.KOKORO_ENGINE_UNIT, osu.OMNIVOICE_ENGINE_UNIT}
+
+
 # --------------------------------------------------------------------------- #
 # Task B — plans and honest sizes (main context)
 # --------------------------------------------------------------------------- #

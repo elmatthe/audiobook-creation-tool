@@ -125,10 +125,23 @@ def acquisition_scope(readiness: str) -> Optional[str]:
 # --------------------------------------------------------------------------- #
 EXACT = "exact"  # measured on this computer, now
 MANIFEST = "manifest"  # from a tracked manifest pinned to an exact revision
-APPROXIMATE = "approximate"  # an estimate: measured elsewhere, or upstream content the app does not pin
+APPROXIMATE = "approximate"  # an estimate: measured elsewhere, upstream content the app does not pin, or a transfer it does not meter
+AT_MOST = "at-most"  # a ceiling: the most it could be, and it may be less (what an unfinished install's repair might fetch)
 AT_LEAST = "at-least"  # the known part of a total whose remainder is unknown
 UNKNOWN = "unknown"  # not knowable without asking the network
-BASES: tuple[str, ...] = (EXACT, MANIFEST, APPROXIMATE, AT_LEAST, UNKNOWN)
+BASES: tuple[str, ...] = (EXACT, MANIFEST, APPROXIMATE, AT_MOST, AT_LEAST, UNKNOWN)
+#: What a person is told before a figure's number, by its basis: one wording for every place a figure is shown
+#: (an exact or manifest figure needs none).
+QUALIFIERS: dict[str, str] = {APPROXIMATE: "about ", AT_MOST: "at most ", AT_LEAST: "at least "}
+
+#: The units whose Python packages **uv** downloads (``uv sync``), not this app's own opener (v0.9.0 P08-B, owner decision
+#: Q2 option A). The app fixes each package's identity -- its SHA-256 in the engine's ``uv.lock`` -- but neither counts that
+#: transfer nor stops it at a maximum, so what a plan states for these units is an estimate and says so.
+UV_MANAGED_UNITS: tuple[str, ...] = ("kokoro-engine", "omnivoice-engine")
+UV_TRANSFER_NOTE = ("The Python packages of a voice engine are downloaded by uv, not by this app, so their sizes here are "
+                    "estimates: the app can neither count that transfer nor stop it at a maximum. A package is installed "
+                    "only if it matches the SHA-256 that the app's lock records for it. The files this app downloads "
+                    "itself (the models) are held to their approved sizes and SHA-256 and to the total you confirm.")
 
 
 @dataclass(frozen=True)
@@ -159,7 +172,8 @@ def add_figures(figures: Iterable[Figure]) -> Figure:
     figures = list(figures)
     known = [f for f in figures if f.bytes is not None]
     if len(known) < len(figures):
-        return Figure(sum(f.bytes for f in known), AT_LEAST) if known else NOT_KNOWN
+        floor = [f for f in known if f.basis != AT_MOST]  # a ceiling says nothing of the least a part could be
+        return Figure(sum(f.bytes for f in floor), AT_LEAST) if floor else NOT_KNOWN
     if not known:
         return ZERO
     return Figure(sum(f.bytes for f in known), max((f.basis for f in known), key=BASES.index))

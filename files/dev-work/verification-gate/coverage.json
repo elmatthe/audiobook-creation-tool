@@ -36315,7 +36315,7 @@
       }
     },
     "census_reconciliation": {
-      "about": "v0.9.0 P07-C: what became of the 37 census ids above that no longer resolve to a collected test (establishing collection: 16,723 node ids on macOS at 012c267b). The census itself, its failing lists and its verdicts are history and are not edited. category: retired-product (the identity tested a removed engine or control), retired-installer-or-migration (a removed installer route or cross-version migration), renamed (the same test under a new name or parametrization), parameters-changed (the same test with other numbers), unresolved (a requirement with no current counterpart, kept visible until it is decided). assertion_survives: whether a current test still asserts the identity's behaviour. Each counterpart in current was a collected node id (or, without a parametrization, a collected function) when this was written.",
+      "about": "v0.9.0 P07-C: what became of the 37 census ids above that no longer resolve to a collected test (establishing collection: 16,723 node ids on macOS at 012c267b). The census itself, its failing lists and its verdicts are history and are not edited. category: retired-product (the identity tested a removed engine or control), retired-installer-or-migration (a removed installer route or cross-version migration), renamed (the same test under a new name or parametrization), parameters-changed (the same test with other numbers), unresolved (a requirement with no current counterpart, kept visible until it is decided), redefined-by-owner-decision (v0.9.0 P08-B: a requirement that was unresolved and that the owner then decided and redefined; the entry keeps its original_category and original_note, and says the decision and what now asserts it). assertion_survives: whether a current test still asserts the identity's behaviour. Each counterpart in current was a collected node id (or, without a parametrization, a collected function) when this was written.",
       "as_of": "012c267b3526f9e2a51d84b29a61b391d025073e",
       "entries": [
         {
@@ -36708,15 +36708,23 @@
           "features": [
             "ACT.TTS.SETUP.OMNIVOICE"
           ],
-          "category": "unresolved",
+          "category": "redefined-by-owner-decision",
+          "original_category": "unresolved",
+          "original_note": "UNRESOLVED. The identity bounded the engine's pip wheel downloads by the consented size. The byte budget survives for what the app's own opener fetches (model files, the approved spaCy wheel; the counterparts), but uv fetches the engine's locked packages itself (acquire.py: 'the opener serves the model files only'), so no mechanism or test bounds those downloads by the consent. Whether that requirement still stands for engine packages (the hash-pinned lock being the bound) is a product decision, not made here.",
           "ended_in": "9cd16e81 2026-11-28 v0.8.2 Phase 5B: OmniVoice installed by uv into .venv-engines/omnivoice",
           "assertion_survives": "partly",
           "current": [
             "tests/runtime/test_release_installer.py::test_a_response_longer_than_the_budget_is_refused_before_its_body_is_read",
             "tests/runtime/test_release_installer.py::test_bodies_are_charged_as_they_are_read_and_an_exhausted_budget_sends_no_request",
-            "tests/runtime/test_release_installer.py::test_a_model_file_lost_after_the_plan_cannot_expand_the_confirmed_download"
+            "tests/runtime/test_release_installer.py::test_a_model_file_lost_after_the_plan_cannot_expand_the_confirmed_download",
+            "tests/runtime/test_omnivoice_setup.py::test_the_engine_packages_are_disclosed_as_an_estimate_that_nothing_counts_or_caps",
+            "tests/runtime/test_omnivoice_setup.py::test_the_consent_still_fixes_the_total_the_apps_own_downloads_may_not_exceed",
+            "tests/runtime/test_omnivoice_setup.py::test_an_unfinished_install_by_this_app_is_damaged_and_says_so",
+            "tests/runtime/test_omnivoice_uv_project.py::test_every_artifact_uv_downloads_is_an_https_hashed_wheel_and_the_disclosed_total_is_exactly_its_sizes",
+            "tests/runtime/test_optional_tts_setup.py::test_a_ceiling_is_a_figure_that_says_it_is_the_most_and_never_a_floor"
           ],
-          "note": "UNRESOLVED. The identity bounded the engine's pip wheel downloads by the consented size. The byte budget survives for what the app's own opener fetches (model files, the approved spaCy wheel; the counterparts), but uv fetches the engine's locked packages itself (acquire.py: 'the opener serves the model files only'), so no mechanism or test bounds those downloads by the consent. Whether that requirement still stands for engine packages (the hash-pinned lock being the bound) is a product decision, not made here."
+          "decision": "Owner decision Q2, option A, confirmed with the v0.9.0 P08-B assignment (2026-12-19): the requirement is an accurately disclosed package-download estimate, not an application-enforced cumulative maximum on uv's own transfer. Option B (an enforceable cap) was not chosen and is not implemented; it would be a separate architecture scope.",
+          "note": "REDEFINED by the owner's decision, implemented in P08-B; the original verdict (unresolved) and its note are kept above. The bound on uv's own transfer that the identity asserted is not reinstated. What stands instead: the figure shown for the engine's packages is an estimate (basis approximate; for an unfinished install's retry, at most), it says that uv makes the transfer and that the app neither counts nor limits it, and it keeps the sizes the lock states apart from the two PyTorch wheels measured at v0.8.1; every package is identified by its SHA-256 in the lock (https, wheels only, both platforms' selections pinned offline); the consent, the per-file size and SHA-256 of the app's own downloads and the byte budget, which holds what the app's own opener fetches to the consented total, are unchanged. Not established: what uv actually transfers on a fresh installation of either platform; P09-C (and P08-C on the Mac) compare it with the disclosed figure."
         },
         {
           "id": "tests/runtime/test_long_paths.py::test_the_folder_is_compared_with_both_configurations_at_their_exact_boundaries[84-False-True-False-False-True]",
