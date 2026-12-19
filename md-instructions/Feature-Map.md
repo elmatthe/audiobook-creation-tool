@@ -74,7 +74,7 @@ that every historical assertion survives (Decisions Q12).
 
 Each v0.9.0 checkpoint's note on what it did to the features and maps (P01-B to P07-C: the removal of Qwen3-TTS and Chatterbox Turbo, the ownership and environment moves, the
 `src/act` relocation, the shared services and the six tool packages) is word for word in
-`files/documentation-history/feature-map/Feature-Map-v0.9.0-checkpoint-notes-through-P07-C.md`. The verification gate's own features: the detailed maps' README.
+`files/documentation-history/feature-map/Feature-Map-v0.9.0-checkpoint-notes-through-P07-C.md` (its cutoff and every other retained record: `files/documentation-history/README.md`). The verification gate's own features: the detailed maps' README.
 
 ## 5. Keeping it current
 

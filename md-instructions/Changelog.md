@@ -18,7 +18,7 @@ Nothing is rewritten. Since DOC-1 (v0.8.2 Phase 2, 2026-11-27) this file keeps t
 down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentation-history/changelog/Changelog-v0.6.7-to-v0.7.3.md) and
 [v0.1.0 to v0.6.6](../files/documentation-history/changelog/Changelog-v0.1.0-to-v0.6.6.md). Find a section with its heading text.
 
-- `[Unreleased]` — v0.9.0 work in progress (P01-C, 2026-12-03, to P07-D, 2026-12-18; not released). The per-checkpoint entries as they stood through P07-B are word for word in the archive named in its status paragraph.
+- `[Unreleased]` — v0.9.0 work in progress (P01-C, 2026-12-03, to P07-E, 2026-12-19; not released). The per-checkpoint entries as they stood through P07-B are word for word in the archive named in its status paragraph.
 - `[0.8.2]` — published 2026-12-02 (UTC), Windows and macOS; tag `v0.8.2` at `7f7ffc9` (archives built from `2aadeaa`).
 - `[0.8.1]` — published 2026-11-21 (UTC), Windows and macOS; shipped on a maintainer exception.
 - `[0.8.0+macos.1]` — macOS-only revision; never tagged separately, it shipped inside 0.8.1 (its heading still reads as a candidate, as written then).
@@ -81,10 +81,13 @@ their run ids and measurements, are word for word in
   wider default set (2,299 findings) and nine ignored Bugbear codes (239) are a recorded backlog, not fixed. *Correction to the archived P07-B entry, which says "No application file changed": four application
   source files changed, by lint annotations, comments and documentation only (an import added in `bootstrap/base_env.py` and one in `features/tts/panel.py` for names their annotations use, an inline `noqa` in
   `features/tts/panel.py` and `features/tts/worker.py`, one zero-width character removed from a docstring in `media/ffmpeg/portable.py`); no application behaviour was intentionally changed.*
-  The inclusion guard holds that every tracked Python file is linted and that nothing outside the four target folders is; an untracked file inside them is linted too.
-- **P07-D (2026-12-18, awaiting review):** the five documents are current-only (the superseded text of Decisions, Handoff, Briefing, Feature Map and this section is kept word for word under
+  The inclusion guard holds that every tracked Python file is included; which further Python files inside the four target folders are linted is Ruff's own decision and is not asserted (narrowed by P07-E; P07-D had said an untracked file inside them is linted too).
+- **P07-D (2026-12-18, accepted with qualifications):** the five documents are current-only (the superseded text of Decisions, Handoff, Briefing, Feature Map and this section is kept word for word under
   `files/documentation-history/`), P07-B's native macOS confirmation is done (Ruff 0.17.8 on Apple Silicon, the documented command passes over 638 of 638 tracked Python files, the production profile unchanged),
   and `media/ffmpeg/macho` is mapped to the test that genuinely tests it. Verified on macOS: `quick` PASS; `regression --component gate` 737 passed, 116 skipped, 0 failed (on `93caf1d2`, and again on the code commit `4d822fcb`); focused runs of 87 modules (5,213 passed) and of 14 modules with `tests/repository` (1,640 passed), 0 failed; collection 16,752 tests in 330 of 330 modules, one test renamed and none added or removed; `inventory.py check` 0 problems, 270 features.
+- **P07-E (2026-12-19, awaiting review):** retained history has one index, `files/documentation-history/README.md` (what every historical record is, its source commit and path, its cutoff, its status and what fixes it in place); the superseded v0.8.2 plan
+  `Developer-Experience-Upgrade.md` moved unchanged (the same Git blob) to `files/documentation-history/plans/`; the archives named `…P07-C` are stated to hold the record through commit `93caf1d2`, P07-B included; the ignored local evidence is classified and its cleanup
+  candidates are listed, none removed or authorized; GATE.md says a gate is started in the foreground and what the Ruff inclusion guard holds. Documents and one test docstring only: no application behaviour, verification policy, dependency or ledger changed.
 - Not changed by P07: the application's behaviour, the 270 features and 267 required ids, every journey, adapter, scenario and gate mode (all registered and runnable; retirement is the owner's), and `test_real_clone_proof`.
 - Verification state: macOS full gate `0bd7` PASS on `6ddc6ec` and Windows full gate `e5dc` FAIL on the one restricted `tts.kokoro-local` journey on `f31376c` (P06 closeout, 2026-12-18); no full gate has run since
   (`Handoff.md`, `Decisions.md` §3).
