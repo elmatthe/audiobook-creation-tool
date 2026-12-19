@@ -2305,7 +2305,8 @@ def plan_context(request: execution_plan.Request) -> execution_plan.Context:
                              "limitation": git_changes.IDENTITY_LIMITATION}
         index = selection_rules.ReverseIndex(REPO_ROOT, closures)
         context.routing = selection_rules.route_changes(changes, policy, coverage, index, native_platform=native,
-                                                        known_journeys=context.known_journeys())
+                                                        known_journeys=context.known_journeys(),
+                                                        old_source=git_changes.old_source_reader(REPO_ROOT, changes))
     return context
 
 

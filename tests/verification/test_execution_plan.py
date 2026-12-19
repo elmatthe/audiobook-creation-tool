@@ -448,9 +448,9 @@ def changed(*rows) -> git_changes.ChangeSet:
                                                                for path, status, old in rows])
 
 
-def route(root, *rows, policy=POLICY, coverage=None, native="windows") -> selection.Routing:
+def route(root, *rows, policy=POLICY, coverage=None, native="windows", old_source=None) -> selection.Routing:
     return selection.route_changes(changed(*rows), policy, coverage or {}, _index(root), native_platform=native,
-                                   known_journeys=[])
+                                   known_journeys=[], old_source=old_source)
 
 
 def test_a_changed_module_selects_the_tests_that_reach_it_directly_and_through_relative_imports(code_tree):
@@ -620,18 +620,28 @@ def package_tree(code_tree) -> Path:
     return code_tree
 
 
-def test_a_package_module_is_routed_through_absolute_act_imports_and_scripts_routing_is_unchanged(package_tree):
+def test_a_package_module_is_routed_by_the_tests_that_import_it_through_absolute_act_imports(package_tree):
+    """v0.9.0 P07-C: a production module's tests are the ones that import it themselves (one hop), resolved through absolute
+    ``act.*`` imports. The test reaches ``paths`` only through ``jobs`` (two hops), which no longer routes: nothing was written
+    against ``paths``, and a module no feature names and no test imports is an ``unmapped`` gap, never a quiet pass. The legacy
+    ``scripts/`` routing is unchanged (it follows the whole closure)."""
     closures = import_closure.Closures(package_tree)
     assert {"src/act/core/__init__.py", "src/act/core/paths.py"} <= closures.edges("src/act/core/jobs.py")
-    routing = route(package_tree, ("src/act/core/paths.py", "M", None))  # two hops: test -> jobs -> paths
-    assert routing.tests == ["tests/test_jobs.py"] and routing.gaps == []
+    direct = route(package_tree, ("src/act/core/jobs.py", "M", None))
+    assert direct.tests == ["tests/test_jobs.py"]
+    assert [(gap.subject, gap.kind) for gap in direct.gaps] == [("src/act/core/jobs.py", "unmapped")]  # no feature names it
+    assert "the test modules that import it themselves" in direct.reasons[0][1]
+    two_hops = route(package_tree, ("src/act/core/paths.py", "M", None))
+    assert two_hops.tests == [], "a test that reaches it only through another module is not one of its tests"
+    assert [(gap.subject, gap.kind) for gap in two_hops.gaps] == [("src/act/core/paths.py", "unmapped")]
     assert route(package_tree, ("scripts/tts/voices.py", "M", None)).tests == ["tests/test_engine.py"]
 
 
 def test_a_deleted_package_module_still_finds_its_former_consumers(package_tree):
     (package_tree / "src" / "act" / "core" / "paths.py").unlink()
     routing = route(package_tree, ("src/act/core/paths.py", "D", None))
-    assert routing.tests == ["tests/test_jobs.py"] and routing.gaps == []
+    assert routing.tests == ["tests/test_jobs.py"], "the tests that used it, by the names they import, still run"
+    assert [(gap.subject, gap.kind) for gap in routing.gaps] == [("src/act/core/paths.py", "unmapped")], "no feature names it"
 
 
 def test_a_moved_package_module_keeps_a_test_route_for_both_git_paths(package_tree):
@@ -640,8 +650,9 @@ def test_a_moved_package_module_keeps_a_test_route_for_both_git_paths(package_tr
     (package_tree / old).rename(package_tree / new)
     write(package_tree, "tests/test_engine.py", "from act.core import backend\n")
     routing = route(package_tree, (new, "R", old))
-    assert routing.tests == ["tests/test_engine.py"] and routing.gaps == []
-    assert routing.routes[old] == [f"renamed to {new}; see its test routes"]
+    assert routing.tests == ["tests/test_engine.py"]
+    assert routing.routes[old] == [f"renamed to {new}; see its test routes"], "the old side is the move"
+    assert [(gap.subject, gap.kind) for gap in routing.gaps] == [(new, "unmapped")], "no feature names the new path yet"
 
     write(package_tree, "tests/test_engine.py", "pass\n")
     routing = route(package_tree, (new, "R", old))
@@ -656,8 +667,11 @@ def test_a_moved_package_module_keeps_a_test_route_for_both_git_paths(package_tr
 def test_a_package_module_with_a_reviewed_mapping_routes_to_the_feature_tests(package_tree):
     coverage = {"features": [{"id": "ACT.LAUNCHER.X", "tool": "launcher", "source": [{"path": "src/act/core/orphan.py"}],
                               "selection": ["tests/test_other.py"]}]}
-    routing = route(package_tree, ("src/act/core/orphan.py", "M", None), coverage=coverage)
+    policy = {"changed": POLICY["changed"], "regression": {"components": {"launcher": {"tools": ["launcher"]}}}}
+    routing = route(package_tree, ("src/act/core/orphan.py", "M", None), coverage=coverage, policy=policy)
     assert routing.tests == ["tests/test_other.py"] and routing.gaps == []
+    assert [(item.subject, item.kind) for item in routing.obligations] == [("component:launcher", "regression")], \
+        "what no test imports is owed through the component, never dropped"
 
 
 def test_an_unmapped_package_module_is_a_gap_never_ignored_or_widened(package_tree):
@@ -676,6 +690,124 @@ def test_an_unknown_import_relationship_in_the_package_is_a_gap(package_tree):
     assert ("src/act/core/paths.py", "unparsed") in [(gap.subject, gap.kind) for gap in routing.gaps]
     broken = route(package_tree, ("src/act/core/jobs.py", "M", None))
     assert ("src/act/core/jobs.py", "unparsed") in [(gap.subject, gap.kind) for gap in broken.gaps]
+
+
+# --------------------------------------------------------------------------- #
+#  v0.9.0 P07-C: the source and test correspondence, and the identity of a deleted test
+# --------------------------------------------------------------------------- #
+COMPONENTS = {"regression": {"components": {"launcher": {"tools": ["launcher"]}}}}
+LAUNCHER = {"features": [{"id": "ACT.LAUNCHER.X", "tool": "launcher", "source": [{"path": "src/act/core/jobs.py"}],
+                          "selection": ["tests/test_other.py"]}]}
+LAUNCHER_POLICY = {"changed": POLICY["changed"], **COMPONENTS}
+
+
+def test_a_production_module_runs_its_reviewed_tests_and_the_tests_that_import_it_and_owes_what_reaches_it_through_others(package_tree):
+    """The correspondence: a ``src/act`` module's tests are the reviewed feature tests of the features that name it plus the test
+    modules that import it themselves (one hop). The graph beyond one hop is dense and discriminates nothing, so what reaches the
+    module through other modules is owed through the regression component, a command that exists, and never dropped."""
+    routing = route(package_tree, ("src/act/core/jobs.py", "M", None), coverage=LAUNCHER, policy=LAUNCHER_POLICY)
+    assert routing.tests == ["tests/test_other.py", "tests/test_jobs.py"] and routing.gaps == []
+    assert [(item.subject, item.kind) for item in routing.obligations] == [("component:launcher", "regression")]
+    assert "tests/test_jobs.py" in routing.derived and "tests/test_other.py" in routing.firm
+
+
+def test_a_module_imported_by_more_tests_than_the_budget_runs_only_its_reviewed_tests(package_tree):
+    """A hub (the launcher, the job and output layers) is imported by tests that were not written against it: they are not its
+    tests. Negative control: with no reviewed test either, nothing can be selected for it and it is a visible gap."""
+    policy = {"changed": {**POLICY["changed"], "max_routed_modules": 0}, **COMPONENTS}
+    routing = route(package_tree, ("src/act/core/jobs.py", "M", None), coverage=LAUNCHER, policy=policy)
+    assert routing.tests == ["tests/test_other.py"] and routing.gaps == []
+    assert "over the 0-module budget" in routing.obligations[0].reason
+    unnamed = route(package_tree, ("src/act/core/jobs.py", "M", None), policy=policy)
+    assert unnamed.tests == [] and [(gap.subject, gap.kind) for gap in unnamed.gaps] == [("src/act/core/jobs.py", "over-budget")]
+
+
+def _plan(root, *rows, coverage, policy):
+    closures = import_closure.Closures(root)
+    ctx = ep.Context(policy=policy, coverage=coverage, native_platform="windows", effects_for=effects.Classifier(root, policy, closures),
+                     scenarios={}, scenario_platform={}, inventory=closures.inventory)
+    ctx.routing = selection.route_changes(changed(*rows), policy, coverage, selection.ReverseIndex(root, closures),
+                                          native_platform="windows", known_journeys=[])
+    return ep.resolve(ep.Request(mode="changed"), ctx)
+
+
+def test_a_heavyweight_test_that_only_imports_a_changed_module_is_an_owed_qualification_but_a_changed_one_is_a_gap(package_tree):
+    """Nothing in a test that merely imports a changed production module changed, so its being heavyweight leaves nothing
+    unresolved: the qualification obligation the classifier names is the disclosure. The test that itself changed and cannot run
+    here is still a gap (a changed test is never skipped)."""
+    write(package_tree, "tests/test_heavy_app.py",
+          "ACT_EFFECTS = {'*': ('native-desktop',)}\nfrom act.core import jobs\n\ndef test_heavy():\n    assert jobs.VALUE\n")
+    derived = _plan(package_tree, ("src/act/core/jobs.py", "M", None), coverage=LAUNCHER, policy=LAUNCHER_POLICY)
+    assert derived.status == "COMPLETE" and derived.gaps == ()
+    assert [(item.subject, item.requested) for item in derived.withheld] == [("tests/test_heavy_app.py", False)]
+    assert ("test:tests/test_heavy_app.py", "qualification") in {(item.subject, item.kind) for item in derived.obligations}
+    changed_test = _plan(package_tree, ("tests/test_heavy_app.py", "M", None), coverage=LAUNCHER, policy=LAUNCHER_POLICY)
+    assert changed_test.status == "INCOMPLETE"
+    assert [(gap.subject, gap.kind) for gap in changed_test.gaps] == [("tests/test_heavy_app.py", "withheld")]
+
+
+MOVED = "def test_alpha():\n    pass\n\ndef test_beta():\n    pass\n\nclass TestGroup:\n    def test_gamma(self):\n        pass\n"
+
+
+def test_a_deleted_test_is_found_by_the_functions_it_defined_and_a_same_named_module_without_them_is_not_its_successor(code_tree):
+    """A deleted test routes to where its test functions are now, not to whichever module shares its file name."""
+    old = {"tests/test_moved.py": MOVED}.get
+    write(code_tree, "tests/area/test_moved.py", "def test_alpha():\n    pass\n\ndef test_beta():\n    pass\n\ndef test_gamma():\n    pass\n")
+    routing = route(code_tree, ("tests/test_moved.py", "D", None), old_source=old)
+    assert routing.tests == ["tests/area/test_moved.py"] and routing.gaps == []
+    assert "carries its test functions" in routing.reasons[0][1]
+    write(code_tree, "tests/area/test_moved.py", "def test_unrelated():\n    pass\n")  # same name, none of its tests
+    other = route(code_tree, ("tests/test_moved.py", "D", None), old_source=old)
+    assert other.tests == [] and [(gap.subject, gap.kind) for gap in other.gaps] == [("tests/test_moved.py", "deleted-test")]
+    surviving = route(code_tree, ("tests/test_moved.py", "D", None), old_source=old,
+                      coverage={"features": [{"id": "ACT.X", "tool": "t", "source": [], "selection": ["tests/test_moved.py", "tests/test_other.py"]}]})
+    assert surviving.tests == ["tests/test_other.py"] and surviving.gaps == [], "the features it verified still run what survives"
+
+
+def test_a_renamed_or_split_test_module_is_found_wherever_its_functions_went_and_what_has_no_successor_is_said(code_tree):
+    old = {"tests/test_whole.py": MOVED}.get
+    write(code_tree, "tests/area/test_first_half.py", "def test_alpha():\n    pass\n")
+    write(code_tree, "tests/area/test_second_half.py", "def test_beta():\n    pass\n\ndef test_gamma():\n    pass\n")
+    split = route(code_tree, ("tests/test_whole.py", "D", None), old_source=old)
+    assert split.tests == ["tests/area/test_first_half.py", "tests/area/test_second_half.py"] and split.gaps == []
+    (code_tree / "tests/area/test_second_half.py").unlink()
+    partial = route(code_tree, ("tests/test_whole.py", "D", None), old_source=old)
+    assert partial.tests == ["tests/area/test_first_half.py"] and partial.gaps == []
+    assert "2 of its 3 test function(s) have no successor" in partial.reasons[0][1]
+    for module in ("test_first_half", "test_second_half"):  # a name that many modules define is no evidence of a move
+        (code_tree / "tests/area" / f"{module}.py").unlink(missing_ok=True)
+    generic = "def test_it():\n    pass\n"
+    for number in range(4):
+        write(code_tree, f"tests/generic/test_g{number}.py", generic)
+    lost = route(code_tree, ("tests/test_gone.py", "D", None), old_source={"tests/test_gone.py": generic}.get)
+    assert lost.tests == [] and [(gap.subject, gap.kind) for gap in lost.gaps] == [("tests/test_gone.py", "deleted-test")]
+
+
+def test_a_deleted_test_whose_text_cannot_be_read_falls_back_to_its_name_and_says_so(code_tree):
+    routing = route(code_tree, ("files/tests/test_other.py", "D", None), old_source=lambda path: None)
+    assert routing.tests == ["tests/test_other.py"] and routing.gaps == []
+    assert "could not be compared" in routing.reasons[0][1]
+
+
+def test_the_old_text_of_a_deleted_module_is_read_from_git_objects_only(tmp_path):
+    """``git_changes.old_source_reader``: HEAD first, then the merge base of the committed side; never the working tree."""
+    root = tmp_path / "r"
+    root.mkdir()
+    git(root, "init", "-q", "-b", "main")
+    write(root, "tests/test_a.py", "def test_one():\n    pass\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "one")
+    base = git(root, "rev-parse", "HEAD").strip()
+    (root / "tests" / "test_a.py").unlink()
+    changes = git_changes.ChangeSet(head=base, base=None)
+    assert git_changes.old_source_reader(root, changes)("tests/test_a.py") == "def test_one():\n    pass\n"
+    assert git_changes.old_source_reader(root, changes)("tests/never_in_git.py") is None
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "delete")
+    after = git(root, "rev-parse", "HEAD").strip()
+    only_the_base = git_changes.ChangeSet(head=after, base={"ref": base, "sha": base, "merge_base": base})
+    assert git_changes.old_source_reader(root, only_the_base)("tests/test_a.py") == "def test_one():\n    pass\n"
+    assert git_changes.old_source_reader(root, git_changes.ChangeSet(head=after, base=None))("tests/test_a.py") is None
 
 
 # --------------------------------------------------------------------------- #
@@ -817,6 +949,8 @@ def test_every_tool_the_coverage_names_has_a_regression_component_of_its_own():
 
 
 REAL_CASES = {
+    "the path authority": [("M", "src/act/core/paths.py", None)],
+    "a hub": [("M", "src/act/core/jobs.py", None)],
     "a TTS feature": [("M", "src/act/features/tts/dispatch.py", None)],
     "an MP3 feature": [("M", "src/act/features/mp3/processing.py", None)],
     "a shared core service": [("M", "src/act/core/preparation.py", None)],
@@ -835,15 +969,21 @@ REAL_CASES = {
 
 
 @pytest.fixture(scope="module")
-def real_routing():
-    """The real policy, coverage and import index (read-only); each case resolves the real ``changed`` plan."""
+def real_tree():
+    """The real policy, coverage, import closures and reverse index of this checkout, built once (read-only)."""
     policy = _policy()
     coverage = json.loads((GATE_DIR / "coverage.json").read_text(encoding="utf-8"))
     closures = import_closure.Closures(REPO_ROOT)
+    return policy, coverage, closures, selection.ReverseIndex(REPO_ROOT, closures)
+
+
+@pytest.fixture(scope="module")
+def real_routing(real_tree):
+    """The real policy, coverage and import index (read-only); each case resolves the real ``changed`` plan."""
+    policy, coverage, closures, index = real_tree
     ctx = ep.Context(policy=policy, coverage=coverage, native_platform="windows",
                      effects_for=effects.Classifier(REPO_ROOT, policy, closures), scenarios=policy.get("scenarios", {}),
                      scenario_platform={name: "windows" for name in policy.get("scenarios", {})}, inventory=closures.inventory)
-    index = selection.ReverseIndex(REPO_ROOT, closures)
     known = ctx.known_journeys()
 
     def resolve_case(name: str) -> ep.ExecutionPlan:
@@ -902,6 +1042,82 @@ def test_the_real_router_separates_static_checks_obligations_and_collection_infr
         plan = real_routing(name)
         assert plan.status == "INCOMPLETE" and {gap.kind for gap in plan.gaps} == {"over-budget"}, name
         assert "tests/verification/test_routine_guard.py" in plan.scope, f"{name}: the representative controls are selected"
+
+
+#: Production modules whose reviewed feature tests reach them as a program (a child the tests start) or through another module,
+#: not by importing them: the tests that do import them are not named by any feature. The router still finds those importers, so
+#: a change runs them; the reviewed mapping is the thing that does not name them (recommended for the documents consolidation).
+REVIEWED_TESTS_DO_NOT_IMPORT = {
+    "src/act/features/tts/engines/local_worker.py": "the synthesis worker program the tests start as a child",
+    "src/act/media/ffmpeg/macho.py": "reached through the FFmpeg health and portable modules the reviewed tests import",
+    "src/act/runtime/macos/close_terminal.py": "the detached helper the launcher script runs",
+    "src/act/runtime/process/entry.py": "the first statements of every child, named as a program (child_entry), never imported",
+    "src/act/runtime/process/launch_gate.py": "the launch gate a child executes, never imported",
+}
+
+
+def _production_modules() -> list[str]:
+    return sorted(path for path in _tracked() if path.startswith("src/act/") and path.endswith(".py") and not path.endswith("__init__.py"))
+
+
+def test_the_real_source_and_test_correspondence_holds_for_every_production_module(real_tree):
+    """v0.9.0 P07-C, proved on the real tree. The planned name correspondence (``src/act/x/y.py`` and ``tests/x/test_y*.py``) holds
+    for 18 of 166 modules and cannot be the rule; what holds is the import: every production module has reviewed tests that
+    exist, and one of them imports it itself, for all but the five that are programs or reached through other modules (listed, with
+    why, and exact: a module that stops needing its entry fails here). The tests that import a module are its other tests."""
+    _policy_real, coverage, _closures, index = real_tree
+    reviewed: dict[str, set[str]] = {}
+    for feature in coverage["features"]:
+        tests = {test.split("::", 1)[0] for test in selection._feature_tests(feature)}
+        for source in feature.get("source", []):
+            reviewed.setdefault(source["path"], set()).update(tests)
+    modules = _production_modules()
+    assert len(modules) > 150
+    missing = [module for module in modules if not reviewed.get(module)]
+    assert missing == [], f"production modules no reviewed feature test names: {missing}"
+    gone = sorted(test for module in modules for test in reviewed[module] if not (REPO_ROOT / test).is_file())
+    assert gone == [], f"reviewed tests that do not exist: {gone}"
+    unimported = {module for module in modules if not reviewed[module] & index.importers(module)}
+    assert unimported == set(REVIEWED_TESTS_DO_NOT_IMPORT), (sorted(unimported - set(REVIEWED_TESTS_DO_NOT_IMPORT)),
+                                                          sorted(set(REVIEWED_TESTS_DO_NOT_IMPORT) - unimported))
+
+
+def test_every_test_module_is_selectable_by_some_change(real_tree):
+    """A test module no reviewed feature, component, route or guard names and that imports nothing it tests can only run in the
+    full gate: no change ever selects it. That is the invisible case; every one of the suite's modules is reachable."""
+    policy, coverage, closures, index = real_tree
+    named = {test.split("::", 1)[0] for feature in coverage["features"] for test in selection._feature_tests(feature)}
+    named |= {test.split("::", 1)[0] for spec in policy["regression"]["components"].values() for test in spec.get("tests", [])}
+    named |= {test.split("::", 1)[0] for tests in (*policy["changed"]["routes"].values(), *policy["changed"]["suite_wide"].values())
+              for test in tests}
+    named |= set(policy["changed"]["always"]) | set(policy["focused"]["required_guards"])
+    unreachable = [test for test in index.tests
+                   if test not in named and not any(not path.startswith("tests/") or path.startswith("tests/support/")
+                                                    for path in index.closure_of[test] - {test})]
+    assert unreachable == [], f"test modules no change can select: {unreachable}"
+
+
+def test_a_production_change_on_the_real_tree_runs_the_test_written_for_it_and_a_hub_runs_only_its_reviewed_tests(real_routing, real_tree):
+    """Before P07-C a change to ``core/paths.py`` ran two test modules and never ``test_paths_authority.py``, the test of the
+    path authority itself (no feature names it). Negative control: a hub imported by more than the budget runs its reviewed tests
+    only, none of the (many) modules that merely import it."""
+    _policy_real, coverage, _closures, index = real_tree
+
+    def reviewed(source):
+        return {test.split("::", 1)[0] for feature in coverage["features"] if any(item["path"] == source for item in feature["source"])
+                for test in selection._feature_tests(feature)}
+
+    def modules(plan):
+        return {item.split("::", 1)[0] for item in plan.scope}
+
+    paths = real_routing("the path authority")
+    assert paths.status == "COMPLETE" and "tests/core/test_paths_authority.py" in paths.ordinary
+    assert modules(paths) == reviewed("src/act/core/paths.py") | index.importers("src/act/core/paths.py")
+    hub = real_routing("a hub")
+    over = index.importers("src/act/core/jobs.py") - reviewed("src/act/core/jobs.py")
+    assert hub.status == "COMPLETE" and len(index.importers("src/act/core/jobs.py")) > 40 and over
+    assert modules(hub) == reviewed("src/act/core/jobs.py") and not modules(hub) & over
+    assert _owed(paths, "regression") and _owed(hub, "regression")
 
 
 def test_the_real_suite_has_no_unclassified_live_boundary():

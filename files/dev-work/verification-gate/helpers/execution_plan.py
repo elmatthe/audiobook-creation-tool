@@ -443,7 +443,7 @@ def _changed(request: Request, ctx: Context) -> ExecutionPlan:
                         obligations=list(routing.obligations), gaps=list(routing.gaps), owners={},
                         guards=ctx.policy.get("changed", {}).get("always", []), executable_now=True,
                         activation="", static_checks=tuple(routing.static_checks),
-                        withheld_is_gap=True)
+                        withheld_is_gap=True, gap_exempt=routing.exempt_from_withheld_gap())
     return _replace(plan, facts={**plan.facts, **facts})
 
 
@@ -498,7 +498,7 @@ def _replace(plan: ExecutionPlan, **changes) -> ExecutionPlan:
 
 def _pytest_plan(request: Request, ctx: Context, selectors: list[str], *, explicit: set[str], reasons, obligations, gaps,
                  owners: dict[str, list[str]], guards, executable_now: bool, activation: str, static_checks=(),
-                 withheld_is_gap: bool = False) -> ExecutionPlan:
+                 withheld_is_gap: bool = False, gap_exempt=frozenset()) -> ExecutionPlan:
     """Classify, withhold, order. ``owners`` maps a feature to its selectors, so a feature whose every test was withheld
     becomes a gap rather than a guard-only pass."""
     wanted, refused = [], []
@@ -515,8 +515,10 @@ def _pytest_plan(request: Request, ctx: Context, selectors: list[str], *, explic
     withheld = _merge_withheld(result.withheld)
     gaps = [*gaps, *refused, *result.gaps]
     if withheld_is_gap:
+        # A heavyweight test reached only because it imports a changed production module (v0.9.0 P07-C) is the qualification
+        # obligation the classifier already named, not a gap: nothing in it changed, so nothing about it is unresolved.
         gaps += [Entry(item.subject, f"a changed test cannot run in routine verification: {item.reason}", "withheld",
-                       item.effects) for item in withheld]
+                       item.effects) for item in withheld if item.subject not in gap_exempt]
     withheld_subjects = {item.subject for item in withheld}
     for fid, own in owners.items():
         if own and all(test in withheld_subjects or test.split("::", 1)[0] in withheld_subjects for test in own):

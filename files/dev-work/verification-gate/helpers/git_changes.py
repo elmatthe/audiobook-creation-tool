@@ -321,6 +321,23 @@ def collect(root: Path, *, base: str | None = None, local_only=(), case_sensitiv
     return changes
 
 
+def old_source_reader(root: Path, changes: ChangeSet):
+    """``path -> text or None``: a module as Git held it before it was deleted or moved, from HEAD and then the merge base of the
+    committed side. Only Git objects are read (never the working tree, so no link is followed), and only for a path the change set
+    already names, which is never a local-only one. Routing uses it to tell where a deleted test went by the test functions it
+    defined (v0.9.0 P07-C); None when no side held it."""
+    revisions = [changes.head] + ([changes.base["merge_base"]] if changes.base else [])
+
+    def read(path: str) -> str | None:
+        for revision in revisions:
+            code, out, _ = _git(Path(root), "show", f"{revision}:{path}", ok=(0, 128))
+            if code == 0:
+                return out
+        return None
+
+    return read
+
+
 #: What a plan's candidate identity is and is not (Phase 1A-1 R1, C4). Phase 1A-2 binds an authorization to the actual
 #: candidate bytes, policy and scope it admits; this identity is the selection identity it can build on.
 IDENTITY_LIMITATION = ("selection identity: the checkout, HEAD, the index entries with their modes, the working bytes (or a "

@@ -14,7 +14,8 @@ their exact and semantic contracts and offline-repair arms, and `coverage.json`'
 Git history and `md-instructions/Decisions.md` hold them. The v0.8.2 simplification (2026-11-27) had already retired
 Phase 1A-1's universal routine envelope.
 v0.9.0 P07-A (2026-12-18) removed the guarded-group split that P01-A had left inert in the plan, moved the routine marker contract into `tests/support/` and made `changed` routing canonical (see "Changed routing" below); the
-native journeys, adapters, qualification scenarios and modes are retained pending the owner decisions listed in plan 16.61.
+native journeys, adapters, qualification scenarios and modes are retained pending the owner decisions listed in plan 16.61. v0.9.0 P07-C (2026-12-18) made the source and test correspondence the one-hop import, identified a
+deleted test by its test functions and reconciled the 37 census ids that no longer resolve (`coverage.json` `macos.census_reconciliation`; plan 16.63).
 
 ## Modes
 
@@ -44,18 +45,26 @@ boundary. The plan carries no guarded-group split: the guarded runner was retire
 inert `guarded` plan key, the group membership in the planner and the group arguments of the partition check. Run records
 sealed before P07-A hold an always-empty `guarded` map, which every reader treats as absent.
 
-**Changed routing (v0.9.0 P07-A).** `changed` routes each path by what it is, and keeps four things apart: the tests it runs,
+**Changed routing (v0.9.0 P07-A, P07-C).** `changed` routes each path by what it is, and keeps four things apart: the tests it runs,
 the static checks it runs, the obligations it lists but never runs (native journeys, component regressions, qualification,
 archive evidence) and the gaps that make it INCOMPLETE.
 
-- A test runs itself; a deleted or moved one runs the module of the same name below `tests/` (a base older than P04-D shows
-  the suite's old `files/tests/` paths), or the surviving tests of the features it verified, or is a gap. The old side of any
-  Git rename follows the move when the new path has routes.
-- Production source runs the reviewed feature tests of `coverage.json` that name it, plus the tests whose import closure reaches
-  it while that is within `changed.max_routed_modules` (40). Every `src/act` module is over that budget (the import graph is
-  dense: 317 of 330 test modules reach any of them), so a source change COMPLETEs on its reviewed feature tests and **owes
-  `component:<id>`** for each tool it serves, spelled as `--mode regression --component <id>` accepts it (`mp3`, not the coverage
-  tool name `mp3-tool`). A source no reviewed test names is a gap, so is a tool without a component of its own.
+- A test runs itself. A deleted one is found by the test functions it defined (read from Git): the current modules that define
+  them, wherever they are now and whatever they are called, run; a same-named module that carries none of them is not its
+  successor, and a function name defined by more than three modules is no evidence. Where Git's text cannot be read only the
+  module name is left, and the plan says it was not compared. Failing that the surviving tests of the features it verified run,
+  or it is a gap. A base older than P04-D shows the suite's old `files/tests/` paths. The old side of any Git rename follows the
+  move when the new path has routes.
+- Production source (`src/act`) runs the reviewed feature tests of `coverage.json` that name it plus the test modules that import
+  it themselves (one hop), within `changed.max_routed_modules` (40). The correspondence is the import, not the name: the whole
+  reverse closure reaches 197 or more of the 330 test modules (median 317) from every module and discriminates nothing, `src/act/x/y.py` and
+  `tests/x/test_y*.py` agree for 18 of 166 modules, while a module is imported by 11 test modules at the median and by more than
+  40 only for nine hubs (the launcher, the job and output layers, the process and FFmpeg utilities), which run their reviewed tests
+  only. Every production change **owes `component:<id>`** for each tool it serves, spelled as `--mode regression --component <id>`
+  accepts it (`mp3`, not the coverage tool name `mp3-tool`): what reaches the module through other modules is owed, never dropped.
+  A source no reviewed test names is a gap (even when tests import it), so is a tool without a component of its own. A heavyweight
+  test reached only because it imports a changed module is the qualification obligation the classifier names, not a gap; a test
+  that itself changed and cannot run here is a gap.
 - Collection and test infrastructure every test depends on (`changed.suite_wide`: `conftest.py`, `pytest.ini`, the routine
   guard and the helpers every test loads) selects representative controls and stays INCOMPLETE by design until a broader run is
   made.
