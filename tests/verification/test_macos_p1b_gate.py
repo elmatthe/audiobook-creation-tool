@@ -20,7 +20,7 @@ from gate_locator import GATE_DIR, REPO_ROOT, load_gate
 
 sys.path.insert(0, str(GATE_DIR))
 from helpers import acceptance_report as ar  # noqa: E402
-from helpers import pytest_reports  # noqa: E402
+from helpers import inventory, pytest_reports  # noqa: E402
 
 sys.path.remove(str(GATE_DIR))
 
@@ -500,6 +500,42 @@ def test_every_feature_has_exactly_one_macos_standing_derived_from_the_census():
             assert entry.get("failing"), feature_id
         if kind == "pending":
             assert re.fullmatch(r"P[2-7][A-Ca-c]?(/P[2-7][A-Ca-c]?)*", entry.get("phase", "")), feature_id
+
+
+CENSUS_CATEGORIES = {"retired-product", "retired-installer-or-migration", "renamed", "parameters-changed", "unresolved"}
+
+
+def test_every_census_id_that_no_longer_resolves_is_reconciled_once_and_its_counterpart_exists():
+    """v0.9.0 P07-C. The census above is history (frozen v0.8.x failing lists, never edited), but 37 of the ids it lists no longer name
+    a collected test: the Qwen3 and Chatterbox layout tests, the pre-uv OmniVoice installer and migration tests, six long-path rows
+    and one parametrization that were renumbered or renamed. ``census_reconciliation`` says what became of each, so none is silently
+    lost: an id whose test function is gone is in it exactly once (the node-level ids, whose parametrization changed, were established
+    against the real collection when it was written), every counterpart it names is still a real test, and the requirement that has
+    no counterpart stays an explicit UNRESOLVED entry until someone decides it."""
+    block = json.loads((GATE_DIR / "coverage.json").read_text(encoding="utf-8"))["macos"]
+    resolves = inventory.test_resolver(REPO_ROOT)
+    failing = {test: [fid for fid, entry in block["features"].items() if test in entry.get("failing", [])]
+               for entry in block["features"].values() for test in entry.get("failing", [])}
+    entries = block["census_reconciliation"]["entries"]
+    ids = [entry["id"] for entry in entries]
+    assert len(ids) == len(set(ids)) == 37, "each of the 37 historical identities is reconciled exactly once"
+    assert set(ids) <= set(failing), "only ids the census itself listed"
+    gone = {test for test in failing if resolves(test)}
+    assert gone <= set(ids), f"a census id whose test no longer exists and is not reconciled: {sorted(gone - set(ids))}"
+    for entry in entries:
+        name = entry["id"]
+        assert entry["category"] in CENSUS_CATEGORIES and entry["note"] and entry["ended_in"], name
+        assert sorted(entry["features"]) == sorted(failing[name]), name
+        assert isinstance(entry["assertion_survives"], (bool, str)), name
+        if "[" not in name:
+            assert resolves(name) is not None, f"{name} resolves again: its entry is stale"
+        for current in entry["current"]:
+            assert resolves(current) is None, f"{name}: its counterpart {current} does not exist"
+        if entry["assertion_survives"] is True:
+            assert entry["current"], f"{name}: an assertion that survives names where"
+    unresolved = [entry for entry in entries if entry["category"] == "unresolved"]
+    assert all(entry["note"].startswith("UNRESOLVED") for entry in unresolved)
+    assert len(unresolved) == 1, "one requirement has no current counterpart (engine packages are not bounded by the consent's byte budget)"
 
 
 # --------------------------------------------------------------------------- #
