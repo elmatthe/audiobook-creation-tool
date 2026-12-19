@@ -949,8 +949,8 @@ def test_every_tool_the_coverage_names_has_a_regression_component_of_its_own():
 
 
 REAL_CASES = {
-    "the path authority": [("M", "src/act/core/paths.py", None)],
-    "a hub": [("M", "src/act/core/jobs.py", None)],
+    "the path authority": [("M", "src/act/core/" + "paths.py", None)],  # built, not spelled: a ``.py`` string is an import edge
+    "a hub": [("M", "src/act/core/" + "jobs.py", None)],
     "a TTS feature": [("M", "src/act/features/tts/dispatch.py", None)],
     "an MP3 feature": [("M", "src/act/features/mp3/processing.py", None)],
     "a shared core service": [("M", "src/act/core/preparation.py", None)],
@@ -1047,12 +1047,12 @@ def test_the_real_router_separates_static_checks_obligations_and_collection_infr
 #: Production modules whose reviewed feature tests reach them as a program (a child the tests start) or through another module,
 #: not by importing them: the tests that do import them are not named by any feature. The router still finds those importers, so
 #: a change runs them; the reviewed mapping is the thing that does not name them (recommended for the documents consolidation).
-REVIEWED_TESTS_DO_NOT_IMPORT = {
-    "src/act/features/tts/engines/local_worker.py": "the synthesis worker program the tests start as a child",
-    "src/act/media/ffmpeg/macho.py": "reached through the FFmpeg health and portable modules the reviewed tests import",
-    "src/act/runtime/macos/close_terminal.py": "the detached helper the launcher script runs",
-    "src/act/runtime/process/entry.py": "the first statements of every child, named as a program (child_entry), never imported",
-    "src/act/runtime/process/launch_gate.py": "the launch gate a child executes, never imported",
+REVIEWED_TESTS_DO_NOT_IMPORT = {  # keyed below ``src/act/`` without the extension: a path spelled as a ``.py`` string is an import edge to the router
+    "features/tts/engines/local_worker": "the synthesis worker program the tests start as a child",
+    "media/ffmpeg/macho": "reached through the FFmpeg health and portable modules the reviewed tests import",
+    "runtime/macos/close_terminal": "the detached helper the launcher script runs",
+    "runtime/process/entry": "the first statements of every child, named as a program (child_entry), never imported",
+    "runtime/process/launch_gate": "the launch gate a child executes, never imported",
 }
 
 
@@ -1078,8 +1078,8 @@ def test_the_real_source_and_test_correspondence_holds_for_every_production_modu
     gone = sorted(test for module in modules for test in reviewed[module] if not (REPO_ROOT / test).is_file())
     assert gone == [], f"reviewed tests that do not exist: {gone}"
     unimported = {module for module in modules if not reviewed[module] & index.importers(module)}
-    assert unimported == set(REVIEWED_TESTS_DO_NOT_IMPORT), (sorted(unimported - set(REVIEWED_TESTS_DO_NOT_IMPORT)),
-                                                          sorted(set(REVIEWED_TESTS_DO_NOT_IMPORT) - unimported))
+    listed = {f"src/act/{key}.py" for key in REVIEWED_TESTS_DO_NOT_IMPORT}
+    assert unimported == listed, (sorted(unimported - listed), sorted(listed - unimported))
 
 
 def test_every_test_module_is_selectable_by_some_change(real_tree):
