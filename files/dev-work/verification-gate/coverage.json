@@ -28811,6 +28811,7 @@
         "tests/media/test_ffmpeg_health.py",
         "tests/media/test_ffmpeg_runtime_trust.py",
         "tests/media/test_hardening_matrix.py",
+        "tests/runtime/test_macos_foundation.py",
         "tests/runtime/test_venv_integrity.py"
       ],
       "journeys": [],

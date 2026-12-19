@@ -1265,14 +1265,17 @@ def test_the_real_router_separates_static_checks_obligations_and_collection_infr
 
 
 #: Production modules whose reviewed feature tests reach them as a program (a child the tests start) or through another module,
-#: not by importing them: the tests that do import them are not named by any feature. The router still finds those importers, so
-#: a change runs them; the reviewed mapping is the thing that does not name them (recommended for the documents consolidation).
+#: not by importing them. Reviewed in the documents consolidation (v0.9.0 P07-D), for the four of these five that have an importer
+#: test: ``media/ffmpeg/macho`` is genuinely tested (two functions of ``test_macos_foundation.py`` call it on constructed and real
+#: Mach-O files), so ACT.SETUP.FFMPEG.HEALTH now selects that module and ``macho`` left this table. The importer tests of the other
+#: three only list the module's *path* as a string (an entrypoint table, the launcher command, a file inventory), which the router
+#: reads as an import edge but which is not a test of the module: nothing is mapped for them and they stay here, exact. The router
+#: still runs those importers when the module changes.
 REVIEWED_TESTS_DO_NOT_IMPORT = {  # keyed below ``src/act/`` without the extension: a path spelled as a ``.py`` string is an import edge to the router
-    "features/tts/engines/local_worker": "the synthesis worker program the tests start as a child",
-    "media/ffmpeg/macho": "reached through the FFmpeg health and portable modules the reviewed tests import",
-    "runtime/macos/close_terminal": "the detached helper the launcher script runs",
+    "features/tts/engines/local_worker": "the synthesis worker program the tests start as a child; its two importers only list its path",
+    "runtime/macos/close_terminal": "the detached helper the launcher script runs; its importers only name its path",
     "runtime/process/entry": "the first statements of every child, named as a program (child_entry), never imported",
-    "runtime/process/launch_gate": "the launch gate a child executes, never imported",
+    "runtime/process/launch_gate": "the launch gate a child executes, never imported; its one importer lists it in an entrypoint table",
 }
 
 

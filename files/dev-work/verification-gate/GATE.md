@@ -311,7 +311,9 @@ configures Ruff, and `--config` keeps a user-level file from applying) and the f
 stable rules that find a real defect (undefined names, bare `except`, comparisons with `None`, `%`/`.format()` mistakes, misplaced `break`/`return`, Pylint's
 error rules, most of Bugbear) and that pass on the tree as adopted, so a finding is a new finding. It is not a gate mode, adds no check to `quick`, `focused`, `changed`
 or `regression`, never formats and never fixes (no `ruff format`, no `--fix`); `tests/runtime/test_uv_provisioning.py` section H holds the pin, the lock, the
-configuration and, where Ruff is installed, that the command passes the tree and finds representative defects. A rule with historical findings stays unselected
+configuration and, where Ruff is installed, that the command passes the tree and finds representative defects. The inclusion guard holds that **every tracked Python
+file is linted** and that **nothing outside the four target folders is**; it does not exclude untracked files, because the folders, not the tracked list, are the
+target: a new, untracked or ignored Python file inside them is linted like any other. A rule with historical findings stays unselected
 until they are cleared: the backlog and its counts are in the plan's P07-B record (16.65). Promote one rule at a time, never with a blanket ignore or a file-wide
 `# ruff: noqa`; an inline `# noqa: CODE - reason` is for one line and names why.
 
