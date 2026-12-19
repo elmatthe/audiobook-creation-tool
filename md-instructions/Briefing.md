@@ -1,13 +1,12 @@
 # Audiobook Creation Tool — Briefing
 
 > **Audience:** a new AI session or contributor. **Purpose:** what ACT is today, what must not change, where the authoritative detail
-> lives. Live state and the next action are in `Handoff.md`; history in `Changelog.md`; standing decisions in `Decisions.md` (start at its
-> index); the application's feature inventory in `Feature-Map.md`.
+> lives. Live state, the one open list and the next action are in `Handoff.md`; what shipped in `Changelog.md`; what governs, why and what is
+> still open in `Decisions.md` (§2 controlling decisions, §3 qualifications); feature, source and test navigation in `Feature-Map.md`.
 >
-> **Earlier text.** This Briefing was compacted in v0.8.2 Phase 0B. The previous 1,794-line version (per-version histories, the old
-> architecture narrative, retained follow-ups) is recoverable with
-> `git show 85462005bc203e6b33fd975e2709fe3d9014b7b3:md-instructions/Briefing.md`. Open items from it moved to `Handoff.md` (open issues) and to
-> "Known limits" below; decisions to `Decisions.md`.
+> **Earlier text.** Consolidated in v0.9.0 P07-D: this Briefing as it stood through P07-C (with its v0.9.0 status chronology and the retired
+> v0.8.2 verification history) is word for word in `files/documentation-history/briefing/Briefing-v0.9.0-through-P07-C.md`; the v0.8.2 Phase 0B
+> compaction's source is `git show 85462005bc203e6b33fd975e2709fe3d9014b7b3:md-instructions/Briefing.md`.
 
 Status words used below: **Implemented** (in the shipped code), **Approved future** (owner-approved, not built), **Pending decision**
 (feasibility or owner choice unresolved), **Retired** (history; no longer in production).
@@ -16,12 +15,11 @@ Status words used below: **Implemented** (in the shipped code), **Approved futur
 
 A desktop application for Windows and Apple Silicon Macs that turns PDF and TXT books into narrated MP3 audiobooks and prepares audiobook
 files: combining, converting, tagging and building M4B. Its users are **non-technical**: they download a ZIP, extract it, double-click one
-setup/launch file and use one window. No terminal, no console flashes, no manual installs, nothing silently overwritten. The current release is
-**v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
-**v0.9.0 is in progress on branch `0.9.0`** (P00 planning and P01-A verification diet done 2026-12-02; P01-B moved Qwen3's shared infrastructure into engine-neutral
-modules 2026-12-03, no behaviour change; **P01-C removed Qwen3-TTS completely 2026-12-03 and P01-D Chatterbox Turbo 2026-12-04;
-P01-E, 2026-12-04, consolidated the three remaining engines, completing P01 (QUALIFIED PASS on review); P02-A, 2026-12-04, retired cross-version migration (QUALIFIED PASS on review); P02-B, 2026-12-04, retired mandatory offline-first installation gating (awaiting review); P02 paused 2026-12-04 for two corrective checkpoints, FIX-MP3-01 (MP3 length checks; no defect in real outputs) and P02-B-R1 (installation ownership made specific to this copy), both done; P02-B-R1's review findings A-K corrected by P02-B-R2 (2026-12-05: one external ownership record by directory identity; both launchers on the app's own exact managed Python); qualified natively on macOS and Windows the same day; P02-B accepted with qualifications, FIX-MP3-01 and P02-B-R2 accepted; P02-C, 2026-12-05, simplified current-version repair: a voice engine's folder is the app's only by its ownership record (`files/runtime-data/<engine>/environment.json`), anything else there is preserved and refused (accepted with qualifications); P02-D, 2026-12-05, closed the installation phase (QUALIFIED PASS / ACCEPTED, with all of P02); P03-A, 2026-12-06, made `scripts/shared/env_paths.py` the one environment path authority and moved the six dependency manifests and locks into `env/` (QUALIFIED PASS / ACCEPTED); P03-B, 2026-12-06, moved the app's own uv, managed Python and package cache into `env/` (`env/uv`, `env/python`, `env/cache/uv` and the verified archive `env/cache/mirror` beside it) with stage 0 and both launchers (reviewed FAIL / HOLD on one macOS stage-0 defect, corrected by P03-B-R1 the same day; P03-B QUALIFIED PASS / ACCEPTED, P03-B-R1 PASS / ACCEPTED); P03-C, 2026-12-06, moved the generated environments into `env/` (`env/.venv`, `env/.venv-engines/<engine>`, the repair's transaction folders) as a path change only, with provisional long-path constants until P03-D measures (QUALIFIED PASS / ACCEPTED); P03-D Windows, 2026-12-06, accepted the env/ layout natively on Windows (a fresh install with all three engines, independent repairs and refusals, offline narration), measured the path depths (app folder limits 82/116, OmniVoice 79/115) and moved the canonical development checkout onto `env/.venv` (QUALIFIED PASS / ACCEPTED); P03-D macOS, 2026-12-07, accepted the env/ layout natively on Apple Silicon (a fresh install from an extracted candidate with all three engines, OmniVoice on MPS, offline narration under a deny-network sandbox, independent repairs, interrupted- and failed-repair recovery, refusals and Clear Downloaded Data) and moved the canonical Mac checkout onto `env/.venv` with the developer profile (QUALIFIED PASS / ACCEPTED, as is P03)**; P04, the `src/act` package, and P05's six shared-service checkpoints since; see §11): this Briefing describes the branch's code
-where a checkpoint has landed (the engine roster, §§3-6) and otherwise the v0.8.2 code, which is the v0.9.0 baseline. The source is GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
+setup/launch file and use one window. No terminal, no console flashes, no manual installs, nothing silently overwritten. The current release is **v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
+**v0.9.0 is in progress, unreleased,** on branch `feature/p07-developer-experience` (from `0.9.0`): a structural refactor and simplification, not a feature release.
+Status: P00 to P06 accepted (overall accepted progress 70%); P07-A, P07-B and P07-C accepted with qualifications (P07 50%); P07-D, the documents consolidation,
+awaits review; P07-E, P07-F, P08 and P09 are not authorized. What v0.9.0 changes, phase by phase: §11 and the plan; what is open: `Handoff.md` §3. The source is
+GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
 co-author trailer (Decisions, 2026-07-07).
@@ -44,7 +42,7 @@ developer workflows are in §4. The six tools side by side: `files/dev-work/feat
 ## 3. Platforms and TTS engines (Implemented)
 
 Supported: **Windows 11 (HOME-PC is the qualification machine, 100% display scaling)** and **Apple Silicon macOS**. Linux is neither qualified nor
-distributed. The voice roster is decided only by `src/act/runtime/engine_policy.py`: on branch `0.9.0` Windows and macOS offer the same three
+distributed. The voice roster is decided only by `src/act/runtime/engine_policy.py`: in v0.9.0 Windows and macOS offer the same three
 engines and the same **20 voices** (Edge 5, Kokoro 9, OmniVoice 6), Steffan the default. Qwen3-TTS (v0.8.2's 8 voices: CustomVoice Aiden and
 Ryan, six clones) was removed in v0.9.0 P01-C and Chatterbox Turbo (6 cloned voices, Windows only) in P01-D: their 14 labels and (backend,
 voice_id) identities, both engines and their three setup components are refused at every entry point with a clear message, never run as
@@ -94,6 +92,7 @@ files/
   releases/                 candidate and promoted ZIPs from release.py, local and ignored
   plans/                    implementation plans (current: ACT-v0.9.0-Architecture-and-Codebase-Simplification.md)
   release-history/          durable release qualification records
+  documentation-history/    superseded text of the permanent documents, word for word (decisions/, changelog/, handoff/, briefing/, feature-map/)
   dev-work/                 local development workspace: verification-gate/ (verify.py, GATE.md, coverage.json), feature-map/
   bin/  runtime-data/       runtime, ignored (FFmpeg, settings, logs, models; an earlier version's uv/, uvc/ and python/ are left there unused since v0.9.0 P03-B)
   Archives/                 protected, local and ignored (historical archives)
@@ -179,7 +178,7 @@ its name).
 
 ## 5. Runtime, setup, launch and repair (Implemented)
 
-**v0.9.0 installation behaviour (branch `0.9.0`, P02 closed 2026-12-05, awaiting review):**
+**v0.9.0 installation behaviour (P02, accepted; in force):**
 - A fresh installation. Nothing is adopted or migrated from an earlier version or another folder.
 - An environment is this copy's only when its ownership record names that very folder: `files/runtime-data/base-environment.json`
   for `env/.venv` (`.venv` until P03-C), `files/runtime-data/<engine>/environment.json` for each engine.
@@ -347,7 +346,7 @@ A process killed from outside can leave `.work` residue (documented boundary).
 `files/dev-work/verification-gate/GATE.md` is the authoritative policy and command reference; `verify.py` there is the one gate (`scripts/verify.py`
 is gone). Exit code 0 alone never passes: a pytest stage passes only when its exit, JUnit, the session probe and the requested scope agree, cleanup
 is clean and the tree did not change; skipped, blocked or interrupted work never counts as passing. Routine modes execute: `quick` (static checks
-and an import smoke), `focused --test`/`--feature`, `changed` (Git plus reverse-import routing; an unresolved path is a gap and nothing runs) and
+and an import smoke), `focused --test`/`--feature`, `changed` (Git, then the reviewed feature tests, the test modules that import a changed `src/act` module (one hop) and the regression components it owes; an unresolved path is a gap and nothing runs) and
 `regression --component`. `--mode full` and `qualification --scenario` (native journeys, `m4b-scaling`, `edge-low-memory`, the macOS
 scenarios) are deliberate, supervised agent runs, refused under routine verification (since v0.9.0 P01-A; there is no admission); real
 engines, installs, downloads and release builds follow `AGENTS.md`; `qualification --journey` is plan only. Every pytest process installs a small
@@ -357,22 +356,20 @@ simplification there is no launch interception or per-child accounting; each gat
 group, survivors reported). A direct `python -m pytest -c tests/pytest.ini <module>` from the repository root is a developer check; the gate run is the evidence. Ruff (v0.9.0 P07-B, "Linting" in §4) is a separate developer command, not a gate mode or stage; the `deps` check keeps its pin and lock in agreement. `changed` also resolves a deleted or renamed test module function by function and says what has no successor. Since
 v0.9.0 P01-A there are no guarded groups, and a full run's pytest stage is granted only its declared nodes' effects. The 56 native journeys take over mouse and keyboard; a locked desktop is BLOCKED. Scratch is
 repository-contained (`files/run-temp/`) except the approved `%TEMP%\act-gate`. Feature changes are recorded in `files/dev-work/feature-map/` and
-`coverage.json`. Test rules that bite: AST guards, not substring guards; Windows tests must skip, never fail, on macOS. Since v0.8.2 Phase 9 a Windows-only import sits behind its platform check, never behind a module mark alone, so the module still collects on macOS, and POSIX fixtures place a fresh copy's own base Python where `shared.app_python` resolves it (the uv-managed folder). Revision 39 independently accepted these routine corrections and the macOS stderr/protocol stand-in evidence. Revision 40 accepted the Windows routine follow-up. Since Revision 41 a sandbox that answers `win32` meets Windows-only native seams with host-backed stand-ins off Windows (`msvcrt.locking` over `flock`; the machine guard's host answer unless its `_kernel32` seam is steered), imports native-library modules under the real platform, and applies a Windows policy only where it acts (Revision 42 independently accepted the 98 fixture corrections). The two original spaCy cases pass with the owner-approved unit guard. Revision 43 independently accepted the spaCy correction at macOS routine scope. Revision 44 confirmed Windows routine compatibility and independently accepted the final 24 fixture corrections. Revision 45 confirmed the exact Darwin work-area exception natively. Revision 46 independently accepts that result and closes 9A-04 at the tested desktop scope. In the observed full-screen VS Code context, switch to the desktop Space or leave full screen to answer the consent dialog. [Disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-darwin-confirmation-and-native-9a-04-consent-investigation-revision-45)
+`coverage.json`. Test rules that bite: AST guards, not substring guards; Windows tests must skip, never fail, on macOS. Since v0.8.2 Phase 9 a Windows-only import sits behind its platform check, never behind a module mark alone, so the module still collects on macOS, and POSIX fixtures place a fresh copy's own base Python where `shared.app_python` resolves it (the uv-managed folder). A sandbox that answers `win32` meets Windows-only native seams with host-backed stand-ins off Windows (`msvcrt.locking` over `flock`; the machine guard's host answer unless its `_kernel32` seam is steered), imports native-library modules under the real platform, and applies a Windows policy only where it acts. In a full-screen VS Code Space a native consent dialog can be hidden: switch to the desktop Space or leave full screen to answer it. A native gate or journey run starts only when no other session's GUI tests are running on the desktop (Decisions §2 E).
 
-**History (retired in v0.9.0 P01-A; Decisions 2026-12-02 "v0.9.0 P01-A verification diet").** The qualifications, contracts and
-admission described in this and the next paragraph no longer exist; the real installation, repair and local-engine synthesis they were
-meant to prove are owed by native checks (open issue ACT72-082). Since v0.8.2
-Phase 9B-1F the `fresh-windows` and `optional-engines` gates check exact names, child outcomes and candidate identity; since Phase
-9B-1S both acceptance paths judge the retained facts under versioned semantic contracts. The Phase 9B-1U independent closeout accepted the operation job's checked release and cleanup, optional-engines' bounded held records and readiness, and the complete expectation from the candidate's source and consumed metadata. Current identities are fresh-windows/4 and optional-engines/4. Both Windows scenarios remain BLOCKED and native qualification is NOT RUN. The owner moved the Windows OS-enforced offline boundary, 9B-1F-B2, lifecycle, AppContainer feasibility and dependent proof to v0.9.0. This preserves application verification and the current scenario refusals. [Independent disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1u-independent-closeout) Phase 9B-2 adds single-use Windows verification admission with an interactive confirmation, machine-wide mutex, protected recovery records and owned Job Objects. Current evidence requires act-admission/2. Revision 37 closes the Windows source and inert scope after routine verdict-routing tests and separate real-runner refusal checks. Revision 46 verified the approved APFS authority primitives but found incomplete ownership evidence for separate-session work. Revision 47 implements A5-M (held POSIX stage sessions, a pre-effect detachment handoff, identity-only cleanup with a coalition census). Revision 48 independently reviews it and corrects three integrity gaps (`act-admission-posix/2`); the corrections await a fresh review, and production macOS admission is not initialized. [Independent disposition](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-2-independent-disposition)
-
-Independent Phase 9B-1T re-verification withheld acceptance pending checked operation release, held receipt and model-record access throughout the qualification proof, and verified derivation source and completeness before scenario launch. [Independent Phase 9B-1T review](../files/plans/ACT-v0.8.2-Phase9A-Review.md#phase-9b-1t-independent-re-verification)
+**History.** The heavyweight admission, the installation qualifications, the Phase 9B contracts, the evidence ledger, the guarded runner and the per-file review stamps were retired in v0.9.0 P01-A (`Decisions.md` §4); the real installation, repair and local-engine synthesis they were meant to prove are owed by native checks (open issue ACT72-082). Their text and the v0.8.2 Phase 9 review dispositions are in the archive (`Decisions.md` §5).
 
 ## 9. Documentation and workspace conventions (Implemented)
 
-- `md-instructions/` holds exactly five permanent documents in exact case and nothing else: `Briefing.md`, `Handoff.md`, `Feature-Map.md`,
-  `Decisions.md`, `Changelog.md`. The gate reads real directory entries because path lookups are case-insensitive. Decisions is append-only,
-  newest first, with a navigation index at its top; Changelog keeps release history with an index at its top. Entries before v0.8.0 are
-  archived unchanged in `files/documentation-history/decisions/` and `files/documentation-history/changelog/` (DOC-1, Phase 2).
+- `md-instructions/` holds exactly five permanent documents in exact case and nothing else; the gate reads real directory entries because path lookups are case-insensitive. Each has one responsibility and the others
+  refer to it instead of repeating it:
+  `Briefing.md` (this file): what ACT is, the six tools, the current architecture and environment, the governing constraints, the high-level status. Not a log.
+  `Handoff.md`: current status in one screen, the accepted milestone totals, active assignments, the one open list, what was last proved and the exact next action. Current state only.
+  `Feature-Map.md`: navigation from a tool or feature to its source, detailed map and tests, and the source-to-test correspondence rule; it does not copy `coverage.json`.
+  `Decisions.md`: the controlling decisions, the active qualifications and open owner decisions, the older text that no longer applies, and where the record is; new decisions are added newest first.
+  `Changelog.md`: what changed and the release status, per version; released sections as published, the unreleased one as a summary.
+  A record a document no longer needs is moved unchanged to `files/documentation-history/` (DOC-1; the v0.9.0 checkpoint record in P07-D), never deleted or rewritten.
 - Plans: `files/plans/`. Release qualification records: `files/release-history/`. Protected archives: `files/Archives/`, `dist/`.
 - **Two kinds of checkout (D-5).** The repository is public. A fresh public checkout (clone, source ZIP, release ZIP) has no AI Workspace
   files and works fully. A development checkout adds local-only root `CLAUDE.md`, `AI-WORKSPACE.md`, `.ai/`, `.claude/` and `.codex/`
@@ -401,59 +398,23 @@ Never modify, clean or reorganize: `dist/`, `files/Archives/`, `.venv/`, `.venv-
 unknown paths and ACL-locked folders. Retention rules for agents' scratch and gate evidence: `files/dev-work/verification-gate/GATE.md`
 ("Retention and cleanup", v0.8.2 Phase 2).
 
-## 11. Direction (Approved future; none of it is built)
+## 11. Direction (Approved; the plan is `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md`)
 
-**v0.9.0 (approved by the owner 2026-12-02; P00 planning and P01-A verification diet done; P01-B, 2026-12-03, moved the
-shared infrastructure out of the four `qwen3_*` modules into `shared/process_containment.py`, `tts/runtime_support.py`,
-`tts/setup_support.py` and `tts/local_synthesis.py`, no behaviour change; P01-C, 2026-12-03, removed Qwen3-TTS completely; P01-D,
-2026-12-04, removed Chatterbox Turbo completely: both platforms now offer the same 20 voices on three engines; P01-E, 2026-12-04, made
-that one engine policy, refused every identity that is not a registered voice and moved the common setup lock to
-`files/runtime-data/locks/` -- P01 reviewed: QUALIFIED PASS; P02-A, 2026-12-04, retired cross-version migration and, by owner
-decision D-90-2, Remove Earlier-Version Files… -- reviewed: QUALIFIED PASS; P02-B, 2026-12-04, retired mandatory offline-first
-installation gating and closed the review's unknown-folder finding; then two corrective checkpoints, FIX-MP3-01 (MP3 length
-checks, the timestamp sheet's carry; the owner's real outputs were correct) and P02-B-R1 (installation ownership specific to this
-copy, restore-side ownership, the Windows launcher's order; macOS launcher open), whose findings P02-B-R2 corrected; P02-B accepted
-with qualifications, FIX-MP3-01 and P02-B-R2 accepted; P02-C accepted with qualifications; P02-D, 2026-12-05, closed the
-installation phase (QUALIFIED PASS / ACCEPTED, with all of P02); P03-A, 2026-12-06, made `scripts/shared/env_paths.py` the one environment path authority and moved the six dependency manifests and locks into `env/` -- QUALIFIED PASS / ACCEPTED; P03-B, 2026-12-06, moved uv, the managed Python and the package cache into `env/` with stage 0 and both launchers -- reviewed FAIL / HOLD on one macOS stage-0 defect, corrected by P03-B-R1 -- P03-B QUALIFIED PASS / ACCEPTED; P03-C, 2026-12-06, moved the generated environments into `env/` as a path change only, long-path constants provisional -- QUALIFIED PASS / ACCEPTED; P03-D Windows, 2026-12-06, native Windows acceptance, measured path depths and the canonical checkout on `env/.venv` -- QUALIFIED PASS / ACCEPTED; P03-D macOS, 2026-12-07, native Apple Silicon acceptance of the `env/` architecture (fresh install with all three engines, offline use, independent repairs, recovery and refusals) and the canonical Mac checkout on `env/.venv` -- with P03-D-R1 and PRE-P04-R1, overall P03 QUALIFIED PASS / ACCEPTED (P03 100%, overall 40%); PRE-P04-WIN, 2026-12-08, the native Windows regression -- QUALIFIED PASS / ACCEPTED; P04-A, 2026-12-08, the `src/act` package skeleton and the script-entry contract, with `src/act` verified beside `scripts/` -- QUALIFIED PASS / ACCEPTED (P04 16.7%, overall 40%); D-90-1: retire verification orchestration only selectively, Option A in principle, nothing removed yet; D-90-1-R1, 2026-12-08, native macOS replacement coverage -- QUALIFIED PASS as additive coverage; D-90-1-R2, 2026-12-08, its Windows verification, an Edge Cancel correction (no request admitted after Cancel is accepted) and the Converter's two journey-only assertions in pytest -- QUALIFIED PASS (implementation); D-90-1-R3, 2026-12-09, their native macOS verification, the gate-kill tests' macOS orphan corrected and the close scenario's evidence retention -- QUALIFIED PASS; D-90-1-R4, 2026-12-09, the first clean Windows close-during-work verdict, the Windows `tts` regression baseline before P04-B and an uncopied close record no longer lost after a passing run -- QUALIFIED PASS; D-90-1-R5, 2026-12-09, the macOS `tts` and `shared` regression baselines before P04-B, the native macOS close verdict and the proposed D-90-1 closeout -- awaiting final review). Since then P04 (A to F) moved the application to `src/act/`, its tests to `tests/`
-and its configuration to `files/config/`, and retired `scripts/`: ACCEPTED WITH QUALIFICATIONS (P04 100%, overall 50%). P05-A to P05-F,
-2026-12-16, gave each shared service one owner, behaviour unchanged (paths and settings; the bootstrap; jobs and process ownership; importing
-and outputs; media; window code): 6 of 6 ACCEPTED WITH QUALIFICATIONS. P05 itself awaits its final planning review after the macOS closeout of
-2026-12-17, ACCEPTED WITH QUALIFICATIONS (overall 60%). P06-A (2026-12-17) made Cover Image a package of five modules (`plan`, `processing`, `browser_model`, `browser`, `panel`; the first three without Tk): ACCEPTED WITH QUALIFICATIONS (P06 16.7%). P06-B (2026-12-17) moved the MP3 Tool's run worker and artwork widget out of its panel (`attempt`, `artwork_control` beside `workflow`, `plan`, `processing`): ACCEPTED WITH QUALIFICATIONS (P06 33.3%). P06-C (2026-12-17) moved the M4B Maker's worker side of a Build out of its panel (`preparation` beside `workflow`, `plan`, `processing`, `batch`): ACCEPTED WITH QUALIFICATIONS (P06 50%). P06-D (2026-12-17) moved the M4B Converter's worker side out of its panel (`worker`; `naming`, `commands` and `continuous` came into the feature from `act.media.m4b`) and made it publish only complete audio (a cut file refused at preflight, strict decoding, every output measured by decoding it): ACCEPTED WITH QUALIFICATIONS (P06 66.7%), its native macOS confirmation done in P06-E. P06-E (2026-12-18) moved the M4B Metadata Editor's preparation worker out of its panel (`preparation` beside `workflow`, `plan`, `processing`, `batch`) and corrected Remove Series Numbering for album-implied series names: ACCEPTED WITH QUALIFICATIONS (P06 83.3%), its native Windows confirmation done in P06-F. P06-F (2026-12-18) moved the TTS Audiobook's plan, preparation, run worker and engine dispatch out of its panel (`plan`, `preparation`, `dispatch`, `worker` beside `panel`) and put its preparation on the shared `act.core.preparation` hand-off, no behaviour change: ACCEPTED WITH QUALIFICATIONS (P06's six implementation checkpoints 100%), its native macOS confirmation done in the P06 closeout. The P06 native macOS closeout (2026-12-18) ran the canonical macOS full gate on the P06 tree (PASS, 16,717 tests, 0 failed, 267 of 267 required features) after one test-only correction: ACCEPTED WITH QUALIFICATIONS. The P06 native Windows closeout (2026-12-18) ran the canonical Windows full gate on the same tree: FAIL for the one documented restricted `tts.kokoro-local` journey only (16,067 passed, 0 failed, 55 of 56 journeys, 267 of 267 required features), no source changed; planning then accepted P06 as a whole, ACCEPTED WITH QUALIFICATIONS (100%; overall 70%). P07-A (2026-12-18) simplified the verification gate (no guarded-group split, the routine guard self-contained in `tests/support/`) and made `changed` routing canonical (a changed source runs its reviewed tests and owes its component regression); nothing in the native-verification family was retired; planning accepted it with qualifications; P07-C (2026-12-18) then made the router's source and test correspondence the import, one hop (a `src/act` module runs its reviewed tests and the tests that import it and owes its component), identified a deleted test by its test functions, reconciled the 37 census ids that no longer resolve and confirmed P07-A natively on macOS; planning's review found two defects in its deleted and renamed test reconciliation, which P07-B (2026-12-18) corrected (each function a deleted test defined is verified by a similar body, retired as recorded, or left unresolved and visible; a rename keeps what the file is) while pinning Ruff 0.17.8 in the developer group under one conservative configuration (`[tool.ruff]` in `env/pyproject.toml`; all 638 tracked Python files clean); P07-B awaits planning's review and its native macOS confirmation, and P07-D is not begun).** The active plan is
-`files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (Decisions, 2026-12-02 "v0.9.0 approved direction"). A
-structural refactor and simplification, not a feature release: Chatterbox Turbo and Qwen3-TTS removed (both platforms then offer Edge,
-Kokoro and OmniVoice, 20 voices); the six tools and the v0.8.2 user experience kept; **fresh installation only** (no migration from
-earlier releases); mandatory offline setup and repair withdrawn (healthy installs still launch offline); production code in `src/act/`
-(feature-oriented: `app/`, `features/`, `core/`, `media/`, `runtime/`, `ui/`, `resources/`), tests in root `tests/`, all Python
-infrastructure (manifests, locks, environments, managed Python, uv, caches) under `env/`, `config.toml` in `files/config/`, built ZIPs in
-`files/releases/`; obsolete verification machinery retired; uv, pytest, Ruff and Git as the toolchain. Phases P01 (engine removal) to P09
-(release). Where §§4-10 and 12 describe migration, offline-first repair, root `.venv`/`pyproject.toml` or the five-engine
-roster, they describe the v0.8.2 baseline that the plan supersedes step by step.
+**v0.9.0** (owner-approved 2026-12-02; the phases are plan section 12) is a structural refactor and simplification, not a feature release. Done and accepted: P00 planning; P01 removal of Qwen3-TTS and Chatterbox Turbo
+and the consolidation of the three remaining engines (20 voices); P02 installation simplification (fresh installation only, consent first, ownership by record); P03 everything generated under `env/`; P04 the `src/act`
+package, `tests/` and the developer tools in place; P05 each shared service with one owner; P06 the six tool packages (accepted with qualifications); P07-A the gate's simplification and canonical changed routing,
+P07-B Ruff and the deleted- and renamed-test correction, P07-C the one-hop correspondence, the 37 census ids and collection protection. Overall accepted progress 70%, P07 50%. **P07-D** (this consolidation and P07-B's native
+macOS confirmation) awaits review. Each of the rest needs its own authorization: P07-E historical resources and evidence organized; P07-F repository cleanliness and an agent-navigation review; P08 compatibility and
+regression closeout (native Windows and Apple Silicon acceptance, the performance comparison, the OmniVoice Windows Smart App Control investigation, the restricted Kokoro release disposition and the carried qualifications);
+P09 release preparation (VERSION 0.9.0, deterministic ZIPs, fresh-install acceptance from the extracted ZIPs, README and release notes; integration, tag and publication only with separate owner authorization).
+The open list with owners is `Handoff.md` §3; qualifications are `Decisions.md` §3.
 
-**v0.8.2 (done and published; historical).** The plan `files/plans/Developer-Experience-Upgrade.md` (Revision 20) set the v0.8.2 direction: Phases 0 to 3 are done (documentation,
-the simplified verification gate, cleanup, uv feasibility on Windows and macOS); **Phase 4, base provisioning through uv, is done**
-(accepted natively on Windows and macOS); **Phase 5A, the engine registry and Qwen3 in `.venv-engines/qwen3`, and Phase 5B, OmniVoice in
-`.venv-engines/omnivoice`, are done on Windows and accepted natively on macOS** (above); **Phase 5C, Kokoro in
-`.venv-engines/kokoro` with the worker on every platform, and Phase 5D, Chatterbox Turbo in `.venv-engines/chatterbox` with the
-worker, are done on Windows and accepted natively on macOS** (Kokoro installed, repaired and run there; Chatterbox is not offered on a
-Mac, so 5D's macOS part is the reduced base and the refusals). **Phase 6, migration and legacy retirement, is done on Windows and
-accepted natively on macOS.** **Phase 7, user documentation and deterministic distributions, is done on Windows and followed up natively
-on macOS** (VERSION 0.8.2, the committed-tree packager, the user README with both platforms' real security screenshots). **Phase 8,
-performance and native qualification readiness, is done on Windows** (measurements against v0.8.1, a GUI journey from a downloaded
-source ZIP, the write audit, native Qwen3 and OmniVoice synthesis, an OmniVoice repair; the first-run window's base size corrected)
-**and natively on macOS** (measurements and Kokoro throughput against v0.8.1, a GUI journey from the release ZIP, the write audit, a
-concurrent launch, a read-only copy and a disk-full image; each local-engine worker's temporary files now go with it), **and its final
-Windows follow-up** (the regression of that change, which found and corrected a Windows timing gap in it; Kokoro throughput against
-v0.8.1; Chatterbox; read-only, permission, concurrent-launch and FFmpeg-download cases; three owner-approved minor corrections), **and
-the final macOS regression of those corrections** (first-run Cancel proved; the read-only dialog, clipped off the screen's left edge,
-corrected). **Phase 9**: Codex's independent review (9A) is final; its Windows remediation (9B-1: Job Object retirement proof,
-the `fresh-windows` and `optional-engines` qualification adapters) has been independently reviewed. The Windows worker and bounded
-adapter corrections passed routine controls; 9B-1U was independently closed. Windows admission has independent source and inert acceptance (9B-2). The strict Windows qualification boundary is
-deferred to v0.9.0. The macOS ownership handoff is implemented and independently reviewed (Revisions 47–49); macOS continuous-route
-FFmpeg build qualification is deferred beyond v0.9.0 (owner, P04-F26: the macOS Converter is seeking-only for v0.9.0). The in-scope release qualification is
-pending. See Handoff and the active plan.
+Where §§4-10 and 12 describe a place or mechanism the plan replaced (migration, offline-first repair, root `.venv`, `scripts/`, five engines), they describe v0.8.2; `Decisions.md` §4 says which rule wins.
 
-**Pending decisions:** D-2 external scratch, D-3 ACL-locked folders, D-4 the owner's uncommitted plan/release-history archiving (see
-`Handoff.md`). D-6 was approved and implemented in Phase 4.
+**v0.8.2** is done and published (2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`) and is the baseline of v0.9.0. Its phase history (uv provisioning, the engine registry, per-engine environments,
+migration, deterministic distributions, native performance and qualification, the Phase 9 review) is in the archive (`Decisions.md` §5) and `files/release-history/`.
+
+**Pending owner decisions:** D-90-1 retirements, D-90-3, D-90-4, D-90-5 and v0.8.2's D-2, D-3, D-4 (`Decisions.md` §3). D-90-6 is decided and done.
 
 ## 12. Known limits (Implemented behaviour; details and evidence in `Handoff.md` and `Decisions.md`)
 
@@ -484,7 +445,7 @@ pending. See Handoff and the active plan.
   untested; the launch health check samples one file per package, so deep pure-Python damage is found by the import proof (7-day window) or
   Preferences' Check and repair. A repair cache costs about 2 GB beside the environment (2.1 GB before 5C/5D, about 0.2 GB since).
 - **Engine uv scratch.** A uv scratch folder left by a killed engine operation is cleared only once its owner is provably gone (folders from
-  before owner records are kept). (Qwen3 through uv, Phase 5A, was removed in v0.9.0 P01-C.)
+  before owner records are kept).
 - **OmniVoice through uv (Phase 5B).** Every OmniVoice install or rebuild downloads its packages again (no package cache, A4/D-8: about
   3.7 GB on Windows, about 0.25 GB on an Apple Silicon Mac) and needs about twice the environment's size free while uv unpacks; proved
   on HOME-PC (Windows, one GPU: install, one short synthesis on CUDA fp16 and a damaged environment repaired by a consented download,
@@ -496,19 +457,6 @@ pending. See Handoff and the active plan.
   copy has no package cache, so its Kokoro packages are downloaded by Install & Continue (shown first) rather than moved offline. The
   Kokoro environment costs about 1.95 GB on Windows and about 0.93 GB on an Apple Silicon Mac (clones of the cache, so less new disk)
   beside the base; the developer tools that import Kokoro rerun themselves under its interpreter (Phase 6).
-- **Chatterbox Turbo through uv (Phase 5D; history: the engine was removed in v0.9.0 P01-D).** Proved on HOME-PC only (Windows, CPU float32: migration, repairs, cancel, real synthesis
-  against the released route; Chatterbox is not offered on a Mac, where the reduced 28-package base and the refusals were accepted
-  natively). Its environment costs about 2.14 GB; with Kokoro both carry their own
-  torch, so a copy with both engines uses about 0.1 GB more than before 5D, and a copy without Chatterbox about 2 GB less. A copy whose
-  Chatterbox model is not installed is not migrated (Install & Continue installs the engine, from the cache). Its own depth rule refuses
-  an app folder longer than 116 characters with Windows long paths (81 without), stricter than the base's 123/87. The real-wheel contract
-  tests need a Chatterbox environment in the checkout (`C:\ACT-Dev` has one since Phase 6, built offline; owner decision); the
-  developer tool `chatterbox_colon_matrix.py` reruns its wheel and tokenizer steps under the engine's interpreter.
-- **Migration, recovery and cleanup (Phase 6).** Proved on HOME-PC in disposable copies of a genuine v0.8.1 install with downloads
-  declined (a uv cache copied in stood for an earlier consented download), and accepted natively on HOME-MacOS (2026-11-29, a
-  `710d2a1`-era copy; the GUI agent-observed, not owner-observed); the consented-download path itself is proved by tests only. On Windows,
-  when both the app folder's and the temporary folder's paths are not ASCII, the Kokoro voices stay unavailable (eSpeak NG can open
-  neither). v0.9.0 P02-A retired that migration: the earlier interpreter, nested and sibling engines are no longer used or moved.
 - **Distributions (Phase 7).** Byte identity is proved for repeat builds and LF/CRLF checkouts on Windows (CPython 3.12.15, zlib
   1.3.2) and on macOS (CPython 3.12.15, zlib 1.2.12), and the two machines built the same pair for the same packaged content; another
   toolchain may still compress differently (the manifest records it). The publishing rename never replaces anything, an empty folder
@@ -533,7 +481,7 @@ components, `developer_mode` and the reference-transcript tools; v0.9.0 P01-C); 
 P04), `scripts/Universal/` and
 `scripts/verify.py`; a four-document contract and the exact-four tests; `pythonw.exe` launching; the macOS-only `0.8.0+macos.1` tag (it shipped
 inside v0.8.1); per-version sections of the old Briefing; the pip-era package lists (`scripts/requirements.txt`, the two v0.8.1 hash locks and their
-generator, the Qwen3 and OmniVoice reference lists) and the v3 optional-setup groundwork (v0.8.2 Phase 6). Release lineage: v0.6.6 (2026-09-30), v0.7.0 (2026-11-02), v0.7.2, v0.7.3
+generator, the Qwen3 and OmniVoice reference lists) and the v3 optional-setup groundwork (v0.8.2 Phase 6). Chatterbox Turbo (P01-D), cross-version migration and Remove Earlier-Version Files… (P02-A), the root `.venv` and root manifests (P03), the heavyweight admission, evidence ledger, guarded runner and per-file review stamps (P01-A) and the guarded-group split (P07-A); each with its record in the archive. \1, v0.7.0 (2026-11-02), v0.7.2, v0.7.3
 (2026-11-12), v0.8.0 (2026-11-14, owner exception, Windows), v0.8.1 (2026-11-21 UTC, Windows and macOS); see `Changelog.md`'s index and
 `files/release-history/`.
 
@@ -542,9 +490,10 @@ generator, the Qwen3 and OmniVoice reference lists) and the v3 optional-setup gr
 | Need | Read |
 |---|---|
 | Live state, open issues, next action | `Handoff.md` |
-| Why something is the way it is | `Decisions.md` index, then the dated entry |
+| What governs, what is open, older text that no longer applies | `Decisions.md` §2, §3, §4 |
+| Where a past decision or checkpoint report is | `Decisions.md` §5, then `files/documentation-history/` |
 | What shipped when | `Changelog.md` index |
-| What a feature must do and how it is verified | `Feature-Map.md`, `files/dev-work/feature-map/`, `coverage.json` |
+| A feature, its source and its tests | `Feature-Map.md` §1 and §2, `files/dev-work/feature-map/`, `coverage.json` |
 | What verification may run | `files/dev-work/verification-gate/GATE.md` |
 | The active plan | `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (v0.8.2's `Developer-Experience-Upgrade.md` is historical) |
 | Release qualification evidence | `files/release-history/` |
