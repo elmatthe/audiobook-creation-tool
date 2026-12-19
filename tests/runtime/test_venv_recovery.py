@@ -171,7 +171,7 @@ def _seed_interpreter(root: Path) -> Path:
     return interpreter
 
 
-def _live_txn() -> "bootstrap.VenvReplacement":
+def _live_txn() -> "repair.VenvReplacement":
     """The transaction the record describes, as the repair that recorded it held it (v0.9.0 P02-B-R2)."""
     record, problem = ownership.ownership_record()
     assert record is not None and record["pending"] is not None, problem

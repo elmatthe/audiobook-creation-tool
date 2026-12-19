@@ -30,6 +30,7 @@ from act.runtime.env import uv as uv_runner
 from act.runtime.env import python as app_python
 
 from act.runtime.bootstrap import common, ownership, processes, dialogs
+from act.runtime.bootstrap.common import SetupLog
 
 
 # ===========================================================================

@@ -881,7 +881,7 @@ def test_a_real_split_run_puts_each_book_in_its_own_folder(
     assert sorted(p.name for p in run.iterdir()) == ["NoCover", "WithCover"]
     assert all(p.is_dir() for p in run.iterdir())
 
-    for book in ("NoCover", "WithCover"):
+    for book in ("NoCover", "WithCover"):  # noqa: F402 - a local folder name; this test never uses the imported book
         segments = sorted((run / book).glob("*.mp3"))
         assert segments, f"{book} produced nothing"
         # Every segment of this book is inside this book's folder.

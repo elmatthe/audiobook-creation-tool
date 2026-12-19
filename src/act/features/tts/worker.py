@@ -414,7 +414,7 @@ class RunContext:
         except ConversionCancelled:
             self.cancelled = True
         except Exception as exc:  # noqa: BLE001 - settled as a job failure below
-            self.finish(lambda: self.settle_fatal(exc))
+            self.finish(lambda: self.settle_fatal(exc))  # noqa: F821 - finish() calls it before this handler ends
             return
         self.finish(self.settle)
 

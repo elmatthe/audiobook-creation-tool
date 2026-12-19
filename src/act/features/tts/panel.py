@@ -153,7 +153,7 @@ from act.runtime.process import subprocess_utils as sp
 KEY_INPUT_DIR = "tts.input_dir"
 from act.core.importing.import_coordination import ImportCoordinator
 from act.core.importing.importing import ImportedFileManager
-from act.core.job_reporting import ProgressMode, ProgressView
+from act.core.job_reporting import ProgressMode, ProgressView, TimingSample
 from act.core.jobs import JobAction, JobState, capture_run
 from act.features.tts import plan as run_plan
 from act.features.tts import preparation as tts_prep
@@ -2568,7 +2568,7 @@ class TtsPanel(ttk.Frame):
             # controller and terminal event, and the "done" message returns the panel to idle on the next drain.
             self._worker = None
             run = tts_worker.RunContext(params, self._log_q)
-            run.finish(lambda: run.settle_unstarted(exc))
+            run.finish(lambda: run.settle_unstarted(exc))  # noqa: F821 - finish() calls it before this handler ends
             if self._controller.state is JobState.IDLE:
                 # The controller itself never started, so no terminal event can unlock the options: do it here.
                 try:

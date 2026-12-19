@@ -143,7 +143,7 @@ def download_archive(log=None, *, opener: Optional[Callable] = None) -> Optional
 
     The digest is computed *as the bytes land*, and compared only at EOF, so
     nothing is ever extracted from an archive that has not been fully verified.
-    The download writes to ``…​.part`` throughout: an interrupted or refused
+    The download writes to ``….part`` throughout: an interrupted or refused
     transfer can leave a partial file, but never one a later run could mistake
     for a verified archive.
     """

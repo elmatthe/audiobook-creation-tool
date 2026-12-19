@@ -165,7 +165,7 @@ def test_waking_the_watchdog_ends_a_cancelled_child_before_its_next_look(monkeyp
 
 def test_controlled_no_longer_takes_a_finish_flag():
     with pytest.raises(TypeError):
-        with ffmpeg_watch.controlled(lambda: False, abort_on_cancel=True):  # noqa: the old keyword
+        with ffmpeg_watch.controlled(lambda: False, abort_on_cancel=True):  # the old keyword
             pass
 
 

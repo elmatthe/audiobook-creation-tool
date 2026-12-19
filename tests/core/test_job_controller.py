@@ -445,7 +445,7 @@ def test_reading_a_snapshot_never_changes_anything():
     before = job.snapshot()
     for _ in range(5):
         job.snapshot()
-        job.state
+        job.state  # noqa: B018 - reading the property is the act under test: it must not change the snapshot
         job.cancel_check()
     assert job.snapshot() == before
     assert job.revision == before.revision

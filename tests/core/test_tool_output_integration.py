@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ast
 import importlib
+import queue
 import sys
 import threading
 from pathlib import Path
