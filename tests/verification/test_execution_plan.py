@@ -556,23 +556,36 @@ def test_a_shared_source_owes_the_regression_of_every_tool_it_serves(code_tree):
     assert [item.subject for item in routing.obligations] == ["component:tts"], "one obligation per tool, not per feature"
 
 
-def test_a_deleted_test_of_the_old_suite_folder_is_routed_to_where_it_went_or_stays_a_gap(code_tree):
-    """v0.9.0 P07-A: a base older than P04-D shows the suite's old ``files/tests/`` paths. A module that now lives below
-    ``tests/`` under the same name is the route (Git need not have recognised the move); nothing that took its place is a
-    gap, never a silent drop."""
-    routing = route(code_tree, ("files/tests/test_other.py", "D", None))
-    assert routing.tests == ["tests/test_other.py"] and routing.gaps == []
-    assert routing.routes["files/tests/test_other.py"] == ["test tests/test_other.py"]
+def test_a_deleted_test_of_the_old_suite_folder_runs_where_it_went_and_is_resolved_only_by_what_git_held(code_tree):
+    """v0.9.0 P07-A: a base older than P04-D shows the suite's old ``files/tests/`` paths. P07-B: a module that now lives below
+    ``tests/`` under the same name is how the move is *found* and it runs, but a name is not evidence that it is the same test: without
+    the old text the responsibility stays unresolved; with it, the same function over the same body resolves it, and the same
+    name over another body does not."""
+    named = route(code_tree, ("files/tests/test_other.py", "D", None))
+    assert named.tests == ["tests/test_other.py"], "found by its module name: it still runs"
+    assert named.routes["files/tests/test_other.py"] == ["test tests/test_other.py", "gap deleted-test"]
+    assert [(gap.subject, gap.kind) for gap in named.gaps] == [("files/tests/test_other.py", "deleted-test")]
+    assert "only its module name is left, and a name is not evidence" in named.gaps[0].reason
+    old = "files/tests/test_other.py"
+    held = route(code_tree, (old, "D", None), old_source={old: "def test_other():\n    pass\n"}.get)
+    assert held.tests == ["tests/test_other.py"] and held.gaps == [], "the same function over the same body: verified"
+    rewritten = route(code_tree, (old, "D", None),
+                      old_source={old: "def test_other():\n    assert helper(4) == 5\n    assert sum([1, 2, 3]) == 6\n"}.get)
+    assert rewritten.tests == ["tests/test_other.py"], "still discovered, so still run"
+    assert [(gap.subject, gap.kind) for gap in rewritten.gaps] == [(old, "deleted-test")]
+    assert "test_other (the name exists in 1 module(s), but none keeps 70% of the body" in rewritten.gaps[0].reason
     gone = route(code_tree, ("files/tests/test_nowhere.py", "D", None))
     assert gone.tests == [] and [(gap.subject, gap.kind) for gap in gone.gaps] == [("files/tests/test_nowhere.py", "deleted-test")]
     alive = route(code_tree, ("tests/test_other.py", "D", None))  # the working tree still holds it: routed as a changed test
     assert alive.tests == ["tests/test_other.py"] and alive.gaps == []
 
 
-def test_a_deleted_current_test_that_moved_between_folders_follows_its_module_name(code_tree):
+def test_a_deleted_current_test_that_moved_between_folders_is_found_by_its_module_name_and_resolved_by_its_functions(code_tree):
     write(code_tree, "tests/area/test_moved.py", "def test_moved():\n    pass\n")
-    routing = route(code_tree, ("tests/test_moved.py", "D", None))
-    assert routing.tests == ["tests/area/test_moved.py"] and routing.gaps == []
+    unread = route(code_tree, ("tests/test_moved.py", "D", None))
+    assert unread.tests == ["tests/area/test_moved.py"] and [gap.kind for gap in unread.gaps] == ["deleted-test"]
+    read = route(code_tree, ("tests/test_moved.py", "D", None), old_source={"tests/test_moved.py": "def test_moved():\n    pass\n"}.get)
+    assert read.tests == ["tests/area/test_moved.py"] and read.gaps == []
 
 
 def test_the_old_side_of_a_git_rename_is_the_move_when_the_new_path_has_routes_and_a_gap_when_it_has_none(code_tree):
@@ -589,6 +602,63 @@ def test_the_old_side_of_a_git_rename_is_the_move_when_the_new_path_has_routes_a
     unrouted = route(code_tree, ("somewhere/new_thing.bin", "R", "elsewhere/old_thing.bin"))
     assert {(gap.subject, gap.kind) for gap in unrouted.gaps} == {("somewhere/new_thing.bin", "unmapped"),
                                                                  ("elsewhere/old_thing.bin", "unmapped")}
+
+
+def test_a_rename_into_static_checking_never_discharges_the_behavior_of_code(code_tree):
+    """v0.9.0 P07-B (C-R2). Source nothing tests (``unmapped``) renamed to a document: the destination routes only static checks, which
+    say nothing about what the code did, so the old path's gap stays. Controls: the same rename between two documents is resolved
+    (the old side was static too), and the unmoved source is the no-change control."""
+    (code_tree / "scripts" / "lonely.py").unlink()
+    write(code_tree, "md-instructions/Lonely.md", "# was code\n")
+    moved = route(code_tree, ("md-instructions/Lonely.md", "R", "scripts/lonely.py"))
+    assert moved.static_checks == ["docnames", "docs"], "the destination is statically checked, as ever"
+    assert [(gap.subject, gap.kind) for gap in moved.gaps] == [("scripts/lonely.py", "unmapped")]
+    assert "moves from production to static" in moved.gaps[0].reason and "do not discharge it" in moved.gaps[0].reason
+    assert moved.routes["scripts/lonely.py"][-1].startswith("renamed to md-instructions/Lonely.md, but it moves from production to static")
+    write(code_tree, "md-instructions/Moved.md", "# moved\n")
+    note = route(code_tree, ("md-instructions/Moved.md", "R", "somewhere/old-notes.txt"))
+    assert note.gaps == [] and note.routes["somewhere/old-notes.txt"] == ["renamed to md-instructions/Moved.md; see its static checks"], \
+        "control: a static path with no route that becomes a checked document is resolved, as before"
+
+
+def test_a_rename_into_another_classification_keeps_the_old_gap_although_the_new_path_runs_tests(code_tree):
+    """Production source renamed into a test module: the new path runs (it is a changed test), but that is not what the old source's
+    behavior was verified by; the gap stays, with why. Control: source renamed to source of the same kind resolves."""
+    (code_tree / "scripts" / "lonely.py").unlink()
+    write(code_tree, "tests/test_was_source.py", "def test_new():\n    pass\n")
+    moved = route(code_tree, ("tests/test_was_source.py", "R", "scripts/lonely.py"))
+    assert moved.tests == ["tests/test_was_source.py"]
+    assert [(gap.subject, gap.kind) for gap in moved.gaps] == [("scripts/lonely.py", "unmapped")]
+    assert "moves from production to test" in moved.gaps[0].reason
+    write(code_tree, "scripts/shared/lonely_again.py", "X = 1\n")
+    write(code_tree, "tests/test_lonely_again.py", "from shared import lonely_again\n\ndef test_x():\n    assert lonely_again.X\n")
+    same = route(code_tree, ("scripts/shared/lonely_again.py", "R", "scripts/lonely.py"))
+    assert same.tests == ["tests/test_lonely_again.py"] and same.gaps == []
+    assert same.routes["scripts/lonely.py"] == ["renamed to scripts/shared/lonely_again.py; see its test routes"]
+
+
+def test_a_renamed_test_module_whose_functions_were_replaced_is_not_resolved_by_the_new_module_running(code_tree):
+    """A Git rename (the file kept enough text to be paired) whose test functions were replaced: the new module runs as a changed test,
+    and that discharges nothing for the functions that are gone (before P07-B the rename cleared the old path's gap). Control: the
+    same rename that keeps its function is resolved."""
+    old = {"tests/test_old_name.py": "def test_kept():\n    assert helper(1) == 2\n\ndef test_lost():\n    assert helper(2) == 3\n"}.get
+    write(code_tree, "tests/area/test_new_name.py", "def test_kept():\n    assert helper(1) == 2\n\ndef test_added():\n    pass\n")
+    replaced = route(code_tree, ("tests/area/test_new_name.py", "R", "tests/test_old_name.py"), old_source=old)
+    assert replaced.tests == ["tests/area/test_new_name.py"]
+    assert [(gap.subject, gap.kind) for gap in replaced.gaps] == [("tests/test_old_name.py", "deleted-test")]
+    assert any("1 of its 2 test function(s) verified" in why for _test, why in replaced.reasons)
+    assert "test_lost (no successor)" in replaced.gaps[0].reason
+    write(code_tree, "tests/area/test_new_name.py", "def test_kept():\n    assert helper(1) == 2\n\ndef test_lost():\n    assert helper(2) == 3\n")
+    kept = route(code_tree, ("tests/area/test_new_name.py", "R", "tests/test_old_name.py"), old_source=old)
+    assert kept.gaps == [] and kept.tests == ["tests/area/test_new_name.py"]
+
+
+def test_the_classification_of_a_path_is_what_a_rename_must_keep():
+    cases = {"tests/test_a.py": "test", "tests/area/test_a.py": "test", "files/tests/test_a.py": "test", "tests/support/helper.py": "test-support",
+             "tests/conftest.py": "test-support", "src/act/core/x.py": "production", "scripts/x.py": "production",
+             "files/dev-work/verification-gate/helpers/x.py": "gate", "files/dev-tools/x.py": "dev-tool", "md-instructions/Handoff.md": "static",
+             "env/pyproject.toml": "static", "src/act/data.json": "static", "somewhere/else.py": "static"}
+    assert {path: selection.classification(path) for path in cases} == cases
 
 
 def test_a_platform_specific_change_owes_the_other_platform(code_tree):
@@ -755,7 +825,7 @@ def test_a_deleted_test_is_found_by_the_functions_it_defined_and_a_same_named_mo
     write(code_tree, "tests/area/test_moved.py", "def test_alpha():\n    pass\n\ndef test_beta():\n    pass\n\ndef test_gamma():\n    pass\n")
     routing = route(code_tree, ("tests/test_moved.py", "D", None), old_source=old)
     assert routing.tests == ["tests/area/test_moved.py"] and routing.gaps == []
-    assert "carries its test functions" in routing.reasons[0][1]
+    assert "3 of its 3 test function(s) verified" in routing.reasons[0][1]
     write(code_tree, "tests/area/test_moved.py", "def test_unrelated():\n    pass\n")  # same name, none of its tests
     other = route(code_tree, ("tests/test_moved.py", "D", None), old_source=old)
     assert other.tests == [] and [(gap.subject, gap.kind) for gap in other.gaps] == [("tests/test_moved.py", "deleted-test")]
@@ -764,7 +834,10 @@ def test_a_deleted_test_is_found_by_the_functions_it_defined_and_a_same_named_mo
     assert surviving.tests == ["tests/test_other.py"] and surviving.gaps == [], "the features it verified still run what survives"
 
 
-def test_a_renamed_or_split_test_module_is_found_wherever_its_functions_went_and_what_has_no_successor_is_said(code_tree):
+def test_a_renamed_or_split_test_module_is_found_wherever_its_functions_went_and_what_has_no_successor_stays_unresolved(code_tree):
+    """v0.9.0 P07-B (C-R1). A split whose halves keep every function is resolved. A *partial* relocation is a truthful partial
+    selection: the surviving module still runs, and each function nothing accounts for is named in a ``deleted-test`` gap, so the
+    plan is INCOMPLETE rather than COMPLETE with a note (before P07-B this was ``gaps == []``)."""
     old = {"tests/test_whole.py": MOVED}.get
     write(code_tree, "tests/area/test_first_half.py", "def test_alpha():\n    pass\n")
     write(code_tree, "tests/area/test_second_half.py", "def test_beta():\n    pass\n\ndef test_gamma():\n    pass\n")
@@ -772,8 +845,11 @@ def test_a_renamed_or_split_test_module_is_found_wherever_its_functions_went_and
     assert split.tests == ["tests/area/test_first_half.py", "tests/area/test_second_half.py"] and split.gaps == []
     (code_tree / "tests/area/test_second_half.py").unlink()
     partial = route(code_tree, ("tests/test_whole.py", "D", None), old_source=old)
-    assert partial.tests == ["tests/area/test_first_half.py"] and partial.gaps == []
-    assert "2 of its 3 test function(s) have no successor" in partial.reasons[0][1]
+    assert partial.tests == ["tests/area/test_first_half.py"], "the surviving half still runs"
+    assert [(gap.subject, gap.kind) for gap in partial.gaps] == [("tests/test_whole.py", "deleted-test")]
+    assert "1 of its 3 test function(s) verified" in partial.reasons[0][1]
+    assert "2 unresolved: test_beta (no successor); test_gamma (no successor)" in partial.gaps[0].reason
+    assert partial.routes["tests/test_whole.py"] == ["test tests/area/test_first_half.py", "gap deleted-test"]
     for module in ("test_first_half", "test_second_half"):  # a name that many modules define is no evidence of a move
         (code_tree / "tests/area" / f"{module}.py").unlink(missing_ok=True)
     generic = "def test_it():\n    pass\n"
@@ -781,12 +857,113 @@ def test_a_renamed_or_split_test_module_is_found_wherever_its_functions_went_and
         write(code_tree, f"tests/generic/test_g{number}.py", generic)
     lost = route(code_tree, ("tests/test_gone.py", "D", None), old_source={"tests/test_gone.py": generic}.get)
     assert lost.tests == [] and [(gap.subject, gap.kind) for gap in lost.gaps] == [("tests/test_gone.py", "deleted-test")]
+    assert "no evidence" in lost.gaps[0].reason
 
 
-def test_a_deleted_test_whose_text_cannot_be_read_falls_back_to_its_name_and_says_so(code_tree):
+def test_a_same_named_function_over_another_body_is_discovered_but_is_not_a_successor_and_an_edited_move_still_is(code_tree):
+    """The name finds the candidate; the body corroborates it (the share of the old body kept, ``selection.SAME_TEST``). Negative
+    control: the same three names over unrelated bodies leave all three unresolved though the module runs. Positive control: a moved
+    test that was edited on the way (a literal changed, an assertion added) keeps most of its body and is verified."""
+    old_text = ("def test_alpha():\n    value = compute(1, 2)\n    assert value == 3\n    assert str(value) == '3'\n\n"
+                "def test_beta():\n    items = [make(n) for n in range(4)]\n    assert len(items) == 4\n    assert items[0].ready\n")
+    old = {"tests/test_whole.py": old_text}.get
+    write(code_tree, "tests/area/test_whole.py",
+          "def test_alpha():\n    assert True\n\ndef test_beta():\n    raise NotImplementedError('later')\n")
+    other = route(code_tree, ("tests/test_whole.py", "D", None), old_source=old)
+    assert other.tests == ["tests/area/test_whole.py"], "discovered by the names, so it runs"
+    assert [gap.kind for gap in other.gaps] == ["deleted-test"]
+    assert "2 unresolved: test_alpha (the name exists in 1 module(s), but none keeps 70% of the body" in other.gaps[0].reason
+    write(code_tree, "tests/area/test_whole.py",
+          "def test_alpha():\n    value = compute(1, 2)\n    assert value == 3\n    assert str(value) == '3'\n    assert value > 0\n\n"
+          "def test_beta():\n    items = [make(n) for n in range(5)]\n    assert len(items) == 5\n    assert items[0].ready\n")
+    edited = route(code_tree, ("tests/test_whole.py", "D", None), old_source=old)
+    assert edited.tests == ["tests/area/test_whole.py"] and edited.gaps == []
+    assert "2 of its 2 test function(s) verified" in edited.reasons[0][1]
+    assert selection.body_similarity(selection.defined_bodies(old_text)["test_alpha"],
+                                     selection.defined_bodies("def test_alpha():\n    assert True\n")["test_alpha"]) < selection.SAME_TEST
+    assert selection.body_similarity(selection.defined_bodies("def test_a():\n    '''doc'''\n    assert f(1)\n")["test_a"],
+                                     selection.defined_bodies("def test_a(self, tmp_path):\n    assert f(1)\n")["test_a"]) == 1.0, \
+        "a docstring and a signature are not the body"
+
+
+def test_a_test_edited_as_it_moved_is_verified_in_the_module_git_paired_it_with_at_half_its_body_and_nowhere_else(code_tree):
+    """The real P04-D relocation repointed 37 guard tests as it moved them (60 to 69% of the body kept, all in the module Git paired).
+    Positive control: in the paired module half the body is enough. Negative controls: the same body in a module Git did not pair
+    needs 70% and stays unresolved; and below half, even in the paired module, it is another test."""
+    old_text = ("def test_layout():\n    root = repo_root()\n    names = sorted(p.name for p in (root / 'scripts').iterdir())\n"
+                "    assert names == ['shared', 'tts']\n    assert read(root / 'scripts' / 'README.md')\n")
+    repointed = ("def test_layout():\n    root = repo_root()\n    found = {entry.name for entry in (root / 'src' / 'act').iterdir() if entry.is_dir()}\n"
+                 "    assert found >= {'core', 'media'}\n    assert len(found) > 2\n")
+    share = selection.body_similarity(selection.defined_bodies(old_text)["test_layout"], selection.defined_bodies(repointed)["test_layout"])
+    assert selection.SAME_TEST_PAIRED <= share < selection.SAME_TEST, share
+    old = {"tests/test_old_name.py": old_text}.get
+    write(code_tree, "tests/area/test_new_name.py", repointed)
+    paired = route(code_tree, ("tests/area/test_new_name.py", "R", "tests/test_old_name.py"), old_source=old)
+    assert paired.gaps == [] and any("1 of its 1 test function(s) verified" in why for _test, why in paired.reasons)
+    unpaired = route(code_tree, ("tests/test_old_name.py", "D", None), old_source=old)
+    assert [gap.kind for gap in unpaired.gaps] == ["deleted-test"] and unpaired.tests == ["tests/area/test_new_name.py"]
+    assert "none keeps 70% of the body (best" in unpaired.gaps[0].reason and "in the module Git paired" not in unpaired.gaps[0].reason
+    write(code_tree, "tests/area/test_new_name.py", "def test_layout():\n    assert True\n")
+    other = route(code_tree, ("tests/area/test_new_name.py", "R", "tests/test_old_name.py"), old_source=old)
+    assert [(gap.subject, gap.kind) for gap in other.gaps] == [("tests/test_old_name.py", "deleted-test")]
+    assert "(50% in the module Git paired it with)" in other.gaps[0].reason
+
+
+RETIREMENT = {"macos": {"census_reconciliation": {"entries": [
+    {"id": "tests/test_whole.py::test_beta[param-1]", "category": "retired-product"},
+    {"id": "tests/test_whole.py::TestGroup::test_gamma", "category": "retired-installer-or-migration"},
+    {"id": "tests/test_whole.py::test_alpha", "category": "unresolved"},
+    {"id": "tests/test_other_module.py::test_alpha", "category": "retired-product"}]}}}
+
+
+def test_a_function_is_retired_only_by_a_record_in_coverage_and_not_by_anything_else(code_tree):
+    """The authorized-retirement authority is ``coverage.json`` ``macos.census_reconciliation`` (``RETIRING`` categories), keyed by
+    the deleted module and function (a parametrization and a class are not part of the function). Controls: no record leaves the
+    same plan unresolved; a record of another category (unresolved) or of another module retires nothing."""
+    old = {"tests/test_whole.py": MOVED}.get
+    write(code_tree, "tests/area/test_first_half.py", "def test_alpha():\n    pass\n")
+    unrecorded = route(code_tree, ("tests/test_whole.py", "D", None), old_source=old)
+    assert [gap.kind for gap in unrecorded.gaps] == ["deleted-test"], "the no-change control: nothing records the retirement"
+    recorded = route(code_tree, ("tests/test_whole.py", "D", None), old_source=old, coverage=RETIREMENT)
+    assert recorded.tests == ["tests/area/test_first_half.py"] and recorded.gaps == []
+    assert "1 of its 3 test function(s) verified" in recorded.reasons[0][1] and "2 retired by a record in coverage.json" in recorded.reasons[0][1]
+    assert selection.recorded_retirements(RETIREMENT) == {"tests/test_whole.py": {"test_beta": "retired-product",
+                                                                                  "test_gamma": "retired-installer-or-migration"},
+                                                          "tests/test_other_module.py": {"test_alpha": "retired-product"}}
+    only_unresolved = {"macos": {"census_reconciliation": {"entries": [RETIREMENT["macos"]["census_reconciliation"]["entries"][2]]}}}
+    write(code_tree, "tests/area/test_first_half.py", "def test_unrelated():\n    pass\n")
+    nothing = route(code_tree, ("tests/test_whole.py", "D", None), old_source=old, coverage=only_unresolved)
+    assert [gap.kind for gap in nothing.gaps] == ["deleted-test"] and "3 unresolved" in nothing.gaps[0].reason
+
+
+def test_the_reviewed_feature_mapping_carries_a_deleted_test_that_a_feature_names_and_nothing_else_does(code_tree):
+    """A feature that names the deleted module and still has reviewed tests keeps verifying what it verified (the authority the router
+    uses for source modules too); a feature that does not name it carries nothing. Both run what survives."""
+    old = {"tests/test_whole.py": MOVED}.get
+    write(code_tree, "tests/area/test_first_half.py", "def test_alpha():\n    pass\n")
+    naming = {"features": [{"id": "ACT.X", "tool": "t", "source": [], "selection": ["tests/test_whole.py", "tests/test_other.py"]}]}
+    carried = route(code_tree, ("tests/test_whole.py", "D", None), old_source=old, coverage=naming)
+    assert carried.tests == ["tests/area/test_first_half.py", "tests/test_other.py"] and carried.gaps == []
+    not_naming = {"features": [{"id": "ACT.X", "tool": "t", "source": [], "selection": ["tests/test_other.py"]}]}
+    uncarried = route(code_tree, ("tests/test_whole.py", "D", None), old_source=old, coverage=not_naming)
+    assert uncarried.tests == ["tests/area/test_first_half.py"] and [gap.kind for gap in uncarried.gaps] == ["deleted-test"]
+
+
+def test_a_deleted_test_whose_text_cannot_be_read_is_discovered_by_name_but_stays_unresolved_unless_git_paired_it(code_tree):
+    """v0.9.0 P07-B (C-R2). With no text to compare, the module name finds a candidate that runs, and says it is not evidence: the
+    responsibility stays unresolved. The one credible corroboration left is Git's own content comparison (a detected rename) to a
+    current test module; a pairing with something that is not a test module corroborates nothing."""
     routing = route(code_tree, ("files/tests/test_other.py", "D", None), old_source=lambda path: None)
-    assert routing.tests == ["tests/test_other.py"] and routing.gaps == []
-    assert "could not be compared" in routing.reasons[0][1]
+    assert routing.tests == ["tests/test_other.py"] and [gap.kind for gap in routing.gaps] == ["deleted-test"]
+    assert "its text could not be read from Git, so only its module name is left" in routing.reasons[0][1]
+    write(code_tree, "tests/area/test_renamed_elsewhere.py", "def test_whatever():\n    pass\n")
+    paired = route(code_tree, ("tests/area/test_renamed_elsewhere.py", "R", "tests/test_gone.py"), old_source=lambda path: None)
+    assert paired.gaps == [] and paired.routes["tests/test_gone.py"] == [
+        "renamed to tests/area/test_renamed_elsewhere.py; see its test routes"]
+    write(code_tree, "tests/support/renamed_helper.py", "VALUE = 1\n")
+    not_a_test = route(code_tree, ("tests/support/renamed_helper.py", "R", "tests/test_gone.py"), old_source=lambda path: None)
+    left = [gap for gap in not_a_test.gaps if gap.subject == "tests/test_gone.py"]
+    assert [gap.kind for gap in left] == ["deleted-test"] and "a name is not evidence that it moved" in left[0].reason
 
 
 def test_the_old_text_of_a_deleted_module_is_read_from_git_objects_only(tmp_path):
@@ -794,7 +971,8 @@ def test_the_old_text_of_a_deleted_module_is_read_from_git_objects_only(tmp_path
     root = tmp_path / "r"
     root.mkdir()
     git(root, "init", "-q", "-b", "main")
-    write(root, "tests/test_a.py", "def test_one():\n    pass\n")
+    (root / "tests").mkdir()
+    (root / "tests" / "test_a.py").write_bytes(b"def test_one():\n    pass\n")  # exact bytes: write() translates \n to \r\n on Windows
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "one")
     base = git(root, "rev-parse", "HEAD").strip()
@@ -986,11 +1164,11 @@ def real_routing(real_tree):
                      scenario_platform={name: "windows" for name in policy.get("scenarios", {})}, inventory=closures.inventory)
     known = ctx.known_journeys()
 
-    def resolve_case(name: str) -> ep.ExecutionPlan:
+    def resolve_case(name: str, old_source=None) -> ep.ExecutionPlan:
         found = [git_changes.Change(path=path, status=status, old_path=old, sources=("test",), present=(REPO_ROOT / path).exists())
                  for status, path, old in REAL_CASES[name]]
         ctx.routing = selection.route_changes(git_changes.ChangeSet(head="test", base=None, changes=found), policy, coverage, index,
-                                              native_platform="windows", known_journeys=known)
+                                              native_platform="windows", known_journeys=known, old_source=old_source)
         return ep.resolve(ep.Request(mode="changed"), ctx)
 
     return resolve_case
@@ -1018,9 +1196,16 @@ def test_the_real_router_runs_what_a_source_change_verifies_and_names_what_it_st
     assert {component.removeprefix("component:") for component in _owed(shared, "regression")} <= set(_policy()["regression"]["components"])
 
 
+MOVED_TEST = "tests/features/mp3/test_mp3_preparation.py"
+LEGACY_TEST = "files/tests/test_mp3_preparation.py"
+
+
 def test_the_real_router_resolves_moved_tests_and_leaves_unknown_paths_visible(real_routing):
-    old = real_routing("a relocated test, old path")
-    assert old.status == "COMPLETE" and "tests/features/mp3/test_mp3_preparation.py" in old.ordinary and old.gaps == ()
+    """A deleted test of the old suite folder is resolved by what Git held. The stand-in below is the module's own text, the case of a
+    move that changed nothing (9,958 of the 9,967 functions the real P04-D relocation moved kept at least 0.9 of their body)."""
+    current = (REPO_ROOT / MOVED_TEST).read_text(encoding="utf-8")
+    old = real_routing("a relocated test, old path", old_source={LEGACY_TEST: current}.get)
+    assert old.status == "COMPLETE" and MOVED_TEST in old.ordinary and old.gaps == ()
     moved = real_routing("a relocated test, rename")
     assert moved.status == "COMPLETE" and moved.gaps == () and "tests/features/mp3/test_mp3_preparation.py" in moved.ordinary
     for name, subject in (("an unknown path", "somewhere/new_thing.xyz"), ("an unmapped new module", "src/act/core/brand_new_module.py")):
@@ -1028,6 +1213,41 @@ def test_the_real_router_resolves_moved_tests_and_leaves_unknown_paths_visible(r
         assert plan.status == "INCOMPLETE" and [(gap.subject, gap.kind) for gap in plan.gaps] == [(subject, "unmapped")], name
     changed = real_routing("a changed test")
     assert changed.status == "COMPLETE" and "tests/features/mp3/test_mp3_preparation.py" in changed.ordinary
+
+
+def test_the_real_router_keeps_a_relocated_tests_unaccounted_responsibility_visible_and_still_runs_what_survives(real_routing):
+    """v0.9.0 P07-B, through the canonical plan on the real tree. The same deleted module of the old suite folder: its text unreadable
+    (a name finds the module, which runs, and is not evidence), a body the current module does not keep, and one function of three
+    gone. Each is INCOMPLETE with the one ``deleted-test`` gap and the surviving module still selected; the no-change control (the
+    module's own text) is COMPLETE in the test above."""
+    current = (REPO_ROOT / MOVED_TEST).read_text(encoding="utf-8")
+    names = sorted(selection.defined_tests(current))
+    assert len(names) > 3
+    rewritten = "\n".join(f"def {name}():\n    assert unrelated_thing({number}) == {number + 1}\n" for number, name in enumerate(names))
+    extra = current + "\n\ndef test_a_function_this_module_no_longer_has():\n    assert legacy_behavior('x') == 'y'\n    assert legacy_behavior('z')\n"
+    for label, text, named in (("unreadable", None, "its text could not be read from Git"),
+                               ("rewritten", rewritten, "but none keeps 70% of the body"),
+                               ("one more than survives", extra, "test_a_function_this_module_no_longer_has (no successor)")):
+        plan = real_routing("a relocated test, old path", old_source={LEGACY_TEST: text}.get)
+        assert plan.status == "INCOMPLETE", label
+        assert [(gap.subject, gap.kind) for gap in plan.gaps] == [(LEGACY_TEST, "deleted-test")], (label, plan.gaps)
+        assert named in plan.gaps[0].reason, (label, plan.gaps[0].reason)
+        assert MOVED_TEST in plan.ordinary, f"{label}: the module that carries its names still runs"
+
+
+def test_every_recorded_retirement_is_a_function_of_a_test_module_the_census_reconciliation_names(real_tree):
+    """The authorized-retirement authority is read from ``coverage.json``: the 25 reconciled census ids of a retiring category give the
+    functions below, by module (a parametrization is not a function). The five reconciled ids that are renamed, parameters changed
+    or unresolved are not retirements."""
+    _policy_real, coverage, _closures, _index_real = real_tree
+    entries = coverage["macos"]["census_reconciliation"]["entries"]
+    retiring = [entry for entry in entries if entry["category"] in selection.RETIRING]
+    assert len(entries) == 37 and len(retiring) == 25
+    found = selection.recorded_retirements(coverage)
+    assert sum(len(functions) for functions in found.values()) == len({(entry["id"].split("::")[0], entry["id"].split("::")[-1].split("[")[0])
+                                                                       for entry in retiring})
+    assert all(category in selection.RETIRING for functions in found.values() for category in functions.values())
+    assert not {"tests/runtime/test_long_paths.py"} & set(found), "the six long-path rows changed parameters, they did not retire"
 
 
 def test_the_real_router_separates_static_checks_obligations_and_collection_infrastructure(real_routing):

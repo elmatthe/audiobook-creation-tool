@@ -45,16 +45,26 @@ boundary. The plan carries no guarded-group split: the guarded runner was retire
 inert `guarded` plan key, the group membership in the planner and the group arguments of the partition check. Run records
 sealed before P07-A hold an always-empty `guarded` map, which every reader treats as absent.
 
-**Changed routing (v0.9.0 P07-A, P07-C).** `changed` routes each path by what it is, and keeps four things apart: the tests it runs,
+**Changed routing (v0.9.0 P07-A, P07-C, P07-B).** `changed` routes each path by what it is, and keeps four things apart: the tests it runs,
 the static checks it runs, the obligations it lists but never runs (native journeys, component regressions, qualification,
 archive evidence) and the gaps that make it INCOMPLETE.
 
 - A test runs itself. A deleted one is found by the test functions it defined (read from Git): the current modules that define
-  them, wherever they are now and whatever they are called, run; a same-named module that carries none of them is not its
-  successor, and a function name defined by more than three modules is no evidence. Where Git's text cannot be read only the
-  module name is left, and the plan says it was not compared. Failing that the surviving tests of the features it verified run,
-  or it is a gap. A base older than P04-D shows the suite's old `files/tests/` paths. The old side of any Git rename follows the
-  move when the new path has routes.
+  them, wherever they are now and whatever they are called, run. **Finding is not resolving (v0.9.0 P07-B).** Each function of the
+  deleted module is accounted for one by one and the plan says which way: *verified* (a successor of the same name keeps at least
+  70% of its body, or 50% in the module Git's own rename detection paired the old path with; the real P04-D relocation kept 9,930 of
+  9,967 functions this way), *retired* (`coverage.json` `macos.census_reconciliation` records it with a retiring category: the one
+  place a retirement is recorded), or *unresolved* (no successor, the same name over another body, or a name more than three
+  modules define). An unresolved function is a `deleted-test` gap: the plan is INCOMPLETE and names it, and every module that carries
+  any of the names still runs (a truthful partial selection, never COMPLETE). A name or a module name never resolves anything. Where
+  Git's text cannot be read only the module name is left; Git's own rename pairing with a current test module is the one credible
+  corroboration then, else the gap stays. A reviewed feature that names the deleted module and still has tests keeps verifying what
+  it verified (the same authority production source uses), so its surviving tests run and that resolves the plan. A base older than
+  P04-D shows the suite's old `files/tests/` paths.
+- A Git rename follows the move only when it keeps what the file is (v0.9.0 P07-B). The old side's `unmapped` gap is discharged by the
+  new path's routes only for the same classification (`selection.classification`: test, test support, gate, developer tool, production
+  source, static) and, for code, only by tests: source renamed into a test module or a test helper, or into a document that is
+  statically checked, keeps its gap, with why. A deleted test's functions are never discharged by the new path running.
 - Production source (`src/act`) runs the reviewed feature tests of `coverage.json` that name it plus the test modules that import
   it themselves (one hop), within `changed.max_routed_modules` (40). The correspondence is the import, not the name: the whole
   reverse closure reaches 197 or more of the 330 test modules (median 317) from every module and discriminates nothing, `src/act/x/y.py` and
