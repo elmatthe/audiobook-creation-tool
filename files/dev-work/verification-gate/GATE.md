@@ -292,6 +292,7 @@ never used).
 | `verify.py --status <run> [--require-current]` | Reads a finished run back, read-only. |
 | `verify.py --audit-scratch` | Lists the scratch root's children; changes nothing. |
 | `python -m pytest -c tests/pytest.ini tests/<area>/test_x.py -q -p no:cacheprovider --basetemp files/run-temp/<short>` | A direct targeted run (rules below). |
+| `env\.venv\Scripts\ruff.exe check --config env/pyproject.toml src tests files/dev-tools files/dev-work/verification-gate` | Lint (v0.9.0 P07-B; macOS `env/.venv/bin/ruff`). Read-only; not a gate mode (below). |
 
 **Direct pytest.** Allowed for every module, from the repository root, naming the tests so `tests/pytest.ini` and
 `tests/conftest.py` load (never `--noconftest`, never `-p no:` a repository plugin). Since v0.9.0 P04-D the suite is
@@ -302,6 +303,17 @@ and reads the session probe and JUnit report back under `tests/`. The routine gu
 gate run is the verification evidence. Keep the basetemp short and outside the repository tree when a test builds Git
 fixtures; otherwise under `files/run-temp/`. Include `test_application_source_boundary.py` when application
 source changed. Count results from pytest's own summary or JUnit XML, never from a pipeline's exit code.
+
+**Ruff (v0.9.0 P07-B).** A pinned, developer-only linter: `ruff==0.17.8` in the `dev` group of `env/pyproject.toml`, installed by the developer profile
+(`bootstrap --profile dev`, the same re-sync the Briefing's package workflow ends with) and never by a user profile, a release archive's environment or the
+repair cache. Its one configuration is the `[tool.ruff]` table of that same file; the command above names it (`--config` is required: nothing above these folders
+configures Ruff, and `--config` keeps a user-level file from applying) and the four folders that hold every tracked Python file. The first gate is conservative:
+stable rules that find a real defect (undefined names, bare `except`, comparisons with `None`, `%`/`.format()` mistakes, misplaced `break`/`return`, Pylint's
+error rules, most of Bugbear) and that pass on the tree as adopted, so a finding is a new finding. It is not a gate mode, adds no check to `quick`, `focused`, `changed`
+or `regression`, never formats and never fixes (no `ruff format`, no `--fix`); `tests/runtime/test_uv_provisioning.py` section H holds the pin, the lock, the
+configuration and, where Ruff is installed, that the command passes the tree and finds representative defects. A rule with historical findings stays unselected
+until they are cleared: the backlog and its counts are in the plan's P07-B record (16.65). Promote one rule at a time, never with a blanket ignore or a file-wide
+`# ruff: noqa`; an inline `# noqa: CODE - reason` is for one line and names why.
 
 ## Known limitations
 

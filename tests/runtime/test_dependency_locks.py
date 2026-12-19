@@ -56,6 +56,23 @@ QUALIFIED_SETS = {
 }
 
 
+@pytest.mark.parametrize("platform", sorted(PLATFORMS))
+def test_the_user_profile_installs_no_developer_tool_and_the_dev_group_adds_exactly_ruff_and_pytest(platform):
+    """v0.9.0 P07-B: the walk above leaves the ``dev`` group out, as a user profile installs it, so neither developer tool is in
+    the qualified base set on either platform (the sets above are unchanged by Ruff). The group itself holds both, each with a
+    wheel for this platform: that is what the developer profile's ``--group dev`` adds."""
+    base = installed("base", platform)
+    assert not {"pytest", "ruff"} & set(base), sorted(set(base) & {"pytest", "ruff"})
+    lock = tomllib.loads((project_dir("base") / "uv.lock").read_text(encoding="utf-8"))
+    root = next(package for package in lock["package"] if package.get("source") == {"virtual": "."})
+    assert {item["name"] for item in root["dev-dependencies"]["dev"]} == {"pytest", "ruff"}
+    wanted = {"win32": "win_amd64", "darwin": "arm64"}[platform]
+    for name in ("pytest", "ruff"):
+        package = next(item for item in lock["package"] if item["name"] == name)
+        assert any(wanted in unquote(wheel["url"].rsplit("/", 1)[1]) or wheel["url"].endswith("py3-none-any.whl")
+                   for wheel in package["wheels"]), (name, platform)
+
+
 def test_the_qualified_sets_are_exactly_the_remaining_projects_on_their_platforms():
     """v0.9.0 P01-D: every uv project the app installs from is pinned above on every platform it supports -- the base on
     both, each engine on its registry platforms -- and no removed engine's set is left (Chatterbox Turbo's went)."""

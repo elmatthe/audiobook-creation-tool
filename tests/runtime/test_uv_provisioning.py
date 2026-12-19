@@ -3,13 +3,17 @@ resolver and the sync / proof / repair sequence in ``shared/bootstrap.py``.
 
 uv is the base environment's only installer. Everything here is a fake under ``tmp_path`` or a recorded command: no uv
 runs, nothing is downloaded, the real ``.venv`` and runtime data are never touched (the conftest refuses a real uv).
+The one exception is section H (v0.9.0 P07-B): the developer profile's pinned Ruff is started as a program, read-only
+and without its cache, over the tracked tree and over files under ``tmp_path``; it is skipped where Ruff is not installed.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -73,11 +77,14 @@ def test_the_base_project_requires_the_pinned_uv_and_python_and_is_this_version(
 
 
 def test_the_gate_reads_its_one_pytest_pin_from_the_base_projects_dev_group():
+    """The dev group holds exactly the two developer tools, each pinned once: pytest (read by the gate) and, since v0.9.0 P07-B,
+    Ruff (section H). Neither is named anywhere else, not even as a constraint."""
     verify = gate_locator.load_gate("act_verify_uv_pin")
     text = (REPO_ROOT / "env" / "pyproject.toml").read_text(encoding="utf-8")
     project = tomllib.loads(text)
-    assert project["dependency-groups"]["dev"] == [f"pytest=={verify._pinned_pytest()}"]
+    assert project["dependency-groups"]["dev"] == [f"pytest=={verify._pinned_pytest()}", f"ruff=={_ruff_pin()}"]
     assert text.count('"pytest==') == 1, "one pytest pin, nowhere else (not even as a constraint)"
+    assert text.count('"ruff==') == 1, "one Ruff pin, nowhere else (not even as a constraint)"
 
 
 # --------------------------------------------------------------------------- #
@@ -764,3 +771,103 @@ def test_the_headless_summary_says_what_the_environment_really_has(monkeypatch, 
     assert "Tk is unavailable" not in text
     assert ("needs Tk" in text) is (not tk_works)
     assert ("The app window can start" in text) is tk_works
+
+
+# --------------------------------------------------------------------------- #
+# H. Ruff (v0.9.0 P07-B): a pinned, developer-only lint tool with one configuration
+# --------------------------------------------------------------------------- #
+#: The four folders that hold every tracked Python file; the documented command names exactly these (``env/pyproject.toml``).
+RUFF_TARGETS = ("src", "tests", "files/dev-tools", "files/dev-work/verification-gate")
+
+
+def _base_project() -> dict:
+    return tomllib.loads((REPO_ROOT / "env" / "pyproject.toml").read_text(encoding="utf-8"))
+
+
+def _ruff_pin() -> str:
+    pins = [spec for spec in _base_project()["dependency-groups"]["dev"] if spec.startswith("ruff==")]
+    assert len(pins) == 1 and re.fullmatch(r"ruff==\d+\.\d+\.\d+", pins[0]), pins
+    return pins[0].partition("==")[2]
+
+
+def test_ruff_is_one_exact_developer_pin_that_no_runtime_list_names():
+    project = _base_project()
+    pin = _ruff_pin()
+    runtime = [*project["project"]["dependencies"], *project["tool"]["uv"]["constraint-dependencies"]]
+    assert not [spec for spec in runtime if re.match(r"\s*ruff\b", spec, re.IGNORECASE)], "a user-profile install never holds Ruff"
+    assert project["tool"]["uv"]["default-groups"] == [], "no group, so no developer tool, is installed by default"
+    lock = tomllib.loads((REPO_ROOT / "env" / "uv.lock").read_text(encoding="utf-8"))
+    root = next(package for package in lock["package"] if package.get("source") == {"virtual": "."})
+    assert "ruff" not in {item["name"] for item in root.get("dependencies", [])}, "the lock lists it for no runtime dependency"
+    assert {item["name"] for item in root["dev-dependencies"]["dev"]} == {"pytest", "ruff"}
+    found = [package for package in lock["package"] if package["name"] == "ruff"]
+    assert len(found) == 1 and found[0]["version"] == pin and found[0]["source"] == {"registry": "https://pypi.org/simple"}
+    assert "dependencies" not in found[0], "a single self-contained program: nothing else was locked with it"
+    wheels = [wheel["url"].rsplit("/", 1)[-1] for wheel in found[0]["wheels"]]
+    assert f"ruff-{pin}-py3-none-win_amd64.whl" in wheels and f"ruff-{pin}-py3-none-macosx_11_0_arm64.whl" in wheels, wheels
+    assert all(item["hash"].startswith("sha256:") for item in [*found[0]["wheels"], found[0]["sdist"]])
+    import lock_pins
+
+    assert lock_pins.direct_pins()["ruff"] == pin == lock_pins.base_lock_versions()["ruff"]
+
+
+def test_the_ruff_configuration_is_the_one_table_and_every_ignore_has_a_selection_to_ignore_from():
+    """One authority: ``[tool.ruff]`` in ``env/pyproject.toml``. No other Ruff configuration is tracked, nothing auto-fixes or
+    previews, the cache stays inside the already-ignored ``env/cache`` and each ignored code lies inside a selected family
+    (otherwise it would be dead text that hides nothing and says something false)."""
+    ruff = _base_project()["tool"]["ruff"]
+    assert ruff["target-version"] == "py312" and ruff["force-exclude"] is True and ruff["cache-dir"] == "env/cache/ruff"
+    assert {"fix", "unsafe-fixes", "preview", "format"}.isdisjoint(ruff), "nothing is rewritten or previewed automatically"
+    lint = ruff["lint"]
+    select, ignore = lint["select"], lint["ignore"]
+    assert {"fix", "unfixable", "preview", "extend-select", "per-file-ignores"}.isdisjoint(lint), "no second or hidden rule source"
+    assert len(select) == len(set(select)) and len(ignore) == len(set(ignore)) and not set(select) & set(ignore)
+    assert all(re.fullmatch(r"[A-Z]{1,3}\d{0,3}", code) for code in [*select, *ignore]), "rules are named by code, never by name"
+    assert not [code for code in ignore if not any(code.startswith(prefix) for prefix in select)], "an ignore outside every selection"
+    tracked = subprocess.run(["git", "ls-files"], cwd=REPO_ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+    assert not [path for path in tracked if path.rsplit("/", 1)[-1] in ("ruff.toml", ".ruff.toml")], "a second Ruff configuration"
+    others = [path for path in tracked if path.endswith("pyproject.toml") and path != "env/pyproject.toml"
+              and "tool.ruff" in (REPO_ROOT / path).read_text(encoding="utf-8")]
+    assert others == [], others
+
+
+_NEEDS_RUFF = pytest.mark.skipif(importlib.util.find_spec("ruff") is None,
+                                 reason="Ruff is a developer-profile tool and is not installed in this environment")
+
+
+def _ruff(*arguments: str) -> subprocess.CompletedProcess:
+    """The documented command, run as it is documented (from the repository root, with ``--config``), read-only, without the cache."""
+    return subprocess.run([sys.executable, "-m", "ruff", *arguments], cwd=REPO_ROOT, capture_output=True, text=True)
+
+
+@_NEEDS_RUFF
+def test_the_installed_ruff_is_the_pinned_release():
+    assert _ruff("--version").stdout.strip() == f"ruff {_ruff_pin()}"
+
+
+@_NEEDS_RUFF
+def test_the_documented_ruff_command_passes_the_tracked_tree():
+    """The gate this configuration is: the tree as adopted passes, so any finding is new. The error text names it."""
+    done = _ruff("check", "--no-cache", "--config", "env/pyproject.toml", *RUFF_TARGETS)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1000:]
+    assert "All checks passed" in done.stdout
+
+
+@_NEEDS_RUFF
+def test_ruff_finds_representative_defects_and_a_clean_file_and_the_files_themselves_are_left_alone(tmp_path):
+    """Positive control: one file with the defects the selection exists for. Negative controls: a clean file passes, and a run
+    changes no file (no ``--fix`` is ever part of the command)."""
+    bad, broken, clean = tmp_path / "defects.py", tmp_path / "syntax.py", tmp_path / "clean.py"
+    bad.write_text("def collect(items=[]):\n    try:\n        value = undefined_name\n    except:\n        pass\n"
+                   "    if value == None:\n        return {'a': 1, 'a': 2}\n    assert (value, 'message')\n"
+                   "    '%s %s' % (value,)\n    for _ in range(3):\n        try:\n            pass\n        finally:\n"
+                   "            return 1\n    return items\n", encoding="utf-8")
+    broken.write_text("def broken(:\n    pass\n", encoding="utf-8")
+    clean.write_text("def fine(value):\n    return value is None\n", encoding="utf-8")
+    before = {path: path.read_bytes() for path in (bad, broken, clean)}
+    done = _ruff("check", "--no-cache", "--config", "env/pyproject.toml", "--output-format", "concise", str(bad), str(broken))
+    assert done.returncode == 1
+    for code in ("B006", "F821", "E722", "E711", "F601", "F631", "F507", "B012", "invalid-syntax"):
+        assert code in done.stdout, (code, done.stdout)
+    assert _ruff("check", "--no-cache", "--config", "env/pyproject.toml", str(clean)).returncode == 0
+    assert {path: path.read_bytes() for path in before} == before, "a lint run is read-only"
