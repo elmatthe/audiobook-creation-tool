@@ -98,7 +98,7 @@ require-build-hashes = true
 [tool.ruff]
 target-version = "py312"
 force-exclude = true
-extend-exclude = ["env", "dist", "files/run-temp", "scripts"]
+extend-exclude = ["./env", "./dist", "./files/run-temp", "./scripts"]  # anchored: a bare name would also skip src/act/runtime/env
 cache-dir = "env/cache/ruff"  # inside the already-ignored env/cache, never a .ruff_cache beside the README
 
 [tool.ruff.lint]

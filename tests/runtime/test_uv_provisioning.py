@@ -854,6 +854,19 @@ def test_the_documented_ruff_command_passes_the_tracked_tree():
 
 
 @_NEEDS_RUFF
+def test_the_documented_targets_lint_every_tracked_python_file_and_nothing_untracked():
+    """The configuration's excludes must not swallow production code. A bare ``env`` pattern matches a folder of that name at any
+    depth and silently skipped the eleven modules of ``src/act/runtime/env`` until the excludes were anchored (``./env``)."""
+    shown = _ruff("check", "--no-cache", "--config", "env/pyproject.toml", "--show-files", *RUFF_TARGETS)
+    assert shown.returncode == 0, shown.stderr[-500:]
+    linted = {Path(line.strip()).resolve().relative_to(REPO_ROOT.resolve()).as_posix() for line in shown.stdout.splitlines() if line.strip()}
+    tracked = set(subprocess.run(["git", "ls-files", "*.py"], cwd=REPO_ROOT, capture_output=True, text=True, check=True).stdout.splitlines())
+    assert tracked - linted == set(), sorted(tracked - linted)
+    assert not [path for path in linted - tracked if not path.startswith(RUFF_TARGETS)], "something outside the four folders"
+    assert "src/act/runtime/env/uv.py" in linted
+
+
+@_NEEDS_RUFF
 def test_ruff_finds_representative_defects_and_a_clean_file_and_the_files_themselves_are_left_alone(tmp_path):
     """Positive control: one file with the defects the selection exists for. Negative controls: a clean file passes, and a run
     changes no file (no ``--fix`` is ever part of the command)."""
