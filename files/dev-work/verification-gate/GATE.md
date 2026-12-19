@@ -326,21 +326,19 @@ until they are cleared: the backlog and its counts are in the plan's P07-B recor
 
 ## Known limitations
 
-- The gate needs the checkout's own real `.venv`; a junction is refused by design. Real-environment work ran in
-  `C:\ACT-Dev` (D-1) until 2026-12-02; it now runs in the canonical HOME-PC checkout (`AGENTS.md` §10), which has the dev
+- The gate needs the checkout's own real developer environment, `env/.venv` (the top-level `.venv` of earlier versions is never used); a junction is refused by design. Real-environment work ran in
+  `C:\ACT-Dev` (D-1) until 2026-12-02; it now runs in the canonical checkout of each device (`AGENTS.md` §10), which has the dev
   profile. The admission control directory was never initialized on HOME-PC and the mechanism is retired (P01-A).
 - **Tool places (v0.9.0 P03-B).** The app's pinned uv, managed CPython and package cache moved to `env/uv`,
-  `env/python` and `env/cache` (`src/act/runtime/env/env_paths.py` since P04-B/C). The HOME-PC checkout has none of them yet (P03-D builds
-  them with consent): until then the `deps` check reports the pinned uv missing there, and its `.venv` below still runs
-  on the earlier place, which the app no longer uses.
+  `env/python` and `env/cache` (`src/act/runtime/env/env_paths.py` since P04-B/C). Both canonical checkouts have them since P03-D, so the `deps` check
+  finds the pinned uv.
 - **Environment places (v0.9.0 P03-C).** The app's environments are `env/.venv` and `env/.venv-engines/<engine>`
-  (`src/act/runtime/env/env_paths.py`). The HOME-PC checkout has neither until P03-D builds them with consent; the
-  pre-existing developer environment at the top (`.venv`, below) is used only as the test interpreter, never by the app
-  (which no longer looks at it). The session guard watches `env/` (one level), the new environments' markers and stamps
+  (`src/act/runtime/env/env_paths.py`). Both canonical checkouts have them since P03-D, and the developer
+  interpreter is `env/.venv`; an earlier top-level `.venv`, where one is still on disk, is used by neither the app nor the gate. The session guard watches `env/` (one level), the new environments' markers and stamps
   and, once per session, `env/python` (its own standard library's first-import bytecode excused, nothing else); a test
-  that takes the real checkout's environment lease fails. Switching the developer interpreter to `env/` is P03-D's.
-- **Development environment (v0.8.2 Phase 4).** The checkout's `.venv` is uv's, built on the managed CPython 3.12.15 in
-  `files/runtime-data/uv/python` (the place before v0.9.0 P03-B) with the **dev** profile: `python src/act/runtime/bootstrap/__main__.py --profile dev` (`scripts/shared/bootstrap.py` before P04-B/C) records the
+  that takes the real checkout's environment lease fails. (Switching the developer interpreter to `env/` was P03-D's, done.)
+- **Development environment (v0.8.2 Phase 4).** The checkout's developer environment, `env/.venv` (the top-level `.venv` before v0.9.0 P03-C), is uv's, built on the managed CPython 3.12.15 in
+  `env/python` (`files/runtime-data/uv/python` before v0.9.0 P03-B) with the **dev** profile: `python src/act/runtime/bootstrap/__main__.py --profile dev` (`scripts/shared/bootstrap.py` before P04-B/C) records the
   choice (it is never inferred from pytest) and every later sync keeps it. The gate's one pytest pin is the `dev` dependency
   group of the base `env/pyproject.toml` (`verify.py` `_pinned_pytest`, the interpreter preflight). Since v0.8.2 Phase 5C the
   `deps` check holds every uv project (the base's in `env/` and each registered engine's under `env/projects/`) to exact pins and

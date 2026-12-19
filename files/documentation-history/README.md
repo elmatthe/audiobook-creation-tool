@@ -15,8 +15,8 @@ The one index of retained history, added by v0.9.0 P07-E (2026-12-19). It is **n
 3. **Relative links are as written.** A link inside an archived record was written for the folder in its "Original location" column and is not maintained: resolve it from that folder, or
    from the commit named. Links inside `Decisions-v0.8.0-to-v0.9.0-P07-C.md`, `Handoff-…`, `Briefing-…`, `Feature-Map-…` and the Changelog archive were written for `md-instructions/`; links inside the
    moved plan of section 3 were written for `files/plans/`.
-4. **Tracked does not mean present.** An owner's working tree may delete tracked historical files; Git still holds them. Nine tracked files are absent in this Mac owner's tree (sections 3 and 4) and the Windows owner's
-   differ. Nothing here restores, moves or absorbs them.
+4. **Tracked does not mean present.** An owner's working tree may delete tracked historical files; Git still holds them. Nine tracked files are absent in the Mac owner's tree and 17 in the Windows owner's (the nine, plus
+   eight more plans: sections 3 and 4 say which). Nothing here restores, moves or absorbs them.
 5. **History is not loaded as context.** Do not read an archive whole: `grep -n` for the date or checkpoint (the archives are newest first) and read the block.
 
 ## 2. The five canonical documents' archives (DOC-1)
@@ -36,7 +36,7 @@ Every file below is under `files/documentation-history/`. The first column is th
 | `changelog/Changelog-v0.1.0-to-v0.6.6.md` | Changelog sections v0.1.0 to v0.6.6 | same | Original sections (13 of 14 chunks exact; the other is the DOC-1 header) |
 
 **The cutoff of the four names ending `P07-C` (and the Changelog's `P07-B`).** P07 checkpoints did not run in alphabetical order: P07-C was done and accepted before P07-B. When P07-D archived the documents, the
-last commit before its consolidation was `93caf1d2`, P07-B's own documents commit, so every archive above holds the record **through `93caf1d2`, P07-A, P07-B and P07-C all included**. `P07-C` in the Decisions,
+last commit before its consolidation was `93caf1d2`, P07-B's own documents commit, so each of the five P07-D archives above (the rows from `Decisions-v0.8.0-to-v0.9.0-P07-C.md` to `Changelog-v0.9.0-checkpoints-through-P07-B.md`) holds the record **through `93caf1d2`, P07-A, P07-B and P07-C all included**. The four older DOC-1 archives (the two Decisions and the two Changelog files of 2026-11-27) have no such cutoff: their source is `dabb02d3` and each holds the period its row names. `P07-C` in the Decisions,
 Handoff, Briefing and Feature-Map names is the last checkpoint in the accepted order of record, not the end of the content; the Changelog archive says `P07-B` because that section's newest entry is P07-B's.
 The names were kept because P07-D's accepted commit messages, plan 16.67 and the live documents cite them. The older record of P07-D itself and of everything after it is in the live documents and plan 16.67 onward.
 
@@ -44,8 +44,8 @@ The names were kept because P07-D's accepted commit messages, plan 16.67 and the
 
 | Record | Type and scope | Status | Dependencies and limits |
 |---|---|---|---|
-| `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` | The v0.9.0 architecture plan: requirements, the seven phases, owner decisions and every checkpoint outcome (16.1 onward) | **Authoritative, the active plan.** Stays at this path | `verify.py` and `GATE.md` name it. Sections 16.1 to 16.59 and 16.61 onward are outcome records: each is history as of its date |
-| `files/documentation-history/plans/Developer-Experience-Upgrade.md` | The v0.8.2 developer-experience plan (Revisions 1 to 51, 2026-11-25 to 2026-12-01): its phases 0 to 9, from the document contract and DOC-1 to uv adoption and the Phase 9 review | **Superseded** by the v0.9.0 plan on 2026-12-02. Its first line still reads "Active implementation plan" as of its last revision | **Moved by P07-E** from `files/plans/Developer-Experience-Upgrade.md` (a rename, same blob). Its 42 relative links (39 to `ACT-v0.8.2-Phase9A-Review.md`, 3 to `../../md-instructions/Decisions.md`) were written for `files/plans/`: resolve them from there |
+| `files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` | The v0.9.0 architecture plan: requirements, the roadmap P00 to P09, owner decisions and every checkpoint outcome (16.1 onward) | **Authoritative, the active plan.** Stays at this path | `verify.py` and `GATE.md` name it. Sections 16.1 to 16.59 and 16.61 onward are outcome records: each is history as of its date |
+| `files/documentation-history/plans/Developer-Experience-Upgrade.md` | The v0.8.2 developer-experience plan (Revisions 1 to 51, 2026-11-25 to 2026-12-01): its phases 0 to 9, from the document contract and DOC-1 to uv adoption and the Phase 9 review | **Superseded** by the v0.9.0 plan on 2026-12-02. Its first line still reads "Active implementation plan" as of its last revision | **Moved by P07-E** from `files/plans/Developer-Experience-Upgrade.md` (a rename, same blob). Its 42 relative links (39 to `ACT-v0.8.2-Phase9A-Review.md`, 3 to `../../md-instructions/Decisions.md`) were written for `files/plans/`: resolve them from there. **At its original path, pinned:** `git show 93caf1d2:files/plans/Developer-Experience-Upgrade.md`, or [on GitHub](https://github.com/elmatthe/audiobook-creation-tool/blob/93caf1d264b68410ead56af481aa76bfb6b800aa/files/plans/Developer-Experience-Upgrade.md) (`93caf1d2` is the accepted P07-D starting snapshot; the blob there is `42d61980…`, the same as here, and all 42 links resolve in that tree as written) |
 | `files/plans/ACT-v0.8.2-Phase9A-Review.md` (518 KB) | The v0.8.2 independent review, Phase 9A and its 9B dispositions | Historical; its banner says the owner-operated gate workflow is superseded (2026-12-01). Supporting evidence | Linked by `GATE.md`, `Decisions.md` §5 and the released Changelog sections: stays in place |
 | `files/plans/ACT-v0.8.2-Application-Closeout.md` | The v0.8.2 application closeout (2026-12-01), including the Windows limitations (OmniVoice under Smart App Control) | Historical; the record for those limitations | Linked by `Decisions.md` (Q4) and the Changelog: stays in place |
 | `files/plans/ACT-v0.8.2-Phase3A-Windows-uv-Feasibility.md`, `…Phase3B-macOS-uv-Feasibility.md`, `files/plans/phase3a-uv-examples/` | The two uv feasibility reports (agent-run, not independently reviewed) and their example manifests | Historical supporting evidence; their findings are implemented in `env/` | The Phase 3B report links an example by relative path: move the folder with it |
@@ -99,7 +99,7 @@ A record that a test, the gate or a ledger reads by path stays at that path unti
 
 ## 8. Known limits
 
-- Nine tracked historical files are absent from this Mac owner's tree and the Windows owner's set differs; a pull that renames or changes a file an owner deleted reports a conflict for that path only.
+- Nine tracked historical files are absent from the Mac owner's tree and 17 from the Windows owner's (twelve plans and the same five release-history records; sections 3 and 4). A pull that renames or changes a file an owner deleted may report a conflict for that path only: P07-F's fast-forward of P07-E's rename of `Developer-Experience-Upgrade.md` onto the Windows tree, where the owner had deleted it, completed without one.
 - The relative links in the archives and in the moved plan are not repaired by design (rule 3).
 - Mixed line endings: the archived Decisions has two CRLF lines and the Changelog (`-text`) 113; a plain `git add` of such a file at a new path would normalize them, so the archives were registered from the original blob.
 - The older DOC-1 archives' exactness is chunk-level (the headers are DOC-1's); the newer five are whole blobs or one exact range.

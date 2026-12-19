@@ -17,8 +17,8 @@ A desktop application for Windows and Apple Silicon Macs that turns PDF and TXT 
 files: combining, converting, tagging and building M4B. Its users are **non-technical**: they download a ZIP, extract it, double-click one
 setup/launch file and use one window. No terminal, no console flashes, no manual installs, nothing silently overwritten. The current release is **v0.8.2** (published 2026-12-02, Windows and macOS ZIPs; tag `v0.8.2` at `7f7ffc9`, archives built from `2aadeaa`; merged into `master`).
 **v0.9.0 is in progress, unreleased,** on branch `feature/p07-developer-experience` (from `0.9.0`): a structural refactor and simplification, not a feature release.
-Status: P00 to P06 accepted (overall accepted progress 70%); P07-A, P07-B, P07-C and P07-D accepted with qualifications (P07 66.7%, four of six checkpoints); P07-E, historical
-resources and evidence organized, awaits review; P07-F, P08 and P09 are not authorized. What v0.9.0 changes, phase by phase: §11 and the plan; what is open: `Handoff.md` §3. The source is
+Status: P00 to P06 accepted (overall accepted progress 70%); P07-A to P07-E accepted with qualifications (P07 83.3%, five of six checkpoints); P07-F, the final developer-experience
+closeout (the Windows confirmation, repository cleanliness and an agent-navigation review), is done and awaits review; P08 and P09 are not authorized. What v0.9.0 changes, phase by phase: §11 and the plan; what is open: `Handoff.md` §3. The source is
 GPL-3.0; it credits epub2tts-edge, edge-tts and Kokoro-82M.
 
 Owner ground rules: every dependency exactly pinned; the repository root stays minimal; Tkinter/ttk is the only GUI toolkit; commits carry no AI
@@ -97,9 +97,10 @@ files/
   dev-work/                 local development workspace: verification-gate/ (verify.py, GATE.md, coverage.json), feature-map/
   bin/  runtime-data/       runtime, ignored (FFmpeg, settings, logs, models; an earlier version's uv/, uvc/ and python/ are left there unused since v0.9.0 P03-B)
   Archives/                 protected, local and ignored (historical archives)
+  test-files/  Cloned-Voice-Uploads/   owner fixtures and recordings, local and ignored, never touched
+  UI-Tool-Screenshots/  voice-previews/  tracked supporting assets
+  codex-summary-for-remote-access/     three published review summaries (history)
 dist/                       the releases folder before v0.9.0 P04-E: its archives stay, local and ignored
-  test-files/               owner fixtures, never touched
-  UI-Tool-Screenshots/  voice-previews/  Cloned-Voice-Uploads/  tracked supporting assets
 .venv/  .venv-engines/  .venv.replaced*/  .venv.discarded*/
                 where earlier versions (and v0.9.0 until P03-C) kept the environments: no longer used, looked at, recovered
                 or cleaned, never moved or deleted by the app; deleting them is the owner's decision (D-90-3). The
@@ -375,7 +376,7 @@ repository-contained (`files/run-temp/`) except the approved `%TEMP%\act-gate`. 
 - **Two kinds of checkout (D-5).** The repository is public. A fresh public checkout (clone, source ZIP, release ZIP) has no AI Workspace
   files and works fully. A development checkout adds local-only root `CLAUDE.md`, `AI-WORKSPACE.md`, `.ai/`, `.claude/` and `.codex/`
   (gitignored, never staged or pushed); the application and its tests never need them. The root `AGENTS.md` is the one committed exception
-  (owner, 2026-12-01). The canonical HOME-PC checkout's local `.claude/CLAUDE.md` and `.codex/CODEX.md` point to it (refreshed 2026-12-02).
+  (owner, 2026-12-01). The canonical HOME-PC checkout's local `.claude/CLAUDE.md` and `.codex/CODEX.md` point to it (refreshed 2026-12-02; their layout lines have gone stale since, and the minimal refresh is `Handoff.md` §5).
 - Branches: `master` integrates and, since 2026-12-02, holds v0.8.2 (fast-forward to `e5433d0`, then document-only records
   through the HOME-MacOS final acceptance; application code `2aadeaa`). Tag `v0.8.2` points at `7f7ffc9` and the GitHub release
   is published (2026-12-02, stable, latest); the accepted pair is also kept locally in the Mac checkout's ignored
@@ -404,9 +405,9 @@ unknown paths and ACL-locked folders. Retention rules for agents' scratch and ga
 **v0.9.0** (owner-approved 2026-12-02; the phases are plan section 12) is a structural refactor and simplification, not a feature release. Done and accepted: P00 planning; P01 removal of Qwen3-TTS and Chatterbox Turbo
 and the consolidation of the three remaining engines (20 voices); P02 installation simplification (fresh installation only, consent first, ownership by record); P03 everything generated under `env/`; P04 the `src/act`
 package, `tests/` and the developer tools in place; P05 each shared service with one owner; P06 the six tool packages (accepted with qualifications); P07-A the gate's simplification and canonical changed routing,
-P07-B Ruff and the deleted- and renamed-test correction, P07-C the one-hop correspondence, the 37 census ids and collection protection, P07-D the five documents consolidated with P07-B's native macOS confirmation (all with
-qualifications). Overall accepted progress 70%, P07 66.7%. **P07-E** (the index of retained history, the superseded v0.8.2 plan moved into it and the classified inventory of local evidence) awaits review. Each of the rest needs its own
-authorization: P07-F repository cleanliness and an agent-navigation review; P08 compatibility and
+P07-B Ruff and the deleted- and renamed-test correction, P07-C the one-hop correspondence, the 37 census ids and collection protection, P07-D the five documents consolidated with P07-B's native macOS confirmation, P07-E the index of retained history with the classified inventory of local evidence (all with
+qualifications). Overall accepted progress 70%, P07 83.3%. **P07-F** (the Windows confirmation of P07-D, repository cleanliness and an agent-navigation review) is done and awaits review. Each of the rest needs its own
+authorization: P08 compatibility and
 regression closeout (native Windows and Apple Silicon acceptance, the performance comparison, the OmniVoice Windows Smart App Control investigation, the restricted Kokoro release disposition and the carried qualifications);
 P09 release preparation (VERSION 0.9.0, deterministic ZIPs, fresh-install acceptance from the extracted ZIPs, README and release notes; integration, tag and publication only with separate owner authorization).
 The open list with owners is `Handoff.md` §3; qualifications are `Decisions.md` §3.
@@ -483,7 +484,7 @@ components, `developer_mode` and the reference-transcript tools; v0.9.0 P01-C); 
 P04), `scripts/Universal/` and
 `scripts/verify.py`; a four-document contract and the exact-four tests; `pythonw.exe` launching; the macOS-only `0.8.0+macos.1` tag (it shipped
 inside v0.8.1); per-version sections of the old Briefing; the pip-era package lists (`scripts/requirements.txt`, the two v0.8.1 hash locks and their
-generator, the Qwen3 and OmniVoice reference lists) and the v3 optional-setup groundwork (v0.8.2 Phase 6). Chatterbox Turbo (P01-D), cross-version migration and Remove Earlier-Version Files… (P02-A), the root `.venv` and root manifests (P03), the heavyweight admission, evidence ledger, guarded runner and per-file review stamps (P01-A) and the guarded-group split (P07-A); each with its record in the archive. \1, v0.7.0 (2026-11-02), v0.7.2, v0.7.3
+generator, the Qwen3 and OmniVoice reference lists) and the v3 optional-setup groundwork (v0.8.2 Phase 6). Chatterbox Turbo (P01-D), cross-version migration and Remove Earlier-Version Files… (P02-A), the root `.venv` and root manifests (P03), the heavyweight admission, evidence ledger, guarded runner and per-file review stamps (P01-A) and the guarded-group split (P07-A); each with its record in the archive. Release lineage: v0.6.6 (2026-09-30), v0.7.0 (2026-11-02), v0.7.2, v0.7.3
 (2026-11-12), v0.8.0 (2026-11-14, owner exception, Windows), v0.8.1 (2026-11-21 UTC, Windows and macOS); see `Changelog.md`'s index and
 `files/release-history/`.
 
