@@ -31,6 +31,14 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `0.9.0`; work in progress, not released)
 
+**P07-C source and test correspondence, the census ids and collection protections (2026-12-18).** Decisions: 2026-12-18 "v0.9.0 P07-C".
+
+**Developers**
+- `changed` verification of a `src/act` module now runs its reviewed feature tests and the test modules that import it (one hop; the nine hubs imported by more than 40 run their reviewed tests only), and always owes the regression component of what reaches it through others. A change to `core/paths.py` now runs `test_paths_authority.py`; a heavyweight test reached only by import is an owed qualification, not a gap.
+- A deleted test is found by the test functions it defined, not by sharing a file name. Guards on the real tree hold the correspondence and that every test module is selectable.
+- `coverage.json` gains `macos.census_reconciliation`: what became of each of the 37 census ids that no longer resolve (10 retired product, 15 retired installer or migration, 5 renamed, 6 renumbered, 1 unresolved: engine packages fetched by uv are not bounded by the consent's byte budget). The census itself is not edited.
+- Collection 16,723 to 16,734 (12 added, 1 renamed away; unique ids; all reviewed feature test ids kept); all 270 features and 267 required ids preserved. P07-A's owed native macOS confirmation passed (gate component 717 passed; the 42 reconstructed selectors 2,212 passed). No application file changed.
+
 **P07-A verification gate simplification and changed-file routing (2026-12-18).** Decisions: 2026-12-18 "v0.9.0 P07-A".
 
 **Developers**
