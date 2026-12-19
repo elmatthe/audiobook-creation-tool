@@ -96,6 +96,12 @@ handled by any process: a gate killed that way still leaves its POSIX stage's pr
 kill-on-close Job ends it). A stage process that is itself running a gate in-process (the gate's own self-tests) takes the
 stop's TERM as an interruption of that inner run, so stopping such a stage can take until the KILL.
 
+**Start a gate in the foreground.** A command started as a background job (`&`, `nohup`, a wrapper script) from a non-interactive shell inherits an *ignored* SIGINT on POSIX, so
+the gate and its pytest never see Ctrl-C and the three tests that send one fail (`test_a_signalled_gate_stops_its_tree_records_the_interruption_and_spares_a_stranger[SIGINT]`,
+`test_an_interrupted_run_stops_its_child_and_is_recorded_as_incomplete`, `test_a_signal_arriving_while_the_tree_is_stopped_never_cuts_the_stop_short[SIGINT]`; the SIGTERM
+variants pass). That is a launch artifact, not a gate or application defect: run the same selection in the foreground (or restore the default SIGINT disposition before
+starting it) and keep the failed record. Observed on macOS in v0.9.0 P07-D (`…230736_regression_8380` FAIL as a background job, `…231746_regression_37f8` PASS in the foreground).
+
 ## What a PASS requires
 
 Each stage runs under `helpers/winproc.py` `run_supervised`: a stage deadline and stall limit, a Windows kill-on-close Job
@@ -312,8 +318,9 @@ stable rules that find a real defect (undefined names, bare `except`, comparison
 error rules, most of Bugbear) and that pass on the tree as adopted, so a finding is a new finding. It is not a gate mode, adds no check to `quick`, `focused`, `changed`
 or `regression`, never formats and never fixes (no `ruff format`, no `--fix`); `tests/runtime/test_uv_provisioning.py` section H holds the pin, the lock, the
 configuration and, where Ruff is installed, that the command passes the tree and finds representative defects. The inclusion guard holds that **every tracked Python
-file is linted** and that **nothing outside the four target folders is**; it does not exclude untracked files, because the folders, not the tracked list, are the
-target: a new, untracked or ignored Python file inside them is linted like any other. A rule with historical findings stays unselected
+file is included**. Which further Python files inside the four target folders are linted is Ruff's own decision under the configured excludes and Ruff's defaults (including its
+respect for `.gitignore`), and the guard asserts none of it. Measured on macOS (2026-12-19): the command listed exactly the 638 tracked files and did not list the 1,242 ignored Python files under the gate's
+`outputs/`; an eligible untracked file inside the folders may be linted. A rule with historical findings stays unselected
 until they are cleared: the backlog and its counts are in the plan's P07-B record (16.65). Promote one rule at a time, never with a blanket ignore or a file-wide
 `# ruff: noqa`; an inline `# noqa: CODE - reason` is for one line and names why.
 

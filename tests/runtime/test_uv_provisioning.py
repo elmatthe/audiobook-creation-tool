@@ -858,9 +858,9 @@ def test_the_documented_targets_lint_every_tracked_python_file_and_nothing_outsi
     """The configuration's excludes must not swallow production code. A bare ``env`` pattern matches a folder of that name at any
     depth and silently skipped the eleven modules of ``src/act/runtime/env`` until the excludes were anchored (``./env``).
 
-    What is held: every tracked Python file is linted, and nothing outside the four target folders is. What is not: a Python file
-    inside those folders that Git does not track (a new, untracked or ignored one) is linted like any other. The folders are the
-    target, not the tracked list, so such a file is permitted, not excluded."""
+    What is held: every tracked Python file is included in the command's targets, and nothing is linted outside the four target folders. What is not
+    held: which further Python files inside those folders are linted. That is Ruff's decision under the configured excludes and its own defaults
+    (it respects ``.gitignore``): an ignored file is normally skipped, an eligible untracked one may be linted, and neither is asserted either way."""
     shown = _ruff("check", "--no-cache", "--config", "env/pyproject.toml", "--show-files", *RUFF_TARGETS)
     assert shown.returncode == 0, shown.stderr[-500:]
     linted = {Path(line.strip()).resolve().relative_to(REPO_ROOT.resolve()).as_posix() for line in shown.stdout.splitlines() if line.strip()}
