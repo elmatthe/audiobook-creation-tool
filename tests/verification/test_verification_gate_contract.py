@@ -3242,6 +3242,31 @@ def test_a_directory_watch_that_is_stopped_between_two_reads_still_ends(tmp_path
 
 
 @WINDOWS_ONLY
+def test_the_edge_qualification_child_replaces_only_names_the_application_still_has():
+    """v0.9.0 P08-B. ``qualification/panel_run.py`` runs the real TTS panel and watches it by replacing a few of the application's
+    own functions (``module.name = wrap(..., module.name, ...)``). The first ``edge-low-memory`` run after the P06-F split of the
+    panel found one of them gone: ``convert_with_edge_engine`` had moved from the panel to ``act.features.tts.dispatch``, and every
+    run died at once with an AttributeError, because no qualification ran between the move and that run. Every module the child
+    imports from ``act`` is resolved here and every attribute it replaces must exist on it."""
+    import ast
+    import importlib
+
+    tree = ast.parse((GATE_DIR / "qualification" / "panel_run.py").read_text(encoding="utf-8"))
+    main = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "main")
+    modules = {}
+    for node in ast.walk(main):
+        if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "act":
+            for name in node.names:
+                modules[name.asname or name.name] = f"{node.module}.{name.name}"
+    replaced = [(target.value.id, target.attr) for node in ast.walk(main) if isinstance(node, ast.Assign) for target in node.targets
+                if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name) and target.value.id in modules]
+    assert len(replaced) >= 5, ("the replacements were not found, so nothing was checked", replaced)
+    missing = [f"{modules[alias]}.{attribute}" for alias, attribute in replaced
+               if not hasattr(importlib.import_module(modules[alias]), attribute)]
+    assert not missing, missing
+
+
+@WINDOWS_ONLY
 @pytest.mark.parametrize("how", ["os.truncate", "open-for-writing", "a-handle's-truncate", "a-descriptor's-truncate",
                                  "renamed-away", "written-over", "pathlib-unlink", "shutil-rmtree"])
 def test_every_way_of_lowering_what_is_staged_is_read_first(tmp_path, how):

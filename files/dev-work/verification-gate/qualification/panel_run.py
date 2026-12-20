@@ -193,7 +193,7 @@ def main() -> int:
     from act.core import jobs as jc  # noqa: F401
     from act.features.tts.edge import batch_convert
     from act.features.tts import panel as gui
-    from act.features.tts import worker_limits
+    from act.features.tts import dispatch, worker_limits
     from act.features.tts.edge import epub2tts_edge as engine
 
     ffmpeg, ffprobe = ffmpeg_utils.ffmpeg_cmd(), ffmpeg_utils.ffprobe_cmd()
@@ -255,7 +255,9 @@ def main() -> int:
                 record["end"] = now()
 
         worker_limits.assemble = assemble
-        gui.convert_with_edge_engine = wrap_file("direct", gui.convert_with_edge_engine, lambda item, *a, **k: item["source"])
+        # The direct route's entry point is ``dispatch.convert_with_edge_engine`` since the P06-F split of the TTS panel (v0.9.0 P08-B:
+        # the first run of this scenario after that split found the old name, ``gui.convert_with_edge_engine``, gone).
+        dispatch.convert_with_edge_engine = wrap_file("direct", dispatch.convert_with_edge_engine, lambda item, *a, **k: item["source"])
         batch_convert.convert_single_pdf = wrap_file("folder", batch_convert.convert_single_pdf, lambda path, *a, **k: path)
         engine.run_edgespeak = wrap_request("direct", engine.run_edgespeak, lambda s, v, f: s, lambda s, v, f: f)
         batch_convert.synthesize_chunk_mp3 = wrap_request("folder", batch_convert.synthesize_chunk_mp3,
