@@ -53,7 +53,7 @@ child or reach them through other modules, and the tests that mention their path
 tests it directly, so `ACT.SETUP.FFMPEG.HEALTH` now selects that module.
 
 **A deleted or renamed test** is resolved function by function: a successor with a similar body, a recorded retirement (`coverage.json` `macos.census_reconciliation`, the 37
-ids that no longer resolve) or unresolved and named. A reviewed feature that still has other tests accounts for what a deleted module verified; that is routing, not proof
+ids that no longer resolve), an owner's redefinition (one, Q2) or unresolved and named. A reviewed feature that still has other tests accounts for what a deleted module verified; that is routing, not proof
 that every historical assertion survives (Decisions Q12).
 
 ## 3. Detailed maps
