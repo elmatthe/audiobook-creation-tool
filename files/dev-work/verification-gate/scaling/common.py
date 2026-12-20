@@ -130,6 +130,11 @@ def remove_outputs(run_record: dict) -> int:
         return 0
     run_dir = Path(run_dir).resolve()
     run_dir.relative_to(out.resolve())  # raises if the run folder is not inside its own output base
+    if not run_dir.is_dir():
+        # A cancelled run that kept nothing gives its empty run folder back (v0.8.2 application closeout C), so there is nothing
+        # of it left to remove (v0.9.0 P08-B: the first m4b-scaling run since that change ended here, in its first Cancel case,
+        # with the FileNotFoundError ``shutil.rmtree`` raised for the folder the application had already removed).
+        return 0
     removed = 0
     for path in run_dir.rglob("*.mp3"):
         path.unlink()

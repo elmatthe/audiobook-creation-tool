@@ -3214,6 +3214,31 @@ def test_one_more_file_made_and_unlinked_directly_is_read_to_the_byte_and_fails_
 
 
 @WINDOWS_ONLY
+def test_a_scaling_run_whose_folder_the_application_gave_back_is_removed_without_error(tmp_path):
+    """v0.9.0 P08-B. Since v0.8.2 a cancelled Converter run that kept nothing removes its own empty run folder. The m4b-scaling
+    qualification's first Cancel case then asked ``remove_outputs`` to delete a folder that was already gone, and the whole
+    scenario ended in an uncaught ``FileNotFoundError`` after two hours, with its last sixteen runs unmade. A folder that is gone
+    has nothing to remove; a folder that is there still loses its MP3s and itself; and one outside the run's own output base is
+    still refused."""
+    common = _scaling_module("common")
+    out = tmp_path / "output-base"
+    (out / "M4B-Converter-Outputs").mkdir(parents=True)
+
+    def record(run):
+        return {"results": {"outcome": {"run_dir": str(run)}, "containment": {"output_base": str(out)}}}
+
+    gone = out / "M4B-Converter-Outputs" / "M4B-Converter-1"
+    assert common.remove_outputs(record(gone)) == 0
+    kept = out / "M4B-Converter-Outputs" / "M4B-Converter-2"
+    kept.mkdir()
+    (kept / "Book 01.mp3").write_bytes(b"audio")
+    (kept / "diagnostics.txt").write_text("a log", encoding="utf-8")
+    assert common.remove_outputs(record(kept)) == 1 and not kept.exists()
+    with pytest.raises(ValueError):
+        common.remove_outputs(record(tmp_path / "elsewhere"))
+
+
+@WINDOWS_ONLY
 def test_a_directory_watch_that_is_stopped_between_two_reads_still_ends(tmp_path, monkeypatch):
     """v0.9.0 P08-B. ``CancelIoEx`` cancels only a read pending at that moment. The watcher is held between two reads (a pause before
     every read after the first, as when it is busy with the last notifications; the first goes at once so that the watch's own mark
