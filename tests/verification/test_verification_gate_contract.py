@@ -3214,6 +3214,26 @@ def test_one_more_file_made_and_unlinked_directly_is_read_to_the_byte_and_fails_
 
 
 @WINDOWS_ONLY
+def test_the_benchmark_tells_a_measurement_pass_from_an_audio_pass(tmp_path):
+    """v0.9.0 P08-B. The Converter has decoded every produced file once more to measure it since P06-D. ``bench_run.classify`` let
+    that pass fall through to ``"whole"``, which the benchmark counts as an audio pass, so the 50th "audio pass" of a continuous
+    run was a measurement and not an encoder: the armed encoder kill never fired, the fault case and all seven runs of the stall
+    study failed with ``killed []`` and nothing was killed. The measurement the application really builds is a pass of its own;
+    the encoder, the decoder, a segment encode, a probe and the scan are still what they were."""
+    from act.media.ffmpeg import utils as ffmpeg_utils
+
+    bench = _scaling_module("bench_run")
+    measure = ffmpeg_utils.decoded_length_argv(tmp_path / "chapter.mp3", "-xerror", "-nofind_stream_info",
+                                               progress=str(tmp_path / "chapter.progress"))
+    assert bench.classify(measure) == "measure", measure
+    assert bench.classify(["ffmpeg", "-f", "s16le", "-i", "pipe:0", "-c:a", "libmp3lame", "out.mp3"]) == "pcm"
+    assert bench.classify(["ffmpeg", "-i", "book.m4b", "-f", "s16le", "pipe:1"]) == "decoder"
+    assert bench.classify(["ffmpeg", "-ss", "10", "-i", "book.m4b", "-t", "5", "out.mp3"]) == "segment"
+    assert bench.classify(["ffprobe", "-v", "error", "-show_entries", "format=duration", "book.m4b"]) == "scan"
+    assert bench.classify(["ffmpeg", "-i", "book.m4b", "-c:a", "libmp3lame", "out.mp3"]) == "whole"
+
+
+@WINDOWS_ONLY
 def test_a_scaling_run_whose_folder_the_application_gave_back_is_removed_without_error(tmp_path):
     """v0.9.0 P08-B. Since v0.8.2 a cancelled Converter run that kept nothing removes its own empty run folder. The m4b-scaling
     qualification's first Cancel case then asked ``remove_outputs`` to delete a folder that was already gone, and the whole

@@ -125,6 +125,11 @@ def classify(argv) -> str:
         return "decoder"
     if "pipe:0" in argv:
         return "pcm"
+    if any(flag == "-f" and muxer == "null" for flag, muxer in zip(argv, argv[1:])):
+        # v0.9.0 P06-D: every produced file is decoded once more to measure it (``decoded_length_argv``, the null muxer). It is
+        # not an audio pass. Counted as one (it used to fall through to "whole") it put the K-th "audio pass" of a continuous
+        # run on a measurement and not on an encoder, so the armed encoder kill never fired (v0.9.0 P08-B, run f90a).
+        return "measure"
     if "-ss" in argv:
         return "segment"
     if "-show_entries" in argv:
