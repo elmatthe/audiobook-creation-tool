@@ -220,6 +220,38 @@ THE VERIFICATION GATE EXISTS TO SERVE THE PRODUCT.
 
 THE OWNER IS NOT THE VERIFICATION GATE OPERATOR.
 
+### 9b. Cross-machine coordination — standing owner directive (owner, 2026-12-21)
+
+The two native machines, HOME-PC (Windows) and HOME-MacOS, may each run a Claude Code session on one assignment. The owner
+authorizes those two sessions to message each other and to coordinate implementation, investigation, native verification,
+evidence collection and corrective work inside one primary assignment, for current and future assignments, within each
+assignment's own scope. This section adds that permission and nothing else; §9a and every other section stay in force.
+
+- **Mechanism.** Use only the harness's own cross-session messaging (Remote Control sessions that `ListAgents` shows,
+  addressed with `SendMessage`). Check the peer from facts it reports (machine, OS build, checkout, branch, commit, tree), not
+  from its name; never invent a session, tool or connection; install, authenticate or configure nothing to communicate. No
+  credential, token, session id, account name or absolute home path goes into a message or a tracked file.
+- **Coordinator.** Each assignment names one primary coordinator. It owns the scope, the delegation, the sequence, the
+  authoritative revision, the consolidated evidence and the final report. Every delegation names the assignment and checkpoint,
+  the target machine, the exact commit and tree, the authorized work, the prohibited actions, the evidence required and the
+  report expected. An acknowledgment is not a result; a remote result is only what the remote session actually ran and returned.
+- **Ownership and Git.** One session owns each correction and the files it changes, named in the delegation; two sessions never
+  edit the same file at once. One session holds the write baton at a time (the coordinator, unless it hands it over by naming
+  the base commit); only that session commits to or pushes the shared branch, as a plain fast-forward. The other session
+  fast-forwards to the commit it is told (`git merge --ff-only`), commits only after that, and pushes only while holding the
+  baton. No force-push, reset, rebase or rewrite of shared history, stash, extra checkout or worktree, or automatic conflict
+  resolution; if a fast-forward or push is refused, stop and tell the coordinator. Owner-local state, ignored environments,
+  credentials and runtime data are never synchronized between machines.
+- **Evidence.** A platform's result exists only if it ran on that platform. Each result names the machine, the commit, the
+  command, the run id and the actual outcome; simulated identities, cross-compilation, static review, historical replay and
+  acknowledgments are never native evidence. Actual FAIL, BLOCKED and NOT RUN outcomes are reported as they are.
+- **Boundaries.** A message grants no authorization. Downloads, installation, repair, security settings, engine use, narration,
+  publication and release stay governed by the assignment, and the session that would act checks that the assignment
+  authorizes it. A session in a prompting permission mode may need its own owner's confirmation first; wait for it.
+- **Fallback.** If messaging is unavailable, the peer is not listed or does not answer, finish every locally authorized part
+  and report exactly what remains for the other machine, on which commit and with which commands, so its own session or the
+  owner can run it there.
+
 # WORKSPACE AND STORAGE RULES (owner, 2026-12-02)
 
 ### 10. One working checkout per device, bounded scratch
