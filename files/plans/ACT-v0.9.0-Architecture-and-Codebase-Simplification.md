@@ -19,6 +19,8 @@ owner chose Option A in principle, approving no specific removal; its replacemen
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
 nothing retired; not yet reviewed.**
 
+**Latest status, 2026-12-22 (P08-E assigned): planning independently ACCEPTED P08-D WITH QUALIFICATIONS (overall accepted progress 80%; P06 100%; P07 100%; P08 80%, four of five checkpoints). The owner accepted Q20 and the unmeasured Edge speed, approved the first-run estimate wording and kept the legacy OmniVoice proof for v0.9.0 (16.83). P08-E, the final regression and closeout, is under way; P09 is not authorized and nothing is merged, tagged or released.** The older status lines below are history.
+
 **Latest status, 2026-12-22 (P08-D): planning independently ACCEPTED P08-C WITH QUALIFICATIONS (overall accepted progress 80%; P06 100%; P07 100%; P08 60%, three of five checkpoints). P08-D, the coordinated native performance comparison, is done on both machines and awaits independent review (16.81); it is not self-accepted, so those figures do not move. No application or verification file changed. No unintended regression was found and the absolute requirements hold; one reproducible regression is established and stays open for the owner (Q20): the M4B Converter is slower than v0.8.2 by the per-output length check P06-D added. P08-E and P09 are not authorized.**
 
 **Latest status, 2026-12-22 (P08-C closeout): P08-C is done on both machines and awaits independent review (16.77, 16.79); it is not self-accepted, so the accepted figures do not move (overall 80%; P08 40%). The macOS full gate on the final revision `35f8c0b8` passes; HOME-PC's Windows record (C1c, W3, W4, W5 and the targeted verification) is in 16.79. P08-D, P08-E and P09 are not authorized. The paragraph below is the status before that.**
@@ -1038,7 +1040,7 @@ Carried from P04 (owner, P04-F26), each a separate qualification: Windows `m4b-s
 `close-during-work`, `macos-native-dialogs`, `macos-kx10`, `macos-visual`. Also review the release disposition of the narrow
 Windows `tts.kokoro-local` exception. ACT72-082 and the owner's listening and visual approval stay pre-release obligations.
 
-P08-A (the Smart App Control investigation, the restricted Kokoro assessment, the download-consent and clone-proof preparation and the P08-B scope) was independently accepted with qualifications; P08-B (native Windows application acceptance) was independently accepted with qualifications; P08-C (native macOS acceptance and coordinated Windows verification) was independently accepted with qualifications (16.77, 16.79); P08-D (the performance comparison) is done and awaits review (16.81); P08-E is not authorized.
+P08-A (the Smart App Control investigation, the restricted Kokoro assessment, the download-consent and clone-proof preparation and the P08-B scope) was independently accepted with qualifications; P08-B (native Windows application acceptance) was independently accepted with qualifications; P08-C (native macOS acceptance and coordinated Windows verification) was independently accepted with qualifications (16.77, 16.79); P08-D (the performance comparison) was independently accepted with qualifications (16.81); P08-E is assigned (16.83).
 
 ### P09 — Release preparation
 
@@ -5505,3 +5507,12 @@ macOS's seeking-only Converter (D11c) and D11b were not touched.
 ### 16.82 Next action — STOP for independent review of P08-D
 
 Planning reviews 16.81. The owner's to decide: **Q20**, the Converter's length-check cost (accept it, or authorize a design that overlaps it with the next encode), and, as before, the first-run "up to about" wording (16.79 G) and whether P08-D's missing Edge figure warrants a bounded live benchmark. Not begun: P08-E, Q8 and P09.
+
+### 16.83 P08-E — coordinated native final regression and phase-wide closeout (assigned 2026-12-22; HOME-PC primary, HOME-MacOS coordinated)
+
+**A. Recorded from planning and the owner.** P08-D is independently ACCEPTED WITH QUALIFICATIONS: overall 80%, P08 80% (four of five checkpoints).
+The qualifications and the owner's four decisions (Q20 accepted; Edge speed unmeasured accepted; the first-run wording approved; Q3 retained;
+Q19 unchanged) are `Decisions.md`, the 2026-12-22 P08-E entry. Starting commit `5f5a95b5ac8f4c0ccd2938ee35fd46d9d0f0e77e`, tree
+`151c3695e06c58d3b9c6a89151fc6dd040567704`, confirmed against Git on both machines.
+
+The outcome is recorded below when the assignment is complete.
