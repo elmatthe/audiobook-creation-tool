@@ -360,6 +360,62 @@ def test_the_probe_reads_where_the_audio_really_ends(books, cut):
     assert short.audio_tail < sum(SECONDS) - 0.5
 
 
+#: What FFprobe was measured answering for the tail of a whole file, with exit 0 and nothing on stderr: no packets
+#: (2 of 12,744 identical reads, v0.9.0 P08-E), and one answer like it refused a complete book as cut short.
+NOTHING = '{"packets": []}'
+STOPS_EARLY = '{"packets": [{"pts_time": "3.000000", "duration_time": "0.023220"}]}'
+REAL = None
+
+
+def _tail_runner(*replies):
+    """A runner that reads for real, except that each tail read takes the next of *replies* while they last."""
+    from act.runtime.process import subprocess_utils as sp
+
+    asked, waiting = [], list(replies)
+
+    def runner(argv):
+        if "-read_intervals" in argv:
+            asked.append(argv)
+            reply = waiting.pop(0) if waiting else REAL
+            if reply is not REAL:
+                return reply
+        return sp.check_output(argv)
+
+    return runner, asked
+
+
+@pytest.mark.parametrize("answer", [NOTHING, STOPS_EARLY], ids=["empty", "early"])
+def test_one_short_tail_read_does_not_refuse_a_complete_book(books, answer):
+    from act.media.m4b import probe as m4b_probe
+
+    runner, asked = _tail_runner(answer)
+    report = m4b_probe.probe_source(books["sound"], runner=runner)
+    assert m4b_plan.missing_tail(report) is None
+    assert len(asked) == 2, "an answer that stops short is read once more"
+    assert abs(report.audio_tail - report.probe.duration) < 1 / RATE
+
+
+def test_a_complete_book_is_read_for_its_end_only_once(books):
+    from act.media.m4b import probe as m4b_probe
+
+    runner, asked = _tail_runner()
+    assert m4b_plan.missing_tail(m4b_probe.probe_source(books["sound"], runner=runner)) is None
+    assert len(asked) == 1
+
+
+@pytest.mark.parametrize("second", [REAL, NOTHING, "not json"], ids=["agrees", "empty", "unreadable"])
+def test_a_cut_file_is_still_refused_after_the_second_read(books, cut, second):
+    """The second read can only move the end further: neither agreement nor an answer that does not read lifts the
+    refusal."""
+    from act.media.m4b import probe as m4b_probe
+
+    runner, asked = _tail_runner(REAL, second)
+    report = m4b_probe.probe_source(cut, runner=runner)
+    assert len(asked) == 2
+    reason = m4b_plan.missing_tail(report)
+    assert reason is not None and "missing" in reason, reason
+
+
 def test_a_cut_file_is_refused_before_anything_is_reserved(books, cut, make_panel, monkeypatch, tmp_path):
     source, = _book_copies(books, tmp_path / "src", Cut="sound")
     source.write_bytes(cut.read_bytes())

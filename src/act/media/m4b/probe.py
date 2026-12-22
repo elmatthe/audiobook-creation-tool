@@ -59,6 +59,9 @@ _ARGS = (
 #: v0.9.0 P06-D: how far before its declared end a source is read to find where its audio really ends (:func:`_audio_tail`).
 TAIL_SECONDS = 5.0
 
+#: v0.9.0 P08-E: an answer that stops this far short of the declared duration is read once more (:func:`_audio_tail`).
+TAIL_CONFIRM_SECONDS = 0.01
+
 #: Source metadata keys ffprobe may use for each approved field. A container is
 #: free to spell these several ways, and the first non-blank match wins.
 _TAG_KEYS: dict[str, tuple[str, ...]] = {
@@ -258,19 +261,32 @@ def _audio_tail(path, duration: float, runner) -> float | None:
     The same *runner* as the main read (one seam for the tests), and the same reader: ``json.loads`` owns the decoding
     here too. The answer always carries a ``packets`` list, empty when nothing is there; an answer without one, or one
     that does not read (``None``), decides nothing. Only the run's own Cancel is raised.
+
+    **An answer that stops short is read once more** (v0.9.0 P08-E). FFprobe was measured listing no packets for a
+    whole file, with exit 0 and nothing on stderr (2 of 12,744 identical reads), and one such answer refused the book
+    as cut short. A packet either read lists is in the file, so the further end decides; a second read that does not
+    read leaves the first. A file that is really cut answers the same twice and is still refused.
     """
     start = max(0.0, float(duration) - TAIL_SECONDS)
     argv = [ffmpeg_utils.ffprobe_cmd(), "-v", "error", "-select_streams", "a:0", "-read_intervals", f"{start:.6f}%",
             "-show_entries", "packet=pts_time,duration_time", "-of", "json", str(path)]
-    try:
-        raw = runner(argv) if runner is not None else sp.check_output(argv)
-        packets = json.loads(raw or "")["packets"]
-        ends = [float(packet["pts_time"]) + float(packet["duration_time"]) for packet in packets]
-    except ConversionCancelled:
-        raise
-    except Exception:
-        return None
-    return max(ends, default=start)
+
+    def read() -> float | None:
+        try:
+            raw = runner(argv) if runner is not None else sp.check_output(argv)
+            packets = json.loads(raw or "")["packets"]
+            ends = [float(packet["pts_time"]) + float(packet["duration_time"]) for packet in packets]
+        except ConversionCancelled:
+            raise
+        except Exception:
+            return None
+        return max(ends, default=start)
+
+    end = read()
+    if end is None or end >= float(duration) - TAIL_CONFIRM_SECONDS:
+        return end
+    again = read()
+    return end if again is None else max(end, again)
 
 
 def _failed(detail: str) -> SourceReport:
