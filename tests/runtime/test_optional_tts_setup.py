@@ -356,7 +356,8 @@ def test_figures_keep_how_they_are_known():
     a, m, x = proto.Figure(5, proto.APPROXIMATE), proto.Figure(7, proto.MANIFEST), proto.Figure(2, proto.EXACT)
     assert proto.add_figures([x, m]) == proto.Figure(9, proto.MANIFEST)
     assert proto.add_figures([x, m, a]) == proto.Figure(14, proto.APPROXIMATE)
-    assert proto.add_figures([a, proto.NOT_KNOWN]) == proto.Figure(5, proto.AT_LEAST)
+    assert proto.add_figures([a, proto.NOT_KNOWN]) == proto.Figure(5, proto.PARTIAL)
+    assert proto.add_figures([x, proto.NOT_KNOWN]) == proto.Figure(2, proto.AT_LEAST)
     assert proto.add_figures([proto.NOT_KNOWN]) == proto.NOT_KNOWN
     assert proto.add_figures([]) == proto.ZERO
     for bad in [(None, proto.EXACT), (3, proto.UNKNOWN), (-1, proto.EXACT), (True, proto.EXACT)]:
@@ -424,13 +425,21 @@ def test_compatible_directional_bounds_keep_their_direction():
     assert proto.add_figures([_EX, _MA, _FL]) == proto.Figure(25, proto.AT_LEAST), "exact parts add to a floor"
 
 
-def test_an_estimate_added_to_a_floor_is_the_known_part_exactly_as_with_an_unknown_part():
-    """P08-C C1a. 'At least' means the known part with more not counted, and the estimates are part of what is known: the
-    same rule that already holds when a part is unknown (``[estimate, unknown]`` is ``at least`` the estimate), so a floor
-    and an unknown part never read differently."""
-    assert proto.add_figures([_AP, _FL]) == proto.Figure(25, proto.AT_LEAST)
-    assert proto.add_figures([_AP, _UN]) == proto.Figure(5, proto.AT_LEAST), "the pinned unknown-part rule, unchanged"
-    assert proto.add_figures([_AP, _FL, _UN]) == proto.Figure(25, proto.AT_LEAST)
+def test_an_estimate_is_never_counted_into_an_at_least():
+    """P08-C. An estimate guarantees no least either: the real figure may be under it. So a sum with an estimate and an
+    unsized part is not 'at least' anything that includes the estimate. It says what it is: about the sized parts, plus an
+    amount that is not known. It read 'at least' the estimate included."""
+    assert proto.add_figures([_AP, _UN]) == proto.Figure(5, proto.PARTIAL)
+    assert proto.add_figures([_AP, _FL]) == proto.Figure(25, proto.PARTIAL)
+    assert proto.add_figures([_AP, _FL, _UN]) == proto.Figure(25, proto.PARTIAL)
+    assert proto.add_figures([_EX, _MA, _AP, _UN]) == proto.Figure(10, proto.PARTIAL), "exact parts are sized parts too"
+    assert proto.add_figures([_AP, _AP, _UN, _UN]) == proto.Figure(10, proto.PARTIAL), "several of each"
+    assert proto.add_figures([_CE, _AP, _UN]) == proto.Figure(15, proto.PARTIAL), "a ceiling counts as in any estimate"
+    # a partial figure added again stays partial: it holds both an estimate and a part that is not sized
+    partial = proto.add_figures([_AP, _UN])
+    assert proto.add_figures([partial, _EX]) == proto.Figure(7, proto.PARTIAL)
+    assert proto.add_figures([partial, _CE]) == proto.Figure(15, proto.PARTIAL)
+    assert osu.format_bytes(proto.Figure(12_000_000, proto.PARTIAL)) == "about 12 MB plus an unknown amount"
 
 
 def test_a_ceiling_added_to_a_floor_adds_nothing_to_the_floor():
@@ -439,7 +448,7 @@ def test_a_ceiling_added_to_a_floor_adds_nothing_to_the_floor():
     for parts in ([_CE, _FL], [_FL, _CE]):
         assert proto.add_figures(parts) == proto.Figure(20, proto.AT_LEAST), parts
     assert proto.add_figures([_CE, _FL, _EX]) == proto.Figure(22, proto.AT_LEAST)
-    assert proto.add_figures([_CE, _FL, _AP]) == proto.Figure(25, proto.AT_LEAST)
+    assert proto.add_figures([_CE, _FL, _AP]) == proto.Figure(35, proto.PARTIAL), "with an estimate it is no floor"
     assert proto.add_figures([_CE, proto.Figure(4, proto.AT_MOST), _FL]) == proto.Figure(20, proto.AT_LEAST)
 
 
@@ -462,7 +471,8 @@ def test_no_sum_claims_a_direction_its_parts_do_not_guarantee():
     every known part; and the order of the parts never matters."""
     import itertools
 
-    kinds = [_EX, _MA, _AP, _CE, _FL, _UN]
+    kinds = [_EX, _MA, _AP, _CE, _FL, _UN, proto.Figure(40, proto.PARTIAL)]
+    estimates, unsized = {proto.APPROXIMATE, proto.PARTIAL}, {proto.AT_LEAST, proto.UNKNOWN, proto.PARTIAL}
     bounded_above = {proto.EXACT, proto.MANIFEST, proto.AT_MOST}
     for size in (1, 2, 3):
         for parts in itertools.product(kinds, repeat=size):
@@ -476,13 +486,17 @@ def test_no_sum_claims_a_direction_its_parts_do_not_guarantee():
                 assert bases <= bounded_above and proto.AT_MOST in bases, context
                 assert result.bytes == sum(p.bytes for p in parts), context
             if result.basis == proto.AT_LEAST:
-                assert result.bytes == sum(p.bytes for p in parts if p.bytes is not None and p.basis != proto.AT_MOST), context
-                assert bases & {proto.AT_LEAST, proto.UNKNOWN}, context
+                assert result.bytes == sum(p.bytes for p in parts
+                                           if p.basis in (proto.EXACT, proto.MANIFEST, proto.AT_LEAST)), context
+                assert bases & {proto.AT_LEAST, proto.UNKNOWN} and not bases & estimates, context
             if result.basis == proto.APPROXIMATE:
-                assert proto.APPROXIMATE in bases and not bases & {proto.AT_LEAST, proto.UNKNOWN}, context
+                assert proto.APPROXIMATE in bases and not bases & unsized, context
                 assert result.bytes == sum(p.bytes for p in parts), context
+            if result.basis == proto.PARTIAL:
+                assert bases & estimates and bases & unsized, context
+                assert result.bytes == sum(p.bytes for p in parts if p.bytes is not None), context
             if proto.UNKNOWN in bases and result.basis != proto.UNKNOWN:
-                assert result.basis == proto.AT_LEAST, context
+                assert result.basis in (proto.AT_LEAST, proto.PARTIAL), context
 
 
 def test_the_units_whose_packages_uv_downloads_are_the_two_engines():
@@ -706,7 +720,9 @@ def test_unknown_and_changed_estimates_are_never_passed_off_as_known(world, monk
     data = as_json([K], health={K: True}, spacy=True)
     assert unit(data, f"kokoro-voice:{roster[0]}")["download"] == fig(None, proto.UNKNOWN)
     assert unit(data, f"kokoro-voice:{roster[0]}")["source"] is None  # so no consent can acquire it
-    assert data["totals"]["download"]["basis"] == proto.AT_LEAST
+    # P08-C: the engine's estimate stands beside the unsized voice, so the sum is no "at least" (it used to be).
+    assert unit(data, osu.KOKORO_ENGINE_UNIT)["download"]["basis"] == proto.APPROXIMATE
+    assert data["totals"]["download"]["basis"] == proto.PARTIAL
 
 
 def test_hardware_is_described_without_probing_unless_asked(world, tripwire, monkeypatch):
@@ -745,8 +761,49 @@ def test_the_pre_venv_estimate_is_a_manifest_upper_bound_that_proves_nothing(wor
     assert data["totals"]["download"] == fig(expected, proto.APPROXIMATE)
     assert len(data["acquire_units"]) == len(set(data["acquire_units"])) == 12  # the engine and the 11 files
     assert {osu.KOKORO_ENGINE_UNIT, "kokoro-model", "spacy-english"} <= set(data["acquire_units"])
-    assert any("most each choice could cost" in n for n in data["notes"])
+    # P08-C: the engines' figures are estimates, so the note claims no most (it read "the most each choice could cost").
+    assert osu.PRE_VENV_NOTE in data["notes"] and "not limits" in osu.PRE_VENV_NOTE
+    assert not any("most" in n.lower() or "up to" in n.lower() for n in data["notes"])
     assert tripwire == []
+
+
+def test_an_unsized_voice_beside_estimates_reads_about_plus_unknown_and_moves_no_bound_figure(world, monkeypatch):
+    """P08-C. The planner's own path: a roster voice with no approved identity has no size, beside the engine's estimate.
+    Only the words of the sum change. The disk check reads the disk and temporary totals, which keep the sized parts'
+    bytes, estimates included; consent reads the units, so the unsized voice is still listed and never counted as zero."""
+    from act.runtime.setup import client
+
+    roster = osu.kokoro_roster()
+    monkeypatch.setattr(osu, "kokoro_roster", lambda: [*roster, "xx_unsized"])
+    data = osu.plan_to_json(osu.estimate([K]))
+    units = [u for u in data["units"] if u["id"] in data["acquire_units"]]
+    sized = sum(u["download"]["bytes"] for u in units if u["download"]["bytes"] is not None)
+    assert [u["id"] for u in units if u["download"]["bytes"] is None] == ["kokoro-voice:xx_unsized"]
+    assert data["totals"]["download"] == fig(sized, proto.PARTIAL)
+    for name in ("disk", "temp"):
+        assert data["totals"][name]["bytes"] == sum(u[name]["bytes"] for u in units if u[name]["bytes"] is not None)
+    consent = osu.consent_for(data)
+    assert consent.unknown_units == ("kokoro-voice:xx_unsized",) and consent.download_bytes == sized
+    reworded = {**data, "totals": {**data["totals"], "download": fig(sized, proto.AT_LEAST)}}
+    assert proto.acquisition_fingerprint(reworded) == consent.acquisition_fingerprint, "a total's words are no term"
+    text = client.disclosure(data)
+    assert f"Total download: about {client.format_bytes(sized)} plus an unknown amount." in text
+    assert "at least" not in text
+
+
+@pytest.mark.parametrize("basis, words", [(proto.AT_LEAST, "at least 0 bytes"),
+                                          (proto.PARTIAL, "about 0 bytes plus an unknown amount")])
+def test_a_choice_with_an_unsized_part_is_never_called_nothing_to_download(world, basis, words):
+    """P08-C. Sized parts that add up to zero beside an unsized one are not 'nothing'."""
+    from act.runtime.setup import client
+
+    data = as_json([K])
+    kokoro = next(c for c in data["components"] if c["id"] == K)
+    kokoro["download"] = fig(0, basis)
+    line = next(l for l in client.disclosure(data).splitlines() if l.startswith(kokoro["label"]))
+    assert line == f"{kokoro['label']}: Install - download {words}."
+    kokoro["download"] = fig(0, proto.EXACT)
+    assert f"{kokoro['label']}: Install - nothing to download." in client.disclosure(data)
 
 
 # (Until v0.9.0 P01-D test_the_pre_venv_estimate_on_another_platform_offers_no_chatterbox pinned the Mac estimate

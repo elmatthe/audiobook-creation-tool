@@ -10,8 +10,9 @@ v0.9.0 P01-C and Chatterbox Turbo's in P01-D.)
 Two contexts, matching the approved execution home:
 
 * :func:`estimate` -- **pre-venv** (the first-run wizard, a base interpreter, before the app's environment exists).
-  Manifest-derived upper bounds only: it reads the pinned tables and locks, stats no model, probes nothing and proves
-  nothing, so every supported component is ``unverified`` and every figure is the most that selection could cost.
+  Manifest-derived figures only: it reads the pinned tables and locks, stats no model, probes nothing and proves nothing,
+  so every supported component is ``unverified`` and every figure is for a computer with none of the files yet. The
+  engines' figures are estimates, not limits.
   Imports nothing beyond the standard library, ``act.runtime.setup.protocol``, ``act.runtime.env.venv_layout``,
   ``act.runtime.setup.model_assets`` and ``act.features.tts.voices`` (a test proves this in a bare interpreter).
 * :func:`plan` -- **main** (the setup worker or the app, in the verified ``env/.venv``). Reads the real state through the
@@ -615,6 +616,12 @@ BASE_PACKAGES_NOTE = ("The app's Python packages are installed whatever is chose
                       "their own environments, installed only when chosen.")
 
 
+#: The pre-venv plan's own note. The engines' figures are estimates, so it claims no most (v0.9.0 P08-C).
+PRE_VENV_NOTE = ("These figures assume that none of the files is on this computer yet. Those marked \"about\" are "
+                 "estimates, not limits. Files already here are found and reused once the app's environment is ready, "
+                 "before anything is downloaded.")
+
+
 def _base_packages() -> dict:
     note = BASE_PACKAGES_NOTE
     download, installed = base_package_figures()
@@ -687,8 +694,7 @@ def _assemble(context: str, selected: tuple[str, ...], states: dict[str, tuple[s
                                         [u.id for u in merged.values() if name in u.components]))
     notes = ["Sizes use decimal units (1 GB = 1,000,000,000 bytes)."]
     if upper_bound:
-        notes.append("These are the most each choice could cost. Files already on this computer are found and reused "
-                     "once the app's environment is ready, before anything is downloaded.")
+        notes.append(PRE_VENV_NOTE)
     acquiring = [u for u in merged.values() if u.state in (MISSING, DAMAGED)]
     if any(u.id not in proto.UV_MANAGED_UNITS and u.download.basis in (APPROXIMATE, proto.UNKNOWN) for u in acquiring):
         notes.append("Some downloads come from upstream repositories this app does not pin; their sizes were measured "
@@ -699,7 +705,7 @@ def _assemble(context: str, selected: tuple[str, ...], states: dict[str, tuple[s
 
 
 def estimate(components: Iterable[str], *, facts: Optional[Facts] = None) -> Plan:
-    """The pre-venv plan: manifest-derived upper bounds, nothing proved. Reads no model file, starts no process."""
+    """The pre-venv plan: manifest-derived figures, nothing proved. Reads no model file, starts no process."""
     facts = facts or Facts()
     selected = proto.canonical_selection(components)
     states: dict[str, tuple[str, str]] = {}
@@ -805,4 +811,4 @@ def format_bytes(figure: Figure) -> str:
     if figure.bytes is None:
         return "unknown"
     text = runtime_support.format_bytes(figure.bytes)
-    return proto.QUALIFIERS.get(figure.basis, "") + text
+    return proto.qualified(text, figure.basis)

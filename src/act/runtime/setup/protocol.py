@@ -128,11 +128,19 @@ MANIFEST = "manifest"  # from a tracked manifest pinned to an exact revision
 APPROXIMATE = "approximate"  # an estimate: measured elsewhere, upstream content the app does not pin, or a transfer it does not meter
 AT_MOST = "at-most"  # a ceiling: the most it could be, and it may be less (what an unfinished install's repair might fetch)
 AT_LEAST = "at-least"  # the known part of a total whose remainder is unknown
+PARTIAL = "partial-estimate"  # a sum with an estimate and a part that is not sized: about the sized parts, and more
 UNKNOWN = "unknown"  # not knowable without asking the network
-BASES: tuple[str, ...] = (EXACT, MANIFEST, APPROXIMATE, AT_MOST, AT_LEAST, UNKNOWN)
+BASES: tuple[str, ...] = (EXACT, MANIFEST, APPROXIMATE, AT_MOST, AT_LEAST, PARTIAL, UNKNOWN)
 #: What a person is told before a figure's number, by its basis: one wording for every place a figure is shown
 #: (an exact or manifest figure needs none).
-QUALIFIERS: dict[str, str] = {APPROXIMATE: "about ", AT_MOST: "at most ", AT_LEAST: "at least "}
+QUALIFIERS: dict[str, str] = {APPROXIMATE: "about ", AT_MOST: "at most ", AT_LEAST: "at least ", PARTIAL: "about "}
+#: ...and after it, for a number that is only the sized part of a total.
+REMAINDERS: dict[str, str] = {PARTIAL: " plus an unknown amount"}
+
+
+def qualified(number: str, basis: str) -> str:
+    """*number* (a formatted byte count) with the words its *basis* puts around it."""
+    return QUALIFIERS.get(basis, "") + number + REMAINDERS.get(basis, "")
 
 #: The units whose Python packages **uv** downloads (``uv sync``), not this app's own opener (v0.9.0 P08-B, owner decision
 #: Q2 option A). The app fixes each package's identity -- its SHA-256 in the engine's ``uv.lock`` -- but neither counts that
@@ -176,24 +184,28 @@ def add_figures(figures: Iterable[Figure]) -> Figure:
     * Any estimate (``APPROXIMATE``) and nothing unsized: an estimate. An estimate has no upper bound of its own, so a ceiling
       added to it no longer bounds the whole (it used to read "at most", which the estimated part could exceed); the known
       numbers still add, a ceiling counting at its ceiling, so the estimate errs toward more.
-    * Any unknown part, or any floor (``AT_LEAST``, itself the known part of something larger): a floor, the known parts
-      added (estimates included, as the rule for an unknown part has always been). A ceiling is not a known part, since it
-      says what a part is at most and nothing of what it is at least, so it adds nothing to a floor; with no known part left
-      the sum is unknown.
+    * A part that is not sized (unknown, a floor, or a partial sum) and no estimate: a floor, the exact, manifest and floor
+      parts added. A ceiling says what a part is at most and nothing of what it is at least, so it adds nothing to a floor;
+      with no other known part left the sum is unknown.
+    * A part that is not sized and an estimate (``PARTIAL``, "about N plus an unknown amount"): every sized part added, as
+      in any estimate. An estimate guarantees no least either, so it is never counted into an "at least" (it used to be).
 
-    The order of the parts never matters. Consent, the download budget and the disk check read the units' own figures and
-    the disk and temporary totals (whose parts are never ceilings or floors), not this function's claim."""
+    The order of the parts never matters. Consent and the download budget read the units' own figures. The disk check reads
+    the disk and temporary totals, whose parts are never ceilings or floors: their bytes are every sized part, whatever the
+    sum is called."""
     figures = list(figures)
     known = [f for f in figures if f.bytes is not None]
-    if len(known) < len(figures) or any(f.basis == AT_LEAST for f in known):
+    bases = {f.basis for f in known}
+    unsized = len(known) < len(figures) or bool(bases & {AT_LEAST, PARTIAL})
+    estimated = bool(bases & {APPROXIMATE, PARTIAL})
+    if unsized and not estimated:
         floor = [f for f in known if f.basis != AT_MOST]
         return Figure(sum(f.bytes for f in floor), AT_LEAST) if floor else NOT_KNOWN
     if not known:
         return ZERO
     total = sum(f.bytes for f in known)
-    bases = {f.basis for f in known}
-    if APPROXIMATE in bases:
-        return Figure(total, APPROXIMATE)  # nothing here is unsized or a floor, and an estimate bounds nothing
+    if estimated:
+        return Figure(total, PARTIAL if unsized else APPROXIMATE)
     return Figure(total, max(bases, key=BASES.index))  # exact, manifest or ceiling parts only
 
 

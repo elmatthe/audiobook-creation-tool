@@ -3058,6 +3058,14 @@ def test_t5_fails_without_exact_figures_without_the_observers_account_and_when_t
     assert "no exact staging figures" in _judged(_one_decode(), legacy)["T5"]["detail"]
     unmeasured = [_seeking("a"), _seeking("b", staging={"peak_total_bytes": None}), _seeking("c")]
     assert "are not all measured" in _judged(_one_decode(), unmeasured)["T5"]["detail"]
+    # v0.9.0 P08-C: the raw total is held even where the sampler saw nothing, which is no check of it.
+    for planted, needle in ((dict(peak_total_bytes=None, peak_compared_bytes=217_163), "does not say peak_total_bytes"),
+                            (dict(peak_total_bytes=0, peak_compared_bytes=217_163), "raw total 0 bytes")):
+        judged = _judged(_one_decode(staging=planted, peak_staged_bytes=0))["T5"]
+        assert not judged["ok"] and needle in judged["detail"], judged["detail"]
+    absent = _one_decode(peak_staged_bytes=0)
+    del absent["staging"]["peak_total_bytes"]
+    assert "does not say peak_total_bytes" in _judged(absent)["T5"]["detail"]
 
 
 @WINDOWS_ONLY
@@ -3490,6 +3498,43 @@ def test_a_progress_record_is_ffmpegs_grammar_and_nothing_else():
             (record * 3, "6 blocks, more than")):
         found = module.problem(planted, 1.0)
         assert needle in found, (needle, found)
+
+
+def test_raw_staging_totals_that_are_missing_or_contradict_each_other_are_refused():
+    """v0.9.0 P08-C. The raw total is everything staged, progress records included. The 0.5 s sampler is no check of it,
+    since it may have seen nothing. So a record is held to itself: every peak is there, and the peaks can all be true of the
+    same readings (in each reading, compared is media and diagnostics, and the total is compared and progress records)."""
+    module = _progress_record_module()
+    clean = {"peak_media_bytes": 94_311, "peak_diagnostics_bytes": 122_852, "peak_compared_bytes": 217_163,
+             "peak_progress_bytes": 470, "peak_progress_files": 1, "peak_total_bytes": 217_633}
+    assert module.totals_problems(clean, 1000) == []
+    # each peak is the largest of every reading on its own, so these are all possible, and are exact bounds
+    for possible in (dict(peak_total_bytes=217_163), dict(peak_compared_bytes=122_852, peak_total_bytes=122_852),
+                     dict(peak_progress_bytes=0, peak_progress_files=0, peak_total_bytes=217_163),
+                     dict(peak_progress_bytes=0, peak_total_bytes=217_163)):  # an empty record is a proven one
+        assert module.totals_problems({**clean, **possible}, 1000) == [], possible
+    for figure in clean:
+        absent = {key: value for key, value in clean.items() if key != figure}
+        assert module.totals_problems(absent, 1000) == [f"the record does not say {figure}"]
+        for not_a_count in (None, True, "217633", 217_633.0, -1):
+            assert module.totals_problems({**clean, figure: not_a_count}, 1000) == [f"the record does not say {figure}"], (
+                figure, not_a_count)
+    assert len(module.totals_problems({}, 1000)) == len(clean)
+    for planted, needle in (
+            (dict(peak_total_bytes=0), "raw total 0 bytes"),
+            (dict(peak_total_bytes=217_162), "raw total 217162 bytes"),          # one byte less than what is compared
+            (dict(peak_total_bytes=217_634), "raw total 217634 bytes"),          # one byte more than all its parts
+            (dict(peak_progress_bytes=300_000), "raw total 217633 bytes"),       # less than its progress records alone
+            (dict(peak_progress_files=0), "470 bytes of progress records in no file"),
+            (dict(peak_compared_bytes=217_164), "compared figure 217164 bytes"),  # more than media and diagnostics
+            (dict(peak_compared_bytes=122_851), "compared figure 122851 bytes"),  # less than the diagnostics alone
+            (dict(peak_media_bytes=0, peak_compared_bytes=122_852, peak_total_bytes=123_322), "no staged media was read")):
+        found = module.totals_problems({**clean, **planted}, 1000)
+        assert any(needle in text for text in found), (planted, found)
+    nothing = dict.fromkeys(clean, 0)
+    assert module.totals_problems(nothing, 1000) == ["no staged media was read, though 1000 outputs were published from it"]
+    # a cancelled run publishes nothing and may have staged media; nothing is said the other way round
+    assert module.totals_problems(nothing, 0) == [] and module.totals_problems(clean, 0) == []
 
 
 _APPEND_PROGRESS = ("import binascii, sys; open(sys.argv[sys.argv.index('-progress') + 1], 'ab')"

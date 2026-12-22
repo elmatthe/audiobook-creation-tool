@@ -93,7 +93,9 @@ A staged file is media unless it is one of those two. If the run handed it to a 
 that child's diagnostics, recognised by the file's identity on the volume. A name proves nothing: `.act-tmp-audio.log` that no child
 was given is media. No link is followed, and a link among the temporaries fails the reading. A temporary nobody saw
 created under this base in this run fails it too. The record says each of these things, and a record that does not say
-is never taken as clean (`qualify.staging_problems`).
+is never taken as clean (`qualify.staging_problems`). The raw totals are held the same way, whatever the sampler saw
+(`progress_record.totals_problems`): every peak is there, the peaks can all be true of the same readings, and a run that
+published outputs staged media.
 
 What cannot be heard is a file shortened through a handle that is already open (`file.truncate()`, a memory map). The
 census reports any temporary the application opens for writing other than to hand it to a child, and any temporary found

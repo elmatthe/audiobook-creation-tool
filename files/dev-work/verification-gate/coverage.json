@@ -7327,9 +7327,9 @@
       ],
       "contracts": [
         "For each of the two components (Kokoro and, since v0.8.0, OmniVoice; the two Qwen3 components were removed in v0.9.0 P01-C and Chatterbox Turbo's in P01-D) the plan states one readiness: ready, missing, damaged, unsupported, busy, bad bundle or unverified; only missing (install) and damaged (repair) plan any acquisition, and this copy's own OmniVoice environment found without a receipt is planned as a check that downloads nothing; an engine folder this copy did not make is unverified, with the reason, and plans nothing (v0.9.0 P02-C).",
-        "It lists what would be downloaded, reused, copied, occupied and needed as temporary space, counting a unit two components share once, and says how each figure is known (manifest, approximate, at least, unknown).",
+        "It lists what would be downloaded, reused, copied, occupied and needed as temporary space, counting a unit two components share once, and says how each figure is known (manifest, approximate, at least, partial estimate, unknown); an estimate is never part of an 'at least'.",
         "Planning is read-only: it writes nothing into the installation and starts no process (except an optional bounded nvidia-smi query).",
-        "The pre-venv estimate used by the first-run wizard is a manifest upper bound that proves nothing (every component unverified)."
+        "The pre-venv estimate used by the first-run wizard assumes no file is here yet, is derived from the manifests and locks, and proves nothing (every component unverified); its engine figures are estimates, not limits."
       ],
       "selection": [
         "tests/runtime/test_optional_tts_setup.py",

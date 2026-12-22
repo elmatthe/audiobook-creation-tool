@@ -756,6 +756,42 @@ def test_the_revision_51_rules_excuse_their_own_nodes_and_reasons_only():
         assert problems and problems[0].startswith("unexpected skip"), rule_id
 
 
+#: v0.9.0 P08-C (owner decision Q18): the gate-harness tests P08-B and P08-C added whose harness modules bind Windows DLLs
+#: at import. `windows-gate-harness` grew by these six and nothing else, 104 -> 110.
+_CONTRACT = "tests/verification/test_verification_gate_contract.py"
+Q18_HARNESS_SKIP_IDS = {
+    f"{_CONTRACT}::{name}"
+    for name in (
+        "test_t5_holds_genuine_media_and_diagnostics_and_counts_progress_records_apart",
+        "test_a_progress_record_a_child_was_handed_is_counted_apart_and_only_that_file",
+        "test_the_real_measurement_pass_leaves_a_proven_progress_record",
+        "test_the_benchmark_tells_a_measurement_pass_from_an_audio_pass",
+        "test_a_scaling_run_whose_folder_the_application_gave_back_is_removed_without_error",
+        "test_a_directory_watch_that_is_stopped_between_two_reads_still_ends",
+    )
+}
+#: ...and what the same work added that is portable, so macOS still owes it a run.
+Q18_PORTABLE_TESTS = ("test_a_progress_record_is_ffmpegs_grammar_and_nothing_else",
+                      "test_raw_staging_totals_that_are_missing_or_contradict_each_other_are_refused",
+                      "test_the_edge_qualification_child_replaces_only_names_the_application_still_has")
+
+
+def test_the_q18_harness_skips_are_the_six_approved_ids_and_the_portable_tests_stay_owed():
+    darwin = POLICY["skip_policy"]["darwin"]
+    rule = next(rule for rule in darwin if rule["id"] == "windows-gate-harness")
+    assert len(Q18_HARNESS_SKIP_IDS) == 6 and Q18_HARNESS_SKIP_IDS <= set(rule["nodeids"])
+    assert rule["max"] == 110 == len(rule["nodeids"])
+    for node in Q18_HARNESS_SKIP_IDS:
+        problems, tally = pytest_reports.skip_policy_problems([{"id": node, "reason": "Windows behaviour"}], [], darwin)
+        assert problems == [] and tally == {"windows-gate-harness": 1}, node
+    source = (REPO_ROOT / _CONTRACT).read_text(encoding="utf-8")
+    for name in Q18_PORTABLE_TESTS:
+        assert f"def {name}(" in source, name
+        skip = {"id": f"{_CONTRACT}::{name}", "reason": "Windows behaviour"}
+        problems, _ = pytest_reports.skip_policy_problems([skip], [], darwin)
+        assert problems and problems[0].startswith("unexpected skip"), name
+
+
 #: v0.9.0 P02-B-R2 (owner-authorized 2026-12-05): one Windows-only open-handle test that the native macOS focused gate on
 #: 954c5c4 (2026-12-05_095652_focused_623a) reported as its only unexpected skip.
 OPEN_HANDLE_SKIP_ID = ("tests/runtime/test_venv_recovery.py::"

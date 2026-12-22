@@ -117,6 +117,7 @@ if __name__ == "__main__":
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import common  # noqa: E402
+import progress_record  # noqa: E402
 import recipe  # noqa: E402
 
 def _routine_context():
@@ -615,9 +616,7 @@ def staging_problems(run: dict) -> list[str]:
             problems.append(f"the record does not say whether there were {what}")
         elif found:
             problems.append(f"{what}: {found[:3]}")
-    for figure in ("peak_compared_bytes", "peak_progress_bytes", "peak_progress_files"):
-        if not _is_count(staging.get(figure)):
-            problems.append(f"the record does not say {figure}")
+    problems.extend(progress_record.totals_problems(staging, run["files"]))
     readings = staging.get("readings") if isinstance(staging.get("readings"), dict) else {}
     if not (readings.get("rename", 0) >= run["files"] > 0):
         problems.append(f"{readings.get('rename')} readings before a rename for {run['files']} outputs")

@@ -716,7 +716,7 @@ The engines live in `src/act/features/tts/engines/kokoro.py` and `omnivoice_synt
 - **States:** each component is ready, missing, damaged, unsupported, busy, blocked by a bad reference bundle (OmniVoice's recordings and transcripts), or unverified. Only missing (install) and damaged (repair) plan any download.
 - **Outputs:** what would be downloaded, reused, copied, occupied and needed as temporary space. Each figure says how it is known, and unknown is never counted as zero.
 - **A removed component (v0.9.0 P01-C, P01-D):** asking for a setup component of the removed Qwen3-TTS or Chatterbox Turbo engines is refused before any plan or download, with the message that those voices are no longer part of this app; an unknown name is still "not an optional component".
-- **Behaviour:** planning writes nothing and starts no process. The first-run estimate is a stated upper bound that proves nothing.
+- **Behaviour:** planning writes nothing and starts no process. The first-run estimate assumes no file is here yet, its engine figures are estimates and not limits, and it proves nothing.
 
 ### Consent-bound acquisition (no silent downloads)
 `ACT.TTS.SETUP.CONSENT`

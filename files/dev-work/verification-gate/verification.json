@@ -829,9 +829,9 @@
       },
       {
         "id": "windows-gate-harness",
-        "max": 104,
+        "max": 110,
         "pattern": "^(the\\ benchmark\\ harness\\ accounts\\ through\\ Windows\\ Job\\ Objects|Windows\\ behaviour|a\\ Windows\\ desktop|a\\ Windows\\ named\\ mutex|console\\ hosts\\ and\\ Job\\ Objects\\ are\\ Windows)$",
-        "why": "The Windows verification gate's own adapters (Job Objects, the native desktop, the named-mutex lease, console hosts). The macOS gate's counterparts are its darwin preflight and the in-process journey driver (adapters/macos). v0.9.0 P01-A: 4 node IDs of the retired heavyweight-admission self-tests (test_heavyweight_admission.py) left with that module; max lowered by the same number.",
+        "why": "The Windows verification gate's own adapters (Job Objects, the native desktop, the named-mutex lease, console hosts). The macOS gate's counterparts are its darwin preflight and the in-process journey driver (adapters/macos). v0.9.0 P01-A: 4 node IDs of the retired heavyweight-admission self-tests (test_heavyweight_admission.py) left with that module; max lowered by the same number. v0.9.0 P08-C (owner decision Q18): 6 node IDs of harness tests that P08-B and P08-C added, each loading a harness module that binds Windows DLLs at import; max raised by the same number.",
         "nodeids": [
           "tests/verification/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle0]",
           "tests/verification/test_native_acceptance.py::test_a_pictures_rectangle_is_tested_closely_and_to_its_far_edges[rectangle1]",
@@ -848,8 +848,10 @@
           "tests/verification/test_verification_gate_contract.py::test_a_claimed_pass_with_no_picture_is_a_failure",
           "tests/verification/test_verification_gate_contract.py::test_a_decoder_diagnostics_file_is_accounted_for_and_nothing_else_is",
           "tests/verification/test_verification_gate_contract.py::test_a_decoder_that_starts_anything_but_its_console_host_fails_t4",
+          "tests/verification/test_verification_gate_contract.py::test_a_directory_watch_that_is_stopped_between_two_reads_still_ends",
           "tests/verification/test_verification_gate_contract.py::test_a_file_is_diagnostics_only_when_a_child_was_given_it_as_its_output_never_by_its_name",
           "tests/verification/test_verification_gate_contract.py::test_a_link_among_the_temporaries_is_never_followed_and_fails_the_reading",
+          "tests/verification/test_verification_gate_contract.py::test_a_progress_record_a_child_was_handed_is_counted_apart_and_only_that_file",
           "tests/verification/test_verification_gate_contract.py::test_a_reading_taken_for_one_file_never_vouches_for_a_later_file_of_the_same_name[a-name-a-reading-was-taken-for]",
           "tests/verification/test_verification_gate_contract.py::test_a_reading_taken_for_one_file_never_vouches_for_a_later_file_of_the_same_name[a-name-never-read]",
           "tests/verification/test_verification_gate_contract.py::test_a_reading_taken_for_one_file_never_vouches_for_a_later_file_of_the_same_name[the-control]",
@@ -859,6 +861,7 @@
           "tests/verification/test_verification_gate_contract.py::test_a_record_that_does_not_say_is_never_taken_as_clean[without_creation]",
           "tests/verification/test_verification_gate_contract.py::test_a_record_that_does_not_say_is_never_taken_as_clean[written_by_the_application]",
           "tests/verification/test_verification_gate_contract.py::test_a_runner_stopped_by_the_gate_after_writing_pass_is_not_a_pass",
+          "tests/verification/test_verification_gate_contract.py::test_a_scaling_run_whose_folder_the_application_gave_back_is_removed_without_error",
           "tests/verification/test_verification_gate_contract.py::test_a_scenario_that_passes_but_leaves_a_process_behind_fails_the_run_and_satisfies_nothing",
           "tests/verification/test_verification_gate_contract.py::test_a_temporary_another_process_removes_is_not_passed_off_as_read",
           "tests/verification/test_verification_gate_contract.py::test_a_temporary_forgotten_and_a_publication_interrupted_are_left_behind_and_say_so",
@@ -927,12 +930,15 @@
           "tests/verification/test_verification_gate_contract.py::test_t5_fails_when_the_reading_is_not_complete_or_shows_more[written-by-the-application]",
           "tests/verification/test_verification_gate_contract.py::test_t5_fails_without_exact_figures_without_the_observers_account_and_when_the_seeking_runs_disagree",
           "tests/verification/test_verification_gate_contract.py::test_t5_holds_every_staged_byte_to_the_seeking_routes_largest_peak_with_no_allowance",
+          "tests/verification/test_verification_gate_contract.py::test_t5_holds_genuine_media_and_diagnostics_and_counts_progress_records_apart",
+          "tests/verification/test_verification_gate_contract.py::test_the_benchmark_tells_a_measurement_pass_from_an_audio_pass",
           "tests/verification/test_verification_gate_contract.py::test_the_census_hears_only_its_own_base_never_stops_an_operation_and_hands_out_copies",
           "tests/verification/test_verification_gate_contract.py::test_the_census_reads_the_exact_peak_of_everything_staged_and_says_how_completely",
           "tests/verification/test_verification_gate_contract.py::test_the_decoders_console_host_is_found_among_the_jobs_processes",
           "tests/verification/test_verification_gate_contract.py::test_the_directory_watch_reports_what_happened_under_the_folder_and_nothing_else",
           "tests/verification/test_verification_gate_contract.py::test_the_gate_started_from_a_mode_zero_parent_protects_its_real_pytest_child",
           "tests/verification/test_verification_gate_contract.py::test_the_job_peak_that_failed_in_phase_8_was_inside_the_complete_envelope",
+          "tests/verification/test_verification_gate_contract.py::test_the_real_measurement_pass_leaves_a_proven_progress_record",
           "tests/verification/test_verification_gate_contract.py::test_the_real_pytest_child_reports_its_mode_and_a_drift_is_recorded_and_repaired",
           "tests/verification/test_verification_gate_contract.py::test_the_resource_checks_pass_a_run_that_keeps_every_budget",
           "tests/verification/test_verification_gate_contract.py::test_the_sampled_figures_that_failed_in_phase_8_do_not_decide_t5",
@@ -2572,7 +2578,7 @@
           "tests/runtime/test_macos_foundation.py"
         ],
         "qualification": "macos-installation",
-        "why": "v0.8.0 P5-F/P5-F-R1: the macOS counterpart runs the real first-run window (bootstrap.run_with_gui, journeys/setup.py first_run_cancel_macos, adapters/macos/setup_launcher.py) on a disposable copy and the app's own base Python, held first to an isolation preflight computed by the copy's own code (helpers/first_run_journey.py: nothing is launched unless the copy's root, every folder setup writes and its interpreter are right and the copy holds no link) and judged on: exactly Kokoro (ticked, up to about 518.1 MB since v0.9.0 P04-B/C-R5-A2's owner-approved re-pin, 344.7 MB before) then OmniVoice (unticked, up to 3.5 GB) with the licensing text and no other engine; all four checkbox states exercised and restored by Tk press and release events; every label given the room its text asks for at 660x600, 700x640, 760x680 and 900x700; Cancel before Begin Setup with exit status 2; no child, folder, launch, connection or install; nothing left running; the copy byte-identical; a bystander installation and the real checkout unchanged. Its evidence is journey checks and real pictures; dialog-contract is not named because Cancel before Begin Setup answers no file or folder dialog. The first native run FAILED on a real clipped licence line (bootstrap wrap margin 48), which was corrected in production (62) before this entry passed. A real base installation stays with the macos-installation check (formerly fresh-macos)."
+        "why": "v0.8.0 P5-F/P5-F-R1: the macOS counterpart runs the real first-run window (bootstrap.run_with_gui, journeys/setup.py first_run_cancel_macos, adapters/macos/setup_launcher.py) on a disposable copy and the app's own base Python, held first to an isolation preflight computed by the copy's own code (helpers/first_run_journey.py: nothing is launched unless the copy's root, every folder setup writes and its interpreter are right and the copy holds no link) and judged on: exactly Kokoro (ticked, up to about 518.1 MB since v0.9.0 P04-B/C-R5-A2's owner-approved re-pin, 344.7 MB before) then OmniVoice (unticked, up to about 3.5 GB since v0.9.0 P08-B's owner decision Q2 option A: an estimate) with the licensing text and no other engine; all four checkbox states exercised and restored by Tk press and release events; every label given the room its text asks for at 660x600, 700x640, 760x680 and 900x700; Cancel before Begin Setup with exit status 2; no child, folder, launch, connection or install; nothing left running; the copy byte-identical; a bystander installation and the real checkout unchanged. Its evidence is journey checks and real pictures; dialog-contract is not named because Cancel before Begin Setup answers no file or folder dialog. The first native run FAILED on a real clipped licence line (bootstrap wrap margin 48), which was corrected in production (62) before this entry passed. A real base installation stays with the macos-installation check (formerly fresh-macos)."
       },
       "setup.clear-downloaded-data": {
         "class": "automated",

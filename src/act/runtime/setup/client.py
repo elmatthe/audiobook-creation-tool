@@ -122,7 +122,7 @@ def format_bytes(count: Optional[int]) -> str:
 def figure_text(figure: Optional[dict]) -> str:
     if not figure or figure.get("bytes") is None:
         return "unknown"
-    return proto.QUALIFIERS.get(figure.get("basis"), "") + format_bytes(figure["bytes"])
+    return proto.qualified(format_bytes(figure["bytes"]), figure.get("basis"))
 
 
 def selected(shown_plan: dict) -> list[dict]:
@@ -162,7 +162,8 @@ def disclosure(shown_plan: dict) -> str:
             continue
         verb = "Repair" if state == proto.DAMAGED else "Install"
         download = comp.get("download") or {}
-        cost = "nothing to download" if download.get("bytes") == 0 else f"download {figure_text(download)}"
+        nothing = download.get("bytes") == 0 and download.get("basis") not in (proto.AT_LEAST, proto.PARTIAL)
+        cost = "nothing to download" if nothing else f"download {figure_text(download)}"
         lines.append(f"{comp['label']}: {verb} - {cost}.")
         for unit_id in comp["units"]:
             unit = units.get(unit_id)

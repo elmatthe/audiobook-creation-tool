@@ -1,4 +1,6 @@
-"""Whether a file's bytes are FFmpeg's ``-progress`` record, and nothing else (m4b-scaling T5, v0.9.0 P08-C).
+"""The two pure rules of m4b-scaling T5 that the counting of FFmpeg's progress records apart rests on (v0.9.0 P08-C):
+whether a file's bytes are FFmpeg's ``-progress`` record and nothing else (``problem``), and whether a run's complete raw
+staging totals are all there and can be true (``totals_problems``).
 
 Pure: no Windows, no files, no clock, so it is tested on every platform. ``staging.StagingCensus`` asks it about a file a
 child was handed as its ``-progress`` target, before counting that file apart from the staged media. What it does not
@@ -11,6 +13,38 @@ last block may be unfinished, and its last line may be the beginning of a valid 
 from __future__ import annotations
 
 import re
+
+#: What a census record states of its peaks: the figures a run's raw totals are complete only with all of.
+_PEAKS = ("peak_media_bytes", "peak_diagnostics_bytes", "peak_compared_bytes", "peak_progress_bytes",
+          "peak_progress_files", "peak_total_bytes")
+
+
+def totals_problems(staging: dict, outputs: int) -> list[str]:
+    """Why a record's complete raw staging totals cannot be trusted. Empty when they can.
+
+    Each peak is the largest of every reading, independently of the others, and in every reading ``compared`` is media and
+    diagnostics and ``total`` is compared and progress records. So each peak is bounded by the others, exactly. *outputs* is
+    how many outputs the run published: each was read staged, before its rename, so a run that published some staged media.
+    Nothing here asks the sampled figure, which may be zero.
+    """
+    missing = [name for name in _PEAKS if type(staging.get(name)) is not int or staging[name] < 0]
+    if missing:
+        return [f"the record does not say {name}" for name in missing]
+    media, logs, compared = (staging[name] for name in _PEAKS[:3])
+    records, total = staging["peak_progress_bytes"], staging["peak_total_bytes"]
+    found = []
+    if not max(media, logs) <= compared <= media + logs:
+        found.append(f"the raw staging totals contradict each other: compared figure {compared} bytes for media {media} "
+                     f"and diagnostics {logs}")
+    if not max(compared, records) <= total <= compared + records:
+        found.append(f"the raw staging totals contradict each other: raw total {total} bytes for compared {compared} and "
+                     f"progress records {records}")
+    if records and not staging["peak_progress_files"]:
+        found.append(f"the raw staging totals contradict each other: {records} bytes of progress records in no file")
+    if outputs > 0 and media == 0:
+        found.append(f"no staged media was read, though {outputs} outputs were published from it")
+    return found
+
 
 #: No block is longer: the blocks of the Converter's measurement are 150 to 160 bytes.
 BLOCK_BYTES = 256
