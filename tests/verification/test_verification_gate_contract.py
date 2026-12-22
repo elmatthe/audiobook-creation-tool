@@ -3492,7 +3492,6 @@ def test_a_progress_record_is_ffmpegs_grammar_and_nothing_else():
         assert needle in found, (needle, found)
 
 
-_APPEND_BYTES = "import binascii, sys; open(sys.argv[sys.argv.index(sys.argv[2]) - 0], 'ab').write(binascii.unhexlify(sys.argv[1]))"
 _APPEND_PROGRESS = ("import binascii, sys; open(sys.argv[sys.argv.index('-progress') + 1], 'ab')"
                     ".write(binascii.unhexlify(sys.argv[1]))")
 
