@@ -45,10 +45,13 @@ __all__ = ["APPROVED", "CANCELLED_STATUS", "REQUIRED_CHECKS", "REQUIRED_PICTURES
 #: v0.9.0 P04-B/C-R5-A2 (owner approval, conditional on an independent derivation, which gave 518,053,052 bytes): Kokoro's
 #: estimate is "about 518.1 MB" -- the model, its nine voices and spaCy's wheel (344.7 MB, P4C's pin, when Kokoro shared the
 #: base environment) plus the 173.3 MB of packages its own engine environment adds since v0.8.2 Phase 5C.
+#: v0.9.0 P08-C (the owner's Q2 option A, implemented in P08-B): OmniVoice's estimate is "about 3.5 GB". Its engine packages are
+#: downloaded by uv, which the app neither counts nor caps, so the figure is an estimate and the window says so; the number
+#: (246.7 MB of locked packages plus the 3.27 GB model) is the one the owner approved in P4C, and only the word "about" is new.
 APPROVED = (
     {"component": "kokoro", "label": "Kokoro voices", "estimate": "about 518.1 MB", "default": True,
      "note_has": ("Natural English voices", "this computer"), "note_lacks": ("NVIDIA", "Windows")},
-    {"component": "omnivoice", "label": "OmniVoice — Six Cloned Voices", "estimate": "3.5 GB", "default": False,
+    {"component": "omnivoice", "label": "OmniVoice — Six Cloned Voices", "estimate": "about 3.5 GB", "default": False,
      "note_has": ("Apple Silicon", "NON-COMMERCIAL", "CC-BY-NC", "audio tokenizer has its own licence",
                   "full terms are shown before anything is downloaded"), "note_lacks": ("NVIDIA", "Windows")},
 )

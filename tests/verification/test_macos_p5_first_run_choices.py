@@ -184,7 +184,7 @@ OMNI_NOTE = ("Six more cloned voices from a separate engine, on this Mac's GPU (
 
 def shown(boxes=None, labels=None):
     boxes = boxes if boxes is not None else [{"text": "Kokoro voices (up to about 518.1 MB)", "selected": True, "y": 100},
-                                             {"text": "OmniVoice — Six Cloned Voices (up to 3.5 GB)", "selected": False, "y": 160}]
+                                             {"text": "OmniVoice — Six Cloned Voices (up to about 3.5 GB)", "selected": False, "y": 160}]
     labels = labels if labels is not None else [{"text": "Welcome", "y": 10}, {"text": KOKORO_NOTE, "y": 120}, {"text": OMNI_NOTE, "y": 180}]
     return boxes, labels
 
@@ -198,7 +198,7 @@ def test_the_roster_agrees_with_the_copys_own_code_and_figures(world):
     from act.runtime.bootstrap import optional_engines
 
     facts = {"choices": [[c, label, d, n] for c, label, d, n in optional_engines.optional_choices_for("darwin")], "offered": ["kokoro", "omnivoice"],
-             "estimates": {"kokoro": "about 518.1 MB", "omnivoice": "3.5 GB"}}
+             "estimates": {"kokoro": "about 518.1 MB", "omnivoice": "about 3.5 GB"}}
     assert frj.roster_problems(*shown(), facts=facts) == []
     assert any("estimate" in p for p in frj.roster_problems(*shown(), facts={**facts, "estimates": {"kokoro": "about 518.1 MB", "omnivoice": "6.9 GB"}}))
     assert any("engine policy offers" in p for p in frj.roster_problems(*shown(), facts={**facts, "offered": ["kokoro", "chatterbox", "omnivoice"]}))
@@ -250,6 +250,20 @@ def test_a_wrong_or_missing_estimate_cannot_pass():
     boxes, labels = shown()
     boxes[1]["text"] = "OmniVoice — Six Cloned Voices (up to 6.9 GB)"
     assert frj.roster_findings(boxes, labels)["estimates"]
+
+
+def test_the_omnivoice_estimate_must_say_it_is_one(world):
+    """P08-C. Since the owner's Q2 option A (v0.9.0 P08-B) the engine's package download is an estimate that uv makes and the app
+    neither counts nor caps, so the window reads 'up to about 3.5 GB', like Kokoro's 'about 518.1 MB'. A window that went back to
+    stating it as an exact '3.5 GB', and a copy whose own figure says so, are findings: the journey keeps judging the number and now
+    also the word that says what kind of number it is."""
+    boxes, labels = shown()
+    assert not frj.roster_findings(boxes, labels)["estimates"] and boxes[1]["text"].endswith("(up to about 3.5 GB)")
+    boxes[1]["text"] = "OmniVoice — Six Cloned Voices (up to 3.5 GB)"
+    assert frj.roster_findings(boxes, labels)["estimates"], "the old exact wording is no longer the approved one"
+    facts = {"choices": [], "offered": ["kokoro", "omnivoice"], "estimates": {"kokoro": "about 518.1 MB", "omnivoice": "3.5 GB"}}
+    boxes, labels = shown()
+    assert any("estimate" in p for p in frj.roster_problems(boxes, labels, facts=facts)), "the copy's own figure must say 'about'"
 
 
 @pytest.mark.parametrize("missing", ["NON-COMMERCIAL", "CC-BY-NC", "audio tokenizer has its own licence",
