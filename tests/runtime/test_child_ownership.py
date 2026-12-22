@@ -326,13 +326,14 @@ def test_guardian_loss_fails_closed_then_a_new_guardian_contains_the_next_progra
     driver, out = _start_driver(tmp_path, """
 o = processes._owner()
 first = o.popen_external(["/bin/sleep", "600"], label="first")
+record = o.child(first)  # held from now: the ledger drops a child once it is reaped, which the wait below can outlast
 note("FIRST %d %d" % (first.pid, o.guardian_pid()))
 while not o.degraded:
     time.sleep(0.02)
 deadline = time.time() + 5
 while first.poll() is None and time.time() < deadline:
     time.sleep(0.02)
-lost = o.child(first).lost_containment
+lost = record.lost_containment
 note("LOST %s %s" % (lost, first.returncode))
 second = o.popen_external(["/bin/sleep", "600"], label="second")
 note("SECOND %d %d" % (second.pid, o.guardian_pid()))
