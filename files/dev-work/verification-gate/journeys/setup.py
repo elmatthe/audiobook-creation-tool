@@ -255,7 +255,12 @@ def first_run_cancel(context: Context) -> None:
     for (label, default), (text, selected) in zip(CHOICES, found):
         report.check(f"{label}: offered with its approved default ({'on' if default else 'off'})",
                      text.startswith(label) and selected is default, (text, selected))
-    report.check("each optional download states its size", all("(up to " in text for text, _selected in found), [t for t, _s in found])
+    report.check("each optional download states its size as an estimate, with no promised ceiling",
+                 all(" (about " in text and text.endswith(")") and "up to" not in text for text, _selected in found),
+                 [t for t, _s in found])
+    welcome = " ".join(item["text"] for item in shown(session, cls="TLabel"))
+    report.check("the welcome calls the download sizes estimates, never exact",
+                 first_run_journey.ESTIMATE_SENTENCE in welcome and "exact download" not in welcome.lower(), welcome[:600])
     session.screenshot("first-run-choices")
 
     click(session, one(session, "TCheckbutton", CHOICES[1][0], prefix=True))
@@ -689,7 +694,7 @@ def first_run_cancel_macos(context: Context) -> None:
     found = first_run_journey.roster_findings(boxes(), labels, facts=facts)
     report.check("exactly two choices, Kokoro then OmniVoice, as the copy's own code and the approved roster say", not found["choices"],
                  found["choices"] or [box["text"] for box in boxes()])
-    report.check("approved estimates: Kokoro up to about 518.1 MB, OmniVoice up to about 3.5 GB, the copy's own figures", not found["estimates"],
+    report.check("approved estimates: Kokoro about 518.1 MB, OmniVoice about 3.5 GB, the copy's own figures", not found["estimates"],
                  found["estimates"] or [box["text"] for box in boxes()])
     report.check("default: Kokoro ticked, OmniVoice unticked", not found["defaults"] and states() == [True, False],
                  found["defaults"] or states())

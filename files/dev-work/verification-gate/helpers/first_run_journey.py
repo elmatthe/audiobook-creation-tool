@@ -34,7 +34,7 @@ from pathlib import Path
 
 from helpers.cleanup_journey import _inside, _reaches, _same, content_digest, find_links, protected_locations, protected_state, tree_problems
 
-__all__ = ["APPROVED", "CANCELLED_STATUS", "REQUIRED_CHECKS", "REQUIRED_PICTURES", "activity_problems", "content_digest", "copy_facts",
+__all__ = ["APPROVED", "CANCELLED_STATUS", "ESTIMATE_SENTENCE", "REQUIRED_CHECKS", "REQUIRED_PICTURES", "activity_problems", "content_digest", "copy_facts",
            "entry_problems", "exit_problems", "find_links", "geometry_problems", "isolation_problems", "leftover_problems",
            "outcome_problems", "protected_locations", "protected_state", "roster_findings", "roster_problems", "selection_problems", "text_clip_problems", "tree_problems",
            "unrelated_problems", "window_signature"]
@@ -48,6 +48,9 @@ __all__ = ["APPROVED", "CANCELLED_STATUS", "REQUIRED_CHECKS", "REQUIRED_PICTURES
 #: v0.9.0 P08-C (the owner's Q2 option A, implemented in P08-B): OmniVoice's estimate is "about 3.5 GB". Its engine packages are
 #: downloaded by uv, which the app neither counts nor caps, so the figure is an estimate and the window says so; the number
 #: (246.7 MB of locked packages plus the 3.27 GB model) is the one the owner approved in P4C, and only the word "about" is new.
+#: v0.9.0 P08-E (owner-approved): the welcome calls the review screen's figures what they are. A size is shown as "about N",
+#: never as "up to" it and never as an exact download.
+ESTIMATE_SENTENCE = "Estimated download sizes are shown for your review"
 APPROVED = (
     {"component": "kokoro", "label": "Kokoro voices", "estimate": "about 518.1 MB", "default": True,
      "note_has": ("Natural English voices", "this computer"), "note_lacks": ("NVIDIA", "Windows")},
@@ -241,8 +244,8 @@ def roster_findings(boxes: list[dict], labels: list[dict], *, facts: dict | None
         box, note = boxes[index], notes[index]
         if not box["text"].startswith(approved["label"]):
             found["choices"].append(f"choice {index + 1} reads {box['text']!r}, the approved roster says {approved['label']!r}")
-        if not box["text"].endswith(f"(up to {approved['estimate']})"):
-            found["estimates"].append(f"{approved['label']}: reads {box['text']!r}, the approved estimate is (up to {approved['estimate']})")
+        if not box["text"].endswith(f"({approved['estimate']})"):
+            found["estimates"].append(f"{approved['label']}: reads {box['text']!r}, the approved estimate is ({approved['estimate']})")
         if bool(box.get("selected")) is not approved["default"]:
             found["defaults"].append(f"{approved['label']} is {'ticked' if box.get('selected') else 'unticked'} by default; "
                                      f"the approved default is {'ticked' if approved['default'] else 'unticked'}")
@@ -252,6 +255,9 @@ def roster_findings(boxes: list[dict], labels: list[dict], *, facts: dict | None
         for phrase in approved["note_lacks"]:
             if phrase.lower() in note.lower():
                 found["descriptions"].append(f"{approved['label']}: its description names {phrase!r}, which a Mac does not have: {note[:160]!r}")
+    welcome = " ".join(label["text"] for label in labels)
+    if ESTIMATE_SENTENCE not in welcome or "exact download" in welcome.lower():
+        found["estimates"].append(f"the welcome does not call the download sizes estimates: {welcome[:600]!r}")
     shown = " ".join([box["text"] for box in boxes] + [label["text"] for label in labels]).lower()
     for word in ABSENT_WORDS:
         if word in shown:

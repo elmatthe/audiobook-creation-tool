@@ -183,9 +183,13 @@ OMNI_NOTE = ("Six more cloned voices from a separate engine, on this Mac's GPU (
 
 
 def shown(boxes=None, labels=None):
-    boxes = boxes if boxes is not None else [{"text": "Kokoro voices (up to about 518.1 MB)", "selected": True, "y": 100},
-                                             {"text": "OmniVoice — Six Cloned Voices (up to about 3.5 GB)", "selected": False, "y": 160}]
-    labels = labels if labels is not None else [{"text": "Welcome", "y": 10}, {"text": KOKORO_NOTE, "y": 120}, {"text": OMNI_NOTE, "y": 180}]
+    from act.runtime.bootstrap import first_run
+
+    boxes = boxes if boxes is not None else [{"text": "Kokoro voices (about 518.1 MB)", "selected": True, "y": 100},
+                                             {"text": "OmniVoice — Six Cloned Voices (about 3.5 GB)", "selected": False, "y": 160}]
+    # The welcome paragraph is production's own, so the judge is held to what the window really says.
+    labels = labels if labels is not None else [{"text": first_run.welcome_text(""), "y": 10}, {"text": KOKORO_NOTE, "y": 120},
+                                                {"text": OMNI_NOTE, "y": 180}]
     return boxes, labels
 
 
@@ -248,19 +252,25 @@ def test_a_wrong_or_missing_estimate_cannot_pass():
     boxes[0]["text"] = "Kokoro voices"
     assert frj.roster_findings(boxes, labels)["estimates"]
     boxes, labels = shown()
-    boxes[1]["text"] = "OmniVoice — Six Cloned Voices (up to 6.9 GB)"
+    boxes[1]["text"] = "OmniVoice — Six Cloned Voices (about 6.9 GB)"
     assert frj.roster_findings(boxes, labels)["estimates"]
 
 
 def test_the_omnivoice_estimate_must_say_it_is_one(world):
     """P08-C. Since the owner's Q2 option A (v0.9.0 P08-B) the engine's package download is an estimate that uv makes and the app
-    neither counts nor caps, so the window reads 'up to about 3.5 GB', like Kokoro's 'about 518.1 MB'. A window that went back to
-    stating it as an exact '3.5 GB', and a copy whose own figure says so, are findings: the journey keeps judging the number and now
-    also the word that says what kind of number it is."""
+    neither counts nor caps, so the window reads 'about 3.5 GB', like Kokoro's 'about 518.1 MB'. A window that states it as an exact
+    '3.5 GB', and a copy whose own figure says so, are findings: the journey judges the number and also the word that says what
+    kind of number it is. v0.9.0 P08-E (owner-approved): 'up to about' read as a promised ceiling, which an estimate is not, and
+    'exact downloads' promised figures the review screen does not have; both are findings now."""
     boxes, labels = shown()
-    assert not frj.roster_findings(boxes, labels)["estimates"] and boxes[1]["text"].endswith("(up to about 3.5 GB)")
-    boxes[1]["text"] = "OmniVoice — Six Cloned Voices (up to 3.5 GB)"
-    assert frj.roster_findings(boxes, labels)["estimates"], "the old exact wording is no longer the approved one"
+    assert not frj.roster_findings(boxes, labels)["estimates"] and boxes[1]["text"].endswith("(about 3.5 GB)")
+    for wrong in ("(up to about 3.5 GB)", "(up to 3.5 GB)", "(3.5 GB)"):
+        boxes[1]["text"] = f"OmniVoice — Six Cloned Voices {wrong}"
+        assert frj.roster_findings(boxes, labels)["estimates"], f"{wrong} is not the approved wording"
+    boxes, labels = shown()
+    old = labels[0]["text"].replace("Estimated download sizes are shown for your review", "Their exact downloads are shown for your review")
+    labels[0] = {"text": old, "y": 10}
+    assert frj.roster_findings(boxes, labels)["estimates"], "the welcome must not promise exact downloads"
     facts = {"choices": [], "offered": ["kokoro", "omnivoice"], "estimates": {"kokoro": "about 518.1 MB", "omnivoice": "3.5 GB"}}
     boxes, labels = shown()
     assert any("estimate" in p for p in frj.roster_problems(boxes, labels, facts=facts)), "the copy's own figure must say 'about'"

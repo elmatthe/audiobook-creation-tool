@@ -266,6 +266,17 @@ def test_an_unreadable_base_lock_leaves_the_download_out_never_guessed(monkeypat
     assert "these package figures" not in first_run.welcome_text(""), "no figures shown, none referred to"
 
 
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+def test_the_welcome_text_calls_the_voice_download_sizes_estimates_never_exact(platform):
+    """v0.9.0 P08-E, owner-approved: the figures the review screen shows are estimates, so the welcome says so."""
+    from act.runtime.bootstrap import first_run
+
+    text = first_run.welcome_text(first_run.base_packages_estimate(platform))
+    assert ("Choose the voices to install on this computer. Estimated download sizes are shown for your review "
+            "before anything is downloaded") in text
+    assert "exact" not in text.lower() and "up to about" not in text.lower()
+
+
 #: A lock whose one dependency has only a Windows wheel and no source archive: nothing installable for a Mac. (Until
 #: v0.9.0 P01-D the real Chatterbox Turbo lock, Windows only, was the case.)
 WINDOWS_ONLY_LOCK = (b'version = 1\nrequires-python = "==3.12.*"\n\n'

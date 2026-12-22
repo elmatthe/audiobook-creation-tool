@@ -263,7 +263,7 @@ def welcome_text(base_sizes: str) -> str:
             f"({sizes}each package checked against a fixed SHA-256), the audio tools (ffmpeg) and the English "
             f"sentence data the Edge voices use ({nltk_store.DOWNLOAD_SIZE_TEXT} from NLTK's data repository). "
             f"Everything is kept inside this folder.{beyond} Edge TTS voices work as soon as that is done.\n\n"
-            "Choose the voices to install on this computer. Their exact downloads are shown for your review "
+            "Choose the voices to install on this computer. Estimated download sizes are shown for your review "
             "before anything is downloaded, and you can add or skip any of them later from the app.")
 
 
@@ -336,7 +336,7 @@ def run_with_gui(skip_kokoro_default: bool = False) -> int:
     # it, so nothing can be cut off.
     for component, label, _default, note in optional_engines.OPTIONAL_CHOICES:
         size = sizes.get(component)
-        ttk.Checkbutton(intro, text=label + (f" (up to {size})" if size else ""),
+        ttk.Checkbutton(intro, text=label + (f" ({size})" if size else ""),
                         variable=choices[component]).pack(anchor="w", pady=(12, 0))
         _note = ttk.Label(intro, text=note, justify="left")
         _note.pack(anchor="w", padx=(22, 0), fill="x")

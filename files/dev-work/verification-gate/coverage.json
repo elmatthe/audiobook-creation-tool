@@ -32080,7 +32080,7 @@
       "widget:src/act/runtime/bootstrap/first_run.py::run_with_gui._add_failure_buttons::Button:Open log folder": "ACT.SETUP.FIRST-RUN",
       "widget:src/act/runtime/bootstrap/first_run.py::run_with_gui::Button:Begin Setup": "ACT.SETUP.FIRST-RUN",
       "widget:src/act/runtime/bootstrap/first_run.py::run_with_gui::Button:Cancel": "ACT.SETUP.FIRST-RUN.CANCEL",
-      "widget:src/act/runtime/bootstrap/first_run.py::run_with_gui::Checkbutton:text=label + (f' (up to {size})' if size else '')": "ACT.SETUP.FIRST-RUN",
+      "widget:src/act/runtime/bootstrap/first_run.py::run_with_gui::Checkbutton:text=label + (f' ({size})' if size else '')": "ACT.SETUP.FIRST-RUN",
       "widget:src/act/runtime/bootstrap/first_run.py::run_with_gui::Text:@log_box": "ACT.SETUP.FIRST-RUN",
       "widget:src/act/runtime/bootstrap/dialogs.py::show_repair_dialog::Text:@log_box": "ACT.SETUP.LAUNCH",
       "widget:src/act/ui/import_ui.py::ImportOptionsBar.__init__::Checkbutton:Allow duplicate files": "ACT.SHARED.IMPORTING",

@@ -147,7 +147,9 @@ def test_no_description_loses_text_or_overlaps_at_any_supported_width(monkeypatc
         assert not found["outside"], f"{platform} at {size}: {found['outside']}"
         assert found["buttons"] == ["Begin Setup", "Cancel"], (size, found["buttons"])
     # The roster, its defaults and its consent text are untouched.
-    assert [c[1] for c in choices] == [label.split(" (up to")[0] for label in seen["labels"]]
+    # v0.9.0 P08-E, owner-approved: each size reads as the estimate it is ("about N"), with nothing that promises a ceiling.
+    assert seen["labels"] == [f"{label} ({ESTIMATES[component]})" for component, label, _d, _n in choices]
+    assert "Estimated download sizes are shown for your review" in seen["texts"] and "exact downloads" not in seen["texts"]
     assert seen["values"] == [default for _c, _l, default, _n in choices]
     assert all(note in seen["texts"] for _c, _l, _d, note in choices), "every description is still shown, whole"
     if platform == "darwin":

@@ -1467,13 +1467,13 @@ def test_the_first_run_window_shows_five_choices_omnivoice_last_unchecked_and_fi
         window.destroy()
 
     run_as_toplevel(monkeypatch, tk_root, script)
-    monkeypatch.setattr(optional_engines, "optional_estimates", lambda: {"omnivoice": "6.9 GB"})
+    monkeypatch.setattr(optional_engines, "optional_estimates", lambda: {"omnivoice": "about 6.9 GB"})
     monkeypatch.setattr(first_run, "run_setup", lambda *a, **k: pytest.fail("Cancel started setup"))
     # Windows' window (three choices from v0.9.0 P01-C, two since P01-D; macOS P4C: a Mac's two are pinned in
     # test_engine_policy.py)
     monkeypatch.setattr(optional_engines, "OPTIONAL_CHOICES", optional_engines.optional_choices_for("win32"))
     first_run.run_with_gui()
     assert seen["labels"][:1] == ["Kokoro voices"]
-    assert seen["labels"][1] == "OmniVoice — Six Cloned Voices (up to 6.9 GB)" and len(seen["labels"]) == 2
+    assert seen["labels"][1] == "OmniVoice — Six Cloned Voices (about 6.9 GB)" and len(seen["labels"]) == 2
     assert seen["values"] == [True, False]
     assert seen["fits"] and seen["note_inside"], "the last choice and Begin Setup fit inside the window"
