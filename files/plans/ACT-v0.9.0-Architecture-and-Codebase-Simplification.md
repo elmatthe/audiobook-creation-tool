@@ -5673,8 +5673,9 @@ actions and the evidence required. Only HOME-PC committed and pushed. Used: the 
 systematic-debugging and verification-before-completion skills, cross-session messaging and the repository's gate. No
 MCP server was used; one configured connector (`plugin:data:definite`) fails to connect and was not needed. Limits met:
 the harness stopped a 180-repeat diagnostic for low system memory after 259 records; one malformed shell command opened
-an interactive Python, which the agent that started it stopped; HOME-MacOS still holds about 12 GB of scratch from its
-P08-C runs, untouched.
+an interactive Python, which the agent that started it stopped; HOME-MacOS still holds about 22 GiB of scratch from its
+P08-C runs, untouched (its figures: 11.8 GiB in two failed-run folders of the gate's temporary root and about 9.9 GiB of
+older working folders in a session's temporary scratch); deleting them is the owner's decision.
 
 **Not self-accepted.** Overall accepted progress stays 80% and P08 80% until planning reviews this record.
 
