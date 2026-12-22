@@ -41,7 +41,7 @@ Each line says what is open, whose it is and when. The scope and evidence of eac
 
 **From P08-C (plan 16.79)**
 11. **First-run wording (the owner's):** the window writes "up to about" before an estimate and its welcome says "exact downloads"; left as approved (plan 16.79 G).
-12. **T5's compared figure (Q19):** can differ by a byte between identical runs; no allowance exists, so a later `m4b-scaling` can FAIL on it (plan 16.79 I).
+12. **T5's compared figure (Q19):** can differ by 1 to 3 bytes between identical runs; no allowance exists, so a later `m4b-scaling` can FAIL on it (plan 16.79 I).
 
 **P08 and P09 (as applicable)**
 13. **Manifest setup and repair qualification, not run (Q8), not waived:** `qualification:env/pyproject.toml` and `qualification:env/uv.lock` ("setup and repair qualification owed, both platforms") for the Ruff dev pin; the dependency-lock guards hold what it would re-check. With it, the fresh production installation and release-relevant environment evidence that P08 and P09 need.
