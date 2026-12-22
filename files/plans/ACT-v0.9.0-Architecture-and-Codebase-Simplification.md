@@ -1040,7 +1040,7 @@ Carried from P04 (owner, P04-F26), each a separate qualification: Windows `m4b-s
 `close-during-work`, `macos-native-dialogs`, `macos-kx10`, `macos-visual`. Also review the release disposition of the narrow
 Windows `tts.kokoro-local` exception. ACT72-082 and the owner's listening and visual approval stay pre-release obligations.
 
-P08-A (the Smart App Control investigation, the restricted Kokoro assessment, the download-consent and clone-proof preparation and the P08-B scope) was independently accepted with qualifications; P08-B (native Windows application acceptance) was independently accepted with qualifications; P08-C (native macOS acceptance and coordinated Windows verification) was independently accepted with qualifications (16.77, 16.79); P08-D (the performance comparison) was independently accepted with qualifications (16.81); P08-E is assigned (16.83).
+P08-A (the Smart App Control investigation, the restricted Kokoro assessment, the download-consent and clone-proof preparation and the P08-B scope) was independently accepted with qualifications; P08-B (native Windows application acceptance) was independently accepted with qualifications; P08-C (native macOS acceptance and coordinated Windows verification) was independently accepted with qualifications (16.77, 16.79); P08-D (the performance comparison) was independently accepted with qualifications (16.81); P08-E is delivered (16.83) and awaits review.
 
 ### P09 — Release preparation
 
@@ -5515,4 +5515,170 @@ The qualifications and the owner's four decisions (Q20 accepted; Edge speed unme
 Q19 unchanged) are `Decisions.md`, the 2026-12-22 P08-E entry. Starting commit `5f5a95b5ac8f4c0ccd2938ee35fd46d9d0f0e77e`, tree
 `151c3695e06c58d3b9c6a89151fc6dd040567704`, confirmed against Git on both machines.
 
-The outcome is recorded below when the assignment is complete.
+**B. First-run wording (commit `28b060fb`, tree `5ae06332…`).** The window writes "(about N)" for each optional download,
+never "(up to about N)", and its welcome says "Estimated download sizes are shown for your review" instead of "Their exact
+downloads are shown for your review". The numbers, engine choices and defaults, consent amount and fingerprint, plan
+identities, per-file size and SHA-256, byte budget, disk check, locks, the refusal to download before consent and the
+ownership and repair protections are unchanged. **The figures differ by platform and one template writes both:** macOS shows
+about 518.1 MB (Kokoro) and about 3.5 GB (OmniVoice), the figures the approval quotes; Windows shows about 677.9 MB and about
+6.9 GB, and the same words apply there. Red before green: 8 unit cases, 3 helper cases and the two wording checks of
+`setup.first-run-choices-and-cancel` (22 of 24) failed on the old text; then 254 tests passed (3 skipped), the journey passed
+24 of 24 and `setup.first-run-refuses-a-folder-too-deep` 25 of 25 on HOME-PC, and on HOME-MacOS the journey passed 44 of 44
+and `focused` `2026-12-22_130748_focused_d1c6` 308 tests. No Begin Setup was pressed and nothing was acquired. One defect of
+this change was found and corrected before the commit: `changed` `2026-12-22_124834_changed_87f6` **FAILED** (2 tests and
+`coverage-inventory`) because the static inventory keys a widget by its text expression; the key was renamed, and `focused`
+`2026-12-22_130510_focused_b2d1` passed (305 passed, 3 skipped; 270 features).
+
+**C. The Windows obligations left by `2026-12-22_082508_changed_169a`.**
+
+| Obligation | What ran | Result |
+|---|---|---|
+| `journey:control.unmapped-live-control-is-caught` | the Windows acceptance runner on `28b060fb` (13:07 on 2026-12-22, records under `files/dev-work/p08e/controls/`), and the final full gate | PASS, 7 of 7 checks in both |
+| `journey:inventory.live-surfaces` | the same | PASS, 15 of 15 checks in both |
+| `platform:macos` | the macOS full gate on the final revision | PASS (E2 below) |
+| `component:setup`, `component:tts` | D below | PASS |
+| the first-run force-quit test, `tests/runtime/test_first_run_setup_ownership.py::test_force_quitting_the_first_run_window_ends_its_worker_pip_and_helper` | **POSIX only: it skips on Windows.** It ran in the macOS full gate on the final revision | **NOT APPLICABLE** on Windows; PASSED on macOS (1.984 s) |
+
+Windows contains the first-run worker with a Job Object (`KILL_ON_JOB_CLOSE`), and **no Windows test force-kills the process
+that holds it**. One bounded observation was made with an ignored script (`files/dev-work/p08e/force-quit/`, not a gate
+test): the real `first_run.run_with_gui` on a disposable copy, its window process ended with `TerminateProcess`; all nine
+watched processes (window, worker, the worker's child, pip, helper, launchers) were gone within 5 s and an unrelated process
+survived. The negative control, the same worker without the job, left 7 running. All were stopped by identity.
+
+**D. Component regressions and Ruff (on `28b060fb`).**
+
+| Machine | Run | Result |
+|---|---|---|
+| HOME-PC | `regression --component setup` `2026-12-22_130744_regression_e569` | PASS: 3,179 passed, 242 skipped, 0 failed |
+| HOME-PC | `regression --component tts` `2026-12-22_131550_regression_b40a` | PASS: 5,571 passed, 289 skipped, 0 failed |
+| HOME-MacOS | `regression --component setup` `2026-12-22_130935_regression_947e` | PASS: 3,340 passed, 84 skipped, 0 failed |
+
+Ruff 0.17.8 passed on both. The documents of the opening record: `changed` `2026-12-22_133526_changed_670b`, 607 passed,
+**FAIL on `doc-links` alone**. The documents of this record, on `c5178bca`: `changed` `2026-12-22_164755_changed_15ff`,
+607 passed, **FAIL on `doc-links` alone** (all 18 broken links point at two plans the owner deleted locally; none is
+unresolved against the committed tree).
+
+**E. The first pair of full gates, on `ab18752d` (tree `a2f65592…`), and the defect they found.** macOS
+`2026-12-22_133734_full_7acd` **PASS** (16,309 passed, 482 skipped, 0 failed). HOME-PC `2026-12-22_133733_full_2694`
+**FAIL**: the restricted `tts.kokoro-local` journey (Q1) **and one test**,
+`test_both_routes_write_the_same_bytes_in_every_metadata_mode[strip]` (1 failed, 16,140 passed, 647 skipped; 55 of 56
+journeys). One of its two routes converted only the first of two books.
+
+*Cause, in the application (P06-D).* `_audio_tail` (`src/act/media/m4b/probe.py`) asks FFprobe for the audio packets near a
+book's declared end and reads an empty list as audio missing. **HOME-PC's FFprobe 9.0.1 sometimes answers for a whole file with
+exit 0, `"packets": []` and nothing on stderr**: reproduced in the failing test (1 short run in 259) and with the application's own
+command on the same complete file (2 of 12,744 reads). The Converter then refused a complete book as cut short
+("at least 5.000s of the book is missing"). The check came with P06-D, so v0.8.2 does not have it and no released version
+did. Why FFprobe answers so is not established.
+
+*Fix and protection.* An answer that stops short of the declared duration is read once more and the further end decides; a
+second read that does not read leaves the first. A packet either read lists is in the file, so a real truncation, which
+answers the same twice, is still refused; a whole book is still read once. Red then green: with a short first answer the
+old code refused a complete book (2 cases) and read a cut one once (3 cases). Six tests added, with stand-in FFprobe answers; 115 passed
+in the integrity and probe modules. With the real FFprobe the fixed function returned 12,842 results from 12,845 calls, 3
+of them empty, and would have refused nothing. The Converter's per-output length check, the strict decoding and the frozen source expectations are unchanged.
+The route's packet scan already treats a short listing safely (it requires every declared sample, else it seeks).
+`changed` `2026-12-22_152113_changed_ba6a` (the fix on `ab18752d`): 1,811 passed, 62 skipped, 0 failed;
+`coverage-inventory` PASS; **FAIL on `doc-links` alone** (18 links, all to two locally deleted plans, none unresolved
+against the committed tree). Committed and pushed as `c5178bca` (tree `84ca0097…`), which both final gates tested. On
+HOME-MacOS, 72,000 reads of two complete books with its managed FFprobe 9.0.1 gave no empty or short answer: the
+behaviour was **not reproduced on macOS**, which is not a statement that it cannot happen there.
+
+**E2. The final full native gates.**
+
+| Machine | Run | Verdict | Tests | Journeys | Features |
+|---|---|---|---|---|---|
+| HOME-PC | `2026-12-22_152934_full_b631` | **FAIL** | 16,794 collected and executed: 16,147 passed, 647 skipped, 0 failed | 56 selected: 55 PASS, 1 FAIL | 267 of 267 |
+| HOME-MacOS | `2026-12-22_152728_full_9b19` | **PASS** | 16,797 collected and executed: 16,315 passed, 482 skipped, 0 failed | 56 selected: 49 PASS, 7 NOT APPLICABLE | 267 of 267 |
+
+**The one Windows failure is Q1 and is left as a FAIL:** `tts.kokoro-local` on HOME-PC's restricted desktop. The
+application log reports `EngineBusy: whether the Kokoro voice engine is in use could not be checked (Permission denied);
+nothing was changed`, the same line as in `…133733_full_2694`; the journey's `IndexError` is it finding no MP3
+afterwards. Nothing was suppressed, skipped or relabelled. Every other check the mode requires passed, with the tree
+unchanged (gate digest `a2bcf138…`). Against `…2694` on `ab18752d`: the six new tests are added and pass, the failed
+test passes in all three modes, no test was removed, and the 647 skips differ only by the scratch folder's name inside
+ten messages. `setup.first-run-choices-and-cancel` 24 of 24 and `setup.first-run-refuses-a-folder-too-deep` 25 of 25.
+**NOT RUN:** the three qualification obligations and the visual baselines (0 approved, 89 candidates). The full mode
+has no `doc-links` check (Q17 is met in the `changed` runs). **Recommendation to planning, not a verdict:** accept the
+Windows result as QUALIFIED; the run's own verdict stays FAIL.
+
+**The macOS PASS does not cover E's failure:** the failing test, in all three of its modes, is skipped on macOS
+(`m4b-continuous-darwin-build-deferred`), as in the earlier runs; on macOS the fix is exercised by its six tests and by
+the seeking route only. Against the macOS baseline `2026-12-22_093541_full_68a7` on `35f8c0b8` (16,789 collected, 16,307
+passed, 482 skipped) the total is 8 higher: the two wording tests and the six added with E's fix, all passing; no test
+was removed or changed outcome. The 7 NOT APPLICABLE journeys are the 6 `control.*` journeys of the Windows input
+harness and `setup.first-run-refuses-a-folder-too-deep`; `setup.first-run-choices-and-cancel` passed 44 of 44. Left as that mode leaves them on macOS: the four macOS qualification obligations and the visual
+baselines **NOT RUN**. **Q18:** `windows-gate-harness` 110 ids of `max` 110; no skip policy changed.
+
+**F. P08 by objective** (section 12, P08).
+
+| Objective | Where it stands | Still open |
+|---|---|---|
+| A. OmniVoice and Smart App Control | P08-A: the limitation does not currently apply (16.73); OmniVoice narrated on HOME-PC at P08-C's closeout (`omni1`, `omni2`; not gate verdicts) | A fresh installation under Smart App Control (P09) |
+| B. Native Windows acceptance | P08-B (16.75) and P08-C's closeout (16.79): the six tools at ordinary integrity; `close-during-work`, `edge-low-memory` and `m4b-scaling` PASS; the final full gate (E2) | Q1's release disposition; Q19 |
+| C. Native Apple Silicon acceptance | P08-C (16.77, 16.79): the six tools and the engines; `macos-native-dialogs`, `macos-kx10`, `macos-visual` and `macos-close-during-work` PASS; the final full gate PASS (E2) | The owner's listening and visual approval (`macos-visual` is automated pictures, not that approval) |
+| D. Performance against v0.7.2 and v0.8.2 | P08-D (16.81): measured and compared; Q20 and the unmeasured Edge speed accepted by the owner | No predecessor for OmniVoice speed or a macOS v0.8.2 baseline |
+| E. Correct confirmed regressions, document limits | This checkpoint: one confirmed defect corrected (E), the wording (B), the limits (G to I) | Planning's review |
+
+The disposition of the `tts.kokoro-local` exception is unchanged: not waived, and Q1's ordinary-integrity run from the
+final extracted candidate is owed to P09. ACT72-082 and the owner's listening and visual approval stay pre-release
+obligations.
+
+**G. Retained evidence, not rerun.** Application source that differs since each tested revision is stated; a retained result
+is evidence for its own revision, not for this one.
+
+| Evidence | Tested | `src` changed since | What it does not cover |
+|---|---|---|---|
+| Windows `m4b-scaling` `…000224_qualification_c4fa`, PASS, 207 runs | `f5ed3082` | `first_run.py`; setup `client`, `planner`, `protocol` | No Converter source changed. The judge gained the totals guard afterwards; the retained records were re-judged, not rerun |
+| Windows `edge-low-memory` `…231542_qualification_9feb`, PASS, 61 checks | `3431e3e7` | the same | No TTS panel or governor source changed. Live Edge was not authorized here |
+| Windows `close-during-work` `…182704_qualification_d8ca`, PASS | `e182958` | the same and setup `acquire` | No tool's closing path changed |
+| Windows OmniVoice narrations `omni1`, `omni2` | `3431e3e7` | as `…c4fa` | No engine source changed; the records name no commit |
+| Windows ordinary-integrity Kokoro and Edge narrations (P08-B) | P08-B's commits | as `close-during-work` | No engine source changed |
+| The four macOS qualifications and native narrations (P08-C) | `548f9f0d` | as `…c4fa` | None of those scenarios reads the setup disclosure |
+| P08-D's measurements | `0bd6a555` | `first_run.py` (text) | No measured path changed |
+
+Since each of these, `src/act/media/m4b/probe.py` also differs (E: one confirming read when a tail answer is short). It
+runs while a book is examined, before anything is staged, and a whole book is read once as before, so it is not on the path
+`…c4fa` or P08-D measured; neither was rerun. No other Converter, TTS, engine or memory source differs from the revision of
+any of these. The T5 rehearsal `outputs/p08c-t5-smoke`
+stays a **FAIL** of 1 to 3 bytes (Q19), W5 stays a PASS, and the re-judging of W5's records stays a third, separate piece of
+evidence.
+
+**H. Q8, the manifest setup and repair qualification: NOT RUN, carried to P09.** Corroboration only, never discharge: the six
+environment manifests and locks are unchanged since `3f71a86d`; `default-groups` is empty and the lock guard holds that the
+user profile installs no developer tool and that the `dev` group adds exactly Ruff and pytest; the guards and the setup
+tests passed in the runs above. **What P09 owes, on Windows x64 and on Apple Silicon separately:** from an extracted
+candidate with no environment, a consented production setup with the pinned uv and CPython and the locked packages (the
+downloads the setup plan lists, which need the owner's consent), a check that the installed production environment holds no
+`dev` package, then a repair of a deliberately damaged copy of that environment.
+
+**I. P09 obligations (none started, none authorized).** Version and release identity; deterministic Windows and macOS ZIPs
+from one commit; allowlist and hashes; a fresh extracted-copy installation and launch on both; Q8 (H); ACT72-082's
+extracted-copy local-engine synthesis; Q1's ordinary-integrity Kokoro run from the final extracted candidate; the Windows
+Smart App Control observations of a fresh installation; OmniVoice installation, readiness and narration; the owner's
+listening and visual approval; and a separate authorization for promotion and publication.
+
+**J. Preserved.** 270 features, 267 of them release-required, the 37 census reconciliation entries and every feature id are as at
+`5f5a95b5` (`inventory.py check`: 0 problems); in `coverage.json` only the widget key that B renames changed. Of 47
+remote refs only the working branch moved, so the 16 protected refs are as recorded. `5f5a95b5`, `3f71a86d`, `35f8c0b8`,
+`7b011ddd`, `c3736d29`, `28b060fb` and `ab18752d` are ancestors of `c5178bca`. The six environment manifests and locks,
+the OmniVoice clone references (`clone_references.json`), `files/dev-tools/omnivoice_p1.py` and
+`tests/verification/test_omnivoice_phase1.py` are unchanged since `3f71a86d`. Historical verdicts stand as recorded.
+Owner-local state is as it was on both machines (HOME-PC: 1 modified, 17 deleted, 4 untracked; HOME-MacOS: 9 deleted,
+4 untracked; nothing staged).
+
+**K. Tools, coordination and limits.** HOME-PC (coordinator and write baton) and HOME-MacOS (worker), both `claude-sonnet-5-6` at effort `xhigh`,
+coordinated by messages in both directions that named checkpoint, commit, tree, ownership, authorized and prohibited
+actions and the evidence required. Only HOME-PC committed and pushed. Used: the test-driven-development,
+systematic-debugging and verification-before-completion skills, cross-session messaging and the repository's gate. No
+MCP server was used; one configured connector (`plugin:data:definite`) fails to connect and was not needed. Limits met:
+the harness stopped a 180-repeat diagnostic for low system memory after 259 records; one malformed shell command opened
+an interactive Python, which the agent that started it stopped; HOME-MacOS still holds about 12 GB of scratch from its
+P08-C runs, untouched.
+
+**Not self-accepted.** Overall accepted progress stays 80% and P08 80% until planning reviews this record.
+
+### 16.84 Next action — STOP for independent review of P08-E
+
+Planning reviews 16.83. Neither P08-E nor the complete P08 milestone is accepted, and P09 is not started or authorized. No
+merge, tag, release or publication is authorized.
