@@ -48,6 +48,7 @@ Each line says what is open, whose it is and when. The scope and evidence of eac
 
 **P08 and P09 (as applicable)**
 14. **Manifest setup and repair qualification, not run (Q8), not waived:** `qualification:env/pyproject.toml` and `qualification:env/uv.lock` ("setup and repair qualification owed, both platforms") for the Ruff dev pin; the dependency-lock guards hold what it would re-check. With it, the fresh production installation and release-relevant environment evidence that P08 and P09 need. **P08-E: NOT RUN**; plan 16.83 H states what P09 owes on each platform.
+15. **FFprobe's empty end-of-audio answer (P08-E, `c5178bca`; plan 16.83 E):** why it happens is not established. The Converter now reads twice, so two such answers in a row would still refuse a complete book; that was not seen. For P08-E's review.
 
 **P09 (release preparation) and the owner (Q6, Q7):** the last full native gates are P08-E's on `c5178bca`, and a release revision needs its own; final extracted-copy installation and synthesis on both platforms, the owner's listening (`listen-kokoro`) and visual acceptance, ACT72-082,
 the README, VERSION 0.9.0, deterministic ZIPs; integration, tag and publication only with separate owner authorization.

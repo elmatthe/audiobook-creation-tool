@@ -5578,6 +5578,9 @@ old code refused a complete book (2 cases) and read a cut one once (3 cases). Si
 in the integrity and probe modules. With the real FFprobe the fixed function returned 12,842 results from 12,845 calls, 3
 of them empty, and would have refused nothing. The Converter's per-output length check, the strict decoding and the frozen source expectations are unchanged.
 The route's packet scan already treats a short listing safely (it requires every declared sample, else it seeks).
+**What the fix does not cover:** two short answers in a row would still refuse a complete book. That was not seen (the
+three empty answers the fixed function met were each followed by a complete one, and the command loop's two were 509
+reads apart), which does not show that consecutive answers are independent.
 `changed` `2026-12-22_152113_changed_ba6a` (the fix on `ab18752d`): 1,811 passed, 62 skipped, 0 failed;
 `coverage-inventory` PASS; **FAIL on `doc-links` alone** (18 links, all to two locally deleted plans, none unresolved
 against the committed tree). Committed and pushed as `c5178bca` (tree `84ca0097…`), which both final gates tested. On
