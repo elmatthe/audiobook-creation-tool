@@ -1168,9 +1168,9 @@ def test_phase_six_added_no_output_or_tool_behaviour():
 def test_the_application_version_is_still_unchanged():
     from act.core.version import VERSION
 
-    # v0.8.2 Phase 7 release-candidate identity (v0.8.1 is the published release).
+    # v0.9.0 P09-A release-candidate identity (v0.8.2 is the published release).
     # This pins the application version without asserting publication.
-    assert VERSION == "0.8.2"
+    assert VERSION == "0.9.0"
 
 
 def test_no_test_in_this_module_measures_the_real_repository():

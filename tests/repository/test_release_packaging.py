@@ -770,18 +770,18 @@ def test_the_version_in_the_archive_name_is_the_committed_version(archives, os_n
 
 
 def test_the_version_is_one_identity_across_version_config_project_and_lock():
-    """v0.8.2 Phase 7: ``VERSION`` 0.8.2, stated identically by config.toml, the root project and its lock."""
+    """v0.9.0 P09-A: ``VERSION`` 0.9.0, stated identically by config.toml, the base project and its lock."""
     from act.core.version import VERSION
 
-    assert VERSION == "0.8.2"
+    assert VERSION == "0.9.0"
     assert tomllib.loads((REPO_ROOT / CONFIG_MEMBER).read_text(encoding="utf-8"))["project"]["version"] == VERSION
     assert tomllib.loads((REPO_ROOT / "env" / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == VERSION
     lock = tomllib.loads((REPO_ROOT / "env" / "uv.lock").read_text(encoding="utf-8"))
     assert [p["version"] for p in lock["package"] if p.get("source") == {"virtual": "."}] == [VERSION]
-    assert release.release_tag(VERSION) == "v0.8.2"
+    assert release.release_tag(VERSION) == "v0.9.0"
 
 
-@pytest.mark.parametrize("version,tag", [("0.8.0", "v0.8.0"), ("0.8.1", "v0.8.1"), ("0.8.2", "v0.8.2"),
+@pytest.mark.parametrize("version,tag", [("0.8.0", "v0.8.0"), ("0.8.1", "v0.8.1"), ("0.8.2", "v0.8.2"), ("0.9.0", "v0.9.0"),
                                          ("0.8.0+macos.1", "v0.8.0-macos.1")])
 def test_an_archive_and_its_tag_never_carry_a_plus_sign(version, tag):
     """D16 (2026-11-20): GitHub rewrites ``+`` in asset names, so a version with build metadata is named after its tag."""
@@ -2365,9 +2365,9 @@ def test_the_readme_documents_both_downloads_both_launchers_and_the_current_vers
         assert release.archive_name(os_name, VERSION) in README_TEXT
         assert f"`{LAUNCHERS[os_name]}`" in README_TEXT
     assert "**The release ZIP (recommended).**" in README_TEXT and "**The GitHub source ZIP.**" in README_TEXT
-    assert "Code › Download ZIP" in README_TEXT and "audiobook-creation-tool-0.8.2" in README_TEXT
+    assert "Code › Download ZIP" in README_TEXT and "audiobook-creation-tool-0.9.0" in README_TEXT
     assert "needs no Python, Git or other developer tool" in README_TEXT
-    assert not re.search(r"AudiobookTool-(Windows|MacOS)-v(?!0\.8\.2)\d", README_TEXT), "only the current archive names"
+    assert not re.search(r"AudiobookTool-(Windows|MacOS)-v(?!0\.9\.0)\d", README_TEXT), "only the current archive names"
 
 
 def test_the_readme_security_guidance_is_native_and_narrowly_scoped():
@@ -2375,7 +2375,7 @@ def test_the_readme_security_guidance_is_native_and_narrowly_scoped():
     windows = README_TEXT[README_TEXT.index("## Windows: unblock"):README_TEXT.index("### Important: Windows")]
     assert "**Properties**" in windows and "**General**" in windows and "tick **Unblock**" in windows
     assert ("This file came from another computer and might be blocked to help protect this computer.") in windows
-    assert 'Unblock-File -LiteralPath "$HOME\\Downloads\\AudiobookTool-Windows-v0.8.2.zip"' in windows
+    assert 'Unblock-File -LiteralPath "$HOME\\Downloads\\AudiobookTool-Windows-v0.9.0.zip"' in windows
     assert 'Unblock-File -LiteralPath ".\\Setup_and_Run-audiobook-creation-tool.bat"' in windows
     for distinct in ("Mark of the Web", "SmartScreen", "Smart App Control", "application-control policies"):
         assert distinct in windows, distinct
@@ -2415,8 +2415,8 @@ def test_the_readme_engine_table_follows_the_registry_and_its_platform_policy():
         assert "Mac" in platforms and "Windows only" not in platforms, definition.key
         count = sum(1 for v in vr.VOICES if v.backend == definition.key)
         assert row.split("|")[3].strip() == str(count), definition.key
-    # v0.9.0 P01-D: three engines on Windows and on a Mac alike (four on Windows after P01-C); the README's banner
-    # states it until the rest is updated at release.
+    # Three engines on Windows and on a Mac alike (v0.9.0 P01-D), and no row for one the app no longer has.
+    assert set(rows) == set(names.values())
     assert len(vr.VOICES) == 20 and registry.PLATFORMS == (registry.WINDOWS, registry.MACOS)
     assert f"same {len(vr.VOICES)} voices from three engines" in README_TEXT
     assert "**Non-commercial model weights**" in rows["OmniVoice"] and "CC-BY-NC" in README_TEXT
@@ -2428,14 +2428,53 @@ def test_the_readme_names_the_real_controls_for_repair_and_cleanup():
 
     for label in (prefs.CLEANUP_BUTTON_LABEL, prefs.REPAIR_BUTTON_LABEL):
         assert f"**Preferences & Data › {label}**" in README_TEXT, label
-    # v0.9.0 P02-A (D-90-2): the branch note says the earlier-version control is gone (the v0.8.2 text below it still
-    # describes the published release until v0.9.0's README is written).
+    # v0.9.0 P02-A (D-90-2): the earlier-version control is gone, and the README names it once, to say so.
     assert not hasattr(prefs, "EARLIER_BUTTON_LABEL")
-    note = next(line for line in README_TEXT.splitlines() if line.startswith("> **In development (branch `0.9.0`"))
-    assert "no longer offers Remove Earlier-Version Files" in note and "new, empty folder" in note
+    assert README_TEXT.count("Remove Earlier-Version Files") == 1
+    assert "The earlier **Remove Earlier-Version Files…** command is gone" in README_TEXT
     assert "double-click the launcher again" in README_TEXT and "`files/runtime-data/logs`" in README_TEXT
     # offline repair is described as it is: not for an engine whose packages are not kept
     assert re.search(r"OmniVoice engines? do(?:es)? not keep (?:their|its) packages", README_TEXT)
+
+
+def test_the_readme_describes_a_fresh_installation_and_never_an_update_over_an_earlier_version():
+    """v0.9.0 P09-A (Decisions §2 C): installed in a new, empty folder; nothing of an earlier version is used, moved,
+    changed or deleted. The v0.8.2 README told people to extract over their copy, which v0.9.0 refuses to use."""
+    assert "**v0.9.0 needs a fresh installation.** Extract it into a new, empty folder; never over an earlier version." in README_TEXT
+    section = README_TEXT[README_TEXT.index("## Coming from an earlier version"):README_TEXT.index("## Repair and")]
+    assert "Do not extract it over the earlier version's folder." in section
+    assert "does not use, move, change or delete anything of an earlier version" in section
+    for retired in ("extract the new version over", "replacing files with the same names", "moves the earlier version's",
+                    "## Updating"):
+        assert retired not in README_TEXT, retired
+
+
+def test_the_readme_names_the_retired_voices_only_to_say_they_are_gone():
+    lines = [line for line in README_TEXT.splitlines() if "Qwen3" in line or "Chatterbox" in line]
+    assert lines == ["The Qwen3 and Chatterbox Turbo voices of earlier versions are no longer part of the app "
+                     "(retired in v0.9.0)."]
+
+
+def test_the_readme_does_not_say_its_version_is_published():
+    """It is frozen inside the ZIPs before publication, so it says when it was written and sends the reader to the
+    Releases page, instead of a status that is wrong on one side of the publication or the other."""
+    assert "was written before that version was published" in README_TEXT
+    assert "a version that is not listed there has not been released" in README_TEXT
+    for claim in ("current published release", "releases/tag/v0.9.0", "releases/download/"):
+        assert claim not in README_TEXT, claim
+
+
+def test_the_readme_s_download_figures_are_the_ones_setup_shows():
+    """The table's rounded Windows and Mac figures against the planner's own estimates for this platform."""
+    from act.runtime.setup import planner
+
+    column = 2 if sys.platform == "win32" else 3
+    for component, name in (("kokoro", "Kokoro"), ("omnivoice", "OmniVoice")):
+        row = next(line for line in README_TEXT.splitlines() if line.startswith(f"| {name} | about"))
+        totals = planner.plan_to_json(planner.estimate([component]))["totals"]
+        figures = [totals[key]["bytes"] / 1e9 for key in ("download", "disk")]
+        assert row.split("|")[column].strip() == f"about {figures[0]:.1f} GB / {figures[1]:.1f} GB", component
+    assert "The sizes are estimates, not limits" in README_TEXT
 
 
 def test_the_readme_gallery_link_points_at_the_same_ref_as_the_preview_downloads():

@@ -296,9 +296,9 @@ def test_the_launcher_still_registers_exactly_six_tools():
 def test_the_version_did_not_move():
     from act.core import version
 
-    # v0.8.2 Phase 7 release-candidate identity (v0.8.1 is the published release).
+    # v0.9.0 P09-A release-candidate identity (v0.8.2 is the published release).
     # This pins the application version without asserting publication.
-    assert version.VERSION == "0.8.2"
+    assert version.VERSION == "0.9.0"
 
 
 # --------------------------------------------------------------------------- #

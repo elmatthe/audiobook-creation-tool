@@ -542,7 +542,7 @@ def test_the_version_and_tool_count_are_unchanged():
     import act.app.launcher as launcher
     from act.core import version
 
-    # v0.8.2 Phase 7 release-candidate identity (v0.8.1 is the published release).
+    # v0.9.0 P09-A release-candidate identity (v0.8.2 is the published release).
     # This pins the application version without asserting publication.
-    assert version.VERSION == "0.8.2"
+    assert version.VERSION == "0.9.0"
     assert len(launcher.TOOLS) == 6

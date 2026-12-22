@@ -416,9 +416,9 @@ def test_the_config_gate_fails_malformed_toml(tmp_path):
 def test_the_application_version_is_unchanged():
     from act.core.version import VERSION
 
-    # v0.8.2 Phase 7: the next shared Windows and macOS version after the published v0.8.1, set with config.toml
-    # and the root pyproject.toml. This pins application identity; it does not assert publication.
-    assert VERSION == "0.8.2"
+    # v0.9.0 P09-A: the next shared Windows and macOS version after the published v0.8.2, set with config.toml
+    # and env/pyproject.toml. This pins application identity; it does not assert publication.
+    assert VERSION == "0.9.0"
 
 
 def test_the_launcher_carries_no_cleanup_behaviour():

@@ -1090,8 +1090,6 @@ def test_the_readme_has_the_path_length_section_in_the_windows_instructions_befo
 
 def test_the_readme_states_the_limits_the_installer_enforces_for_both_windows_configurations():
     text = section()
-    # (v0.9.0 P01-D: the README's last column, Chatterbox Turbo's 81/116, still describes v0.8.2 until the README is
-    # brought up to date at release; the installer no longer has that rule, so only the app's and OmniVoice's are held)
     assert (f"| Default Windows (long paths off) | {APP.default} characters or fewer | {OMNI.default} characters or fewer"
             " |") in text
     assert (f"| \"Enable Win32 long paths\" switched on | {APP.long_paths} characters or fewer | "
@@ -1100,6 +1098,7 @@ def test_the_readme_states_the_limits_the_installer_enforces_for_both_windows_co
     # own rule since 5D; the v0.8.1 README still put Chatterbox under the app's limits)
     header = text[text.index("| Windows setting |"):].splitlines()[0]
     assert all(f"| With {name} |" in header for name, _key in lp.DEEPER_ENGINES)
+    assert header.count("|") == 3 + len(lp.DEEPER_ENGINES), "no column for an engine the app no longer has"
     assert "this app's own limits, enforced by its setup" in text and "not general Windows limits" in text
     # R2: the limits are in Windows' own units, and the README says so in words a person can use
     assert "Windows counts a few characters, such as emoji, as two" in text
@@ -1124,7 +1123,7 @@ def test_the_readme_recommends_a_short_folder_first_and_explains_the_optional_se
     assert "`LongPathsEnabled` (DWORD) set to `1`" in text and "comfortable administering Windows" in text
     assert "Restart Windows after changing the setting, before relying on it." in text
     assert "Do not move an app folder that is already set up" in text and "extract a fresh copy" in text
-    assert "existing `.venv` folder by hand" in text
+    assert "existing `env` folder by hand" in text
     assert "never changes the setting silently" in text
     # the real change through Windows' approval prompt is still an open qualification item, and the README says so
     assert "has not yet been tried for real on a computer where the setting is off" in text
@@ -1135,15 +1134,15 @@ def test_the_readme_gives_no_command_or_script_that_changes_the_setting_and_the_
     lowered = README.lower()
     for command in ("reg add", "reg.exe add", "set-itemproperty", "new-itemproperty", ".reg file", "regedit /s"):
         assert command not in lowered, command
-    # v0.8.2 Phase 7: the README describes v0.8.2 and links the Releases page, never an asset URL of a release that is
-    # not published yet (the v0.8.2 assets exist only after the owner publishes them) and never a dead macOS revision.
-    assert "This README describes **v0.8.2**" in README
+    # v0.8.2 Phase 7, v0.9.0 P09-A: the README describes its own version and links the Releases page, never an asset URL
+    # of a release that is not published yet (the assets exist only after the owner publishes them).
+    assert "This README describes **v0.9.0**" in README
     assert "https://github.com/elmatthe/audiobook-creation-tool/releases)" in README
     assert "releases/download/" not in README and "in development" not in section()
     assert "## Release verification" not in README and "What's new in v0.8" not in README
     # the moved records keep the v0.8.1 gallery claim, the review verdict and the open long-path items exactly
     assert "the published gallery still has **28 previews**" in RELEASE_HISTORY and "PASS WITH LIMITATIONS" in RELEASE_HISTORY
-    assert "Short samples of 28 voices" in README and "The six OmniVoice voices have no samples yet." in README
+    assert "Short samples of the 14 Edge and Kokoro voices" in README and "The six OmniVoice voices have no samples yet." in README
     open_items = RELEASE_HISTORY[RELEASE_HISTORY.index("## Release verification and what is not yet qualified"):]
     open_items = open_items[:open_items.index("\n## Earlier", 1)]
     assert "on a computer where the setting is off" in open_items and "with long paths off" in open_items

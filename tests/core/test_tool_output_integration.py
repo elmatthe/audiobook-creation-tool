@@ -1057,9 +1057,9 @@ def test_the_window_constants_are_unchanged():
 def test_the_version_is_unchanged():
     from act.core.version import VERSION
 
-    # v0.8.2 Phase 7 release-candidate identity (v0.8.1 is the published release).
+    # v0.9.0 P09-A release-candidate identity (v0.8.2 is the published release).
     # This pins the application version without asserting publication.
-    assert VERSION == "0.8.2"
+    assert VERSION == "0.9.0"
 
 
 # --------------------------------------------------------------------------- #

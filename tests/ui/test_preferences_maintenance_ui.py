@@ -1063,6 +1063,6 @@ def test_existing_preferences_behaviour_is_unchanged(fresh_root, tmp_path):
 def test_the_application_version_is_still_unchanged():
     from act.core.version import VERSION
 
-    # v0.8.2 Phase 7 release-candidate identity (v0.8.1 is the published release).
+    # v0.9.0 P09-A release-candidate identity (v0.8.2 is the published release).
     # This pins the application version without asserting publication.
-    assert VERSION == "0.8.2"
+    assert VERSION == "0.9.0"
