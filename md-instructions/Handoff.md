@@ -1,6 +1,6 @@
 # Audiobook Creation Tool — Handoff
 
-Current state only, rewritten by P07-D (2026-12-18), updated by P07-E, P07-F, P08-A (2026-12-19), P08-B (2026-12-20), P08-C (2026-12-21), P08-D and P08-E (2026-12-22). It is not a log: each checkpoint's own report, verdicts, run ids and evidence (P03 to P07-B, in the archive whose name ends P07-C because P07-C was accepted first) are word for word in
+Current state only, rewritten by P07-D (2026-12-18), updated by P07-E, P07-F, P08-A (2026-12-19), P08-B (2026-12-20), P08-C (2026-12-21), P08-D, P08-E and P09 A to D (from 2026-12-22). It is not a log: each checkpoint's own report, verdicts, run ids and evidence (P03 to P07-B, in the archive whose name ends P07-C because P07-C was accepted first) are word for word in
 `files/documentation-history/handoff/Handoff-v0.9.0-P03-to-P07-C.md`, one block per checkpoint, newest first. What the project is: `Briefing.md`; what governs, why and what is
 still open: `Decisions.md`; what shipped: `Changelog.md`; where a feature, its source and its tests are: `Feature-Map.md`; the verification gate's commands: `files/dev-work/verification-gate/GATE.md`. What every retained historical record is, and where it came from: `files/documentation-history/README.md` (P07-E).
 
@@ -8,23 +8,23 @@ still open: `Decisions.md`; what shipped: `Changelog.md`; where a feature, its s
 
 | | |
 |---|---|
-| Updated | 2026-12-22, Claude Code (`claude-sonnet-5-6` as the session reports) on HOME-PC, the primary coordinator of assignment P08-E; HOME-MacOS's session is the coordinated macOS session (`AGENTS.md` §9b) |
-| Branch | `feature/p08-compatibility-regression`, created from the accepted P07 tip `d654fe6d` (tree `fbe549fd…`) and pushed to `origin`; `feature/p07-developer-experience` stays at `d654fe6d`. P08-D measured `0bd6a555` (tree `ab9964fb…`) and changed documents only; P08-E changed the application twice: the first-run wording (`28b060fb`) and one confirming read in the M4B Converter's end-of-audio test (`c5178bca`), the revision both final full gates tested. Read the commit with `git rev-parse HEAD` (a document cannot hold its own commit). |
-| Accepted progress | Overall **80%** (P00 to P07 accepted; P06 100%, P07 100%). **P08 80%**: P08-A, P08-B, P08-C and P08-D were independently ACCEPTED WITH QUALIFICATIONS by planning; P08-E remains. |
-| Awaiting review | **P08-E** (the final native regression and closeout, the last P08 checkpoint): delivered, not self-accepted. Record: plan 16.83. |
-| Not authorized | P09; any merge into `master`, tag, release or publication; a new live Edge request; a download, install, repair or voice preview. |
-| Release state | v0.8.2 is the published release (tag `v0.8.2` at `7f7ffc9`). v0.9.0 is unreleased; the shipped identity is still 0.8.2 until P09 A. |
+| Updated | 2026-12-22, Claude Code (`claude-opus-5-6` as the session reports) on HOME-PC, the primary coordinator of assignment P09 A to D; HOME-MacOS's session is the coordinated macOS session (`AGENTS.md` §9b) |
+| Branch | `feature/p08-compatibility-regression`, created from the accepted P07 tip `d654fe6d` (tree `fbe549fd…`) and pushed to `origin`; `feature/p07-developer-experience` stays at `d654fe6d`. P08-D measured `0bd6a555` (tree `ab9964fb…`) and changed documents only; P08-E changed the application twice: the first-run wording (`28b060fb`) and one confirming read in the M4B Converter's end-of-audio test (`c5178bca`), the revision P08-E's final full gates tested. P09-A set `VERSION` 0.9.0 and the packaged README. Read the commit with `git rev-parse HEAD` (a document cannot hold its own commit). |
+| Accepted progress | Overall **90%** (P00 to P08 accepted; P06, P07 and P08 100%). P08-E and the complete P08 milestone were independently ACCEPTED WITH QUALIFICATIONS by planning on 2026-12-22. **P09 0%.** |
+| In progress | **P09 A to D** (final release preparation), not self-accepted. Record: plan 16.85. |
+| Not authorized | P09-E: any merge, tag, upload, promotion or publication. A download, install, repair or live Edge request until the owner approves that exact one; any voice preview. |
+| Release state | v0.8.2 is the published release (tag `v0.8.2` at `7f7ffc9`). v0.9.0 is unreleased; the source identity is 0.9.0 since P09-A, a release-candidate identity and not a publication. |
 
 ## 2. Next action
 
-**STOP: P08-E awaits independent planning review** (plan 16.83). Its final full gates ran on `c5178bca`: macOS **PASS**; Windows **FAIL** on the restricted `tts.kokoro-local` journey alone (Q1). The review decides P08-E and, with it, the P08 milestone; P09 needs its own authorization. The owner's decisions of 2026-12-22 are in `Decisions.md` section 6. The owner's Q1 exception stands (the extracted-copy ordinary Kokoro narration is mandatory before release acceptance, P09-C). The owner's local deletions, `files/plans/archived-plans/` and `scripts/` are as they were.
+**P09-B and P09-C** (plan 16.85): build the candidate pair with `release.py build` (never `promote`), qualify the extracted copies on both machines once the owner has approved the real installations, then STOP for planning's review. P08-E's final full gates ran on `c5178bca`: macOS **PASS**; Windows **FAIL** on the restricted `tts.kokoro-local` journey alone (Q1). The owner's decisions of 2026-12-22 are in `Decisions.md` section 6. The owner's Q1 exception stands (the extracted-copy ordinary Kokoro narration is mandatory before release acceptance, P09-C). The owner's local deletions, `files/plans/archived-plans/` and `scripts/` are as they were.
 
 ## 3. The one open list
 
 Each line says what is open, whose it is and when. The scope and evidence of each qualification is `Decisions.md` §3 (Q-numbers). Nothing here is authorized, retired or waived by being listed.
 
 **Review, and P07 (verification, documents and history)**
-1. **P08-E** (delivered, awaiting review; plan 16.83). P08-A (16.73), P08-B (16.75), P08-C (16.77, 16.79) and P08-D (16.81) were accepted with qualifications (P08 80%); P07-F and the P07 milestone on 2026-12-19 (overall 80%).
+1. **P08 is accepted with qualifications** (P08-A 16.73, P08-B 16.75, P08-C 16.77 and 16.79, P08-D 16.81, P08-E 16.83; overall 90%); P07-F and the P07 milestone were on 2026-12-19. **P09 A to D** are in progress (16.85).
 2. **P07-D's qualifications (Q16):** the High against `xhigh` effort discrepancy and the two auto-memory notes written at the end of P07-D (planning treats them as unauthorized; they were left as found and are neither altered nor deleted without the owner's authorization). The documentary corrections were made in P07-E and the Windows confirmation of P07-D's code change in P07-F.
 3. **Cleanup candidates K1 to K8** (plan 16.69 D) are HOME-MacOS's: about 112 GiB of reproducible generated material inside evidence folders, 47 MiB of stale bytecode and the two abandoned `act-gate` scratch folders (5.51 GiB). **None is authorized, none was executed from HOME-PC, and nothing was removed**; the owner's D-90-3 decision (Q15). HOME-PC's own are the same D-90-3 decision: its earlier environments (the root `.venv` and `.venv-engines`, plan 16.37) and the 114 earlier gate scratch folders (2026-12-02 to 2026-12-18, size unmeasured) in the system temporary folder's `act-gate`, the Windows counterpart of K1.
 4. **Held qualifications (Q12, Q13, Q14):** the reviewed-feature fallback for a deleted test accounts by feature, not by assertion; three importer tests only list a path; a 3-test Mac/Windows collection difference is untraced.

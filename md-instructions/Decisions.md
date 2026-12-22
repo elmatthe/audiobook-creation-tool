@@ -206,11 +206,25 @@ The archive, the plan's older sections and a few owner-local files still say the
 | Release qualification evidence | `files/release-history/` |
 | Anything between, by commit | `git log --oneline -- md-instructions/`; the last commit before the consolidation is `93caf1d2` |
 
-Accepted milestone record: P00 to P07 accepted (P01, P02, P03 QUALIFIED PASS; P04, P05, P06 ACCEPTED WITH QUALIFICATIONS; P07-A to P07-F and the complete P07 milestone ACCEPTED WITH QUALIFICATIONS by planning on 2026-12-19); overall accepted progress 80%, P06 and P07 100%, P08 0%; P08-A awaits review. The figures move only on planning's review.
+Accepted milestone record: P00 to P08 accepted (P01, P02, P03 QUALIFIED PASS; P04, P05, P06 ACCEPTED WITH QUALIFICATIONS; P07-A to P07-F and the complete P07 milestone ACCEPTED WITH QUALIFICATIONS by planning on 2026-12-19; P08-A to P08-E and the complete P08 milestone ACCEPTED WITH QUALIFICATIONS by 2026-12-22); overall accepted progress 90%, P06 to P08 100%, P09 0%. The figures move only on planning's review.
 
 Relative links inside the archived copies are as they were written for `md-instructions/` (the moved plan's, for `files/plans/`) and are not maintained; resolve one from there (`files/documentation-history/README.md` rule 3). The links in this file are checked by `quick`'s `doc-links`.
 
 ## 6. Entries (newest first; a new decision is added here, and the line of §2 or §3 it changes is edited in the same commit)
+
+### 2026-12-22 — v0.9.0 P09 A to D assigned: planning accepts P08-E and the P08 milestone with qualifications; the release-candidate identity is 0.9.0
+
+**Recorded from planning.** P08-E and the complete P08 milestone are independently ACCEPTED WITH QUALIFICATIONS: overall 90%, P08 100%, P09 0%. P09-A to
+P09-D are authorized; P09-E (merge, tag, promotion, publication) is not. The final P08-E gate verdicts stand (Windows FAIL on Q1 alone, macOS PASS,
+both on `c5178bca`). Two readings in a row in which FFprobe leaves out a book's end could still refuse a complete book, and no tolerance is approved.
+Planning corrected plan 16.83 G: the changed probe is on the path `m4b-scaling` times, so P09-C reruns that qualification; W5 stays as recorded.
+
+**Chosen (Claude Code, within the assignment; plan 16.85).**
+1. `VERSION` 0.9.0, with `env/pyproject.toml`, `config.toml` and the base lock's own entry. The lock changed by that one line, accepted by the pinned uv's
+   offline check; no locked package, hash or platform changed.
+2. The packaged README describes v0.9.0 and says it was written before publication, because it is frozen inside the ZIPs: v0.8.2's README called its own
+   version unpublished after it was published.
+3. Left for the owner: the base repair question's stale "about 500 MB at most" (350 MB on a Mac). It overstates; consent wording is the owner's.
 
 ### 2026-12-22 — v0.9.0 P08-E outcome: the wording is in; the final Windows gate found a false "cut short" refusal in the M4B Converter, corrected before both final gates
 
@@ -224,7 +238,7 @@ Relative links inside the archived copies are as they were written for `md-instr
 3. Final full gates on `c5178bca`: macOS **PASS**; Windows **FAIL** on Q1's restricted journey alone. A recommendation,
    not a verdict: QUALIFIED for Windows.
 4. Qualification scenarios and measurements were retained, not rerun; plan 16.83 G says what each does not cover.
-5. **Not decided here:** P08-E's and P08's acceptance and any progress figure; Q1's disposition; Q19 (unchanged); Q8 and P09.
+5. **Not decided here:** P08-E's and P08's acceptance and any progress figure; Q1's disposition; Q19 (unchanged); Q8 and P09. *(Accepted by planning with qualifications the same day: the entry above.)*
 
 **Verified.** Plan 16.83, with its records in the ignored `files/dev-work/p08e/` of each machine and the gate's `outputs/`.
 

@@ -19,6 +19,8 @@ owner chose Option A in principle, approving no specific removal; its replacemen
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
 nothing retired; not yet reviewed.**
 
+**Latest status, 2026-12-22 (P09 A to D assigned): planning independently ACCEPTED P08-E and the complete P08 milestone WITH QUALIFICATIONS (overall accepted progress 90%; P06 to P08 100%; P09 0%). P09-A to P09-D, the final release preparation, are authorized and under way (16.85); P09-E is not authorized and nothing is merged, tagged or released.** The older status lines below are history.
+
 **Latest status, 2026-12-22 (P08-E assigned): planning independently ACCEPTED P08-D WITH QUALIFICATIONS (overall accepted progress 80%; P06 100%; P07 100%; P08 80%, four of five checkpoints). The owner accepted Q20 and the unmeasured Edge speed, approved the first-run estimate wording and kept the legacy OmniVoice proof for v0.9.0 (16.83). P08-E, the final regression and closeout, is under way; P09 is not authorized and nothing is merged, tagged or released.** The older status lines below are history.
 
 **Latest status, 2026-12-22 (P08-D): planning independently ACCEPTED P08-C WITH QUALIFICATIONS (overall accepted progress 80%; P06 100%; P07 100%; P08 60%, three of five checkpoints). P08-D, the coordinated native performance comparison, is done on both machines and awaits independent review (16.81); it is not self-accepted, so those figures do not move. No application or verification file changed. No unintended regression was found and the absolute requirements hold; one reproducible regression is established and stays open for the owner (Q20): the M4B Converter is slower than v0.8.2 by the per-output length check P06-D added. P08-E and P09 are not authorized.**
@@ -1040,7 +1042,7 @@ Carried from P04 (owner, P04-F26), each a separate qualification: Windows `m4b-s
 `close-during-work`, `macos-native-dialogs`, `macos-kx10`, `macos-visual`. Also review the release disposition of the narrow
 Windows `tts.kokoro-local` exception. ACT72-082 and the owner's listening and visual approval stay pre-release obligations.
 
-P08-A (the Smart App Control investigation, the restricted Kokoro assessment, the download-consent and clone-proof preparation and the P08-B scope) was independently accepted with qualifications; P08-B (native Windows application acceptance) was independently accepted with qualifications; P08-C (native macOS acceptance and coordinated Windows verification) was independently accepted with qualifications (16.77, 16.79); P08-D (the performance comparison) was independently accepted with qualifications (16.81); P08-E is delivered (16.83) and awaits review.
+P08-A (the Smart App Control investigation, the restricted Kokoro assessment, the download-consent and clone-proof preparation and the P08-B scope) was independently accepted with qualifications; P08-B (native Windows application acceptance) was independently accepted with qualifications; P08-C (native macOS acceptance and coordinated Windows verification) was independently accepted with qualifications (16.77, 16.79); P08-D (the performance comparison) was independently accepted with qualifications (16.81); P08-E and the complete P08 milestone were independently accepted with qualifications on 2026-12-22 (16.83, 16.85).
 
 ### P09 — Release preparation
 
@@ -5641,8 +5643,10 @@ is evidence for its own revision, not for this one.
 | P08-D's measurements | `0bd6a555` | `first_run.py` (text) | No measured path changed |
 
 Since each of these, `src/act/media/m4b/probe.py` also differs (E: one confirming read when a tail answer is short). It
-runs while a book is examined, before anything is staged, and a whole book is read once as before, so it is not on the path
-`…c4fa` or P08-D measured; neither was rerun. No other Converter, TTS, engine or memory source differs from the revision of
+runs while a book is examined, before anything is staged, and a whole book is read once as before. **Corrected by planning's
+review (recorded in 16.85):** this said the probe is not on the path `…c4fa` or P08-D measured. It is:
+`scaling/bench_run.py` wraps `m4b_probe.probe_source`, records its time (`probe_s`) and measures the operation from
+`panel.start_convert()`. Neither was rerun in P08-E; W5 stays evidence for `f5ed3082` and does not establish the final revision's scaling. No other Converter, TTS, engine or memory source differs from the revision of
 any of these. The T5 rehearsal `outputs/p08c-t5-smoke`
 stays a **FAIL** of 1 to 3 bytes (Q19), W5 stays a PASS, and the re-judging of W5's records stays a third, separate piece of
 evidence.
@@ -5682,7 +5686,38 @@ older working folders in a session's temporary scratch); deleting them is the ow
 
 **Not self-accepted.** Overall accepted progress stays 80% and P08 80% until planning reviews this record.
 
-### 16.84 Next action — STOP for independent review of P08-E
+### 16.84 Next action — STOP for independent review of P08-E (reviewed 2026-12-22: ACCEPTED WITH QUALIFICATIONS, 16.85)
 
 Planning reviews 16.83. Neither P08-E nor the complete P08 milestone is accepted, and P09 is not started or authorized. No
 merge, tag, release or publication is authorized.
+
+### 16.85 P09 A to D — coordinated final release preparation (assigned 2026-12-22; HOME-PC primary, HOME-MacOS coordinated)
+
+**A. Recorded from planning.** P08-E and the complete P08 milestone are independently ACCEPTED WITH QUALIFICATIONS: **overall 90%, P08 100%, P09 0%**.
+P09-A to P09-D are authorized; **P09-E (integration, tag, promotion, publication) is not.** The final P08-E verdicts stay as the gates recorded
+them on `c5178bca`: Windows `2026-12-22_152934_full_b631` **FAIL** on Q1 alone (16,794 collected, 16,147 passed, 647 skipped within policy, 0 failed
+tests, 55 of 56 journeys, 267 of 267 features); macOS `2026-12-22_152728_full_9b19` **PASS** (16,797 collected, 16,315 passed, 482 skipped
+within policy, 0 failed, 49 of 49 applicable journeys, 267 of 267 features). *Retained Converter limitation:* a short end-of-audio answer is confirmed once;
+two such answers in a row could still refuse a complete book; why FFprobe answers so is unexplained; no performance or integrity tolerance is
+approved. *Planning's correction of 16.83 G:* the changed probe **is** on the path `m4b-scaling` times (corrected there), so W5 (`…000224_qualification_c4fa`
+on `f5ed3082`) stays valid evidence for its own revision and does not establish the final revision's scaling: P09-C reruns it.
+Starting commit `3fb725f6020fd3cc07dbdc7380839922f484d514`, tree `8113caf81ba97861c4918bafaecf2839c71ab56b`, confirmed on both machines.
+
+**B. Version identity (P09-A).** `VERSION` in `src/act/core/version.py` is the one authority; `env/pyproject.toml`, `files/config/config.toml` and the
+base lock's own entry state the same `0.9.0`, held equal by tests; the archive names, the candidate folder and the tag form are derived from the
+committed `VERSION`. *The lock:* `uv lock --check --offline` with the pinned uv 0.13.10 refused the lock once the project said 0.9.0, so its metadata had to
+follow. An offline re-lock refused too (Ruff's index metadata is not in the package cache) and changed nothing; an online one would have resolved again
+against the live index, so the project's own `version` line was set by hand, one line, and the pinned uv's offline check then accepted all three
+locks. The 35 locked packages, their versions, hashes, sizes and markers are identical to `3fb725f6`'s (compared as parsed data); the two engine projects are untouched.
+
+**C. The packaged README (P09-A4).** Rewritten where it described v0.8.2: a fresh installation in a new, empty folder and never over an earlier version;
+an earlier version left as it is; 20 voices from three engines on both platforms, Steffan the default; the retired engines named once, as retired; the
+`env/` layout; the path limits 82/107 and 79/106; download and disk figures from the planner, called estimates; repair and offline use as they work now; the
+Smart App Control and Converter limits. It says it was written before publication and sends the reader to the Releases page, so it claims no
+publication and is not wrong after one. New tests hold each of these; eleven failed on the old text first. *Not changed, for the owner:* the question
+before a repair of the base still names "about 500 MB at most" (350 MB on a Mac) although the base packages are about 54 MB (51 MB):
+it overstates, and says "at most" of a transfer uv makes and nothing caps (`src/act/runtime/bootstrap/dialogs.py`).
+
+### 16.86 Next action — P09-B and P09-C
+
+Build the candidate pair from the committed revision, qualify it, then STOP for independent review. No merge, tag, upload, promotion or publication is authorized.

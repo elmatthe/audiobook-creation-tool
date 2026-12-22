@@ -18,7 +18,7 @@ Nothing is rewritten. Since DOC-1 (v0.8.2 Phase 2, 2026-11-27) this file keeps t
 down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentation-history/changelog/Changelog-v0.6.7-to-v0.7.3.md) and
 [v0.1.0 to v0.6.6](../files/documentation-history/changelog/Changelog-v0.1.0-to-v0.6.6.md). Find a section with its heading text.
 
-- `[Unreleased]` — v0.9.0 work in progress (P01-C, 2026-12-03, to P08-E, 2026-12-22; not released). The per-checkpoint entries as they stood through P07-B are word for word in the archive named in its status paragraph.
+- `[Unreleased]` — v0.9.0 work in progress (P01-C, 2026-12-03, to P09, from 2026-12-22; not released). The per-checkpoint entries as they stood through P07-B are word for word in the archive named in its status paragraph.
 - `[0.8.2]` — published 2026-12-02 (UTC), Windows and macOS; tag `v0.8.2` at `7f7ffc9` (archives built from `2aadeaa`).
 - `[0.8.1]` — published 2026-11-21 (UTC), Windows and macOS; shipped on a maintainer exception.
 - `[0.8.0+macos.1]` — macOS-only revision; never tagged separately, it shipped inside 0.8.1 (its heading still reads as a candidate, as written then).
@@ -31,10 +31,10 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 
 ## [Unreleased] — v0.9.0 (branch `feature/p08-compatibility-regression`; work in progress, not released)
 
-**Release status.** Not released. The shipped identity is still v0.8.2 (`VERSION` and `files/config/config.toml` change at P09 A); v0.8.2 is the published release (tag `v0.8.2` at
+**Release status.** Not released: v0.9.0 is a release candidate in preparation. The source identity is 0.9.0 since P09-A (`VERSION`, `files/config/config.toml`, `env/pyproject.toml` and its lock); v0.8.2 is the published release (tag `v0.8.2` at
 `7f7ffc9`). v0.9.0 is a structural refactor and simplification, not a feature release: the six tools and v0.8.2's user experience stay, two engines go, installation is fresh-only, the
-code is one `src/act` package and the developer workflow is smaller. Nothing is merged into `master`, tagged or released; P08-A (the Windows compatibility investigation) and P08-B (native Windows acceptance) were accepted with qualifications, as was P08-C (native macOS acceptance with coordinated Windows verification); P08-D (the performance comparison) was accepted with qualifications; P08-E (final regression) is delivered and awaits review and P09 (release
-preparation) have not begun. Where the project stands and what is open: `Handoff.md`; why: `Decisions.md`. The per-checkpoint entries of this section as they stood through P07-B, with
+code is one `src/act` package and the developer workflow is smaller. Nothing is merged into `master`, tagged or released; P08-A (the Windows compatibility investigation) and P08-B (native Windows acceptance) were accepted with qualifications, as was P08-C (native macOS acceptance with coordinated Windows verification); P08-D (the performance comparison) was accepted with qualifications; P08-E (final regression) and the P08 milestone were accepted with qualifications; P09-A to P09-D (release
+preparation) are in progress and P09-E (publication) is not authorized. Where the project stands and what is open: `Handoff.md`; why: `Decisions.md`. The per-checkpoint entries of this section as they stood through P07-B, with
 their run ids and measurements, are word for word in
 [the archive](../files/documentation-history/changelog/Changelog-v0.9.0-checkpoints-through-P07-B.md); each is dated and cites its Decisions entry.
 
@@ -52,6 +52,7 @@ their run ids and measurements, are word for word in
 - Everything the app builds lives under `env/`: the environments, its own uv and managed Python 3.12.15, and the package cache (P03). The shipped configuration is `files/config/config.toml` (P04-E1).
 - The first-run setup window calls its voice download figures estimates: "about N" rather than "up to about N", and "Estimated download sizes are shown for your review" rather than a promise of exact downloads (P08-E, owner-approved). The figures, the consent and the checks on every downloaded file are unchanged.
 - macOS: the M4B Converter uses its seeking route; continuous-route qualification is deferred beyond v0.9.0 (owner decision, P04-F26).
+- The README in the download describes v0.9.0: a fresh installation in a new, empty folder (never over an earlier version), 20 voices from three engines, current sizes and limits (P09-A).
 - The code is one package, `src/act`, with each shared service and each tool in modules of its own and no change in behaviour (P04 to P06).
 
 **Fixed** (what a user sees)
