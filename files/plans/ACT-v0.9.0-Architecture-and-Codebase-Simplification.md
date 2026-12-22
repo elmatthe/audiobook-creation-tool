@@ -19,6 +19,8 @@ owner chose Option A in principle, approving no specific removal; its replacemen
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
 nothing retired; not yet reviewed.**
 
+**Latest status, 2026-12-22 (P08-D): planning independently ACCEPTED P08-C WITH QUALIFICATIONS (overall accepted progress 80%; P06 100%; P07 100%; P08 60%, three of five checkpoints). P08-D, the coordinated native performance comparison, is done on both machines and awaits independent review (16.81); it is not self-accepted, so those figures do not move. No application or verification file changed. No unintended regression was found and the absolute requirements hold; one reproducible regression is established and stays open for the owner (Q20): the M4B Converter is slower than v0.8.2 by the per-output length check P06-D added. P08-E and P09 are not authorized.**
+
 **Latest status, 2026-12-22 (P08-C closeout): P08-C is done on both machines and awaits independent review (16.77, 16.79); it is not self-accepted, so the accepted figures do not move (overall 80%; P08 40%). The macOS full gate on the final revision `35f8c0b8` passes; HOME-PC's Windows record (C1c, W3, W4, W5 and the targeted verification) is in 16.79. P08-D, P08-E and P09 are not authorized. The paragraph below is the status before that.**
 
 **Latest status, 2026-12-21 (P08-C, macOS part): P08-C, native macOS acceptance and coordinated Windows verification, is done on HOME-MacOS as far as the macOS part goes and awaits independent review (16.77); it is not self-accepted, so the accepted figures do not move (overall 80%; P08 40%). The shared corrections (the package-size sum, Kokoro's start-check wording) are published, the three engines narrated natively on macOS, the four macOS qualifications pass, and the macOS full gate is a recorded FAIL (one stale first-run pin, corrected; four Windows-only skips the policy does not name, awaiting the owner, Q18). The Windows work (OmniVoice narration, edge-low-memory, the T5 correction and the final m4b-scaling) did not run: the HOME-PC session needs its own owner's confirmation and a quieter machine. P08-D, P08-E and P09 are not authorized. The paragraph below is the status before that.**
@@ -1036,7 +1038,7 @@ Carried from P04 (owner, P04-F26), each a separate qualification: Windows `m4b-s
 `close-during-work`, `macos-native-dialogs`, `macos-kx10`, `macos-visual`. Also review the release disposition of the narrow
 Windows `tts.kokoro-local` exception. ACT72-082 and the owner's listening and visual approval stay pre-release obligations.
 
-P08-A (the Smart App Control investigation, the restricted Kokoro assessment, the download-consent and clone-proof preparation and the P08-B scope) was independently accepted with qualifications; P08-B (native Windows application acceptance) was independently accepted with qualifications; P08-C (native macOS acceptance and coordinated Windows verification) is done and awaits review (16.77, 16.79); P08-D and P08-E are not authorized.
+P08-A (the Smart App Control investigation, the restricted Kokoro assessment, the download-consent and clone-proof preparation and the P08-B scope) was independently accepted with qualifications; P08-B (native Windows application acceptance) was independently accepted with qualifications; P08-C (native macOS acceptance and coordinated Windows verification) was independently accepted with qualifications (16.77, 16.79); P08-D (the performance comparison) is done and awaits review (16.81); P08-E is not authorized.
 
 ### P09 — Release preparation
 
@@ -1199,6 +1201,8 @@ Production code, launchers, `config.toml`, `pyproject.toml` and every `uv.lock` 
   | M4B Editor save, 5,000 entries | 2.07 (2.13) | 65.9 (82.7) | p95 22.5 ms; adoption 4.81 s |
   | Cover, 5,000 entries | 37.42 (38.59) | 109.1 (109.3) | p95 32.4 ms; adoption 5.38 s |
   | TTS preparation, 2,341 entries + cancel | 14.54 (20.00) | 32.2 (35.0) | cancel to idle 0.13 s |
+
+  *(Correction, 2026-12-22, P08-D, 16.81 B: the Cover and TTS labels in this table are swapped. "Cover, 5,000 entries" is TTS 5,000, and "TTS preparation, 2,341 entries + cancel" is Cover 2,341 with Cancel. The figures are as recorded.)*
 
   The 13-book MP3 meets the absolute requirements by a wide margin. Not measured in P01-A, with the checkpoint that
   resolves each: warm launch, Edge and Kokoro short-text narration and idle memory (the owner's ACT was running jobs
@@ -5399,8 +5403,105 @@ W3, the retained OmniVoice evidence: the installed app-owned engine, voice "Omni
 
 **I. Retained qualifications.** (1) **A variation of 1 to 3 bytes between identical runs in T5's compared figure.** HOME-PC's rehearsal `qualify.py --smoke --rehearse resources` of 2026-12-21 (`outputs/p08c-t5-smoke`, 827.1 s, status SMOKE, never a PASS; HEAD `3431e3e7` with the then-uncommitted T5 changes, code digest `bc535b59…` equal to W5's, so the same application and harness bytes as `f5ed3082`) failed `T5:scale100:tput-scale100-002` and `-003`: 107,129 against the seeking route's largest 107,128 (its runs read 107,127 and 107,128). The media peak (92,520) and the diagnostics peak (14,609) were the same in all four runs; only the sum of media and diagnostics **at one moment** differed (92,518 with 14,609; 92,520 with 14,608; 92,520 with 14,609 in the two failing runs). The mechanism is not established. HOME-PC first described this as FFmpeg's diagnostics text differing by 1 to 2 bytes and then corrected it; the direction of 2026-12-22 carried the first description. **W5 shows the variation too, outside what T5 compares** (HOME-PC, from the run records): none of its nine T5 comparisons met it (in `long6_48`, `long12_24` and `scale1000` each figure equals the seeking route's largest and the seeking runs agree), but 11 groups of runs with the same book, case, mode, route and media peak (`t2-above` and `stall`) differ in the compared figure by 1 to 3 bytes, for example 107,190, 107,191 and 107,193 (`scale100`, `t2-above`) and 423,709, 423,711 and 423,712 (`small20_9000`, `t2-above`). T5 has no allowance, nothing fixed the variation, and a later run can fail on it; it is outside the T5 authorization. (2) W5 judged without the totals guard (E). (3) W3's records name no commit and `omni1` no device line. (4) The restricted Windows Kokoro journey (Q1), the clone proof and previews (Q3) and the manifest qualification (Q8), unchanged. (5) The first-run "up to about" wording (G).
 
-**J. Preserved and reconciled.** The sixteen protected references equal their recorded values (`ls-remote`); the six environment manifests and locks are unchanged since `3f71a86d`; 270 features, 267 release-required, 37 reconciliation entries (no entry, count or id changed; two contract sentences reworded); the Mac's owner-local state is the starting one (nine local deletions and four untracked entries). HOME-PC verified at `cd69d8a9` (tree `ae5037af…`; it ran nothing on `35f8c0b8`) and then fast-forwarded cleanly to `ca54a3b3` (tree `8a8f8794…`); it reports its owner-local state (one modified tracked file, 17 local deletions, four untracked entries, nothing staged) the same before and after, the six manifests and locks unchanged, inventory 0 problems with 270 features, and the same sixteen protected references. It checked this record's Windows statements against its evidence, not the Mac's results or the 267 and 37 counts. No merge, tag, release, dependency, security, model or legacy-proof change.
+**J. Preserved and reconciled.** The sixteen protected references equal their recorded values (`ls-remote`); the six environment manifests and locks are unchanged since `3f71a86d`; 270 features, 267 release-required, 37 reconciliation entries (no entry, count or id changed; two contract sentences reworded); the Mac's owner-local state is the starting one (nine local deletions and four untracked entries). HOME-PC verified at `cd69d8a9` (tree `ae5037af…`; it ran nothing on `35f8c0b8`) and then fast-forwarded cleanly to `ca54a3b3` (tree `8a8f8794…`); it reports its owner-local state (one modified tracked file, 17 local deletions, four untracked entries, nothing staged) the same before and after, the six manifests and locks unchanged, inventory 0 problems with 270 features, and the same sixteen protected references. It checked this record's Windows statements against its evidence, not the Mac's results or the 267 and 37 counts. (Confirmed afterwards, 2026-12-22: HOME-PC read 270 features, 267 release-required IDs and 37 reconciliation entries in `coverage.json` at `0bd6a555`.) No merge, tag, release, dependency, security, model or legacy-proof change.
 
 ### 16.80 Next action — STOP for independent review of P08-C
 
 Planning reviews 16.77 and 16.79. Owner's to decide: the first-run "up to about" wording (16.79 G). Not begun: P08-D (performance against the P01 baseline), P08-E, Q8 and P09.
+
+### 16.81 P08-D outcome — coordinated native performance comparison (DONE 2026-12-22, HOME-PC primary, HOME-MacOS coordinated)
+
+Claude Code. Both sessions report the model `claude-sonnet-5-6`; the assignment recommended Sonnet 5.5 and High effort. HOME-MacOS reports effort `xhigh`; HOME-PC's harness setting reads `effortLevel: high`. Recorded as found. No tracked application or verification file changed: P08-D is documents only.
+
+**Not self-accepted.** Accepted progress is as planning set it in the P08-D assignment: overall 80%, P08 60%, **P08-C ACCEPTED WITH QUALIFICATIONS** (three of five checkpoints). P08-D awaits review. This record replaces 16.80's next action.
+
+**A. Verdict.** No unintended product regression was found on either machine, and the absolute requirements hold by a wide margin. **One reproducible regression is established, has a known cause and stays open for the owner:** the M4B Converter's media throughput is lower than v0.8.2's because every output is now decoded once more to check its length (P06-D). E.
+
+**B. Baselines and method.** `files/dev-work/v0.9.0-baseline/` holds three Windows measurement states, and they are not alike: P01-A (2026-12-02, v0.8.2 code, **owner's ACT running jobs**, 17 to 28% CPU); P01-B `pre-dc774c9` (12-03, same code, **idle**); and P01-B's in-place A/B, whose old arm is v0.8.2's code measured idle in the same window as its successor. Comparisons below use the idle states. P08-D repeated the same harnesses with paths changed only (`env/`, `src/act`, the managed Python the `.bat` now uses, only this checkout's windows; ignored copies in `files/dev-work/p08d/harness/`). The three measured preparation tests, and every helper they use apart from imports, are the baseline revision's; the test harness's audit hooks are the same for the events these probes raise. P01 recorded **no media throughput**. The one predecessor with the same method is the v0.7.2 Phase 7B Converter qualification (2026-11-10, this PC, the same generated books and the same FFmpeg binary, `57c56e369d5b…`), published in the archived Phase 7A design record. macOS has **no P01 record**; its launch and Kokoro observations of 2026-11-29 are of v0.8.2 candidate `65c022c`, which differs from the release in 23 application files.
+
+**Two faults in the historical record, found now.** (1) **P01's table (16.1) has the Cover and TTS preparation labels swapped:** `CP4MEASURE` is the TTS panel and `CP5MEASURE` the Cover panel. Its "Cover, 5,000 entries" is TTS 5,000, and its "TTS 2,341 + cancel" is Cover 2,341 with Cancel. So no Cover 5,000 case and no TTS preparation-cancel figure had ever existed; both are now measured as present values with no predecessor. Found by the HOME-MacOS session; HOME-PC had first copied P01's mapping and retracted it. (2) The baseline records do not say which tool the launched window started on, which affects launch time and memory.
+
+**C. Windows (HOME-PC, AMD Ryzen 7 9800X3D, 31 GB, RTX 5070, CPython 3.12.15, FFmpeg 9.0.1, Smart App Control enforcing, `0bd6a555`).** Median (worst).
+
+| Measure | P01 idle (`pre-dc774c9`; A/B old arm) | Now | Class |
+|---|---|---|---|
+| Warm launch to window | 1.127 s (rounds 2-3: 1.127, 1.072) | 1.073 (1.093) s, 9 rounds, range 1.046-1.093 | B: preserved |
+| First launch of the session (one reading) | 4.33 s | 5.86 s | C: one reading each, disk and scanner state unknown |
+| GUI idle working set / private | 47.0 / 28.8 MB | 42.7 / 26.4 MB, 10 rounds, private 26.3-26.6 | B: preserved; lower, but not claimed as a gain (start tool not recorded) |
+| Kokoro cold file | 23.7 (28.3) s; A/B old 26.2 s | 25.45 (25.89) s | B: preserved |
+| Kokoro warm RTF | 0.0847; **A/B old 0.0939** | 0.0937 (0.0948); rounds 0.0948, 0.0937, 0.0929 | B: preserved within observed variability (F) |
+| Kokoro worker idle private | 3,486 MB; A/B old 3,473-3,485 | 3,484 MB | B: preserved |
+| Edge narration RTF | 0.0262 | **Not measured:** no live Edge request is authorized for P08-D | D |
+| OmniVoice | none (P01 recorded none) | retained P08-C: 7.156 s run to finished for 7.56 s of audio | D |
+
+The Kokoro input is byte-identical to the baseline's (SHA-256 `391c46682d397bcb…`, 2,531 characters) and every output is 142.2 s and 2,844,524 bytes, as then. The Kokoro lock's names and versions are unchanged, and the worker and synthesis code differ only by renames and the removal of Chatterbox. The settings file was byte-identical after each of the 10 launches.
+
+*Preparation and cancellation.* Press ms and largest Tk gap ms, median (worst), 3 runs (13-book: 9 per action). The limits are 500 ms and 1,000 ms.
+
+| Case | Press, A/B old | Press, now | Gap, A/B old | Gap, now | Adoption or end s, A/B old → now |
+|---|---|---|---|---|---|
+| MP3 13 books / 3,282 tracks, Write ID3 | 1.36 (2.06) | 1.18 (1.71) | 29.2 (37.9) | 28.8 (34.4) | 3.36 → 3.22 |
+| MP3 13 books, Combine | 1.37 (1.91) | 1.07 (1.71) | 29.4 (34.0) | 31.4 (35.6) | 3.35 → 3.23 |
+| M4B Maker 2,341 | 1.87 (2.27) | 1.72 (2.53) | 22.5 (24.7) | 22.4 (22.4) | 0.41 → 0.29 |
+| M4B Maker 250 books | 4.39 (4.43) | 4.21 (4.41) | 23.6 (23.8) | 24.3 (25.3) | 0.29 → 0.29 |
+| M4B Maker 5,000 | 1.89 (1.99) | 1.54 (1.61) | 25.7 (29.5) | 24.5 (29.5) | 0.65 → 0.65 |
+| M4B Maker custom 2,341 | 2.31 (2.76) | 1.57 (1.92) | 22.8 (26.3) | 22.7 (25.7) | 0.41 → 0.28 |
+| Metadata Editor save 250 | 1.73 (2.42) | 1.94 (2.21) | 22.3 (28.2) | 22.3 (22.6) | 0.23 → 0.23 |
+| Metadata Editor save 2,341 | 1.80 (2.20) | 2.02 (2.05) | 39.3 (42.7) | 44.2 (48.5) | 2.00 → 1.88 |
+| Metadata Editor save 5,000 | 2.02 (2.06) | 2.20 (2.35) | 47.3 (62.4) | 60.1 (64.7), 11 runs | 4.24 → 3.98 |
+| Metadata Editor remove 2,341 | 2.18 (2.42) | 1.75 (2.06) | 42.8 (44.9) | 40.1 (44.6) | 1.88 → 1.87 |
+| TTS 2,341 direct | 14.17 (14.37) | 14.87 (27.17) | 63.8 (78.2) | 47.6 (58.2) | 2.11 → 1.92 |
+| TTS 2,341 folder | 13.47 (13.61) | 13.00 (13.78) | 50.6 (55.9) | 56.1 (77.0) | 3.38 → 3.19 |
+| TTS 5,000 | 26.56 (26.83) | 28.04 (28.28) | 95.3 (97.3) | 76.5 (77.1) | 4.55 → 4.12 |
+| Cover 2,341 direct | 11.71 (11.86) | 12.25 (12.26) | 47.5 (48.1) | 46.6 (52.7) | 1.20 → 0.97 |
+| Cover 2,341 folder | 12.95 (13.71) | 12.10 (12.15) | 56.4 (61.2) | 51.9 (66.3) | 1.69 → 1.55 |
+| Cover 2,341 + Cancel | 11.65 (11.72) | 12.27 (13.29) | 32.1 (34.3) | 31.6 (32.0) | 0.31 → 0.31; idle after Cancel 0.139 → 0.140 |
+| Cover 5,000 (no predecessor) | — | 24.8 (25.2) | — | 72.8 (110.2) | 2.11 |
+| Cover 5,000 + Cancel (no predecessor) | — | 25.8 (26.3) | — | 41.4 (43.1) | idle after Cancel 0.117 |
+| TTS 2,341, Cancel while preparing (no predecessor) | — | 15.9 (16.4) | — | 32.1 (32.4) | idle after Cancel 0.124 |
+
+In all 18 13-book samples the assignment was correct, one run was reserved, Cancel after adoption was acknowledged in 0.019 s and during preparation in 0.012 s (both as at P01-B), nothing started and the empty run was released. The TTS Cancel cases started no conversion, left no run folder and no thread.
+
+**D. Converter and media.** Retained W5 (`…000224_qualification_c4fa`, `f5ed3082`, medians of 3) against the v0.7.2 publication; the later raw-total validation of its records was not a rerun.
+
+| Book, route | Wall s, v0.7.2 → W5 | CPU s | of which the new measure pass, wall (added) |
+|---|---|---|---|
+| 6 h / 48 chapters, seeking | 287.2 → 384.0 | 387.2 → 518.5 | 16.2 s (+4.4%) |
+| 6 h / 48, one decode | 132.9 → 163.8 | 170.2 → 220.2 | 16.1 s (+10.9%) |
+| 1,000 chapters, seeking | 444.1 → 602.4 | 529.1 → 701.7 | 35.0 s (+6.2%) |
+| 1,000 chapters, one decode | 154.3 → 210.5 | 140.7 → 178.7 | 33.5 s (+18.9%) |
+| 12 h / 24 chapters, seeking | 401.4 → 517.7 | 521.3 → 684.8 | 29.8 s (+6.1%) |
+| 12 h / 24, one decode | 254.4 → 306.0 | 327.7 → 417.3 | 29.8 s (+10.8%) |
+
+The gap is far larger than the measure pass, so it was tested in one session (`files/dev-work/p08d/bench/converter-ab-1/`): all 48 chapters of the 6 h book, rebuilt to its pinned SHA-256, each run back to back with the application's command and with the same command without `-max_error_rate 0`, which is exactly v0.8.2's and v0.7.2's. **357.3 s with, 357.5 s without (CPU 482 and 480), all 48 outputs byte-identical**, and W5's own segment passes read 356.6 to 357.1 s. So the decode and encode work is not slower because of the application: **this PC now runs the v0.7.2 command at least 24% slower than it did then** (the passes alone take longer than v0.7.2's whole run). The cause of that drift is not established and nothing was changed to look for it. The comparison with v0.7.2 is therefore class C for wall and CPU; the command A/B is class A.
+
+The rest of W5 against v0.7.2: Cancel settled in 0.249 → 0.182 s (6 h), 0.747 → 0.787 s (500 chapters) and 0.252 → 0.250 s (seeking control); worst heartbeat p99 0.015 → 0.016 s; audio held 610,968 / 532,728 / 605,656 bytes, identical; disk writes 853 / 220 / 1,704 MB, identical; job peak commit 221 / 131 / 372 MB against 226 / 266 / 374; every output equal to its pinned reference; faults and Pause passed. The MP3 Tool already decoded its outputs in full at v0.8.2, and FIX-MP3-01's own A/B read 13.9 and 13.8 s. Retained journey times of 12-04 and 12-19 (class C: fixed waits, two weeks apart) total 319.3 and 334.3 s over 55 common journeys; the two larger differences are conversions that now run the measure pass, with identical outputs.
+
+**E. The open regression (Q20).** Since P06-D the Converter decodes each published output once before it is committed (`processing.decoded_seconds`). Measured in one session: Windows 15.8 s for the 6 h book's 48 outputs against 357.5 s of encode passes (+4.4%); macOS 13.8 to 14.1 s, 5.0 to 5.2% of encode plus measure. On the faster one-decode route (Windows only) it is +11 to +19%. It is about 2.6 s per hour of audio on HOME-PC. It is **not** run-to-run variability and is not called one. It was **not corrected:** the check is what stops a damaged or cut-short book being published as complete (ACT72-083), a cheaper check would weaken it, and overlapping it with the next encode changes the publication transaction (ordering, Cancel, Retry and the staged-storage contract T5 holds), which needs a decision. P06-D was accepted without a recorded speed figure; this is that figure.
+
+**F. Differences investigated, none attributed to the application.** *Kokoro warm RTF 0.0847 → 0.0937:* v0.8.2's code itself measured 0.0939 in P01-B's in-place A/B, equivalent code has read 0.083 to 0.095 across sessions, and the locked engine and its code path are unchanged. *Editor save 5,000 gap 47.3 → 60.1 ms:* 11 current readings span 44.7 to 64.7 ms; in P01-B's A/B the old arm read 46.6, 47.3 and 62.4 and the new arm, **with byte-identical M4B code**, 56.2, 62.6 and 67.1. *The +28 to +44% against v0.7.2:* D. *Journey totals:* D. *Edge:* no comparison was made; a static reading finds no change to chunking, concurrency or retry since v0.8.2, which is not a measurement.
+
+**G. macOS (HOME-MacOS's report; Apple M4 Pro, 24 GiB, macOS 27.0.1, CPython 3.12.15 arm64, FFmpeg 9.0.1 martin-riedl, `0bd6a555`; raw evidence on that machine).**
+
+| Measure | Predecessor | Now | Class |
+|---|---|---|---|
+| Launch to window, `--launch-only`, starting on TTS | `65c022c`: 1.401 (1.360-1.415) s | 1.415 (1.434) s, 9 readings 1.376-1.434 | B: preserved within spread |
+| `.command` relaunch | none | 1.532 s (first 1.897) | D |
+| Idle RSS / footprint | none (mid-v0.9.0: 95-96 MB footprint) | 179-181 MiB / 91-92 MB | D |
+| Quit | none | 0.149-0.176 s | D |
+| Kokoro, the baseline's input | `65c022c`, different text: RTF 0.0647, cold 12.7-16.3 s | cold 12.23 s median (14.46, 12.23, 12.17); warm RTF 0.0624 (worst 0.0632); worker footprint 2.98-3.38 GB | C |
+| Preparation, 14 tracked cases | none | every press under 12.2 ms, every gap under 50.9 ms | D |
+| MP3 13 books, both actions | none | press 0.93 / 0.92 ms (worst 11.33, each process's first), gap worst 31.5 ms, adoption 0.69 s, all checks true | D |
+| Cover 5,000; with Cancel; TTS Cancel while preparing | none | press 18.5, 18.7, 7.4 ms; idle after Cancel 0.132 and 0.066 s; nothing started | D |
+| Converter, 48 chapters, strict / lenient, 3 passes | none | 256.3-258.9 / 256.0-258.0 s, 144 of 144 outputs identical | A for the flag |
+| Converter through the real panel (1 run, 3 cancels) | none | 284.3 s, 48 MP3s; cancel to idle 0.12-0.21 s, gap worst 32.6 ms, no FFmpeg left | D |
+
+macOS's seeking-only Converter (D11c) and D11b were not touched.
+
+**H. Not measured, incomparable or unchanged.** Live Edge (D: needs a new authorization). OmniVoice speed against a predecessor (none exists; the retained P08-C narrations stand). MP3 Tool and M4B Maker media throughput apart from journey times (C). The released-v0.8.2 macOS baseline stays missing. **Month-long comparisons on HOME-PC are unreliable on their own:** the drift in D is as large as any effect sought, so a later comparison needs a same-session control. **Q19 is unchanged:** no T5 run was made, no contract changed. The P08-C Windows obligations not run (two control journeys, the `setup` and `tts` component regressions, the first-run force-quit test) are **not discharged**: no source changed, so they stay with P08-E's phase-wide regression.
+
+**I. Preserved.** 270 features, 267 release-required, 37 reconciliation entries, `inventory.py check` 0 problems; every recorded remote ref other than the working branch unchanged, the sixteen protected ones among them; the environment manifests, locks and clone-reference record unchanged since `3f71a86d`; owner-local state on both machines as at the start; no live Edge request, download, install, security change, preview, merge, tag or release. Temporary probe files were placed under `tests/` for their runs only and removed. Ignored evidence: `files/dev-work/p08d/` on each machine.
+
+### 16.82 Next action — STOP for independent review of P08-D
+
+Planning reviews 16.81. The owner's to decide: **Q20**, the Converter's length-check cost (accept it, or authorize a design that overlaps it with the next encode), and, as before, the first-run "up to about" wording (16.79 G) and whether P08-D's missing Edge figure warrants a bounded live benchmark. Not begun: P08-E, Q8 and P09.
