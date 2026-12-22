@@ -416,6 +416,35 @@ def test_a_cut_file_is_still_refused_after_the_second_read(books, cut, second):
     assert reason is not None and "missing" in reason, reason
 
 
+def test_two_short_tail_reads_in_a_row_still_refuse_a_complete_book(books):
+    """The known limit of the second read (v0.9.0 P08-E), kept safe on purpose: with nothing that shows the end of the book, it
+    is refused, never converted on trust. No third read and no tolerance."""
+    from act.media.m4b import probe as m4b_probe
+
+    for second in (NOTHING, "not json"):
+        runner, asked = _tail_runner(NOTHING, second)
+        reason = m4b_plan.missing_tail(m4b_probe.probe_source(books["sound"], runner=runner))
+        assert len(asked) == 2 and reason is not None and "missing" in reason, (second, reason)
+
+
+def test_cancel_during_the_second_tail_read_is_the_runs_cancel_and_not_an_answer(books):
+    """The second read goes through the run's own runner like the first, so Cancel stops it, and its Cancel is raised: taken
+    for a read that did not read, it would leave the short first answer and report a complete book as cut short."""
+    from act.media.m4b import probe as m4b_probe
+    from act.media.m4b.probe import ConversionCancelled
+
+    runner, asked = _tail_runner(NOTHING)
+
+    def cancelling(argv):
+        if "-read_intervals" in argv and asked:
+            raise ConversionCancelled("cancelled during the second read")
+        return runner(argv)
+
+    with pytest.raises(ConversionCancelled):
+        m4b_probe.probe_source(books["sound"], runner=cancelling)
+    assert len(asked) == 1
+
+
 def test_a_cut_file_is_refused_before_anything_is_reserved(books, cut, make_panel, monkeypatch, tmp_path):
     source, = _book_copies(books, tmp_path / "src", Cut="sound")
     source.write_bytes(cut.read_bytes())
