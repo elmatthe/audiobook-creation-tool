@@ -1013,6 +1013,40 @@ def test_a_proved_broken_local_engine_gets_no_download(world, server):
     assert not any("Kokoro-82M" in p for p in fetched(server))
 
 
+@pytest.mark.parametrize("built, stage, opening", [
+    (dict(message="the Kokoro packages were installed but did not prove to work (ImportError: boom)", installed=True,
+          proved=False), "check", "The files are in place, but the start check did not pass: "),
+    (dict(message="the Kokoro packages were installed but did not prove to work (the check could not finish)", installed=True,
+          proved=None), "check", "The files are in place, but the start check did not pass: "),
+    (dict(message="uv could not install the Kokoro packages (exit 2). no network", installed=False, proved=None), "",
+     "The download did not complete: "),
+], ids=["installed-check-failed", "installed-check-unfinished", "install-failed"])
+def test_a_kokoro_start_check_that_fails_after_a_complete_install_is_not_called_an_incomplete_download(
+        world, server, built, stage, opening):
+    """P08-C C1b (the Kokoro twin of P08-B's F2). ``engine_env.build_from_cache`` says whether the packages were installed
+    (``Result.installed``) before the engine's own start check failed or could not finish; the person is told which, in the
+    one wording the OmniVoice engine already uses. A failed install is still a download that did not complete."""
+    from act.runtime.env import kokoro_env
+    from act.runtime.setup import lifecycle
+
+    install_kokoro(world)
+    pip = FakePip(installed="3.8.0")
+
+    def kokoro_build(root, run, **kwargs):
+        return kokoro_env.Result(False, **built)
+
+    shown = osu.plan_to_json(osu.plan([K], facts=local_facts(pip, {K: False})))
+    report = acquirer(pip, kokoro_build=kokoro_build).acquire(
+        shown, osu.consent_for(shown), progress=lambda e: None, cancel_check=lambda: False)
+    assert not report.completed and report.stage == stage and built["message"] in report.detail, report
+    code, result, _ = install(world, [K], pip, health={K: False}, proof=lambda c: {K: False},
+                              acq=acquirer(pip, kokoro_build=kokoro_build))
+    message = result["error"]["message"]
+    assert result["state"] == proto.FAILED and result["verified"] == [] and message.startswith(opening), message
+    assert (lifecycle.STAGE_CHECK == "check") and ("download did not complete" in message) is (stage == "")
+    assert not any("Kokoro-82M" in p for p in fetched(server)), "no recovery step changed: nothing was fetched for it"
+
+
 def test_progress_travels_through_the_worker_events(world, server, capsys):
     from test_optional_tts_setup import events
 

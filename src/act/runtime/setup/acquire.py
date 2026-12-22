@@ -82,6 +82,11 @@ class AcquisitionError(Exception):
     """One component's acquisition failed; the others may still go ahead."""
 
 
+class StartCheckFailed(AcquisitionError):
+    """The engine's packages were installed and only its own start check failed or could not finish: the report names that
+    stage, so the person is not told that a download did not complete (v0.9.0 P08-C C1b, the Kokoro twin of P08-B's F2)."""
+
+
 class _CheckFailure(str):
     """A failure line that is the engine's own start check failing after everything was downloaded and installed (not a
     download that did not complete): the report names that stage so the person is not told otherwise (v0.9.0 P08-B, F2)."""
@@ -338,7 +343,8 @@ class RealAcquirer:
                     except setup_support.SetupCancelled:
                         raise
                     except (AcquisitionError, AcquisitionRefused, setup_support.SetupError, OSError) as exc:
-                        failures.append(f"{units[unit_id]['label']}: {exc}")
+                        line = f"{units[unit_id]['label']}: {exc}"
+                        failures.append(_CheckFailure(line) if isinstance(exc, StartCheckFailed) else line)
                         break  # this component stops here; the next one still goes ahead
                     done.append(unit_id)
         finally:
@@ -419,6 +425,8 @@ class RealAcquirer:
                                                      "message": message}),
                        check_cancel=lambda: setup_support._check_cancel(cancel_check))
         if not result.ok:
+            if result.installed:  # the packages are in place: only the engine's own start check failed or could not finish
+                raise StartCheckFailed(result.message)
             raise AcquisitionError(result.message)
         optional_engines.record_kokoro_proof(True, "ok")
 
