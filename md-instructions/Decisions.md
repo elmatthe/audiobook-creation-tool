@@ -219,7 +219,7 @@ Relative links inside the archived copies are as they were written for `md-instr
 **Findings (Claude Code, HOME-PC primary with HOME-MacOS; awaiting review).**
 1. On Windows, launch, idle memory, narration, preparation, responsiveness and cancellation are preserved within measurement spread. On macOS warm launch is preserved and Kokoro has only an indicative predecessor; the rest are present values with none. The 13-book absolute requirements hold on both machines.
 2. One reproducible regression, known cause, open: Q20.
-3. The large gap between current Converter times and v0.7.2's published ones is the machine, not the application: the v0.8.2 command, run beside today's, is just as slow and writes identical bytes. A performance comparison months apart on HOME-PC needs a same-session control.
+3. On the seeking route, the one tested, the large gap between current Converter times and v0.7.2's published ones is the machine, not the application: the v0.8.2 command, run beside today's, is just as slow and writes identical bytes. The one-decode route was not run side by side; its FFmpeg argument lists are unchanged since v0.8.2. A performance comparison months apart on HOME-PC needs a same-session control.
 4. P01's table has the Cover and TTS preparation labels swapped; the two cases that therefore never existed are now measured as present values.
 5. Not measured or without a predecessor: live Edge speed (no authorization), OmniVoice speed, the macOS v0.8.2 baseline.
 6. **Not decided here:** Q20; P08-D's acceptance and any progress figure; a bounded live Edge benchmark; Q19 (unchanged, no T5 run).
