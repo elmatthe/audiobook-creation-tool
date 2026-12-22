@@ -168,15 +168,33 @@ NOT_KNOWN = Figure(None, UNKNOWN)
 
 
 def add_figures(figures: Iterable[Figure]) -> Figure:
-    """The sum, as well as it is known: the weakest basis wins, and any unknown part makes the known sum a lower bound."""
+    """The sum, saying no more than every part justifies (v0.9.0 P08-C, C1a).
+
+    * Every part exact or manifest: the weaker of the two, and the figure is as exact as it was.
+    * Every part exact, manifest or a ceiling (``AT_MOST``), at least one a ceiling: a ceiling. Each part has an upper bound,
+      so the sum has one.
+    * Any estimate (``APPROXIMATE``) and nothing unsized: an estimate. An estimate has no upper bound of its own, so a ceiling
+      added to it no longer bounds the whole (it used to read "at most", which the estimated part could exceed); the known
+      numbers still add, a ceiling counting at its ceiling, so the estimate errs toward more.
+    * Any unknown part, or any floor (``AT_LEAST``, itself the known part of something larger): a floor, the known parts
+      added (estimates included, as the rule for an unknown part has always been). A ceiling is not a known part, since it
+      says what a part is at most and nothing of what it is at least, so it adds nothing to a floor; with no known part left
+      the sum is unknown.
+
+    The order of the parts never matters. Consent, the download budget and the disk check read the units' own figures and
+    the disk and temporary totals (whose parts are never ceilings or floors), not this function's claim."""
     figures = list(figures)
     known = [f for f in figures if f.bytes is not None]
-    if len(known) < len(figures):
-        floor = [f for f in known if f.basis != AT_MOST]  # a ceiling says nothing of the least a part could be
+    if len(known) < len(figures) or any(f.basis == AT_LEAST for f in known):
+        floor = [f for f in known if f.basis != AT_MOST]
         return Figure(sum(f.bytes for f in floor), AT_LEAST) if floor else NOT_KNOWN
     if not known:
         return ZERO
-    return Figure(sum(f.bytes for f in known), max((f.basis for f in known), key=BASES.index))
+    total = sum(f.bytes for f in known)
+    bases = {f.basis for f in known}
+    if APPROXIMATE in bases:
+        return Figure(total, APPROXIMATE)  # nothing here is unsized or a floor, and an estimate bounds nothing
+    return Figure(total, max(bases, key=BASES.index))  # exact, manifest or ceiling parts only
 
 
 # --------------------------------------------------------------------------- #

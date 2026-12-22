@@ -375,7 +375,8 @@ def test_a_ceiling_is_a_figure_that_says_it_is_the_most_and_never_a_floor():
     ceiling = proto.Figure(10, proto.AT_MOST)
     assert proto.BASES.index(proto.APPROXIMATE) < proto.BASES.index(proto.AT_MOST) < proto.BASES.index(proto.AT_LEAST)
     assert proto.add_figures([ceiling, proto.Figure(5, proto.EXACT)]) == proto.Figure(15, proto.AT_MOST)
-    assert proto.add_figures([ceiling, proto.Figure(5, proto.APPROXIMATE)]) == proto.Figure(15, proto.AT_MOST)
+    # P08-C (C1a): an estimate has no upper bound of its own, so a ceiling added to one is no longer a ceiling: it is an estimate.
+    assert proto.add_figures([ceiling, proto.Figure(5, proto.APPROXIMATE)]) == proto.Figure(15, proto.APPROXIMATE)
     assert proto.add_figures([ceiling, proto.NOT_KNOWN]) == proto.NOT_KNOWN, "a ceiling says nothing of the least"
     assert proto.add_figures([ceiling, proto.Figure(5, proto.EXACT), proto.NOT_KNOWN]) == proto.Figure(5, proto.AT_LEAST)
     assert osu.format_bytes(proto.Figure(4_500_000_000, proto.AT_MOST)) == "at most 4.5 GB"
@@ -385,6 +386,103 @@ def test_a_ceiling_is_a_figure_that_says_it_is_the_most_and_never_a_floor():
         assert client.figure_text(figure) == words + "12.0 MB" and osu.format_bytes(proto.Figure(12_000_000, basis)) \
             == words + "12 MB", basis
     assert client.figure_text({"bytes": None, "basis": proto.UNKNOWN}) == "unknown"
+
+
+#: One figure of each kind a sum can meet (v0.9.0 P08-C, C1a). Distinct byte counts, so a wrong sum cannot hide behind a
+#: coincidence of equal parts.
+_EX = proto.Figure(2, proto.EXACT)
+_MA = proto.Figure(3, proto.MANIFEST)
+_AP = proto.Figure(5, proto.APPROXIMATE)
+_CE = proto.Figure(10, proto.AT_MOST)       # a ceiling: the most it could be
+_FL = proto.Figure(20, proto.AT_LEAST)      # a floor: the known part of a total whose remainder is unknown
+_UN = proto.NOT_KNOWN
+
+
+def test_a_sum_states_only_what_every_part_justifies_exact_and_estimated_parts():
+    """P08-C C1a. Exact stays exact, a manifest figure stays a manifest figure, and one estimate makes the whole an estimate."""
+    assert proto.add_figures([_EX, proto.Figure(7, proto.EXACT)]) == proto.Figure(9, proto.EXACT)
+    assert proto.add_figures([_EX, _MA]) == proto.Figure(5, proto.MANIFEST), "the weaker of two exact kinds"
+    assert proto.add_figures([_EX, _AP]) == proto.Figure(7, proto.APPROXIMATE), "exact plus estimate is an estimate"
+    assert proto.add_figures([_AP, _EX]) == proto.Figure(7, proto.APPROXIMATE)
+    assert proto.add_figures([_AP, proto.Figure(1, proto.APPROXIMATE)]) == proto.Figure(6, proto.APPROXIMATE)
+
+
+def test_an_estimate_added_to_a_ceiling_is_an_estimate_never_a_ceiling():
+    """P08-C C1a. The defect: an estimate plus an upper bound used to read as a definite upper bound, which the estimate
+    cannot justify (the estimated part could be more than its estimate). The known numbers still add; only the claim weakens."""
+    for parts in ([_AP, _CE], [_CE, _AP]):
+        assert proto.add_figures(parts) == proto.Figure(15, proto.APPROXIMATE), parts
+    assert proto.add_figures([_EX, _AP, _CE]) == proto.Figure(17, proto.APPROXIMATE)
+    assert proto.add_figures([_CE, _CE, _AP]) == proto.Figure(25, proto.APPROXIMATE), "every ceiling still counts at its ceiling"
+
+
+def test_compatible_directional_bounds_keep_their_direction():
+    """P08-C C1a. Ceilings and exact figures together bound the total from above; floors and exact figures from below."""
+    assert proto.add_figures([_CE, proto.Figure(4, proto.AT_MOST)]) == proto.Figure(14, proto.AT_MOST)
+    assert proto.add_figures([_EX, _MA, _CE]) == proto.Figure(15, proto.AT_MOST), "exact parts do not weaken a ceiling"
+    assert proto.add_figures([_FL, proto.Figure(1, proto.AT_LEAST)]) == proto.Figure(21, proto.AT_LEAST)
+    assert proto.add_figures([_EX, _MA, _FL]) == proto.Figure(25, proto.AT_LEAST), "exact parts add to a floor"
+
+
+def test_an_estimate_added_to_a_floor_is_the_known_part_exactly_as_with_an_unknown_part():
+    """P08-C C1a. 'At least' means the known part with more not counted, and the estimates are part of what is known: the
+    same rule that already holds when a part is unknown (``[estimate, unknown]`` is ``at least`` the estimate), so a floor
+    and an unknown part never read differently."""
+    assert proto.add_figures([_AP, _FL]) == proto.Figure(25, proto.AT_LEAST)
+    assert proto.add_figures([_AP, _UN]) == proto.Figure(5, proto.AT_LEAST), "the pinned unknown-part rule, unchanged"
+    assert proto.add_figures([_AP, _FL, _UN]) == proto.Figure(25, proto.AT_LEAST)
+
+
+def test_a_ceiling_added_to_a_floor_adds_nothing_to_the_floor():
+    """P08-C C1a. Incompatible bounds: the ceiling says what a part is at most, never what it is at least, so the sum is
+    'at least' what the other parts guarantee, not that plus the ceiling (it used to claim 'at least 30')."""
+    for parts in ([_CE, _FL], [_FL, _CE]):
+        assert proto.add_figures(parts) == proto.Figure(20, proto.AT_LEAST), parts
+    assert proto.add_figures([_CE, _FL, _EX]) == proto.Figure(22, proto.AT_LEAST)
+    assert proto.add_figures([_CE, _FL, _AP]) == proto.Figure(25, proto.AT_LEAST)
+    assert proto.add_figures([_CE, proto.Figure(4, proto.AT_MOST), _FL]) == proto.Figure(20, proto.AT_LEAST)
+
+
+def test_unknown_parts_are_treated_as_before():
+    """P08-C C1a. An unknown part makes the known parts a floor; ceilings do not count toward it; nothing known means unknown."""
+    assert proto.add_figures([_UN]) == proto.NOT_KNOWN
+    assert proto.add_figures([_CE, _UN]) == proto.NOT_KNOWN, "a ceiling says nothing of the least"
+    assert proto.add_figures([_CE, _CE, _UN]) == proto.NOT_KNOWN
+    assert proto.add_figures([_EX, _UN]) == proto.Figure(2, proto.AT_LEAST)
+    assert proto.add_figures([_CE, _EX, _UN]) == proto.Figure(2, proto.AT_LEAST)
+    assert proto.add_figures([_FL, _UN]) == proto.Figure(20, proto.AT_LEAST)
+    assert proto.add_figures([]) == proto.ZERO
+
+
+def test_no_sum_claims_a_direction_its_parts_do_not_guarantee():
+    """P08-C C1a, over every combination of up to three figures of the six kinds, in every order.
+
+    An exact or manifest result needs only exact or manifest parts; a ceiling needs every part to have an upper bound (exact,
+    manifest or ceiling); a floor never exceeds what the parts that are not ceilings add up to; every other result adds
+    every known part; and the order of the parts never matters."""
+    import itertools
+
+    kinds = [_EX, _MA, _AP, _CE, _FL, _UN]
+    bounded_above = {proto.EXACT, proto.MANIFEST, proto.AT_MOST}
+    for size in (1, 2, 3):
+        for parts in itertools.product(kinds, repeat=size):
+            result = proto.add_figures(parts)
+            context = f"{[(p.bytes, p.basis) for p in parts]} -> {result}"
+            assert all(proto.add_figures(order) == result for order in itertools.permutations(parts)), context
+            bases = {p.basis for p in parts}
+            if result.basis in (proto.EXACT, proto.MANIFEST):
+                assert bases <= {proto.EXACT, proto.MANIFEST}, context
+            if result.basis == proto.AT_MOST:
+                assert bases <= bounded_above and proto.AT_MOST in bases, context
+                assert result.bytes == sum(p.bytes for p in parts), context
+            if result.basis == proto.AT_LEAST:
+                assert result.bytes == sum(p.bytes for p in parts if p.bytes is not None and p.basis != proto.AT_MOST), context
+                assert bases & {proto.AT_LEAST, proto.UNKNOWN}, context
+            if result.basis == proto.APPROXIMATE:
+                assert proto.APPROXIMATE in bases and not bases & {proto.AT_LEAST, proto.UNKNOWN}, context
+                assert result.bytes == sum(p.bytes for p in parts), context
+            if proto.UNKNOWN in bases and result.basis != proto.UNKNOWN:
+                assert result.basis == proto.AT_LEAST, context
 
 
 def test_the_units_whose_packages_uv_downloads_are_the_two_engines():

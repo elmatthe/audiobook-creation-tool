@@ -634,6 +634,57 @@ def test_an_unfinished_install_by_this_app_is_damaged_and_says_so(omni):
     assert "about" not in text.split("Total download:", 1)[1].split(".", 1)[0]
 
 
+def test_the_repair_figure_is_an_estimated_ceiling_of_the_packages_and_no_limit_on_uv(omni):
+    """P08-C C1a (owner decision Q2 option A, kept). The full locked set is an estimated package-payload ceiling for an
+    unfinished install's repair: not a guaranteed maximum on what uv transfers, which the app neither counts nor stops. The
+    figure, its basis and its bytes are what they were; what changes is that the note says what kind of ceiling it is."""
+    omni.env(pins=())
+    omni.receipt(ov.STAGE_CREATING, base_python=str(omni.base))
+    omni.model()
+    data = omni.plan()
+    engine = unit(data, ENGINE)
+    assert engine["download"] == fig(WHEEL_BYTES, proto.AT_MOST) and data["totals"]["download"] == fig(WHEEL_BYTES, proto.AT_MOST)
+    for words in ("estimated ceiling", "not a guaranteed limit on what uv transfers", "neither counts nor stops at a maximum",
+                  "only the packages that are missing", "cannot tell beforehand"):
+        assert words in engine["note"], words
+    text = client.disclosure(data)
+    assert f"Total download: at most {client.format_bytes(WHEEL_BYTES)}." in text
+    assert "estimated ceiling" in text and proto.UV_TRANSFER_NOTE in text, "the repair says it twice: here and in the shared note"
+    assert "about" not in text.split("Total download:", 1)[1].split(".", 1)[0]
+
+
+def test_a_repair_ceiling_beside_an_install_estimate_is_shown_as_an_estimate_and_binds_what_it_always_did(omni):
+    """P08-C C1a. The two engines in one plan: Kokoro's install is an estimate, OmniVoice's repair a ceiling. The total used to
+    read 'at most' although the Kokoro part could be more than its estimate; it now reads 'about'. The consent's bytes, its
+    fingerprint, the app's byte budget and the disk figures are made from the units' own figures, so none of them moves."""
+    omni.env(pins=())
+    omni.receipt(ov.STAGE_CREATING, base_python=str(omni.base))
+    omni.model()
+    data = omni.plan((K, OV), health={K: False})
+    acquired = [unit(data, unit_id) for unit_id in data["acquire_units"]]
+    assert [u["id"] for u in acquired if u["download"]["basis"] == proto.AT_MOST] == [ENGINE]
+    estimates = [u for u in acquired if u["download"]["basis"] == proto.APPROXIMATE]
+    assert estimates, "the sandbox's Kokoro engine is an estimated download"
+    known = sum(u["download"]["bytes"] for u in acquired)
+    total = data["totals"]["download"]
+    assert total == fig(known, proto.APPROXIMATE), "an estimate and a ceiling together are an estimate"
+    text = client.disclosure(data)
+    assert f"Total download: about {client.format_bytes(known)}." in text and "Total download: at most" not in text
+    # what is bound is unchanged: the units' own figures, never the total's wording
+    consent = osu.consent_for(data)
+    assert consent.download_bytes == known and set(consent.units) == set(data["acquire_units"])
+    claim_changed = {**data, "totals": {**data["totals"], "download": fig(known, proto.AT_MOST)}}
+    assert proto.acquisition_fingerprint(claim_changed) == proto.acquisition_fingerprint(data) == consent.acquisition_fingerprint
+    assert osu.consent_for(claim_changed).download_bytes == consent.download_bytes
+    # the disk check reads the disk and temporary totals, whose parts are never ceilings or floors
+    for name in ("disk", "temp"):
+        assert all(u[name]["basis"] not in (proto.AT_MOST, proto.AT_LEAST) for u in acquired), name
+    assert data["totals"]["disk"]["bytes"] == sum(u["disk"]["bytes"] for u in acquired)
+    acq = omni.acquirer()
+    _, result = omni.install((K, OV), plan=data, acq=acq, health={K: False})
+    assert acq.budget.limit == consent.download_bytes, "the app's byte budget is still the consent's total, to the byte"
+
+
 def test_the_engine_packages_are_disclosed_as_an_estimate_that_nothing_counts_or_caps(omni, tripwire):
     """P08-B, owner decision Q2 option A. uv, not the app, downloads the engine's locked packages: their figure is the lock's
     total, an estimate, and the review says the app can neither count that transfer nor stop it at a maximum. What the app's

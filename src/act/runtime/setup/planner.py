@@ -382,8 +382,10 @@ REBUILD_NOTE = venv_layout.shown(
     "locked packages, downloading them again (no package files are kept).")
 UNFINISHED_NOTE = ("This app's own earlier install of it did not finish. Repairing completes it in place, and uv downloads "
                    "only the packages that are missing; if it cannot be completed in place, it is removed and built again "
-                   "from the locked packages, downloading all of them. The download is therefore at most the figure "
-                   "shown, and the app cannot tell beforehand how much of it is already on this computer.")
+                   "from the locked packages, downloading all of them. The figure shown is therefore an estimated ceiling: "
+                   "the estimated size of all the locked packages, which is the most this repair could need to fetch for "
+                   "them, and the app cannot tell beforehand how much of it is already on this computer. It is not a "
+                   "guaranteed limit on what uv transfers, which the app neither counts nor stops at a maximum.")
 
 
 def engine_estimate_note() -> str:
