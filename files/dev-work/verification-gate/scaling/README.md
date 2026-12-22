@@ -22,6 +22,7 @@ passed (v0.7.2 Phase 9, review finding P9-03).
 | `reference.json` | Per exact FFmpeg/ffprobe pair: every recipe book's SHA-256, and per book and settings one digest over the production seeking route's outputs (pinned from runs of the v0.7.1 reference `204c33b`, and of the v0.7.2 tree where its seeking route is unchanged). |
 | `bench_run.py` | One contained, measured run of the real Converter panel (see its docstring). A run folder so deep that the run's own `TEMP` would pass 248 characters is refused: Windows cannot start a process with a longer one (`CreateProcess` never returns). |
 | `staging.py` | What the application has staged under the run's output base, read exactly: the census T5 is judged from, and the directory watch it is held to. |
+| `progress_record.py` | Whether a file's bytes are FFmpeg's `-progress` record and nothing else; pure, so it is tested on every platform. |
 | `winjob.py` | Job Object accounting for a benchmark process tree. |
 | `common.py` | FFmpeg identity, the fixture cache, one contained run, digests, the owner-state snapshot. |
 | `qualify.py` | The scenario: identity, containment, fixtures, the budget matrix, faults, the stall study, the verdict. |
@@ -79,8 +80,17 @@ are corrected in `staging.py` and `qualify.resource_checks`:
   staged, against the largest exact peak of the same session's seeking runs, with no allowance. The staged media is
   still also compared exactly on its own, which can only add a failure.
 
-A staged file is media unless the run handed it to a child process as its output sink; then it is that child's
-diagnostics, recognised by the file's identity on the volume. A name proves nothing: `.act-tmp-audio.log` that no child
+**T5 since v0.9.0 P08-C** (owner-approved bounded correction). The decoded-length measurement has FFmpeg write a
+`-progress` record into a temporary beside each output. It was counted as media, and its length varies with how long the
+measurement took (one block of about 150 bytes each 0.5 s) and with the width of the printed numbers: 469 and 470 bytes
+on the 12-hour book, which failed T5 three times. It is now a third class, accepted only when the child was handed that
+very file as its `-progress` target, the file holds nothing but FFmpeg's progress grammar, and it is no larger than a
+child of that lifetime can have written (`progress_record.py`). `peak_media_bytes` is genuine media; `peak_compared_bytes` (media and diagnostics at
+one moment) is what T5 compares, to the byte; `peak_progress_bytes` and `peak_progress_files` account for the records; and
+`peak_total_bytes` remains everything. No byte allowance was added.
+
+A staged file is media unless it is one of those two. If the run handed it to a child process as its output sink it is
+that child's diagnostics, recognised by the file's identity on the volume. A name proves nothing: `.act-tmp-audio.log` that no child
 was given is media. No link is followed, and a link among the temporaries fails the reading. A temporary nobody saw
 created under this base in this run fails it too. The record says each of these things, and a record that does not say
 is never taken as clean (`qualify.staging_problems`).

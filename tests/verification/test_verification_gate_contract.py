@@ -2817,11 +2817,14 @@ MIB = 1 << 20
 
 
 def _clean_staging(**over) -> dict:
-    """What ``staging.StagingCensus.record()`` holds for a run that was read completely: the 1,000-chapter book's figures."""
+    """What ``staging.StagingCensus.record()`` holds for a run that was read completely: the 1,000-chapter book's figures.
+    Its run had no progress record, so what a test plants as the raw total is the compared figure too unless it says."""
     record = {"base_chars": 214, "peak_media_bytes": 94_311, "peak_diagnostics_bytes": 122_852, "peak_total_bytes": 217_163,
+              "peak_compared_bytes": over.get("peak_total_bytes", 217_163), "peak_progress_bytes": 0, "peak_progress_files": 0,
               "readings": {"start": 1, "remove": 3000, "rename": 1000, "end": 1}, "at_start_files": 0, "left_files": 0,
               "left_bytes": 0,
               "observer": {"finished": True, "audit_hook": True, "diagnostics_sinks": 2000, "unobserved": [], "links": [],
+                           "progress_targets": 0, "progress_unproven": [],
                            "without_creation": [], "written_by_the_application": [], "errors": [],
                            "watch": {"armed": True, "drained": True, "lost": 0, "error": None, "events": 9004,
                                      "created": 4000, "removed": 3000, "renamed": 1000}}}
@@ -3057,6 +3060,38 @@ def test_t5_fails_without_exact_figures_without_the_observers_account_and_when_t
     assert "are not all measured" in _judged(_one_decode(), unmeasured)["T5"]["detail"]
 
 
+@WINDOWS_ONLY
+def test_t5_holds_genuine_media_and_diagnostics_and_counts_progress_records_apart():
+    """v0.9.0 P08-C. FFmpeg's ``-progress`` record of the decoded-length measurement differs in length between identical runs
+    (469 and 470 bytes on the 12-hour book), so once it has proved to be one it is counted apart. Everything else is still
+    held to the byte, and so is the number of records: no byte of allowance anywhere."""
+    def figures(record: int, **over) -> dict:
+        return {"peak_progress_bytes": record, "peak_progress_files": 1, "peak_compared_bytes": 217_163,
+                "peak_total_bytes": 217_163 + record, **over}
+
+    legacy = [_seeking(label, staging=figures(size)) for label, size in (("a", 469), ("b", 470), ("c", 470))]
+    same = _judged(_one_decode(staging=figures(470)), legacy)["T5"]
+    assert same["ok"], same["detail"]
+    shorter = [_seeking(label, staging=figures(469)) for label in ("a", "b", "c")]
+    longer = _judged(_one_decode(staging=figures(470)), shorter)["T5"]
+    assert longer["ok"], f"only the proven record is longer than the seeking runs': {longer['detail']}"
+    assert (longer["facts"]["total"], longer["facts"]["progress_bytes"], longer["facts"]["raw_total"]) == (217_163, 470, 217_633)
+    for planted, needle in (
+            (figures(470, peak_compared_bytes=217_164), "217164 bytes staged at the peak is more than"),  # diagnostics grew
+            (figures(470, peak_media_bytes=94_312), "staged media 94312 bytes is more than"),             # one media byte
+            (figures(470, peak_progress_files=2), "2 progress records staged at once is more than"),
+            (figures(470, peak_compared_bytes=None), "does not say peak_compared_bytes"),
+            (figures(470, peak_progress_bytes=None), "does not say peak_progress_bytes"),
+            (figures(470, peak_progress_files=None), "does not say peak_progress_files")):
+        failed = _judged(_one_decode(staging=planted), legacy)["T5"]
+        assert not failed["ok"] and needle in failed["detail"], (needle, failed["detail"])
+    unproven = _one_decode(staging=figures(470, observer={"progress_unproven": [".act-tmp-x.progress (9 bytes): not one"]}))
+    assert "did not prove to be one" in _judged(unproven, legacy)["T5"]["detail"]
+    silent = _one_decode(staging=figures(470))
+    del silent["staging"]["observer"]["progress_unproven"]
+    assert "the record does not say whether there were" in _judged(silent, legacy)["T5"]["detail"]
+
+
 # --------------------------------------------------------------------------- #
 # The staging census itself, on real files (v0.7.2 Phase 9, review finding P9-04)
 # --------------------------------------------------------------------------- #
@@ -3137,9 +3172,9 @@ def _t5_of(auto: dict, legacy: list[dict]) -> dict:
     """T5 alone, from real census records: the other figures of a run are not the subject here."""
     qualify = _scaling_module("qualify")
     problems = [f"{run['label']}: {text}" for run in (*legacy, auto) for text in qualify.staging_problems(run)]
-    totals = [run["staging"]["peak_total_bytes"] for run in legacy]
-    return {"problems": problems, "seeking_total": max(totals), "total": auto["staging"]["peak_total_bytes"],
-            "ok": not problems and auto["staging"]["peak_total_bytes"] <= max(totals)
+    totals = [run["staging"]["peak_compared_bytes"] for run in legacy]
+    return {"problems": problems, "seeking_total": max(totals), "total": auto["staging"]["peak_compared_bytes"],
+            "ok": not problems and auto["staging"]["peak_compared_bytes"] <= max(totals)
             and auto["staging"]["peak_media_bytes"] <= max(run["staging"]["peak_media_bytes"] for run in legacy)}
 
 
@@ -3286,7 +3321,6 @@ def test_a_directory_watch_that_is_stopped_between_two_reads_still_ends(tmp_path
     assert watch._handle is None and not watch._thread.is_alive() and watch.error is None, (watch._handle, watch.error)
 
 
-@WINDOWS_ONLY
 def test_the_edge_qualification_child_replaces_only_names_the_application_still_has():
     """v0.9.0 P08-B. ``qualification/panel_run.py`` runs the real TTS panel and watches it by replacing a few of the application's
     own functions (``module.name = wrap(..., module.name, ...)``). The first ``edge-low-memory`` run after the P06-F split of the
@@ -3410,6 +3444,141 @@ def test_a_file_is_diagnostics_only_when_a_child_was_given_it_as_its_output_neve
     record = run.record()
     assert record["peak_media_bytes"] == 4_096 + 100 + 800 and record["peak_diagnostics_bytes"] == 300
     assert record["observer"]["unobserved"] == [] and record["observer"]["written_by_the_application"] == []
+
+
+def _progress_record_module():
+    """``scaling/progress_record.py`` is pure: it loads, and is tested, on every platform."""
+    import importlib.util  # noqa: PLC0415
+
+    spec = importlib.util.spec_from_file_location("act_progress_record_contract", GATE_DIR / "scaling" / "progress_record.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+#: Two blocks as FFmpeg 9.0.1 wrote them for the Converter's measurement of a half-hour chapter (v0.9.0 P08-C).
+_PROGRESS_BLOCKS = (b"bitrate=N/A\ntotal_size=N/A\nout_time_us=1020735760\nout_time_ms=1020735760\n"
+                    b"out_time=00:17:00.735760\ndup_frames=0\ndrop_frames=0\nspeed=2.01e+03x\nprogress=continue\n"
+                    b"bitrate=N/A\ntotal_size=N/A\nout_time_us=1799500000\nout_time_ms=1799500000\n"
+                    b"out_time=00:29:59.500000\ndup_frames=0\ndrop_frames=0\nspeed= 948x\nprogress=end\n")
+
+
+def test_a_progress_record_is_ffmpegs_grammar_and_nothing_else():
+    """The classifier T5 relies on (v0.9.0 P08-C). What it does not recognise it refuses, and the census then counts the
+    file as media. A record still being written is one, at whatever byte it stands."""
+    module = _progress_record_module()
+    record = _PROGRESS_BLOCKS
+    for end in range(len(record) + 1):
+        assert module.problem(record[:end], 1.0) == "", (end, record[max(0, end - 30):end])
+    video = (b"frame=12\nfps= 30.0\nstream_0_0_q=-1.0\nbitrate= 154.5kbits/s\ntotal_size=34754674\nout_time_us=-23220\n"
+             b"out_time_ms=N/A\nout_time=-00:00:00.023220\ndup_frames=0\ndrop_frames=0\nspeed=N/A\nprogress=continue\n")
+    assert module.problem(video, 1.0) == ""
+    assert module.problem(record * 3, 10.0) == "", "more blocks, from a child that lived long enough to write them"
+    for planted, needle in (
+            (b"ID3\x04\x00\x00\xff\xfb\n" + record, "not text"),
+            (b"m" * 100, "unfinished line"),
+            (b"m" * 4096, "is more than the"),
+            (record + b"\x00" * 10, "unfinished line"),
+            (record + b"speed=2.01e+03xx", "unfinished line"),
+            (record + b"outtime", "unfinished line"),
+            (record.replace(b"speed= 948x", b"speed=fast"), "not one of a progress record"),
+            (record.replace(b"total_size=N/A", b"total_size=1 2", 1), "not one of a progress record"),
+            (record.replace(b"dup_frames=0\n", b"audio=1\n", 1), "not one of a progress record"),
+            (record.replace(b"progress=end", b"progress=done"), "not one of a progress record"),
+            (record.replace(b"dup_frames=0\n", b"dup_frames=0\ndup_frames=0\n", 1), "twice in one block"),
+            (b"total_size=" + b"1" * 300 + b"\n", "a block longer than"),
+            (record * 3, "6 blocks, more than")):
+        found = module.problem(planted, 1.0)
+        assert needle in found, (needle, found)
+
+
+_APPEND_BYTES = "import binascii, sys; open(sys.argv[sys.argv.index(sys.argv[2]) - 0], 'ab').write(binascii.unhexlify(sys.argv[1]))"
+_APPEND_PROGRESS = ("import binascii, sys; open(sys.argv[sys.argv.index('-progress') + 1], 'ab')"
+                    ".write(binascii.unhexlify(sys.argv[1]))")
+
+
+@WINDOWS_ONLY
+def test_a_progress_record_a_child_was_handed_is_counted_apart_and_only_that_file(tmp_path):
+    """Provenance and content both decide, never the name. Each child is announced to the census as ``bench_run`` does it."""
+    run = _Staged(tmp_path)
+    record = _PROGRESS_BLOCKS
+
+    def child(argv: list) -> None:
+        run.census.progress_target(argv)
+        subprocess.run(argv, check=True, stdout=subprocess.DEVNULL)
+        run.census.progress_finished(argv)
+
+    def handed(target: Path, data: bytes) -> None:
+        child([sys.executable, "-c", _APPEND_PROGRESS, data.hex(), "-progress", str(target)])
+
+    proven = run.temporary("0001", ".progress")
+    handed(proven, record)
+    look_alike = run.temporary("look-alike", ".progress")  # a record's name and its very bytes, but no -progress
+    child([sys.executable, "-c", "import binascii, sys; open(sys.argv[1], 'ab').write(binascii.unhexlify(sys.argv[2]))",
+           str(look_alike), record.hex()])
+    reading = run.census.read("check")
+    assert (reading["progress_bytes"], reading["progress_files"]) == (len(record), 1)
+    assert (reading["media_bytes"], reading["compared_bytes"], reading["total_bytes"]) == (len(record), len(record), 2 * len(record))
+    extra = run.written_by_a_child(run.folder / ".act-tmp-extra.mp3", 1)
+    assert run.census.read("check")["media_bytes"] == len(record) + 1, "one more staged byte is one more byte of media"
+
+    outside = tmp_path / ".act-tmp-outside.progress"
+    outside.write_bytes(b"")
+    handed(outside, record)
+    assert run.census.read("check")["progress_files"] == 1, "a target outside the output base is not this census's"
+    not_a_record = run.temporary("0002", ".progress")
+    handed(not_a_record, b"m" * 100)
+    too_many = run.temporary("0003", ".progress")
+    handed(too_many, record * 30)
+    reading = run.census.read("check")
+    assert reading["progress_files"] == 1 and reading["media_bytes"] == len(record) + 1 + 100 + 30 * len(record)
+
+    for path in (proven, look_alike, extra, not_a_record, too_many):
+        os.unlink(path)
+    result = run.record()
+    observer = result["observer"]
+    assert observer["unobserved"] == [] and observer["written_by_the_application"] == [] and observer["errors"] == []
+    assert observer["progress_targets"] == 3 and result["peak_progress_files"] == 1
+    assert sorted(text.split()[0][:14] for text in observer["progress_unproven"]) == [".act-tmp-0002-", ".act-tmp-0003-"]
+    problems = _scaling_module("qualify").staging_problems({"label": "x", "files": 0, "peak_staged_bytes": 0, "staging": result})
+    assert any("did not prove to be one" in text for text in problems), problems
+
+
+@WINDOWS_ONLY
+def test_the_real_measurement_pass_leaves_a_proven_progress_record(tmp_path):
+    """The Converter's own ``decoded_seconds``, the pinned FFmpeg and the harness's hook: its record is proven, and the
+    chapter beside it is the only media. The hook ``bench_run`` installs is the one pinned from its source."""
+    import ast  # noqa: PLC0415
+
+    from act.features.m4b_converter import processing  # noqa: PLC0415
+    from act.media.ffmpeg import utils as ffmpeg_utils  # noqa: PLC0415
+
+    run = _Staged(tmp_path)
+    chapter = run.temporary("0001", ".mp3")
+    subprocess.run([ffmpeg_utils.ffmpeg_cmd(), "-v", "error", "-y", "-f", "lavfi", "-i", "sine=duration=2", "-c:a",
+                    "libmp3lame", str(chapter)], check=True)
+    size = chapter.stat().st_size
+
+    def popen(cmd, **kwargs):
+        run.census.progress_target(cmd)
+        process = subprocess.Popen(cmd, **kwargs)
+        for stream in ("stdout", "stderr"):
+            run.census.diagnostics_sink(kwargs.get(stream), process.pid)
+        return process
+
+    assert processing.decoded_seconds(chapter, popen=popen) == pytest.approx(2.0, abs=0.1)
+    os.unlink(chapter)
+    result = run.record()
+    assert result["observer"]["progress_unproven"] == [] and result["observer"]["progress_targets"] == 1, result["observer"]
+    assert result["peak_progress_files"] == 1 and result["peak_progress_bytes"] > 100
+    assert result["peak_media_bytes"] == size and result["observer"]["unobserved"] == []
+
+    tree = ast.parse((GATE_DIR / "scaling" / "bench_run.py").read_text(encoding="utf-8"))
+    functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    calls = {name: {ast.unparse(node.func): node.lineno for node in ast.walk(functions[name]) if isinstance(node, ast.Call)}
+             for name in ("popen", "run_argv", "run_argv_streaming")}
+    assert calls["popen"]["staging.progress_target"] < calls["popen"]["real_popen"], "announced before the child starts"
+    assert all("staging.progress_finished" in calls[name] for name in ("run_argv", "run_argv_streaming")), calls
 
 
 @WINDOWS_ONLY

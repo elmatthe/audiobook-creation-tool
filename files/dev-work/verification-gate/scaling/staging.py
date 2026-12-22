@@ -26,10 +26,22 @@ bytes were staged and T5 read 92,520. An assumption about which functions the ap
 * *Each temporary from one reading to the next.* One that is gone, or smaller, without an operation that announced it,
   was lowered unobserved.
 
-**What a staged file is.** Media, unless it is proved to be diagnostics: a file the run handed to a child process as
-its output sink (``diagnostics_sink``, called where the child is started), recognised afterwards by its identity on the
-volume, not by its name. A file called ``.act-tmp-anything.log`` that no child was given is media. A link is never
-followed and never counted: its presence among the temporaries fails the measurement.
+**What a staged file is.** Media, unless it is proved to be one of two other things, each recognised by its identity on
+the volume and never by its name. A link is never followed and never counted: its presence among the temporaries fails
+the measurement.
+
+* *Diagnostics:* a file the run handed to a child process as its output sink (``diagnostics_sink``, called where the
+  child is started). A file called ``.act-tmp-anything.log`` that no child was given is media.
+* *A progress record* (v0.9.0 P08-C): FFmpeg's own account of how far it has got, which the Converter's decoded-length
+  measurement asks for in a temporary file beside the output. Its length depends on how long the child ran and on the
+  width of the numbers it printed, so it differs between identical runs (469 and 470 bytes on one book, which is what
+  failed T5 three times). All three must hold: a child was handed **this file** as its ``-progress`` target, read from
+  the child's own arguments before it started (``progress_target``); at every reading it holds nothing but FFmpeg's
+  ``-progress`` grammar (``progress_record``); and it is no larger than the blocks a child of that lifetime can have
+  written. A file that fails any of them is **media**, and the record says why, which fails T5. Its size and its content
+  come from one read. Progress records are counted on their own, so nothing staged goes unrecorded:
+  ``peak_media_bytes`` is media, ``peak_compared_bytes`` media and diagnostics at one moment, ``peak_progress_bytes`` the
+  records, and ``peak_total_bytes`` everything. Each is the largest of every reading, independently of the others.
 
 **What cannot be observed, said plainly.** A file shortened through a handle that is already open (``file.truncate()``,
 a memory map) raises no event and Windows reports no name change. Two things stand against it: the application may open
@@ -54,6 +66,11 @@ import sys
 import threading
 import time
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+import progress_record  # noqa: E402
+
 TEMPORARY_PREFIX = ".act-tmp-"
 _EVENTS = frozenset({"open", "os.remove", "os.rename", "os.truncate"})
 _WRITING = os.O_WRONLY | os.O_RDWR
@@ -66,8 +83,26 @@ _k.ReadDirectoryChangesW.argtypes = [w.HANDLE, ctypes.c_void_p, w.DWORD, w.BOOL,
                                      ctypes.c_void_p, ctypes.c_void_p]
 _k.CancelIoEx.argtypes = [w.HANDLE, ctypes.c_void_p]
 _k.CloseHandle.argtypes = [w.HANDLE]
+_k.ReadFile.restype = w.BOOL
+_k.ReadFile.argtypes = [w.HANDLE, ctypes.c_void_p, w.DWORD, ctypes.POINTER(w.DWORD), ctypes.c_void_p]
 _INVALID_HANDLE = w.HANDLE(-1).value
 _ADDED, _REMOVED, _RENAMED_FROM, _RENAMED_TO = 1, 2, 4, 5
+
+
+def _read_shared(path: str, most: int) -> bytes | None:
+    """Up to *most* bytes of *path*, or None. Opened sharing everything, deletion included, and not through Python's own
+    ``open``: reading a record must never make the application's removal of it fail."""
+    handle = _k.CreateFileW(path, 0x80000000, 0x0007, None, 3, 0x00200000, None)
+    if not handle or handle == _INVALID_HANDLE:
+        return None
+    try:
+        buffer = ctypes.create_string_buffer(most)
+        got = w.DWORD()
+        if not _k.ReadFile(handle, buffer, most, ctypes.byref(got), None):
+            return None
+        return buffer.raw[:got.value]
+    finally:
+        _k.CloseHandle(handle)
 
 
 class DirectoryWatch:
@@ -198,7 +233,7 @@ class StagingCensus:
         self._root = os.path.normcase(self.base) + os.sep
         self.readings: dict[str, int] = {}
         self.peak = {"media_bytes": 0, "media_files": 0, "diagnostics_bytes": 0, "diagnostics_files": 0,
-                     "total_bytes": 0, "total_files": 0}
+                     "progress_bytes": 0, "progress_files": 0, "compared_bytes": 0, "total_bytes": 0, "total_files": 0}
         self.at_peak: dict = {}
         self.left: dict | None = None
         self._lock = threading.RLock()
@@ -211,6 +246,8 @@ class StagingCensus:
                                                 # or write over (each taken from the reading made just before it)
         self._may_shrink: dict[str, set] = {}   # place -> files there an observed operation was about to truncate
         self._sinks: dict[str, tuple] = {}      # a child's output sink: place -> identity on the volume
+        self._progress: dict[str, list] = {}    # a child's -progress target: place -> [identity, started, ended, period]
+        self._unproven: dict[str, str] = {}     # targets that did not prove to be progress records, and why
         self._opened: dict[str, str] = {}       # temporaries this process opened for writing itself
         self._unobserved: list[str] = []
         self._links: set[str] = set()
@@ -320,6 +357,65 @@ class StagingCensus:
         with self._lock:
             self._sinks[place] = (info.st_dev, info.st_ino)
 
+    def progress_target(self, argv) -> None:
+        """A child is about to be started with *argv*: a temporary it names after ``-progress`` is where it will write its
+        progress record. Asked before the child starts. A target that is not there yet is not noted, so it is media."""
+        parts = [str(part) for part in argv]
+        period = progress_record.PERIOD_S
+        for flag, value in zip(parts, parts[1:]):
+            if flag == "-stats_period":
+                try:
+                    period = max(0.01, float(value))
+                except ValueError:
+                    pass
+        for flag, value in zip(parts, parts[1:]):
+            place = self._place(value) if flag == "-progress" else None
+            if place is None:
+                continue
+            try:
+                info = os.lstat(place)
+            except OSError:
+                continue
+            with self._lock:
+                self._progress[place] = [(info.st_dev, info.st_ino), time.monotonic(), None, period]
+
+    def progress_finished(self, argv) -> None:
+        """The child started with *argv* has ended: its record's block bound is its lifetime from here on."""
+        parts = [str(part) for part in argv]
+        with self._lock:
+            for flag, value in zip(parts, parts[1:]):
+                held = self._progress.get(self._place(value)) if flag == "-progress" else None
+                if held is not None and held[2] is None:
+                    held[2] = time.monotonic()
+
+    def _progress_records(self, sizes: dict, identities: dict) -> set:
+        """The places in this listing that hold a child's progress record. The size of each is taken from the one read its
+        content is judged from. One that is gone before it can be read has vanished from the listing; one that is there and
+        cannot be read, or does not prove to be a record, stays media."""
+        proven = set()
+        for place, (identity, started, ended, period) in self._progress.items():
+            if identities.get(place) != identity or place in self._unproven or self._sinks.get(place) == identity:
+                continue
+            lifetime = (time.monotonic() if ended is None else ended) - started
+            most = progress_record.blocks_allowed(lifetime, period) * progress_record.BLOCK_BYTES
+            if sizes[place] > most:
+                problem = f"larger than a child of {lifetime:.1f} s can have written"
+            else:
+                content = _read_shared(place, most + 1)
+                if content is None:
+                    if not os.path.lexists(place):
+                        del sizes[place], identities[place]
+                        continue
+                    problem = "could not be read"
+                else:
+                    sizes[place] = len(content)
+                    problem = progress_record.problem(content, lifetime, period)
+            if problem:
+                self._unproven[place] = f"{os.path.basename(place)} ({sizes[place]} bytes): {problem}"[:300]
+            else:
+                proven.add(place)
+        return proven
+
     # ------------------------------------------------------------------ one reading
     def _walk(self) -> tuple[dict, dict]:
         """Every temporary under the base, never through a link: ``{place: size}`` and ``{place: identity}``."""
@@ -355,6 +451,7 @@ class StagingCensus:
     def read(self, moment: str) -> dict:
         with self._lock:
             sizes, identities = self._walk()
+            proven = self._progress_records(sizes, identities)
             for place, before in self._sizes.items():
                 was = self._identities.get(place)
                 announced = was in self._announced.get(place, ())
@@ -372,17 +469,21 @@ class StagingCensus:
             self._identities = identities
             for place, identity in identities.items():
                 self._ever.setdefault(place, set()).add(identity)
-            media = sorted(size for place, size in sizes.items() if self._sinks.get(place) != identities[place])
             logs = sorted(size for place, size in sizes.items() if self._sinks.get(place) == identities[place])
+            records = sorted(sizes[place] for place in proven)
+            media = sorted(size for place, size in sizes.items()
+                           if self._sinks.get(place) != identities[place] and place not in proven)
             now = {"media_bytes": sum(media), "media_files": len(media), "diagnostics_bytes": sum(logs),
-                   "diagnostics_files": len(logs), "total_bytes": sum(media) + sum(logs),
-                   "total_files": len(media) + len(logs)}
+                   "diagnostics_files": len(logs), "progress_bytes": sum(records), "progress_files": len(records),
+                   "compared_bytes": sum(media) + sum(logs), "total_bytes": sum(media) + sum(logs) + sum(records),
+                   "total_files": len(media) + len(logs) + len(records)}
             self.readings[moment] = self.readings.get(moment, 0) + 1
             for key, value in now.items():
                 if value > self.peak[key]:
                     self.peak[key] = value
-                    if key in ("media_bytes", "total_bytes"):
-                        self.at_peak[key] = {"moment": moment, "media": list(media), "diagnostics": list(logs)}
+                    if key in ("media_bytes", "progress_bytes", "compared_bytes", "total_bytes"):
+                        self.at_peak[key] = {"moment": moment, "media": list(media), "diagnostics": list(logs),
+                                             **({"progress": list(records)} if records else {})}
             return now
 
     # ------------------------------------------------------------------ the end, and the account
@@ -424,9 +525,11 @@ class StagingCensus:
                 "peak_media_bytes": self.peak["media_bytes"], "peak_media_files": self.peak["media_files"],
                 "peak_diagnostics_bytes": self.peak["diagnostics_bytes"],
                 "peak_diagnostics_files": self.peak["diagnostics_files"],
+                "peak_progress_bytes": self.peak["progress_bytes"], "peak_progress_files": self.peak["progress_files"],
+                "peak_compared_bytes": self.peak["compared_bytes"],
                 "peak_total_bytes": self.peak["total_bytes"], "peak_total_files": self.peak["total_files"],
                 "readings": dict(self.readings),
-                "at_peak": {key: {**value, "media": list(value["media"]), "diagnostics": list(value["diagnostics"])}
+                "at_peak": {key: {name: list(held) if isinstance(held, list) else held for name, held in value.items()}
                             for key, value in self.at_peak.items()},
                 "at_start_files": self.at_start["total_files"],
                 "left_bytes": left.get("total_bytes"), "left_files": left.get("total_files"),
@@ -438,6 +541,8 @@ class StagingCensus:
                               "created": len(watch.added), "removed": len(watch.removed),
                               "renamed": len(watch.renamed_from)},
                     "diagnostics_sinks": len(self._sinks),
+                    "progress_targets": len(self._progress),
+                    "progress_unproven": list(self._unproven.values())[:20],
                     "unobserved": list(self._unobserved[:20]) + [
                         f"{os.path.basename(place)} was removed or renamed, as Windows reported, with no reading "
                         "taken for it" if not read else

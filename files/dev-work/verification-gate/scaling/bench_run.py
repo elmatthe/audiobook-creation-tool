@@ -428,6 +428,8 @@ def main(argv=None) -> int:
     real_popen = sp.popen
 
     def popen(cmd, **kwargs):
+        # Before the child starts: a temporary it is handed as its -progress target is its progress record (T5).
+        staging.progress_target(cmd)
         proc = real_popen(cmd, **kwargs)
         for stream in ("stdout", "stderr"):
             # A file handed to a child as where its output goes is that child's diagnostics: the only way a staged file
@@ -485,12 +487,14 @@ def main(argv=None) -> int:
     def run_argv(argv, **k):
         t0 = time.perf_counter()
         result = real_run_argv(argv, **k)
+        staging.progress_finished(argv)
         record_pass(argv, result, t0)
         return result
 
     def run_argv_streaming(argv, **k):
         t0 = time.perf_counter()
         result = real_streaming(argv, **k)
+        staging.progress_finished(argv)
         record_pass(argv, result, t0)
         return result
 
