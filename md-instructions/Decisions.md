@@ -217,7 +217,7 @@ Relative links inside the archived copies are as they were written for `md-instr
 **Recorded from planning.** P08-C is independently ACCEPTED WITH QUALIFICATIONS: overall 80%, P08 60% (three of five checkpoints). P08-D is assigned; P08-E and P09 are not.
 
 **Findings (Claude Code, HOME-PC primary with HOME-MacOS; awaiting review).**
-1. Launch, idle memory, narration, preparation, responsiveness and cancellation are preserved; the 13-book absolute requirements hold on both machines.
+1. On Windows, launch, idle memory, narration, preparation, responsiveness and cancellation are preserved within measurement spread. On macOS warm launch is preserved and Kokoro has only an indicative predecessor; the rest are present values with none. The 13-book absolute requirements hold on both machines.
 2. One reproducible regression, known cause, open: Q20.
 3. The large gap between current Converter times and v0.7.2's published ones is the machine, not the application: the v0.8.2 command, run beside today's, is just as slow and writes identical bytes. A performance comparison months apart on HOME-PC needs a same-session control.
 4. P01's table has the Cover and TTS preparation labels swapped; the two cases that therefore never existed are now measured as present values.
