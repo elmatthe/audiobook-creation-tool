@@ -111,7 +111,7 @@ their run ids and measurements, are word for word in
 - **P09-E, E0 to E4 (2026-12-23, accepted by planning):** the voice-preview gallery is complete: six OmniVoice previews, made by the application's own OmniVoice route on Windows and authorized by the owner, stand beside the 14 Edge and Kokoro ones, which are unchanged (20 of 20).
   `files/dev-tools/voice_previews.py` supports the engine, records what made each of the six, and refuses an unregistered voice or a wrong engine; the gallery's links are relative, so they follow the version being read. Neither the gallery nor the tool is part of a release;
   the application and both candidate archives (`ec2df9af`) are unchanged. `focused` `2026-12-23_090512_focused_f278` and `2026-12-23_090509_focused_bdea` PASS. P09 A to D were accepted with qualifications.
-- **P09-E5 and E6 (2026-12-23, awaiting review):** v0.9.0 is merged into `master` with an ordinary merge commit (`12a2ad42`) that keeps the owner's deletion there; the accepted archives, built from `ec2df9af`, are promoted unchanged and attached to the owner's draft release, which was published later the same day. No application change.
+- **P09-E5 and E6 (2026-12-23, awaiting review):** v0.9.0 is merged into `master` with an ordinary merge commit (`12a2ad42`) that keeps the owner's deletion there; the accepted archives, built from `ec2df9af`, are promoted unchanged on HOME-PC (HOME-MacOS: plan 16.91 C) and attached to the owner's draft release, which was published later the same day. No application change.
 
 ## [0.8.2] - 2026-12-02
 

@@ -60,7 +60,7 @@
 GPL-3.0. OmniVoice's model weights are **CC-BY-NC: non-commercial use only**; its audio tokenizer has the Boson Higgs Audio 2 Community License.
 
 ## Archives
-Built from `ec2df9af2f3859a1c9e5d3dec45639d28efd1441`, promoted unchanged and attached to the release on 2026-12-23.
+Built from `ec2df9af2f3859a1c9e5d3dec45639d28efd1441`, promoted unchanged on HOME-PC and attached to the release on 2026-12-23.
 
 | File | Bytes | SHA-256 |
 |---|---|---|
