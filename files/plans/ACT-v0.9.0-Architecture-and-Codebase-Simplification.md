@@ -5753,8 +5753,8 @@ rename. A bounded wait in `release.py` is a suggestion for planning, not made.
 - **F9, F10.** A full stop was missing in the OmniVoice review note (Q2's substance is unchanged), and importing one file said "Added 1 files." `ec2df9af`.
 
 *Found and recorded, not changed* (none stops the product; for planning and the owner): **F4** damage to a Kokoro package other than kokoro, soundfile and scipy is noticed by a failed
-narration, not at launch; the next start repairs it. **F6** the Summary cuts a long reason, which for a damaged voice engine (Kokoro and, on the Mac, OmniVoice) loses the sentence that says what to do; the Detailed page
-and the log keep it, and pressing Start again offers the repair. **F7** (macOS) a crash in the moment between a new environment's folder and its interpreter shows
+narration, not at launch; the next start repairs it. **F6** the Summary cuts a long reason, which for a damaged voice engine (Kokoro or OmniVoice) loses the sentence that says what to do; the log keeps it and, seen on Windows, the Detailed page.
+For OmniVoice pressing Start again offers the repair (seen on both systems); for Kokoro the app's next start makes it. **F7** (macOS) a crash in the moment between a new environment's folder and its interpreter shows
 the first-time setup again; Begin Setup recovers and downloads nothing (Cancel there would, as read in the launcher and not run, wrongly say that nothing is installed). **F11** (Windows) uv copies there, so Kokoro's kept package files take about 1.6 GB that the README's "about 2.3 GB" leaves
 out and the review calls temporary; v0.8.2 says the same; setup checks for enough space including them.
 **F12** a rebuild of the base environment does not check whether the app is open. The app says twice to close it first (Preferences & Data, Repair App Environment). On the Mac a second start had
@@ -5819,10 +5819,10 @@ approval; the third, **of the candidate `ec2df9af`**, was approved and done on 2
 | The defect found | F5 **FAIL** (F6, F7 recorded) | F5 PASS; F8 **FAIL** | **F5 PASS and F8 PASS in the installed copy**, by hand with real mouse input: F8 over Install & Continue and in the real setup window; the licence window's Open buttons **NOT RUN** as a check |
 
 *On the candidate too.* No developer tool, and every interpreter, import path and link inside the copy; 6,952 MiB on disk. All interfaces together received at most 4,225 MB while the voices installed
-(other programs included). Setup was killed while the new environment was empty, and the terminal closed with 10 of 28 packages in: both times the next start put the previous environment back first and the
-rebuild then finished without a connection. A second start beside a waiting one was refused, changed nothing and opened the app with limits. Five marker files, and two foreign folders under names a repair
+(other programs included). Setup was killed while the new environment was empty, and the terminal closed with 10 of 28 packages in: in both cases the previous environment was put back first and the
+rebuild finished later, without a connection: after the kill once Begin Setup was pressed (F7), after the closed terminal one start later, because a foreign folder stood in the way. A second start beside a waiting one was refused, changed nothing and opened the app with limits. Five marker files, and two foreign folders under names a repair
 uses, were never touched by the app; the repair refused to go on past the one in its way and named it. *An accident, reported by its session:* one automated click pressed an Open button and showed the public OmniVoice
-model page in the owner's browser; nothing else was opened, and no live Edge request was made.
+model page in the owner's browser; no other click was on an Open button, and no live Edge request was made.
 
 NOT RUN on any commit there: a restart or power loss during a repair (only a killed setup process and a closed terminal were tried), Gatekeeper and App Translocation, a network that is really off, the app in Dark on a Mac in Light mode.
 
@@ -5841,7 +5841,7 @@ the six tools in Light and Dark; the Mac's own samples, five from the `59b70ce3`
 **I. Preservation, checked at the end.** Compared with `3fb725f6` by identity, not only by count: the same 270 feature ids in the same order, the same 267 release-required ids, the same 37 census reconciliation entries; one entry changed
 (`ACT.SETUP.OPTIONAL-VOICES`: one contract and one test added for F8, nothing removed) and two interface bindings were added; `inventory.py check` 0 problems. `verification.json` and `verify.py` are unchanged. Of the 31 remote branches and tags only the
 working branch moved, so the 16 protected refs are as recorded; every earlier P08 anchor is an ancestor. `env/pyproject.toml` and `env/uv.lock` differ in the version line alone; the four engine files, the six OmniVoice references, `clone_references.json`,
-`omnivoice_p1.py` and `test_omnivoice_phase1.py` are unchanged since `3f71a86d`. HOME-PC: one worktree, no stash, nothing staged, owner-local state as at the start (1 modified, 17 deleted, 4 untracked). HOME-MacOS: on `840d0e3e` after the third installation, no tracked file changed, owner-local state as at its start (9 deleted, 4 untracked); eight old detached worktrees of 2026-11-15 and 16 inside its ignored development folder are not P09's and were left alone; the P08-C leftovers (about 22 GiB) are untouched.
+`omnivoice_p1.py` and `test_omnivoice_phase1.py` are unchanged since `3f71a86d`. HOME-PC: one worktree, no stash, nothing staged, owner-local state as at the start (1 modified, 17 deleted, 4 untracked). HOME-MacOS, after the third installation: no tracked file changed, owner-local state as at its start (9 deleted, 4 untracked); eight old detached worktrees of 2026-11-15 and 16 inside its ignored development folder are not P09's and were left alone; the P08-C leftovers (about 22 GiB) are untouched.
 Kept for the owner's word: the disposable installed copies (HOME-PC one, about 17 GB; HOME-MacOS three, one of each candidate, about 7.3 GB each) and the three candidate pairs; on HOME-MacOS also about 2.4 GB of P09 test scratch that its session names and has not removed.
 
 **J. Work record.** HOME-PC held the write baton throughout; HOME-MacOS changed no tracked file. Commits: `2c0784cc` (identity, README), `1f3fbb96` (opening record), `59b70ce3` (two tests), `05af7f36` (F5), `ec2df9af` (F8 to F10), `e626a015`
