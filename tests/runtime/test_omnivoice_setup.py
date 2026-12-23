@@ -1353,6 +1353,34 @@ def _descendants(widget):
         yield from _descendants(child)
 
 
+def test_the_licence_window_follows_the_apps_light_or_dark_choice(omni, tk_root, monkeypatch):
+    """macOS draws a window Light or Dark by itself: one that takes only the app's text colours is unreadable when the
+    computer's choice differs from the app's (v0.9.0 P09-C: the names of the licences were near-black on dark grey)."""
+    from act.ui import appearance
+    from act.ui.setup_panel import OptionalSetupPanel
+
+    data = omni.plan()
+    bundles = [appearance.build_bundle(tk.ttk.Style(tk_root), choice, platform="win32", root=tk_root)
+               for choice in (appearance.LIGHT, appearance.DARK)]
+    asked = []
+    monkeypatch.setattr(appearance, "apply_native_appearance", lambda window, bundle: asked.append((window, bundle)))
+    for theme in (*bundles, None):
+        top = tk.Toplevel(tk_root)
+        try:
+            panel = OptionalSetupPanel(top, omni.root, [OV], on_done=lambda outcome: None, theme=theme,
+                                       run_plan=lambda *a, **k: {"state": proto.SUCCEEDED, "plan": data})
+            panel.pack(fill="both", expand=True)
+            panel.start()
+            _pump(panel, lambda: panel.state == "review", "the review")
+            asked.clear()
+            panel.show_terms()
+            settle(top)
+            expected = [] if theme is None else [(panel.terms_window, theme)]
+            assert asked == expected, "the window follows the app's choice; without one, the computer's"
+        finally:
+            top.destroy()
+
+
 def test_every_setup_panel_button_takes_its_approved_outline_role(omni, tk_root, monkeypatch):
     """Appendix A, conditional setup: every state of the Install & Continue panel, with a
     theme, takes its role; without one it stays generic (v0.8.1 Checkpoint B)."""

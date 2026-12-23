@@ -262,6 +262,7 @@ class OptionalSetupPanel(ttk.Frame):
         window_color = ((self._theme or {}).get("colors") or {}).get("window")
         if window_color:
             top["background"] = window_color
+            appearance.apply_native_appearance(top, self._theme)  # macOS: the window itself is Light or Dark too
         frame = ttk.Frame(top, padding=12, **self._style_kw("surface"))
         frame.pack(fill="both", expand=True)
         buttons = ttk.Frame(frame, **self._style_kw("surface"))

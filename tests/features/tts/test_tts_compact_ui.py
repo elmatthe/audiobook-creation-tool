@@ -788,3 +788,39 @@ def test_a_setup_required_message_expands_without_corrupting_the_layout(
         wrap = int(float(str(panel.voice_status_lbl.cget("wraplength"))))
         assert 0 < wrap <= panel.voice_section.winfo_width()
         _assert_composed(panel, (geometry, "setup required"))
+
+
+# --------------------------------------------------------------------------- #
+# Install & Continue is drawn in the app's own Light or Dark (v0.9.0 P09-C)
+# --------------------------------------------------------------------------- #
+
+
+def test_install_and_continue_follows_the_apps_light_or_dark_choice(tk_root, monkeypatch):
+    """macOS draws a window Light or Dark by itself: one that takes only the app's text colours is unreadable when the
+    computer's choice differs from the app's (the heading and the instruction were near-black on dark grey)."""
+    from act.ui import appearance, setup_panel
+
+    class Review(tk.Frame):
+        def __init__(self, master, _repo_root, _components, *, on_done, theme, intro):
+            super().__init__(master)
+            self.on_done, shown[:] = on_done, [(master, theme)]
+
+        def start(self):
+            self.after(1, lambda: self.on_done({"state": "skipped"}))
+
+    bundles = [appearance.build_bundle(tk.ttk.Style(tk_root), choice, platform="win32", root=tk_root)
+               for choice in (appearance.LIGHT, appearance.DARK)]
+    asked, shown = [], []
+    monkeypatch.setattr(setup_panel, "OptionalSetupPanel", Review)
+    monkeypatch.setattr(tk.Toplevel, "grab_set", lambda self: None)  # the test root is never on screen
+    monkeypatch.setattr(appearance, "apply_native_appearance", lambda window, bundle: asked.append((window, bundle)))
+    for theme in (*bundles, None):
+        host = tk.Frame(tk_root)
+        host.appearance_bundle = theme
+        asked.clear()
+        try:
+            assert panel_module._default_install_dialog(host, "kokoro", "why") == {"state": "skipped"}
+        finally:
+            host.destroy()
+        assert shown[0][1] is theme
+        assert asked == ([] if theme is None else shown), "the window follows the app's choice; without one, the computer's"

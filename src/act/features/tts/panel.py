@@ -339,6 +339,7 @@ def _default_install_dialog(panel, component: str, reason: str) -> dict:
     window_color = ((theme or {}).get("colors") or {}).get("window")
     if window_color:
         top["background"] = window_color
+        appearance.apply_native_appearance(top, theme)  # macOS: the window itself is Light or Dark too
     outcome: dict = {}
 
     def done(result: dict) -> None:
