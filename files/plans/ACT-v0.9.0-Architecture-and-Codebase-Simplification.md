@@ -19,7 +19,7 @@ owner chose Option A in principle, approving no specific removal; its replacemen
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
 nothing retired; not yet reviewed.**
 
-**Latest status, 2026-12-23 (P09-E, E0 to E4 delivered): planning ACCEPTED P09 A to D WITH QUALIFICATIONS (overall 90%, P09 80%); the six OmniVoice previews are made and published on the working branch; the integration into `master` (E5) and the local promotion (E6) wait for the owner's separate authorization (16.89); nothing is merged, tagged or released.** Before that, the same day (P09 A to D delivered): **the v0.9.0 candidate archives are built from `ec2df9af`; each was installed, used, damaged and repaired from its extracted archive, the Windows one on HOME-PC and the macOS one on HOME-MacOS, there after the two earlier candidates (16.87); overall accepted progress stays 90% and P09 0% until planning reviews it; P09-E is not authorized and nothing is merged, tagged or released.** Before that, 2026-12-22 (P09 A to D assigned): **planning independently ACCEPTED P08-E and the complete P08 milestone WITH QUALIFICATIONS (overall accepted progress 90%; P06 to P08 100%; P09 0%). P09-A to P09-D, the final release preparation, are authorized and under way (16.85); P09-E is not authorized and nothing is merged, tagged or released.** The older status lines below are history.
+**Latest status, 2026-12-23 (P09-E): v0.9.0 is integrated into `master` (merge `12a2ad42`), the accepted pair is promoted locally on HOME-PC (HOME-MacOS: 16.91 C) and both archives are attached to the owner's GitHub draft release; planning accepted E0 to E4; nothing is tagged or published, which is the owner's own step (16.92).** Before that, the same day (E0 to E4 delivered): **planning ACCEPTED P09 A to D WITH QUALIFICATIONS (overall 90%, P09 80%); the six OmniVoice previews are made and published on the working branch; the integration into `master` (E5) and the local promotion (E6) wait for the owner's separate authorization (16.89); nothing is merged, tagged or released.** Before that, the same day (P09 A to D delivered): **the v0.9.0 candidate archives are built from `ec2df9af`; each was installed, used, damaged and repaired from its extracted archive, the Windows one on HOME-PC and the macOS one on HOME-MacOS, there after the two earlier candidates (16.87); overall accepted progress stays 90% and P09 0% until planning reviews it; P09-E is not authorized and nothing is merged, tagged or released.** Before that, 2026-12-22 (P09 A to D assigned): **planning independently ACCEPTED P08-E and the complete P08 milestone WITH QUALIFICATIONS (overall accepted progress 90%; P06 to P08 100%; P09 0%). P09-A to P09-D, the final release preparation, are authorized and under way (16.85); P09-E is not authorized and nothing is merged, tagged or released.** The older status lines below are history.
 
 **Latest status, 2026-12-22 (P08-E assigned): planning independently ACCEPTED P08-D WITH QUALIFICATIONS (overall accepted progress 80%; P06 100%; P07 100%; P08 80%, four of five checkpoints). The owner accepted Q20 and the unmeasured Edge speed, approved the first-run estimate wording and kept the legacy OmniVoice proof for v0.9.0 (16.83). P08-E, the final regression and closeout, is under way; P09 is not authorized and nothing is merged, tagged or released.** The older status lines below are history.
 
@@ -5733,7 +5733,7 @@ HOME-MacOS with the same SHA-256; `promote` was never run. A pair is replaced, n
 | 2 | `05af7f3617ec21b172ca3c4cb026426af92779cb` (`6f11b38f…`) | F8, found on the installed Mac copy; F9 and F10 with it |
 | **3, the candidate** | **`ec2df9af2f3859a1c9e5d3dec45639d28efd1441`** (`a0fe0cea678e72c00b45cb111da4e6c671bb414f`) | |
 
-The candidate's archives, in the ignored `files/releases/candidates/v0.9.0-ec2df9af2f38/`, unpromoted and not uploaded:
+The candidate's archives, in the ignored `files/releases/candidates/v0.9.0-ec2df9af2f38/`, unpromoted and not uploaded then (later the same day: 16.91):
 
 | Archive | Members | Bytes | SHA-256 |
 |---|---|---|---|
@@ -5854,7 +5854,7 @@ repository's gate and ignored local drivers; no MCP server. Evidence: the ignore
 
 Planning reviews 16.87 and the candidate `ec2df9af`. P09-E (merge, tag, promotion, upload, publication) is not started and not authorized; v0.9.0 is not released.
 
-### 16.89 P09-E — the OmniVoice previews, the release notes, and what waits for the owner (E0 to E4 delivered 2026-12-23; not self-accepted)
+### 16.89 P09-E — the OmniVoice previews, the release notes, and what waits for the owner (E0 to E4 delivered 2026-12-23; accepted by planning the same day, 16.91)
 
 **A. Recorded from planning and the owner (the P09-E assignment, 2026-12-23).** P09 A to D are independently **ACCEPTED WITH QUALIFICATIONS**: overall 90%, P00 to P08 accepted with their
 qualifications, **P09 80%**; P09-E is outstanding. **The owner approves** (in that assignment, given in the HOME-PC session) the listening evidence and the visual evidence of Windows and macOS; **F4, F6, F7, F11, F12, F13 and the base repair question's
@@ -5905,6 +5905,36 @@ that deletion alone; every packaged path equals `ec2df9af`. The two have diverge
 
 **Not self-accepted.** Overall accepted progress stays 90% and P09 80% until planning reviews this record.
 
-### 16.90 Next action — the owner's word on E5 and E6
+### 16.90 Next action — the owner's word on E5 and E6 (given 2026-12-23: 16.91)
 
 E5 (merge into `master`) and E6 (local promotion) each need the owner's explicit authorization. A tag, a GitHub release and an upload are not part of P09-E and are not authorized; v0.9.0 is not released.
+
+### 16.91 P09-E5 and E6 outcome — integrated into `master`, promoted, attached to the draft release (2026-12-23; not self-accepted)
+
+**A. Recorded from planning and the owner.** Planning independently reviewed E0 to E4: it retrieved the six OmniVoice previews from GitHub, recomputed their hashes, verified their formats and **accepted the 20 of 20 gallery**. **The owner authorized E5 and E6.** The
+message's assignment text said to leave the existing draft release untouched and to upload nothing; the owner's own line after it asks for the two ZIPs to be attached to exactly that draft and for it to stay a draft. The later, specific line was followed: two files were attached
+and nothing else in the draft was changed. Not authorized and not done: a tag, publication, a move of `0.9.0` or another protected ref, a change of the archives, a storage cleanup.
+
+**B. Integration (E5).** `master` was at `cf2ab5b0f0bd40d899725b720e9b92047e6f648a`, the merge base `bcd9061c`, with that one commit of its own (the owner's deletion of `files/codex-summary-for-remote-access/`). `c665e1a4` on the working branch corrected the plan's attribution of the
+macOS check and three mentions of that folder. The merge commit is **`12a2ad4201358e77967b0259ed36ff980cc3f879`** (tree `1a588247c4c8a2999f315eb58caf5fe1623f22b0`; parents `cf2ab5b0`, `c665e1a4`; Elijah Matthew, no trailers): no conflict, both histories kept, and its only
+difference from the working branch is that deletion. It was made and checked locally, then pushed as a fast-forward to `master` and to `feature/p08-compatibility-regression`. Every packaged path equals `ec2df9af`; all 222 members of each accepted archive equal the merge's own files.
+All 20 preview links, followed from GitHub's page of `master`, give the WAV with its recorded hash. `0.9.0` (`45785a38`) and every other branch and tag did not move.
+
+**C. Promotion (E6).** *HOME-PC:* `release.py promote … --commit ec2df9af2f3859a1c9e5d3dec45639d28efd1441` moved the original pair to the ignored `files/releases/AudiobookTool-v0.9.0/`; both ZIPs and the manifest (SHA-256 `f25178d8…`, source `ec2df9af`, tree `a0fe0cea`) are byte-identical to
+before. The other seven candidate folders are unchanged. *HOME-MacOS:* **PENDING**, its session asks its owner for the confirmation there first. Its pair has the same two hashes; its manifest differs in the `toolchain` block alone, because each machine built its own pair.
+
+| Archive | Bytes | SHA-256 |
+|---|---|---|
+| `AudiobookTool-Windows-v0.9.0.zip` | 5,004,593 | `2068c8de8263010a18df7805a19482e1c7b26d349d78b47902037b0acff282bc` |
+| `AudiobookTool-MacOS-v0.9.0.zip` | 5,005,112 | `e5cc1d6e939c1ff3e600e7fabcbc8bb8d478aacceb1d707f2282ac132c3f22f7` |
+
+**D. The draft release.** The owner's draft for `v0.9.0` (target `master`) had no file. Both promoted ZIPs are attached; GitHub's digests and the files downloaded again equal the table. Compared field by field, only its files and its change time differ: title, notes, tag name and target are the
+owner's, it is still a draft, and no tag exists.
+
+**E. Verification.** `changed` `2026-12-23_092729_changed_24cc` on the corrections: 957 passed, 0 failed, **FAIL** on `doc-links` alone (Q17). On the merged tree: `tests/repository` without the packaging module 107 passed, the preview and label tests 198 passed, `quick` **FAIL** on `doc-links`
+alone (Q17); in the committed tree none of the 31 relative links of nine documents is broken. No full gate, installation, narration or scaling run: no packaged byte changed. Every earlier verdict and qualification stays as recorded (Q1's FAIL, Q17, Q19 open, Q20).
+
+### 16.92 Next action — the owner publishes, or not
+
+Publishing the draft is the owner's step. GitHub then creates the tag `v0.9.0` on the tip of `master` at that moment. After a publication: date the release notes and the Changelog heading, and correct the documents that call v0.8.2 the published release. Open and the owner's: the opinion of the six new
+previews, the disposable installed copies (16.87 I), and when the deferred corrections (16.89 A) are made. Accepted progress is planning's to advance.
