@@ -1,7 +1,7 @@
-# Audiobook Creation Tool v0.9.0 — release notes (CANDIDATE; NOT PUBLISHED)
+# Audiobook Creation Tool v0.9.0 — release notes (published 2026-12-23)
 
-> Prepared by P09 and completed in P09-E (2026-12-23). v0.9.0 has not been released. There is no publication date, tag or download link here on purpose; they are added
-> only if and when the owner authorizes publication. The published release is v0.8.2.
+> Prepared by P09 and completed in P09-E (2026-12-23). v0.9.0 was published on 2026-12-23:
+> https://github.com/elmatthe/audiobook-creation-tool/releases/tag/v0.9.0. The text of that page is the owner's; this file is the longer record.
 
 **A simpler app: one fresh installation, three voice engines, the same six tools.**
 
@@ -60,7 +60,7 @@
 GPL-3.0. OmniVoice's model weights are **CC-BY-NC: non-commercial use only**; its audio tokenizer has the Boson Higgs Audio 2 Community License.
 
 ## Archives
-Built from `ec2df9af2f3859a1c9e5d3dec45639d28efd1441`, promoted unchanged and attached to the owner's draft release on 2026-12-23; not published by this.
+Built from `ec2df9af2f3859a1c9e5d3dec45639d28efd1441`, promoted unchanged and attached to the release on 2026-12-23.
 
 | File | Bytes | SHA-256 |
 |---|---|---|
