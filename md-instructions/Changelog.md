@@ -34,7 +34,7 @@ down moved unchanged, byte for byte, to [v0.6.7 to v0.7.3](../files/documentatio
 **Release status.** Not released: v0.9.0 is a release candidate in preparation. The source identity is 0.9.0 since P09-A (`VERSION`, `files/config/config.toml`, `env/pyproject.toml` and its lock); v0.8.2 is the published release (tag `v0.8.2` at
 `7f7ffc9`). v0.9.0 is a structural refactor and simplification, not a feature release: the six tools and v0.8.2's user experience stay, two engines go, installation is fresh-only, the
 code is one `src/act` package and the developer workflow is smaller. Nothing is merged into `master`, tagged or released; P08-A (the Windows compatibility investigation) and P08-B (native Windows acceptance) were accepted with qualifications, as was P08-C (native macOS acceptance with coordinated Windows verification); P08-D (the performance comparison) was accepted with qualifications; P08-E (final regression) and the P08 milestone were accepted with qualifications; P09-A to P09-D (release
-preparation) are in progress and P09-E (publication) is not authorized. Where the project stands and what is open: `Handoff.md`; why: `Decisions.md`. The per-checkpoint entries of this section as they stood through P07-B, with
+preparation) are delivered and await review and P09-E (publication) is not authorized. Where the project stands and what is open: `Handoff.md`; why: `Decisions.md`. The per-checkpoint entries of this section as they stood through P07-B, with
 their run ids and measurements, are word for word in
 [the archive](../files/documentation-history/changelog/Changelog-v0.9.0-checkpoints-through-P07-B.md); each is dated and cites its Decisions entry.
 
@@ -65,6 +65,9 @@ their run ids and measurements, are word for word in
 - M4B Metadata Editor: Remove Series Numbering works on books whose series name is only their album, as tone and Libation rips are tagged (P06-E).
 - Windows: how deep the app's folder may be with long paths on is 107 characters (106 for OmniVoice), measured against Windows' own 250-character library limit; a deeper folder is told to move before anything
   is changed or downloaded (P05-A). macOS: starting and closing the app from the `.command` file no longer wait a second for programs already ended (P05-C).
+- macOS: "Install & Continue" and "OmniVoice licence terms" are readable on a Mac in Dark mode while the app is set to Light (P09-C, `05af7f36`), and the licence window's Close and Open buttons and its
+  scrolling work when it is opened from "Install & Continue"; on both systems View licence terms brings a minimised licence window back (P09-C, `ec2df9af`). v0.8.2 has these faults too.
+- Importing one file says "Added 1 file.", and the OmniVoice download note no longer runs two sentences together (P09-C, `ec2df9af`).
 - The message about an engine folder the app did not make no longer pushes Start, Pause and Cancel off the smallest window (P02-D).
 
 **Security**

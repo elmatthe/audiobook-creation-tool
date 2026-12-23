@@ -19,7 +19,7 @@ owner chose Option A in principle, approving no specific removal; its replacemen
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
 nothing retired; not yet reviewed.**
 
-**Latest status, 2026-12-22 (P09 A to D assigned): planning independently ACCEPTED P08-E and the complete P08 milestone WITH QUALIFICATIONS (overall accepted progress 90%; P06 to P08 100%; P09 0%). P09-A to P09-D, the final release preparation, are authorized and under way (16.85); P09-E is not authorized and nothing is merged, tagged or released.** The older status lines below are history.
+**Latest status, 2026-12-23 (P09 A to D delivered, awaiting review): the v0.9.0 candidate archives are built from `ec2df9af`; the Windows one was installed, used, damaged and repaired on HOME-PC; on HOME-MacOS the two earlier candidates were, and this one was rebuilt and gated but not installed (16.87); overall accepted progress stays 90% and P09 0% until planning reviews it; P09-E is not authorized and nothing is merged, tagged or released.** Before that, 2026-12-22 (P09 A to D assigned): **planning independently ACCEPTED P08-E and the complete P08 milestone WITH QUALIFICATIONS (overall accepted progress 90%; P06 to P08 100%; P09 0%). P09-A to P09-D, the final release preparation, are authorized and under way (16.85); P09-E is not authorized and nothing is merged, tagged or released.** The older status lines below are history.
 
 **Latest status, 2026-12-22 (P08-E assigned): planning independently ACCEPTED P08-D WITH QUALIFICATIONS (overall accepted progress 80%; P06 100%; P07 100%; P08 80%, four of five checkpoints). The owner accepted Q20 and the unmeasured Edge speed, approved the first-run estimate wording and kept the legacy OmniVoice proof for v0.9.0 (16.83). P08-E, the final regression and closeout, is under way; P09 is not authorized and nothing is merged, tagged or released.** The older status lines below are history.
 
@@ -5718,6 +5718,126 @@ publication and is not wrong after one. New tests hold each of these; eleven fai
 before a repair of the base still names "about 500 MB at most" (350 MB on a Mac) although the base packages are about 54 MB (51 MB):
 it overstates, and says "at most" of a transfer uv makes and nothing caps (`src/act/runtime/bootstrap/dialogs.py`).
 
-### 16.86 Next action — P09-B and P09-C
+### 16.86 Next action — P09-B and P09-C (done: 16.87)
 
 Build the candidate pair from the committed revision, qualify it, then STOP for independent review. No merge, tag, upload, promotion or publication is authorized.
+
+### 16.87 P09-B and P09-C outcome — the candidate archives and their qualification (delivered 2026-12-23; not self-accepted)
+
+**A. The candidates.** Three pairs were built, each with `release.py build` from one pushed commit, twice byte-identical on HOME-PC and once more on
+HOME-MacOS with the same SHA-256; `promote` was never run. A pair is replaced, never relabelled, when a packaged byte changes; evidence belongs to the commit it was taken on.
+
+| | Source commit (tree) | Why it was replaced |
+|---|---|---|
+| 1 | `59b70ce3316dda6e3a32bfe4b98015565e7a3510` (`9761a15d…`) | F5, found on the installed Mac copy |
+| 2 | `05af7f3617ec21b172ca3c4cb026426af92779cb` (`6f11b38f…`) | F8, found on the installed Mac copy; F9 and F10 with it |
+| **3, the candidate** | **`ec2df9af2f3859a1c9e5d3dec45639d28efd1441`** (`a0fe0cea678e72c00b45cb111da4e6c671bb414f`) | |
+
+The candidate's archives, in the ignored `files/releases/candidates/v0.9.0-ec2df9af2f38/`, unpromoted and not uploaded:
+
+| Archive | Members | Bytes | SHA-256 |
+|---|---|---|---|
+| `AudiobookTool-Windows-v0.9.0.zip` | 222 | 5,004,593 | `2068c8de8263010a18df7805a19482e1c7b26d349d78b47902037b0acff282bc` |
+| `AudiobookTool-MacOS-v0.9.0.zip` | 222 | 5,005,112 | `e5cc1d6e939c1ff3e600e7fabcbc8bb8d478aacceb1d707f2282ac132c3f22f7` |
+
+Toolchain: CPython 3.12.15, zlib 1.3.2 on HOME-PC. A check that uses only git and `zipfile` (not `release.py`) found every member to be the commit's committed bytes, two of the
+Windows ZIP with the packager's CRLF, the closed allowlist, one launcher per platform, six reference recordings, and nothing else. *HOME-PC only:* an editor holds new ZIPs open for a few
+seconds and the build's last rename can be refused (WinError 5), so the pair was built outside the workspace and put in place with `release.py`'s own no-replace
+rename. A bounded wait in `release.py` is a suggestion for planning, not made.
+
+**B. Defects found on installed copies, corrected with a test that failed first.**
+- **F5 (macOS).** "Install & Continue" and "OmniVoice licence terms" were near-black on dark grey on a Mac in Dark mode while the app is Light: both took the theme's
+  colours without asking macOS for the matching window. In v0.8.2 too. `05af7f36`.
+- **F8 (macOS).** The licence window opened from the modal "Install & Continue" ignored its Close and Open buttons and the wheel, because it did not take that window's grab. In
+  v0.8.2 too. It now holds the grab while it is on screen and gives it back when minimised or closed. On Windows only one case was wrong: a minimised licence window was not brought back. `ec2df9af`.
+- **F9, F10.** A full stop was missing in the OmniVoice review note (Q2's substance is unchanged), and importing one file said "Added 1 files." `ec2df9af`.
+
+*Found and recorded, not changed* (none stops the product; for planning and the owner): **F4** damage to a Kokoro package other than kokoro, soundfile and scipy is noticed by a failed
+narration, not at launch; the next start repairs it. **F6** the Summary cuts a long reason, which for a damaged voice engine loses the sentence that says what to do; the Detailed page
+and the log keep it, and pressing Start again offers the repair. **F7** (macOS) a crash in the moment between a new environment's folder and its interpreter shows
+the first-time setup again; Begin Setup recovers and downloads nothing. **F11** (Windows) uv copies there, so Kokoro's kept package files take about 1.6 GB that the README's "about 2.3 GB" leaves
+out and the review calls temporary; v0.8.2 says the same; setup checks for enough space including them. Also the base repair question's stale ceiling (16.85 C), a notice that says twice that a repair was not made, no
+scrollbar in the licence window, and a first-time setup that opens dark on a Dark Mac and turns Light at the review.
+
+**C. Gates and scaling.** Each native, on the commit named.
+
+| Commit | Windows full gate | macOS full gate (its session's report) | Windows `m4b-scaling` |
+|---|---|---|---|
+| `59b70ce3` | `2026-12-22_172948_full_bfd8` **FAIL** on Q1 alone (16,801; 16,154 passed, 647 skipped, 0 failed) | `…173208_full_bffb` **PASS** (16,804; 16,322 passed, 482 skipped) | `…184820_qualification_e119`: stopped by the agent after 41 checks, **no verdict** |
+| `05af7f36` | `…203242_full_447a` **FAIL** on Q1 alone (16,803; 16,156 passed, 647 skipped, 0 failed) | `…203515_full_bcb7` **PASS** (16,806; 16,324 passed, 482 skipped) | `…214840_qualification_c0b4` **PASS**, 79 of 79 checks, 207 runs |
+| **`ec2df9af`** | `2026-12-23_014834_full_b566` **FAIL** on Q1 alone (16,806; 16,159 passed, 647 skipped, 0 failed; 55 of 56 journeys; 267 of 267 features) | `2026-12-23_005957_full_bb0b` **PASS** (16,809; 16,327 passed, 482 skipped, 0 failed; 49 of 49 applicable journeys; 267 of 267 features) | `2026-12-23_030311_qualification_e958` **PASS**, 79 of 79 checks, 207 runs |
+
+Compared by test id, each pair of gates on both machines differs only by the tests added in between (all passed) and, once, one test id that carries a source line number. The Windows failure is the same in all three: the restricted application may not open Kokoro's lock (`EngineBusy … Permission denied`), the same two checks fail. Q17: `doc-links` fails only in `quick` and `changed` runs of HOME-PC's working tree (the owner's local deletions). Q18: exactly 110 ids, maximum 110. **Q19:** no allowance was
+made and none was needed: on `ec2df9af` all nine exact T5 comparisons are equal (17,407,343, 215,936 and 69,484,778 bytes, three each); on `05af7f36` eight were equal and one was a byte below.
+Budgets on `ec2df9af`: T1 2.34x wall and 2.39x CPU (2.0x needed); T1b 2.80x wall (1.8x) and 3.89x CPU (2.0x); Cancel settled in 0.31 s and 0.68 s (2.0 s allowed). W5 stays evidence of `f5ed3082` alone.
+
+**D. HOME-PC: the extracted Windows ZIP, installed as a user would** (`ec2df9af`, 2026-12-23; the owner approved the installation, the downloads, the damage and repairs inside the copy, and at most two
+live Edge attempts). An empty, disposable folder in the checkout (105 characters; the limit is 107 and 106). Started from the real `.bat` with a PATH of Windows' own folders and an empty local-data folder: no Python, Git, uv or FFmpeg to be found.
+
+| What | Result |
+|---|---|
+| Identity | ZIP hash checked before extraction; 222 of 222 files equal the archive and the commit, before the installation and after everything below |
+| Consent (Q8) | "No" at the first question: nothing downloaded. Cancel in the setup window: no environment. Both engines ticked: the review shows 677.9 MB and 6.9 GB, and installs only after Install Selected Components |
+| Installation (Q8) | uv 0.13.10, CPython 3.12.15, the app's own FFmpeg 9.0.1; 29, 100 and 88 packages at their locked versions, **no developer tool**; every interpreter and import path inside the copy; engines proved, OmniVoice on the graphics card. About 16 minutes in all |
+| **Kokoro at ordinary integrity (Q1's condition)** | **Met:** by hand in the `.bat`-started app (Medium integrity) and in two measured runs; Heart, 7.54 s, 52% of the words read back by Windows' recogniser |
+| OmniVoice (Q4) | Male 2 on an RTX 5070, 7.56 s of sound in 1.27 s, 78% read back. **Smart App Control enforced throughout, 0 Code Integrity events** from extraction to the end |
+| Live Edge | Steffan, one synthetic passage, first attempt, 74% read back; no second attempt |
+| Six tools, control and exit | 33 of 33 native journeys at ordinary integrity in 34 app sessions, each the copy's own code and interpreter: the six tools at three window sizes and with real media, Pause, Resume, Cancel, Retry Failed (Edge replayed), tool switching during work, closing during work in all six |
+| Settings, quit, relaunch | Tool and Dark appearance kept; quit 0.3 s; the window back in 1.5 to 1.9 s |
+| Offline | Every connection refused inside the copy's own Python: two launches, Kokoro and OmniVoice narrations, three repairs; the app attempted **none** |
+| Base repair | One damaged package: "No" changed nothing and the app opened with a notice; "Yes" reinstalled that package alone from kept files, window after 4.6 s |
+| Interrupted base repair | The launcher's processes ended halfway: the next start put the previous environment back first, then rebuilt. A second start beside it was refused by the lock and opened the kept environment |
+| Kokoro repair | A missing `soundfile.py` repaired at launch (27 s); a missing file inside spaCy found by the narration and repaired by the next start (37 s, F4) |
+| OmniVoice repair | A missing file inside `transformers`: narration failed, nothing published, Install & Continue downloaded the engine's packages again (about 7 min) and went on with the narration; the 3.3 GB model was kept |
+| Preservation | Five foreign files planted in the copy stayed as they were; after each repair the other environments' identities, receipts and records were unchanged. **Outside the copy: 0 added, 0 removed, 0 changed** in the checkout's environments and data, the owner's v0.8.2 app, the user-level Python, uv, pip and model caches, the output folder and 140 registry keys |
+| Force-quit | Every process of the copy ended in 0.2 s; one small `act-kokoro-worker-temp` folder stayed in the temporary folder, the known limit |
+
+The app's own figures add up to about 11.6 GB of downloads, with the OmniVoice packages fetched twice; the transfer was not measured. The offline block and the damage were test instruments, removed or repaired afterwards.
+The journeys ran through a wrapper and are **not a gate verdict**.
+
+**E. HOME-MacOS: the extracted macOS ZIP** (its session's reports). **The candidate `ec2df9af` itself was not installed on the Mac: NOT RUN.** The two
+earlier candidates were installed there, each with the owner's approval; a third installation (about 4.2 GB) was asked of the owner on 2026-12-23 and is not answered. What was installed differs from the candidate by F8, F9 and F10 alone
+(three source files: the licence window, one sentence of the setup review, one import message; no manifest, lock, installation or repair logic), and for the first copy by F5 (one line in each of two windows).
+
+| What | `59b70ce3` installed | `05af7f36` installed | `ec2df9af` |
+|---|---|---|---|
+| Archive identity | 222 of 222 files | 222 of 222 files | Both archives rebuilt there, same SHA-256 |
+| Consent; fresh production installation with both engines, no developer tool | PASS (No and Cancel tried) | PASS (28, 98 and 86 packages) | **NOT RUN** |
+| Kokoro and OmniVoice narrations; quit; relaunch | PASS | PASS (21.79 s and 22.77 s of sound; window after 1.9 s and 1.6 s) | **NOT RUN** |
+| Offline launch and narrations, with a per-process network block | PASS | PASS, 0 connections | **NOT RUN** |
+| Six tools, Pause, Resume, Cancel, Retry by hand | PASS | NOT RUN | **NOT RUN** |
+| 15 native journeys through a wrapper (no gate verdict) | 15 of 15 | 15 of 15 | In the full gate, from the checkout: 49 of 49 |
+| Live Edge | PASS, one passage | NOT RUN (not authorized) | **NOT RUN** (not authorized) |
+| Repairs from kept files, 0 connections | Base; Kokoro visible and deep; interrupted twice | Base; Kokoro visible | **NOT RUN** |
+| Outside the copy | 0 added, removed, changed | 0 added, removed, changed | |
+| The defect found | F5 **FAIL** (F6, F7 recorded) | F5 PASS; F8 **FAIL** | F8 PASS, eight cases under real mouse input on the archive's own source, **not in an installed copy** |
+
+NOT RUN on any commit there: an OmniVoice repair, Gatekeeper and App Translocation, the app in Dark on a Mac in Light mode, a measured download size.
+
+**F. Retained qualifications** (historical; valid for their own commits, not rerun). What has changed since them in `src/act` is P08-E's two corrections, the version identity, F5, F8, F9 and F10.
+`edge-low-memory` `…231542_qualification_9feb` (memory governor and Edge requests: untouched). `close-during-work` `2026-12-19_182704_qualification_d8ca`: supplemented by D's six closes on the installed copy.
+macOS native dialogs `b695`, KX10 `5035`, visual `a38c` and close-during-work `b42e` on `548f9f0d`: the licence and install windows changed since, and F5 and F8 were checked natively for them. The P08-B and
+P08-C narrations and P08-D's comparison stand as recorded; Q20 stays the owner's accepted cost.
+
+**G. Not run, and limits.** SmartScreen and Gatekeeper on a really downloaded ZIP (the candidates were never downloaded and carry no mark); a standard Windows account; another PC, graphics card, Mac or system version; a network that is really off; the legacy
+OmniVoice clone proof and the six previews (Q3, owner). `qualification:env/pyproject.toml` and `qualification:env/uv.lock` have no runnable scenario; D and E are the real installation and repair they ask for (Q8). A fuller Converter limit stays: two empty end-of-audio
+answers in a row would still refuse a complete book.
+
+**H. The owner's judgement.** Asked on 2026-12-23 and **not answered yet**, so nothing here is approved: five Windows voice samples (Kokoro Heart and George, OmniVoice Male 2 and Female 1, Edge Steffan) and pictures of
+the six tools in Light and Dark; the Mac's own five samples (from the `59b70ce3` copy) and its F5 pictures. The speech recogniser's figures in D show that words were spoken, not that they sound right. Q6 stays the owner's.
+
+**I. Preservation, checked at the end.** Compared with `3fb725f6` by identity, not only by count: the same 270 feature ids in the same order, the same 267 release-required ids, the same 37 census reconciliation entries; one entry changed
+(`ACT.SETUP.OPTIONAL-VOICES`: one contract and one test added for F8, nothing removed) and two interface bindings were added; `inventory.py check` 0 problems. `verification.json` and `verify.py` are unchanged. Of the 31 remote branches and tags only the
+working branch moved, so the 16 protected refs are as recorded; every earlier P08 anchor is an ancestor. `env/pyproject.toml` and `env/uv.lock` differ in the version line alone; the four engine files, the six OmniVoice references, `clone_references.json`,
+`omnivoice_p1.py` and `test_omnivoice_phase1.py` are unchanged since `3f71a86d`. HOME-PC: one worktree, no stash, nothing staged, owner-local state as at the start (1 modified, 17 deleted, 4 untracked). HOME-MacOS: on `ec2df9af`, nothing staged, no stash, owner-local state as at its start (9 deleted, 4 untracked); eight old detached worktrees of 2026-11-15 and 16 inside its ignored development folder are not P09's and were left alone; the P08-C leftovers (about 22 GiB) are untouched.
+Kept for the owner's word: the disposable installed copies (HOME-PC one, about 17 GB; HOME-MacOS two, `59b70ce3` and `05af7f36`, about 7.3 GB each) and the three candidate pairs; on HOME-MacOS also about 2.3 GB of P09 test scratch that its session names and has not removed.
+
+**J. Work record.** HOME-PC held the write baton throughout; HOME-MacOS changed no tracked file. Commits: `2c0784cc` (identity, README), `1f3fbb96` (opening record), `59b70ce3` (two tests), `05af7f36` (F5), `ec2df9af` (F8 to F10), and
+the commit that holds this record. Models: `claude-opus-5-6` at effort `xhigh` in both sessions, as they report. Used: the systematic-debugging, test-driven-development and verification-before-completion skills (on HOME-MacOS as guidance loaded earlier, with executing-plans), cross-session messaging, the
+repository's gate and ignored local drivers; no MCP server. Evidence: the ignored `files/dev-work/p09/` on each machine and the gate's `outputs/`.
+
+**Not self-accepted.** Overall accepted progress stays 90% and P09 0% until planning reviews this record.
+
+### 16.88 Next action — STOP for independent review of P09 A to D
+
+Planning reviews 16.87 and the candidate `ec2df9af`. P09-E (merge, tag, promotion, upload, publication) is not started and not authorized; v0.9.0 is not released.
