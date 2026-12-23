@@ -1,7 +1,7 @@
 """One contained, no-follow view of a checkout's files (v0.8.2 Phase 1A-1 R1: findings H4 and C1).
 
 Every gate reader that turns repository paths into selection facts -- selector identity, AST discovery
-(``helpers/effects.py``), the import closure (``helpers/evidence_ledger.Closures``), the changed-file routing
+(``helpers/effects.py``), the import closure (``helpers/import_closure.Closures``), the changed-file routing
 (``helpers/selection.py``) and the candidate identity (``helpers/git_changes.py``) -- asks this inventory, so a path
 classified as unsafe once is never read by another of them.
 

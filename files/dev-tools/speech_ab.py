@@ -11,14 +11,24 @@ Commands (run from the repository root with the root ``.venv``; ``probe`` import
 
   plan      write ``key/plan.json`` (texts, edits, source offsets, integrity proof); no audio
   probe     Kokoro's misaki G2P on cue / no-cue four-digit numbers (evidence for decision D8); no audio
-  generate  synthesize every planned clip that is missing or stale (Edge needs the network; Qwen3 its own venv)
-  asr       advisory Whisper read-back of every clip (the evaluation harness's small.en snapshot)
+  generate  synthesize every planned clip that is missing or stale (Edge needs the network)
   report    mechanical checks, ``key/manifest.json``, ``key/VERDICT-TABLE.md`` (and ``listen/REVIEW-SHEET.md`` once)
   export-ordered  copy the clips, unchanged, into ``listen-ordered/NNN-Engine-CLASS-A|B.wav`` with its own review sheet;
             the private filename mapping goes to ``key/ordered-mapping.json``
   edge-smoke      one fixed sentence through every registered Edge voice (``edge-voice-smoke/``)
 
 Nothing here touches recordings outside ``files/dev-work/speech-ab/``; nothing is installed or downloaded.
+
+v0.9.0 P01-C: A4 had a fourth route, Qwen3-TTS (``qwen3``, voice ``qwen3-aiden``), removed with that engine. Its pairs
+still hold their places in the shuffle and the seed sequence (``A4_ROUTES``), and the ordered comparisons keep the numbers
+the owner's G1 verdicts carry (31-45 were Qwen3-TTS's), so every retained pair keeps its clip names, seed and number. The
+``asr`` command went too: it ran the Qwen3 evaluation harness's Whisper, which was removed with it (``report`` still reads
+an ``asr.json`` an earlier run left).
+
+v0.9.0 P01-D: the third route, Chatterbox Turbo (``chatterbox``, voice ``chatterbox-female-1``), went the same way with
+that engine: its pairs keep their places in the shuffle and the seed sequence, and its comparisons (1-15) their
+numbers, so the retained Edge and Kokoro pairs are unchanged. Its structural-colon impact label, the per-pair seeding
+only it needed and its G2 recording went with it.
 """
 
 from __future__ import annotations
@@ -29,13 +39,12 @@ import json
 import random
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO_ROOT / "scripts"
+SCRIPTS = REPO_ROOT / "src"
 DEV_TOOLS = Path(__file__).resolve().parent
 OUT = REPO_ROOT / "files" / "dev-work" / "speech-ab" / "a4"
 LISTEN, KEY = OUT / "listen", OUT / "key"
@@ -43,10 +52,10 @@ for _path in (str(SCRIPTS), str(DEV_TOOLS)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from tts.speech import classes, profiles  # noqa: E402
-from tts.speech.integrity import reconstruct_source  # noqa: E402
-from tts.speech.normalize import normalize  # noqa: E402
-from tts.speech.pipeline import SETTING_V1, SpeechPrepSnapshot, prepare  # noqa: E402
+from act.features.tts.speech import classes, profiles  # noqa: E402
+from act.features.tts.speech.integrity import reconstruct_source  # noqa: E402
+from act.features.tts.speech.normalize import normalize  # noqa: E402
+from act.features.tts.speech.pipeline import SETTING_V1, SpeechPrepSnapshot, prepare  # noqa: E402
 
 SHUFFLE_SEED = 20261020
 SEED_BASE = 20261020
@@ -55,9 +64,13 @@ END_SILENCE_MS = 400
 SAMPLE_RATE_CHECK = (8000, 48000)
 
 #: One representative voice per engine (decision D13): each engine's default/first approved row.
-VOICES = {"edge_direct": "en-US-SteffanNeural", "kokoro": "af_heart", "chatterbox": "chatterbox-female-1",
-          "qwen3": "qwen3-aiden"}
+VOICES = {"edge_direct": "en-US-SteffanNeural", "kokoro": "af_heart"}
 ROUTE_ENGINE = {route: profiles.PROFILES[route].engine for route in VOICES}
+#: The routes of the A4 plan as issued, in plan order. ``chatterbox`` (Chatterbox Turbo) and ``qwen3`` (Qwen3-TTS) are
+#: no longer routes, but every class made a pair for each, so they keep their places in the shuffle and the seed
+#: sequence; no pair is planned for them.
+A4_ROUTES = ("edge_direct", "kokoro", "chatterbox", "qwen3")
+RETIRED_A4_ROUTES = tuple(route for route in A4_ROUTES if route not in VOICES)
 
 #: One snippet per audible class. TIME, DEC and TITLE reuse sentences of the approved DIFFICULT_SHORT passage so the
 #: change to previously approved audio is heard directly. HYG is a mechanical-only class (Plan 01B 4.3) and has none.
@@ -88,22 +101,18 @@ IMPACT = {
     "TIME": (["pronunciation"], APPROVED_DS + ": 'before 7:15' was read natively"),
     "DEC": (["pronunciation"], APPROVED_DS + ": '2.5 degrees' was read natively"),
 }
-CHATTERBOX_COLON = ("Chatterbox structural-colon patch, Decisions 2026-09-21 iterations 5/6: times and ratios judged "
-                    "'B PASS natively with the patch'")
 
 
-def impact(route: str, cls: str) -> dict:
+def impact(cls: str) -> dict:
+    # Chatterbox Turbo's TIME and RATIO pairs also carried its structural-colon patch evidence until v0.9.0 P01-D.
     labels, evidence = IMPACT.get(cls, ([], ""))
     labels = list(labels)
-    if route == "chatterbox" and cls in ("TIME", "RATIO"):
-        labels = sorted(set(labels) | {"pronunciation", "pacing"})
-        evidence = "; ".join(e for e in (evidence, CHATTERBOX_COLON) if e)
     return {"affects_previously_approved": labels or ["none"], "evidence": evidence or "no approved recording contains it"}
 
 
 #: The A4 baseline: every cell native (the rollout table A4 was planned against), whatever production ships today. A
 #: snapshot's cells name every engine the mode table knows, so the table covers them all (v0.8.0 added OmniVoice, for
-#: which A4 plans no pair); only the four A4 routes above are ever paired, so the 60 pairs are unchanged.
+#: which A4 plans no pair); only the A4 routes above are ever paired, so the retained 30 pairs are unchanged.
 A4_BASE_TABLE = {engine: {c: "native" for c in classes.RULE_CLASSES} for engine in profiles.ENGINE_IDS}
 
 
@@ -124,8 +133,12 @@ def sha(text: str) -> str:
 
 def build_plan() -> dict:
     pairs = []
+    keys = []  # every A4 pair as issued, in plan order, a retired route's included (it held a place in the shuffle)
     for cls, text in SNIPPETS.items():
-        for route in VOICES:
+        for route in A4_ROUTES:
+            if route in RETIRED_A4_ROUTES:
+                keys.append(f"{route}:{cls}")
+                continue
             a = prepare(text, None, route)
             b = prepare(text, snapshot_for(route, cls), route)
             a_text = a.spoken_source if a.document is None else a.text
@@ -134,19 +147,21 @@ def build_plan() -> dict:
                 continue
             edits = b.normalized.edits
             proof = reconstruct_source(b.normalized.spoken, edits) == text and {e.cls for e in edits} == {cls}
+            keys.append(f"{route}:{cls}")
             pairs.append({
                 "pair": f"{route}:{cls}", "route": route, "engine": ROUTE_ENGINE[route], "voice": VOICES[route], "class": cls,
                 "tier": classes.TIERS[cls], "source": text, "a_text": a_text, "b_text": b_text,
                 "edits": [{"source_start": e.source_start, "source_end": e.source_end, "original": e.original,
                            "spoken": e.spoken, "rule": e.rule_id} for e in edits],
                 "ambiguous_left_unchanged": [{"text": t.text, "reason": t.reason} for t in b.normalized.ambiguities],
-                "integrity_proof": proof, **impact(route, cls)})
-    clips = [(p["pair"], side) for p in pairs for side in ("A", "B")]
+                "integrity_proof": proof, **impact(cls)})
+    clips = [(key, side) for key in keys for side in ("A", "B")]
     order = list(range(len(clips)))
     random.Random(SHUFFLE_SEED).shuffle(order)
     names = {clips[i]: f"clip-{n + 1:03d}" for n, i in enumerate(order)}
-    for index, p in enumerate(pairs):
-        p["seed"] = SEED_BASE + index
+    index_of = {key: index for index, key in enumerate(keys)}
+    for p in pairs:
+        p["seed"] = SEED_BASE + index_of[p["pair"]]
         p["clips"] = {side: names[(p["pair"], side)] for side in ("A", "B")}
     return {"voices": VOICES, "end_silence_ms": END_SILENCE_MS, "shuffle_seed": SHUFFLE_SEED, "pairs": pairs}
 
@@ -170,7 +185,7 @@ PROBE_FRAMES = {"count cue": "It held {n} pages.", "year cue": "It happened in {
 def kokoro_probe() -> dict:
     from misaki import en
 
-    from tts.speech import numbers_en as num
+    from act.features.tts.speech import numbers_en as num
 
     g2p = en.G2P(trf=False, british=False, fallback=None)
     rows = []
@@ -196,7 +211,7 @@ def kokoro_probe() -> dict:
 # --------------------------------------------------------------------------- generation
 
 def _edge_kwargs(voice_id: str) -> dict:
-    from tts.voice_registry import VOICES as REGISTRY
+    from act.features.tts.voices import VOICES as REGISTRY
 
     preset = next(v for v in REGISTRY if v.voice_id == voice_id).timing_preset
     return {"sentencepause": int(preset["sentencepause"]), "paragraphpause": int(preset["paragraphpause"]),
@@ -206,25 +221,13 @@ def _edge_kwargs(voice_id: str) -> dict:
 
 
 def _local_preset(voice_id: str) -> dict:
-    from tts.voice_registry import VOICES as REGISTRY
+    from act.features.tts.voices import VOICES as REGISTRY
 
     return next(v for v in REGISTRY if v.voice_id == voice_id).timing_preset
 
 
-def _seed_everything(seed: int) -> None:
-    import numpy as np
-
-    random.seed(seed)
-    np.random.seed(seed)
-    with contextlib.suppress(ImportError):
-        import torch
-
-        torch.manual_seed(seed)
-        if torch.cuda.is_available():
-            torch.cuda.manual_seed_all(seed)
-
-
-def synthesize(route: str, voice: str, source_text: str, snapshot, out_wav: Path, seed: int, log) -> None:
+def synthesize(route: str, voice: str, source_text: str, snapshot, out_wav: Path, log) -> None:
+    # Until v0.9.0 P01-D this also took the pair's seed, which only Chatterbox Turbo's sampling used.
     import numpy as np
     import soundfile as sf
 
@@ -233,8 +236,8 @@ def synthesize(route: str, voice: str, source_text: str, snapshot, out_wav: Path
         src = Path(work) / "snippet.txt"
         src.write_text(source_text, encoding="utf-8")
         if route == "edge_direct":
-            from shared import ffmpeg_utils
-            from tts.epub2tts_edge import epub2tts_edge, runner
+            from act.media.ffmpeg import utils as ffmpeg_utils
+            from act.features.tts.edge import epub2tts_edge, runner
 
             ffmpeg_utils.configure_pydub()
             epub2tts_edge.ensure_punkt()
@@ -251,27 +254,12 @@ def synthesize(route: str, voice: str, source_text: str, snapshot, out_wav: Path
             sf.write(str(output), np.asarray(arr, dtype="float32"), rate, subtype="PCM_16")
 
         if route == "kokoro":
-            from tts import kokoro_synth as ks
+            from act.features.tts.engines import kokoro as ks
 
             with _patched(ks, "_export_mp3", to_wav):
                 ks.kokoro_file_to_mp3(str(src), str(out_wav), voice, speed=float(preset["kokoro_speed"]),
                                       end_silence_ms=END_SILENCE_MS, chunk_pause_ms=int(preset["paragraphpause"]), log=log,
                                       **kwargs)
-        elif route == "chatterbox":
-            from tts import chatterbox_synth as cb
-
-            _seed_everything(seed)  # A and B of one pair share a seed; production stays unseeded
-            with _patched(cb, "_export_mp3", to_wav):
-                cb.chatterbox_file_to_mp3(str(src), str(out_wav), voice, end_silence_ms=END_SILENCE_MS,
-                                          chunk_pause_ms=int(preset["paragraphpause"]), log=log, **kwargs)
-        elif route == "qwen3":
-            from tts import qwen3_synth as qs
-
-            def wav_encoder(wav, mp3, bitrate, *, work_dir, cancel_check=None):
-                shutil.copyfile(wav, mp3)
-
-            qs.qwen3_file_to_mp3(str(src), str(out_wav), voice, end_silence_ms=END_SILENCE_MS,
-                                 chunk_pause_ms=int(preset["paragraphpause"]), log=log, encoder=wav_encoder, **kwargs)
         else:
             raise ValueError(route)
 
@@ -317,7 +305,7 @@ def generate(routes: list[str] | None = None) -> int:
             partial = target.with_suffix(".partial.wav")
             try:
                 with contextlib.redirect_stdout(log_file):
-                    synthesize(pair["route"], pair["voice"], pair["source"], snapshot, partial, pair["seed"], log)
+                    synthesize(pair["route"], pair["voice"], pair["source"], snapshot, partial, log)
                 partial.replace(target)
                 state[name] = identity
                 write_json(state_path, state)
@@ -332,41 +320,7 @@ def generate(routes: list[str] | None = None) -> int:
     return 1 if failed else 0
 
 
-# --------------------------------------------------------------------------- ASR read-back (advisory)
-
-def asr() -> int:
-    import qwen_eval_assets as assets
-    import qwen_eval_core as core
-
-    plan = load_plan()
-    rows = [{"row_id": p["clips"][s], "wav": str(LISTEN / f"{p['clips'][s]}.wav")}
-            for p in plan["pairs"] for s in ("A", "B") if (LISTEN / f"{p['clips'][s]}.wav").is_file()]
-    job = {"kind": "asr-check", "model_dir": str(assets.snapshot_dir("whisper-small-en")), "rows": rows}
-    job_path = KEY / "asr-job.json"
-    write_json(job_path, job)
-    # The evaluation venv first; the production Qwen3 venv (same torch/transformers family) only if that one cannot
-    # start. Either is only *run*: nothing is installed or changed in it.
-    interpreters = [core.eval_python(), REPO_ROOT / ".venv-qwen3" / ("Scripts" if sys.platform == "win32" else "bin")
-                    / ("python.exe" if sys.platform == "win32" else "python")]
-    results: dict = {}
-    for python in interpreters:
-        proc = subprocess.run([str(python), str(DEV_TOOLS / "qwen_eval_worker.py"), str(job_path)],
-                              env=core.child_env("qwen", offline=True), capture_output=True, text=True, encoding="utf-8",
-                              errors="replace")
-        (KEY / f"asr-worker-{Path(python).parents[1].name}.err").write_text(proc.stderr, encoding="utf-8")
-        for line in proc.stdout.splitlines():
-            event = core.parse_event(line)
-            if event and event.get("event") == "asr_row":
-                results[event["row_id"]] = event["text"]
-            elif event and event.get("event") == "asr_failed":
-                results[event["row_id"]] = None
-        if results:
-            break
-    write_json(KEY / "asr.json", {"method": core.ASR_METHOD, "interpreter": str(Path(python).relative_to(REPO_ROOT)),
-                                  "results": results})
-    print(f"ASR: {len(results)} of {len(rows)} clips with {Path(python).relative_to(REPO_ROOT)} (exit {proc.returncode})")
-    return 0 if proc.returncode == 0 and len(results) == len(rows) else 1
-
+# --------------------------------------------------------------------------- advisory word error rate (of an earlier asr.json)
 
 def _words(text: str) -> list[str]:
     spoken = normalize(text).spoken.lower()
@@ -454,8 +408,7 @@ def report() -> int:
     return 1 if failing else 0
 
 
-ENGINE_NAMES = {"edge_direct": "Edge (Steffan)", "kokoro": "Kokoro (Heart)", "chatterbox": "Chatterbox (Female 1)",
-                "qwen3": "Qwen3 (Aiden)"}
+ENGINE_NAMES = {"edge_direct": "Edge (Steffan)", "kokoro": "Kokoro (Heart)"}
 
 
 def review_sheet(manifest: dict) -> str:
@@ -517,9 +470,13 @@ def verdict_table(manifest: dict) -> str:
 
 ORDERED = OUT / "listen-ordered"
 ORDERED_MAPPING = "ordered-mapping.json"
-ENGINE_ORDER = ("chatterbox", "kokoro", "qwen3", "edge_direct")
-ENGINE_SHORT = {"chatterbox": "Chatterbox", "kokoro": "Kokoro", "qwen3": "Qwen3", "edge_direct": "Edge"}
+ENGINE_ORDER = ("kokoro", "edge_direct")
+ENGINE_SHORT = {"kokoro": "Kokoro", "edge_direct": "Edge"}
 CLASS_ORDER = tuple(sorted(SNIPPETS))
+#: The number of each engine block's first comparison, as the owner listened and as the G1 verdicts record them. The
+#: block 1-15 was Chatterbox Turbo's (removed in v0.9.0 P01-D) and 31-45 Qwen3-TTS's (removed in P01-C); the numbers are
+#: kept so a retained comparison never changes.
+BLOCK_START = {"kokoro": 16, "edge_direct": 46}
 
 
 def listening_order(pair: dict) -> tuple[str, str]:
@@ -529,15 +486,16 @@ def listening_order(pair: dict) -> tuple[str, str]:
 
 
 def ordered_rows(plan: dict) -> list[dict]:
-    """The 60 comparisons in owner order: engine blocks, classes alphabetical; A = first clip, B = second clip."""
+    """The comparisons in owner order: engine blocks, classes alphabetical; A = first clip, B = second clip."""
     by_pair = {(p["route"], p["class"]): p for p in plan["pairs"]}
     rows = []
     for route in ENGINE_ORDER:
-        for cls in CLASS_ORDER:
+        for offset, cls in enumerate(CLASS_ORDER):
             pair = by_pair[(route, cls)]
             first, second = listening_order(pair)
-            stem = f"{len(rows) + 1:03d}-{ENGINE_SHORT[route]}-{cls}"
-            rows.append({"number": len(rows) + 1, "pair": pair["pair"], "route": route, "class": cls,
+            number = BLOCK_START[route] + offset
+            stem = f"{number:03d}-{ENGINE_SHORT[route]}-{cls}"
+            rows.append({"number": number, "pair": pair["pair"], "route": route, "class": cls,
                          "A": {"file": f"{stem}-A.wav", "source_clip": first},
                          "B": {"file": f"{stem}-B.wav", "source_clip": second}})
     return rows
@@ -681,8 +639,8 @@ def ordered_review_sheet(plan: dict, rows: list[dict]) -> str:
 
 G2 = OUT.parent / "g2"
 G2_BITRATE = "192k"  # the panel's default
-G2_FILES = {"edge_direct": "1-Edge-Steffan.mp3", "kokoro": "2-Kokoro-Heart.mp3", "chatterbox": "3-Chatterbox-Female-1.mp3",
-            "qwen3": "4-Qwen3-Aiden.mp3"}
+#: "3-Chatterbox-Female-1.mp3" was Chatterbox Turbo's until v0.9.0 P01-D ("4-Qwen3-Aiden.mp3" Qwen3-TTS's until P01-C).
+G2_FILES = {"edge_direct": "1-Edge-Steffan.mp3", "kokoro": "2-Kokoro-Heart.mp3"}
 G2_PASSAGE = """Title: The Harbor Light
 Author: A. Keeper
 
@@ -710,9 +668,9 @@ def g2() -> int:
     """Each representative voice reads the G2 passage through its production entry point, with the A5 snapshot."""
     import edge_tts
 
-    from shared import ffmpeg_utils
-    from tts.epub2tts_gui import SPEECH_USER_DIR
-    from tts.speech.pipeline import build_snapshot
+    from act.media.ffmpeg import utils as ffmpeg_utils
+    from act.features.tts.plan import SPEECH_USER_DIR
+    from act.features.tts.speech.pipeline import build_snapshot
 
     ffmpeg_utils.configure_pydub()
     from pydub import AudioSegment
@@ -737,7 +695,7 @@ def g2() -> int:
                 src.write_text(G2_PASSAGE, encoding="utf-8")
                 log = lambda m: log_file.write(str(m) + "\n")  # noqa: E731
                 if route == "edge_direct":
-                    from tts.epub2tts_edge import epub2tts_edge, runner
+                    from act.features.tts.edge import epub2tts_edge, runner
 
                     epub2tts_edge.ensure_punkt()
                     kwargs = {**_edge_kwargs(voice), "end_of_book_pause": int(_local_preset(voice)["end_pause"])}
@@ -750,17 +708,11 @@ def g2() -> int:
                     common = dict(end_silence_ms=int(preset["end_pause"]), chunk_pause_ms=int(preset["paragraphpause"]),
                                   log=log, bitrate=G2_BITRATE, speech_prep=snapshot)
                     if route == "kokoro":
-                        from tts import kokoro_synth as ks
+                        from act.features.tts.engines import kokoro as ks
 
                         ks.kokoro_file_to_mp3(str(src), str(target), voice, speed=float(preset["kokoro_speed"]), **common)
-                    elif route == "chatterbox":
-                        from tts import chatterbox_synth as cb
-
-                        cb.chatterbox_file_to_mp3(str(src), str(target), voice, **common)
                     else:
-                        from tts import qwen3_synth as qs
-
-                        qs.qwen3_file_to_mp3(str(src), str(target), voice, **common)
+                        raise ValueError(route)
             audio = AudioSegment.from_file(str(target))
             results[route] = {"file": name, "voice": voice, "seconds": round(len(audio) / 1000, 1),
                               "dbfs": round(audio.dBFS, 1), "edits": len(prepared.normalized.edits),
@@ -784,14 +736,13 @@ def g2() -> int:
 
 def g2_review_sheet(results: dict) -> str:
     lines = ["# G2 listening: the A5 speech preparation in real narration", "",
-             "Four recordings of the same ~3-minute passage (`passage.txt`), one per engine, made exactly as the app makes an "
+             "Two recordings of the same ~3-minute passage (`passage.txt`), one per engine, made exactly as the app makes an "
              "audiobook today with speech preparation on (the settings are in `settings.json`; what each engine was given is in "
              "`prepared/`). The silence at the very end is the app's normal end-of-book pause.", "",
              "Please listen to each one through and note anything about:", "",
              "* pronunciation of numbers, money, dates, times, titles and units",
              "* pacing and pauses: sentences, paragraphs, the two chapter headings",
              "* missing, repeated or invented words",
-             "* Chatterbox: the colons (`She had one rule: never...`, `a brass plate: it listed...`, the times and `3:1`)",
              "* anything that sounds worse than before speech preparation", "",
              "Items deliberately left as written (no rule can be sure of them): `1999 was a quiet year`, `24/7`, `John 3:16`, "
              "`Section 3.5`, `an alarm for 1:30`, `1 1/2 sacks` (\"sacks\" is not in the unit/count list), the web address. "
@@ -812,7 +763,7 @@ def edge_smoke() -> int:
     """Every registered Edge voice through ACT's production Edge entry point (``runner.run_conversion_job``)."""
     import edge_tts
 
-    from tts.voice_registry import VOICES as REGISTRY
+    from act.features.tts.voices import VOICES as REGISTRY
 
     EDGE_SMOKE_DIR.mkdir(parents=True, exist_ok=True)
     version = getattr(edge_tts, "__version__", "unknown")
@@ -820,7 +771,7 @@ def edge_smoke() -> int:
     for entry in (v for v in REGISTRY if v.backend == "edge"):
         target = EDGE_SMOKE_DIR / f"{entry.voice_id}.wav"
         try:
-            synthesize("edge_direct", entry.voice_id, EDGE_SMOKE_SENTENCE, None, target, 0, print)
+            synthesize("edge_direct", entry.voice_id, EDGE_SMOKE_SENTENCE, None, target, print)
             check = audio_check(target, EDGE_SMOKE_SENTENCE)
         except Exception as exc:  # noqa: BLE001 - every voice is reported
             check = {"pass": False, "problems": [f"{type(exc).__name__}: {exc}"]}
@@ -829,7 +780,7 @@ def edge_smoke() -> int:
         print(f"{entry.voice_id:<24} {'PASS' if check['pass'] else 'FAIL'} {check.get('seconds', '-')} s "
               f"{'; '.join(check['problems'])}")
     write_json(EDGE_SMOKE_DIR / "results.json", {"edge_tts": version, "sentence": EDGE_SMOKE_SENTENCE,
-                                                 "entry_point": "tts.epub2tts_edge.runner.run_conversion_job",
+                                                 "entry_point": "act.features.tts.edge.runner.run_conversion_job",
                                                  "voices": results})
     return 0 if results and all(r["pass"] for r in results) else 1
 
@@ -861,8 +812,6 @@ def main(argv: list[str]) -> int:
         return 0
     if command == "generate":
         return generate(argv[1:] or None)
-    if command == "asr":
-        return asr()
     if command == "report":
         return report()
     print(__doc__)

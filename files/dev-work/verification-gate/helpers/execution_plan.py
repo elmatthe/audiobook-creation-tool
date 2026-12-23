@@ -39,15 +39,22 @@ from helpers import repo_files
 MODES = ("quick", "focused", "changed", "regression", "qualification", "full")
 ROUTINE_MODES = frozenset({"quick", "focused", "changed", "regression"})
 #: The whole ordinary suite. Only the full constructor may name it, and only together with ``release_partition``.
-ORDINARY_PARTITION = "files/tests"
+#: v0.9.0 P04-D: tests/ (files/tests before).
+ORDINARY_PARTITION = "tests"
 #: Static checks a plan may name (``verification.json`` ``quick.checks`` describes each).
 STATIC_CHECKS = ("docnames", "docs", "doc-links", "json-validity", "deps", "config", "import-smoke")
 STATUSES = ("COMPLETE", "INCOMPLETE", "NOT RUN", "BLOCKED")
-_SELECTOR = re.compile(r"^files/tests/test_[A-Za-z0-9_.\-]+\.py(::[^\x00-\x1f;&|<>`$\"']+)?$")
-#: Why a selector family does not execute: native journeys stay plan-only until an owner-authorized heavyweight run needs
-#: them (GATE.md; the reduced Phase 1A-2).
-NOT_ACTIVATED = ("resolves its plan only: native journeys execute only through an owner-authorized heavyweight run, which "
-                 "is not implemented yet (GATE.md)")
+#: v0.9.0 P04-D: a test module lives in an area folder below tests/ (tests/core/test_x.py, tests/features/mp3/test_y.py);
+#: each folder name is plain (no dots, so no ``.``/``..`` component), and the module part is matched as before.
+_SELECTOR = re.compile(r"^tests/(?:[A-Za-z0-9_\-]+/)*test_[A-Za-z0-9_.\-]+\.py(::[^\x00-\x1f;&|<>`$\"']+)?$")
+#: Why a selector family does not execute: a set of native journeys resolves its plan only; journeys execute in a gate
+#: ``full`` run (GATE.md; the reduced Phase 1A-2).
+NOT_ACTIVATED = "resolves its plan only: native journeys execute in a gate full run (GATE.md \"Heavyweight runs\")"
+#: How a heavyweight plan (``--mode full``, ``--mode qualification --scenario``) is started: by an agent, deliberately, on a
+#: quiet machine (GATE.md "Heavyweight runs"; v0.9.0 P01-A). The "owner authorization for every run" wording it replaces
+#: predated P01-A and was corrected in D-90-1-R2; the admission itself did not change.
+DELIBERATE_RUN = ("a deliberate agent run on a quiet machine (GATE.md \"Heavyweight runs\"); refused under routine "
+                  "verification; no download, install or remediation entitlement")
 
 
 class PlanError(ValueError):
@@ -56,7 +63,7 @@ class PlanError(ValueError):
 
 #: The fields :meth:`ExecutionPlan.record` writes from the plan itself. Supplemental ``facts`` may never use one of these
 #: names (Phase 1A-1 R1, M3): a fact is context, never a second value for an authoritative field.
-RECORD_KEYS = frozenset({"format", "kind", "mode", "status", "requested", "ordinary", "guarded", "journeys", "scenario",
+RECORD_KEYS = frozenset({"format", "kind", "mode", "status", "requested", "ordinary", "journeys", "scenario",
                          "static_checks", "guards", "scope", "effects", "release_partition", "native_platform",
                          "target_platforms", "executable_now", "activation", "obligations", "withheld", "gaps", "reasons",
                          "candidate", "policy_digest"})
@@ -142,7 +149,6 @@ class ExecutionPlan:
     guards: tuple[str, ...] = ()
     scope: tuple[str, ...] = ()
     ordinary: tuple[str, ...] = ()
-    guarded: tuple[tuple[str, tuple[str, ...]], ...] = ()
     journeys: tuple[str, ...] = ()
     scenario: str | None = None
     effects: tuple[str, ...] = ()
@@ -164,7 +170,6 @@ class ExecutionPlan:
         for name in self._TUPLES:
             object.__setattr__(self, name, tuple(getattr(self, name)))
         object.__setattr__(self, "reasons", tuple(tuple(item) for item in self.reasons))
-        object.__setattr__(self, "guarded", tuple((group, tuple(targets)) for group, targets in self.guarded))
         object.__setattr__(self, "candidate", freeze(dict(self.candidate or {})))
         facts = dict(self.facts or {})
         forged = sorted(set(facts) & RECORD_KEYS)
@@ -174,7 +179,7 @@ class ExecutionPlan:
 
     # ------------------------------------------------------------------ derived
     def pytest_selectors(self) -> tuple[str, ...]:
-        return (*self.ordinary, *(target for _group, targets in self.guarded for target in targets))
+        return self.ordinary
 
     def behavioural(self) -> tuple[str, ...]:
         """The requested scope's own executable pytest selectors (``scope``), before guards were added: what the request
@@ -197,12 +202,12 @@ class ExecutionPlan:
         return "COMPLETE"
 
     def record(self) -> dict:
-        """The plan as ``selection.json`` and ``--plan`` show it. ``kind``/``ordinary``/``guarded``/``journeys``/``requested``
-        keep their earlier meaning for readers of older runs; ``ordinary`` is a list, never null."""
+        """The plan as ``selection.json`` and ``--plan`` show it. ``kind``/``ordinary``/``journeys``/``requested`` keep their
+        earlier meaning for readers of older runs; ``ordinary`` is a list, never null. Records written before v0.9.0 P07-A also
+        carry an always-empty ``guarded`` map (the guarded runner was retired in P01-A); readers treat it as absent."""
         return {**thaw(self.facts),  # first: an authoritative field below always wins (and __post_init__ refuses a clash)
             "format": "execution-plan/1", "kind": self.kind, "mode": self.mode, "status": self.status,
-            "requested": list(self.requested), "ordinary": list(self.ordinary),
-            "guarded": {group: list(targets) for group, targets in self.guarded}, "journeys": list(self.journeys),
+            "requested": list(self.requested), "ordinary": list(self.ordinary), "journeys": list(self.journeys),
             "scenario": self.scenario, "static_checks": list(self.static_checks), "guards": list(self.guards),
             "scope": list(self.scope),
             "effects": list(self.effects), "release_partition": self.release_partition,
@@ -216,11 +221,6 @@ class ExecutionPlan:
         }
 
 
-def _guarded_name(selector: str) -> str:
-    """A guarded target is stored relative to files/tests; a guard is a repository path."""
-    return selector if selector.startswith("files/") else f"files/tests/{selector}"
-
-
 # --------------------------------------------------------------------------- #
 #  Resolution
 # --------------------------------------------------------------------------- #
@@ -230,7 +230,6 @@ class Context:
 
     policy: dict
     coverage: dict
-    groups: dict[str, list[str]]                 # guarded group -> modules, in specification order
     native_platform: str                          # "windows", "macos" or sys.platform
     effects_for: Callable[[list[str], set[str]], EffectResult]
     scenarios: dict[str, dict] = field(default_factory=dict)   # name -> policy entry, both platforms
@@ -242,10 +241,6 @@ class Context:
     #: The checkout's no-follow inventory (helpers/repo_files.py): canonical selector spelling and existence. When not given,
     #: the classifier's own inventory is used; without either, selectors are only normalized textually.
     inventory: object | None = None
-
-    @property
-    def membership(self) -> dict[str, str]:
-        return {module: group for group, modules in self.groups.items() for module in modules}
 
     @property
     def files(self):
@@ -294,7 +289,7 @@ def resolve(request: Request, ctx: Context) -> ExecutionPlan:
     builder = {"quick": _quick, "focused": _focused, "changed": _changed, "regression": _regression,
                "qualification": _qualification, "full": full_plan}[request.mode]
     plan = builder(request, ctx)
-    validate(plan, ctx.groups)
+    validate(plan)
     return plan
 
 
@@ -323,29 +318,12 @@ def canonical_selector(selector: str, files) -> tuple[str, str]:
     return spelled + separator + node, kind
 
 
-def _alias_problem(selector: str, membership: dict[str, str]) -> str | None:
-    """A selector naming a guarded module in any other spelling than its canonical ``files/tests/<module>``."""
-    module_path = selector.split("::", 1)[0]
-    base = module_path.rsplit("/", 1)[-1]
-    folded = {module.casefold(): module for module in membership}
-    member = folded.get(base.casefold())
-    if member is None:
-        return None
-    if module_path != f"files/tests/{member}":
-        return f"{selector} is not the canonical identity files/tests/{member} of a guarded module"
-    return None
-
-
 def canonical_request(request: Request, ctx: Context) -> Request:
-    """The request with every ``--test`` in its canonical spelling. Without an inventory, a spelling that differs from a
-    guarded member only by case is refused rather than routed to ordinary pytest."""
+    """The request with every ``--test`` in its canonical spelling (see :func:`canonical_selector`)."""
     files = ctx.files
     tests = []
     for selector in request.tests:
         canonical, _kind = canonical_selector(selector, files)
-        problem = _alias_problem(canonical, ctx.membership)
-        if problem:
-            raise PlanError(problem)
         tests.append(canonical)
     from dataclasses import replace
 
@@ -465,7 +443,7 @@ def _changed(request: Request, ctx: Context) -> ExecutionPlan:
                         obligations=list(routing.obligations), gaps=list(routing.gaps), owners={},
                         guards=ctx.policy.get("changed", {}).get("always", []), executable_now=True,
                         activation="", static_checks=tuple(routing.static_checks),
-                        withheld_is_gap=True)
+                        withheld_is_gap=True, gap_exempt=routing.exempt_from_withheld_gap())
     return _replace(plan, facts={**plan.facts, **facts})
 
 
@@ -483,8 +461,7 @@ def _qualification(request: Request, ctx: Context) -> ExecutionPlan:
         return ExecutionPlan(**_base(request, ctx, kind="qualification", scenario=name, target_platforms=(target,),
                                      effects=tuple(entry.get("effects", ())), obligations=obligations,
                                      executable_now=True,
-                                     activation="owner authorization required for every run (GATE.md interim policy; "
-                                                "Phase 1A-2 admission)",
+                                     activation=DELIBERATE_RUN,
                                      reasons=((f"scenario:{name}", "requested"),)))
     known = ctx.known_journeys()
     unknown = sorted(set(request.journeys) - set(known))
@@ -498,21 +475,18 @@ def _qualification(request: Request, ctx: Context) -> ExecutionPlan:
 
 
 def full_plan(request: Request, ctx: Context) -> ExecutionPlan:
-    """The one constructor of the complete release partition: every ordinary test (``ORDINARY_PARTITION`` minus the guarded
-    modules), every guarded group whole, every registered journey, the static gates, the partition, inventory and self-tests.
-    Owner authorization is required for every run; it carries no download, install or remediation entitlement."""
+    """The one constructor of the complete release partition: every ordinary test (``ORDINARY_PARTITION``), every registered
+    journey, the static gates, the partition, inventory and self-tests. An agent's deliberate run (:data:`DELIBERATE_RUN`); it carries no download, install or remediation entitlement."""
     if request.mode != "full" or request.selectors():
         raise PlanError("the release partition is reachable only through --mode full with no narrowing selector")
-    groups = tuple((group, tuple(modules)) for group, modules in ctx.groups.items())
     pending = [Entry(f"scenario:{name}", "qualification scenario: a separate authorized run", "qualification")
                for name, platform in ctx.scenario_platform.items() if platform == ctx.native_platform]
-    return ExecutionPlan(**_base(request, ctx, kind="full", ordinary=(ORDINARY_PARTITION,), guarded=groups,
+    return ExecutionPlan(**_base(request, ctx, kind="full", ordinary=(ORDINARY_PARTITION,),
                                  journeys=tuple(ctx.known_journeys()), static_checks=("deps", "docs", "docnames", "config"),
                                  guards=tuple(ctx.policy.get("focused", {}).get("required_guards", [])),
                                  effects=("native-desktop", "real-app-launch"), obligations=tuple(pending),
                                  release_partition=True, executable_now=True,
-                                 activation="owner authorization required for every run (GATE.md interim policy; Phase "
-                                            "1A-2 admission); no download, install or remediation entitlement",
+                                 activation=DELIBERATE_RUN,
                                  reasons=((ORDINARY_PARTITION, "the complete release partition"),)))
 
 
@@ -524,16 +498,13 @@ def _replace(plan: ExecutionPlan, **changes) -> ExecutionPlan:
 
 def _pytest_plan(request: Request, ctx: Context, selectors: list[str], *, explicit: set[str], reasons, obligations, gaps,
                  owners: dict[str, list[str]], guards, executable_now: bool, activation: str, static_checks=(),
-                 withheld_is_gap: bool = False) -> ExecutionPlan:
-    """Classify, withhold, split. ``owners`` maps a feature to its selectors, so a feature whose every test was withheld
+                 withheld_is_gap: bool = False, gap_exempt=frozenset()) -> ExecutionPlan:
+    """Classify, withhold, order. ``owners`` maps a feature to its selectors, so a feature whose every test was withheld
     becomes a gap rather than a guard-only pass."""
     wanted, refused = [], []
     for selector in dict.fromkeys(selectors):
         try:
             canonical, _kind = canonical_selector(selector, ctx.files)
-            problem = _alias_problem(canonical, ctx.membership)
-            if problem:
-                raise PlanError(problem)
         except PlanError as exc:
             refused.append(Entry(selector, str(exc), "unsafe", requested=selector in explicit))
             continue
@@ -544,15 +515,17 @@ def _pytest_plan(request: Request, ctx: Context, selectors: list[str], *, explic
     withheld = _merge_withheld(result.withheld)
     gaps = [*gaps, *refused, *result.gaps]
     if withheld_is_gap:
+        # A heavyweight test reached only because it imports a changed production module (v0.9.0 P07-C) is the qualification
+        # obligation the classifier already named, not a gap: nothing in it changed, so nothing about it is unresolved.
         gaps += [Entry(item.subject, f"a changed test cannot run in routine verification: {item.reason}", "withheld",
-                       item.effects) for item in withheld]
+                       item.effects) for item in withheld if item.subject not in gap_exempt]
     withheld_subjects = {item.subject for item in withheld}
     for fid, own in owners.items():
         if own and all(test in withheld_subjects or test.split("::", 1)[0] in withheld_subjects for test in own):
             gaps.append(Entry(f"feature:{fid}", "every routine test of the feature is withheld as heavyweight; its "
                                                 "verification is a qualification obligation", "withheld", requested=True))
-    ordinary, guarded = split(list(dict.fromkeys([*guards, *result.executable])), ctx.membership)
-    return ExecutionPlan(**_base(request, ctx, ordinary=tuple(ordinary), guarded=guarded, guards=tuple(guards),
+    ordinary = order(list(dict.fromkeys([*guards, *result.executable])))
+    return ExecutionPlan(**_base(request, ctx, ordinary=tuple(ordinary), guards=tuple(guards),
                                  scope=tuple(result.executable),
                                  static_checks=tuple(static_checks), obligations=tuple(_unique(obligations,
                                                                                                result.obligations)),
@@ -595,24 +568,12 @@ def in_suite_order(selectors) -> list[str]:
     return sorted(dict.fromkeys(selectors), key=lambda item: (module_of(item), item))
 
 
-def split(selectors: list[str], membership: dict[str, str]) -> tuple[list[str], tuple[tuple[str, tuple[str, ...]], ...]]:
-    """Ordinary and guarded parts, in suite order, as the gate has always split them: a node of a module selected whole is
-    dropped (it would only be collected twice); a guarded module's selectors go to its group, relative to files/tests."""
+def order(selectors: list[str]) -> list[str]:
+    """The pytest selectors in suite order, as the gate has always run them: a node of a module selected whole is dropped (it
+    would only be collected twice)."""
     whole = {selector for selector in selectors if "::" not in selector}
     kept = [s for s in selectors if "::" not in s or s.split("::", 1)[0] not in whole]
-    ordinary: list[str] = []
-    guarded: dict[str, list[str]] = {}
-    for selector in in_suite_order(kept):
-        module = module_of(selector)
-        problem = _alias_problem(selector, membership)
-        if problem:
-            raise PlanError(problem)  # never routed by an alias: canonical_selector resolves one first
-        if module in membership:
-            guarded.setdefault(membership[module], []).append(selector.split("/", 2)[-1])
-        else:
-            ordinary.append(selector)
-    order = list(dict.fromkeys(membership.values()))
-    return ordinary, tuple((group, tuple(guarded[group])) for group in order if group in guarded)
+    return in_suite_order(kept)
 
 
 # --------------------------------------------------------------------------- #
@@ -621,8 +582,6 @@ def split(selectors: list[str], membership: dict[str, str]) -> tuple[list[str], 
 HEAVY_EFFECTS = frozenset({"native-desktop", "real-app-launch", "real-engine", "external-network", "install", "scaling",
                            "release-build"})
 
-
-_GUARDED_TARGET = re.compile(r"^test_[A-Za-z0-9_.\-]+\.py(::[^\x00-\x1f;&|<>`$\"']+)?$")
 
 
 def activated(plan: ExecutionPlan) -> bool:
@@ -639,7 +598,7 @@ def _covers(whole: str, selector: str) -> bool:
         "[" not in whole and "::" in whole and selector.startswith(whole + "["))
 
 
-def validate(plan: ExecutionPlan, groups: dict[str, list[str]]) -> None:
+def validate(plan: ExecutionPlan) -> None:
     """Refuse a plan that is not one :func:`resolve` could have made, from the plan's own structure. Raises PlanError.
 
     This is the structural half. :func:`admit` adds the authoritative half at the execution boundary: the plan must be
@@ -652,31 +611,13 @@ def validate(plan: ExecutionPlan, groups: dict[str, list[str]]) -> None:
         problems.append("only the full plan names the release partition, and it always does")
     if plan.release_partition and plan.ordinary != (ORDINARY_PARTITION,):
         problems.append("the release partition is the whole ordinary suite and nothing narrower")
-    membership = {module: group for group, modules in groups.items() for module in modules}
     for selector in plan.ordinary:
-        if selector == ORDINARY_PARTITION:
-            continue
-        if not _SELECTOR.match(selector):
+        if selector != ORDINARY_PARTITION and not _SELECTOR.match(selector):
             problems.append(f"{selector!r} is not a test identity")
-            continue
-        problem = _alias_problem(selector, membership)
-        if problem or module_of(selector) in membership:
-            problems.append(problem or f"{selector} is a guarded module in the ordinary pytest list: guarded modules run only "
-                                       "under their guarded group")
-    known_groups = set(groups)
-    for group, targets in plan.guarded:
-        if group not in known_groups:
-            problems.append(f"unknown guarded group {group!r}")
-        if not targets:
-            problems.append(f"guarded group {group!r} with no target")
-        for target in targets:
-            # A guarded target is exactly ``<member>[::node]`` relative to files/tests: never a basename found elsewhere.
-            if not _GUARDED_TARGET.match(target) or module_of(target) not in set(groups.get(group, [])):
-                problems.append(f"{target} is not a module of guarded group {group}")
     selectors = plan.pytest_selectors()
     if len(set(selectors)) != len(selectors):
         problems.append("a selector is listed twice")
-    executable = [*plan.ordinary, *(_guarded_name(target) for _group, targets in plan.guarded for target in targets)]
+    executable = list(selectors)
     for selector in executable:
         for other in executable:
             if other != selector and "::" not in other and _covers(other, selector):
@@ -745,14 +686,13 @@ def required_guards(policy: dict, mode: str) -> list[str]:
 
 def admit(plan: ExecutionPlan, request: Request, ctx: Context) -> None:
     """The execution-boundary check (Phase 1A-1 R1, M3). ``request`` is the authoritative normalized request (the command
-    line), ``ctx`` the current policy, guarded membership, classification and candidate. The plan must pass the structural
+    line), ``ctx`` the current policy, classification and candidate. The plan must pass the structural
     :func:`validate`, carry every guard the policy requires, and be exactly the plan :func:`resolve` makes from ``request``
-    now: its scope, guards, guarded membership, effects, withheld items, gaps, obligations, activation and status are all
-    compared, so a plan built or altered anywhere else (an empty effects field, a dropped guard, a moved module) is refused.
+    now: its scope, guards, effects, withheld items, gaps, obligations, activation and status are all compared, so a plan built or altered anywhere else (an empty effects field, a dropped guard, a moved module) is refused.
     """
-    validate(plan, ctx.groups)
+    validate(plan)
     selectors = plan.pytest_selectors()
-    executable = [*plan.ordinary, *(_guarded_name(target) for _group, targets in plan.guarded for target in targets)]
+    executable = list(selectors)
     if plan.mode in ROUTINE_MODES and selectors:
         guards = [canonical_selector(guard, ctx.files)[0] for guard in required_guards(ctx.policy, plan.mode)]
         missing = [guard for guard in guards if not any(item == guard or _covers(item, guard) for item in executable)]

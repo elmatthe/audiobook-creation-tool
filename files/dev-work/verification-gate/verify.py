@@ -3,12 +3,11 @@
 
 Run it with the project environment's interpreter, from any directory:
 
-    .venv\\Scripts\\python.exe files/dev-work/verification-gate/verify.py --mode focused --test files/tests/test_cancel_semantics.py [--test <node id>]
+    env\\.venv\\Scripts\\python.exe files/dev-work/verification-gate/verify.py --mode focused --test tests/features/tts/test_cancel_semantics.py [--test <node id>]
     ... --mode <any mode> ... --plan                 resolve and print the execution plan; nothing runs, nothing is written
     ... --mode quick | --mode changed [--base REV] | --mode regression --component ID | --mode focused --feature ID
     ... --mode qualification --scenario NAME | --mode qualification --journey ID [--journey ...] | --mode full
     ... --status files/dev-work/verification-gate/outputs/<run> [--require-current]
-    ... --evidence [--test ID] [--journey ID] [--scenario NAME] [--evidence-root DIR]
 
 Every request resolves into one explicit execution plan first (helpers/execution_plan.py, v0.8.2 Phase 1A-1): what was
 asked for, what would run, the guards it owes, what is withheld and why, the native, qualification and owner obligations
@@ -23,17 +22,19 @@ full names the complete release partition. Which plans execute, and who may star
                  (helpers/selection.py). An unresolved path is a selection gap; nothing widens to the whole suite. No
                  relevant change is NOT RUN. Routine: executes.
   regression     repeatable --component IDs from verification.json, expanded through their features. Routine: executes.
-  qualification  exactly one --scenario (executes; owner authorization required) or a set of --journey IDs (plan only).
-                 A scenario that needs the network runs only with the --network policy it declares.
-  full           the complete release partition: native journeys first, then the whole ordinary suite, every guarded
-                 group, deps, docs, docnames, config, the collection partition, the coverage inventory and the gate's
-                 self-tests. Owner authorization required; never routine. Not full acceptance or release readiness.
-  --evidence     not a run: incremental-verification bookkeeping over the runs already recorded (helpers/evidence_ledger.py).
-                 Prints EVIDENCE, never RESULT. Its rerun suggestions are subject to GATE.md like any other command.
+  qualification  exactly one --scenario (executes when an agent runs it deliberately; never inside routine verification)
+                 or a set of --journey IDs (plan only). A scenario that needs the network runs only with the --network
+                 policy it declares. Scenarios: m4b-scaling and edge-low-memory (Windows), the native macOS checks.
+  full           the complete release partition: native journeys first, then the whole ordinary suite, deps, docs,
+                 docnames, config, the collection partition, the coverage inventory and the gate's self-tests. Agent-run
+                 and heavy; never routine. Not full acceptance or release readiness.
+
+v0.9.0 P01-A retired the owner-operated heavyweight admission, the incremental evidence ledger (--evidence), the guarded
+runner and the exact-contract qualification scenarios (fresh-windows, optional-engines, fresh-macos). Git history holds them.
 
 Ordinary pytest runs as `python -s -m pytest` in a scrubbed environment (no PYTHONPATH, startup or user-site code, opt-ins
 or pytest overrides) under a supervised stage (helpers/winproc.py: deadline, kill-on-close Job or process group, survivors
-reported). conftest.py installs the small routine guard (files/tests/routine_effects.py) before any test module is
+reported). conftest.py installs the small routine guard (tests/support/routine_effects.py) before any test module is
 imported: the routine marker every child inherits, opt-ins scrubbed, network and real model loads refused in-process; the
 heavyweight entrypoints refuse themselves under the marker.
 
@@ -42,20 +43,17 @@ The gates of a full run, always in this order and all of them even after a failu
   acceptance  real Windows input into isolated instances of the real application, real media in and out, judged from outside
             (acceptance_runner.py, helpers/acceptance_report.py). First, because it needs the desktop while someone is at it, and a locked
             session reads BLOCKED, never a pass. Takes over the mouse and keyboard for its few minutes: nothing else should be used meanwhile.
-  pytest    files/tests, leaving out the suites of files/tests/guarded_groups.json. Exit 0 alone never passes: the JUnit
-            report and the session's own record must exist and agree with it.
-  guarded   each group of guarded_groups.json through files/tests/guarded_pytest.py (process-lifetime write, process and
-            network protection). A group passes only when pytest passed and the guard saw no unintended production write, no
-            unqualified process and no network or model use. Its basetemps stay below files/dev-work/p05b-stage4c because six
-            production modules pin that root and its prefixes (Decisions.md, v0.7.2 Phase 2); its reports are copied into
-            this run's evidence.
+  pytest    tests/ (tests/pytest.ini, its rootdir: node ids are read back as repository paths, tests/<area>/...). Exit 0
+            alone never passes: the JUnit report and the session's own record must exist and agree
+            with it. In a full run only, the tests that declare a heavyweight effect (ACT_EFFECTS) are granted the effects
+            the plan declares (tests/support/routine_effects.py GRANTED_ENV); no routine run is.
   deps      every uv project (the base and each engine's own) declares only exact pins, and uv lock --check (offline,
-            the copy's own uv) proves each uv.lock matches its pyproject.toml.
+            the copy's own uv, a private empty uv cache, never env/cache) proves each uv.lock matches its pyproject.toml.
   docs      Changelog.md and Briefing.md are de-templated, with a real version entry.
   docnames  md-instructions/ holds the five canonical documents under their exact names and nothing else (active plans
             live in files/plans/).
-  config    the committed root config.toml parses, every key validates, its version matches, and it states
-            [development] developer_mode = false.
+  config    the committed files/config/config.toml (the root until v0.9.0 P04-E) parses, every key validates and its
+            version matches (v0.9.0 P01-C removed the [development] developer_mode check with that setting).
 
 Every executed invocation owns one new directory below outputs/, and no other. See results.json, summary.md, start.json,
 selection.json (the execution plan), logs/ and reports/ there. outputs/ is ignored and disposable; the next run recreates
@@ -63,7 +61,8 @@ it. Runs written by the old gate stay where they are and read as legacy, never a
 
 Exit codes are the contract: 0 PASS for the requested scope, 1 FAIL, 2 BLOCKED (a prerequisite is unavailable), 3 NOT RUN or
 incomplete (including no tests executed, a plan printed, or a plan not activated), 64 invalid invocation or configuration,
-130 interrupted. Windows error dialogs are turned off for this process and everything it starts before anything starts
+130 interrupted (Ctrl-C; on POSIX 143 by SIGTERM and 129 by SIGHUP, which stop the run the same way, v0.9.0 P04-E2).
+Windows error dialogs are turned off for this process and everything it starts before anything starts
 (helpers/winproc.py explains why that matters and what can undo it).
 """
 
@@ -72,15 +71,18 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.metadata
+import importlib.util
 import json
 import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import sysconfig
 import tempfile
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -92,32 +94,44 @@ REPO_ROOT = GATE_DIR.parents[2]
 _on_path = str(GATE_DIR) in sys.path
 if not _on_path:
     sys.path.insert(0, str(GATE_DIR))
-from helpers import acceptance_report, coverage_model, evidence_ledger, pytest_reports, runstore, scratch as scratch_store, selection as selection_rules, winproc  # noqa: E402
-from helpers import effects as effect_rules, execution_plan, git_changes, routine_context  # noqa: E402
+from helpers import acceptance_report, coverage_model, import_closure, pytest_reports, runstore, scratch as scratch_store, selection as selection_rules, winproc  # noqa: E402
+from helpers import effects as effect_rules, execution_plan, git_changes  # noqa: E402
 from helpers import inventory as inventory_tools  # noqa: E402
-from helpers import candidate_source  # noqa: E402
 
 if not _on_path:
     sys.path.remove(str(GATE_DIR))
-#: v0.8.2 Phase 9B-2: reduced heavyweight admission, the one module object routine_context's checks consult.
-admission = routine_context.admission_module()
-#: v0.8.2 Revision 47 (A5-M): the POSIX stage observer, the same module object winproc and admission load by path.
-posix_stage = admission._load_sibling("posix_stage")
 
-SCRIPTS_DIR = REPO_ROOT / "scripts"
-# The pytest suite is dev-only and lives under files/tests/ (not shipped).
-TESTS_DIR = REPO_ROOT / "files" / "tests"
-# TESTS_DIR / GUARDED_SPEC_NAME lists the suites that run only under the guarded runner, their groups and the reviewed
-# process sources their run configuration pins. guarded_pytest.py accepts a basetemp and report only below
-# REPO_ROOT / GUARDED_SUBDIR (ignored).
-GUARDED_SPEC_NAME = "guarded_groups.json"
-GUARDED_SUBDIR = Path("files") / "dev-work" / "p05b-stage4c"
+
+
+def _load_routine_context():
+    """The routine guard's marker contract, ``tests/support/routine_context.py`` (v0.9.0 P07-A: the gate's ``helpers/`` before),
+    loaded by path under the one module name every refusing root shares, so this process holds one copy."""
+    name = "act_gate_routine_context"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "tests" / "support" / "routine_context.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+routine_context = _load_routine_context()
+SOURCE_ROOT = REPO_ROOT / "src"
+# The pytest suite is dev-only and lives under tests/ (not shipped; files/tests/ until v0.9.0 P04-D). Every pytest stage runs
+# with its explicit configuration, so tests/ is the rootdir and pytest names a test relative to it (core/test_x.py::t). The
+# gate's identity of a test stays its repository path (tests/core/test_x.py::t): selectors, policy node ids and records all
+# use it, and the session probe and JUnit report are read back through TEST_ID_ROOT (pytest_reports id_root).
+TESTS_DIR = REPO_ROOT / "tests"
+PYTEST_INI = TESTS_DIR / "pytest.ini"
+TEST_ID_ROOT = TESTS_DIR.relative_to(REPO_ROOT).as_posix()
 MD_DIR = REPO_ROOT / "md-instructions"
 CHANGELOG = MD_DIR / "Changelog.md"
 BRIEFING = MD_DIR / "Briefing.md"
-CONFIG_FILE = REPO_ROOT / "config.toml"
-# scripts is the application's import root.
-IMPORT_ROOT = SCRIPTS_DIR
+# v0.9.0 P04-E: the shipped defaults moved from the root (act.core.config.CONFIG_RELATIVE).
+CONFIG_FILE = REPO_ROOT / "files" / "config" / "config.toml"
+# Application imports resolve from this checkout's src directory.
+IMPORT_ROOT = SOURCE_ROOT
 # Every run owns one new child of this folder (ignored).
 OUTPUTS_ROOT = GATE_DIR / "outputs"
 # A run's disposable scratch (pytest basetemp, TEMP, pytest cache) is one new child of this folder, in the system temp folder
@@ -132,32 +146,31 @@ POLICY_FILE = GATE_DIR / "verification.json"
 COVERAGE_FILE = GATE_DIR / "coverage.json"
 ACCEPTANCE_RUNNER = GATE_DIR / "acceptance_runner.py"
 BASELINES_FILE = GATE_DIR / "baselines" / "approved.json"
-# Runs of the old gate, under their old schema. Read-only: never moved, rewritten or made current.
-LEGACY_EVIDENCE_ROOT = REPO_ROOT / "files" / "dev-work" / "act070-remediation"
 # Untracked files can change what is tested only here: a new test, source file or gate helper not yet added. Other
-# untracked trees (pytest scratch under files/run-temp/, local notes) are deliberately outside the fingerprint.
+# untracked trees (pytest scratch under files/run-temp/, local notes) are deliberately outside the fingerprint. v0.9.0 P04-A:
+# src (the act package) is application source beside scripts until P04-F deletes scripts.
 FINGERPRINT_UNTRACKED_SCOPES: tuple[str, ...] = (
-    "scripts", "files/tests", "files/dev-work/verification-gate", "files/dev-work/feature-map")
+    "scripts", "src", "env", "tests", "files/dev-work/verification-gate", "files/dev-work/feature-map")
 # Which identity a path belongs to, first match wins. Documentation is separate so a docs-only commit can truthfully carry
 # code evidence forward; everything not named is "other", which never carries. v0.8.2 (R3 evidence finding): GATE.md and the
 # published review summaries are documentation, so publishing a report never makes executable evidence stale.
 DIGEST_CLASSES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("docs", ("files/dev-work/verification-gate/GATE.md", "files/codex-summary-for-remote-access/")),
-    ("policy", ("files/dev-work/verification-gate/", "files/dev-work/feature-map/", "files/tests/guarded_groups.json",
-                "pytest.ini", ".gitignore", ".gitattributes")),
-    ("tests", ("files/tests/", "files/test-files/")),
-    ("locks", ("pyproject.toml", "uv.lock", "scripts/tts/engines/chatterbox/", "scripts/tts/engines/kokoro/",
-               "scripts/tts/engines/omnivoice/", "scripts/tts/engines/qwen3/")),
-    ("source", ("scripts/", "config.toml", "Setup_and_Run-")),
+    ("policy", ("files/dev-work/verification-gate/", "files/dev-work/feature-map/", "tests/pytest.ini", ".gitignore",
+                ".gitattributes")),
+    ("tests", ("tests/", "files/test-files/")),
+    ("locks", ("env/",)),
+    ("source", ("scripts/", "src/", "files/config/", "config.toml", "Setup_and_Run-")),
     ("docs", ("md-instructions/", "files/plans/", "files/release-history/", "files/documentation-history/", "README.md",
               "REPO-STRUCTURE.md")),
 )
 _OUTPUTS_RELATIVE = "files/dev-work/verification-gate/outputs/"
-SCENARIO_NAMES = ("m4b-scaling", "edge-low-memory", "optional-engines", "fresh-windows")
-#: v0.8.x P1B (plan 14.3, D9b): the macOS qualification set. fresh-macos is mandatory and has no runner yet (its automation is
-#: optional): it reports NOT RUN until the owner's signed run of qualification/fresh_macos_procedure.md exists. Windows' frozen
-#: set above is unchanged, so a Windows run never lists a macOS scenario as pending.
-DARWIN_SCENARIO_NAMES = ("fresh-macos", "macos-native-dialogs", "macos-visual", "macos-kx10")
+#: The application qualification scenarios kept in v0.9.0 P01-A: the M4B Converter at scale and Edge under low memory
+#: (Windows), and the native macOS checks. The installation qualifications (fresh-windows, optional-engines, the manual
+#: fresh-macos procedure) were retired with mandatory offline repair and the retired engines. v0.9.0 D-90-1-R1 added the
+#: close of the real application during work, one per platform.
+SCENARIO_NAMES = ("m4b-scaling", "edge-low-memory", "close-during-work")
+DARWIN_SCENARIO_NAMES = ("macos-native-dialogs", "macos-visual", "macos-kx10", "macos-close-during-work")
 #: Where the owner's signed macOS manual evidence lives, one folder per candidate SHA (ignored; never committed).
 DARWIN_MANUAL_EVIDENCE = REPO_ROOT / "files" / "dev-work" / "macos-acceptance" / "evidence"
 
@@ -165,13 +178,18 @@ DARWIN_MANUAL_EVIDENCE = REPO_ROOT / "files" / "dev-work" / "macos-acceptance" /
 def platform_scenarios() -> tuple[str, ...]:
     return DARWIN_SCENARIO_NAMES if sys.platform == "darwin" else SCENARIO_NAMES
 MODES = execution_plan.MODES
-GATE_ORDER = ("acceptance", "pytest", "guarded", "deps", "docs", "docnames", "config")
+GATE_ORDER = ("acceptance", "pytest", "deps", "docs", "docnames", "config")
 # Never inherited by a stage: each could narrow, extend or redirect what pytest runs without appearing on its command line.
 _SCRUBBED_ENV_PREFIXES = ("PYTEST_", "_PYTEST", "ACT_GATE_")
 # v0.8.2: startup customization, real-engine opt-ins and destination overrides never reach any stage (R3-01: the stage's
-# interpreter starts clean; files/tests/routine_effects.py scrubs the opt-ins again inside pytest).
+# interpreter starts clean; tests/support/routine_effects.py scrubs the opt-ins again inside pytest).
 _SCRUBBED_ENV = {"PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT", "PYTHONBREAKPOINT", "PYTHONUSERBASE",
-                 "PYTHONEXECUTABLE", "PYTHONPLATLIBDIR", "ACT_P2_EVIDENCE", "ACT_XHE_PROOF_APPLE_CAF", "ACT_MAC_FFMPEG"}
+                 "PYTHONEXECUTABLE", "PYTHONPLATLIBDIR", "ACT_P2_EVIDENCE", "ACT_XHE_PROOF_APPLE_CAF", "ACT_MAC_FFMPEG",
+                 "ACT_VERIFY_GRANTED_EFFECTS", "ACT_VERIFY_GRANT_HOLDER"}
+# v0.9.0 P04-B/C-R5-A2: ACT_VERIFY_GRANT_HOLDER (tests/support/routine_context.py HOLDER_ENV) is published only by a granted
+# pytest process for its own direct children; an ambient one never reaches a stage.
+#: tests/support/routine_effects.py GRANTED_ENV: set by this gate on a full run's pytest stage alone (never inherited).
+GRANTED_ENV = "ACT_VERIFY_GRANTED_EFFECTS"
 _SCRUBBED_OPT_IN = re.compile(r"^ACT_[A-Z0-9_]*_REAL(_[A-Z0-9_]+)?$")
 # Tests at this depth have a stack dumped into the log long before the stall limit ends them. The slowest is about 80 s.
 FAULTHANDLER_SECONDS = 600
@@ -189,6 +207,8 @@ CANONICAL_DOCS: tuple[str, ...] = (
     "Handoff.md",
 )
 PLANS_RELATIVE = "files/plans"
+#: The active implementation plan, whose relative links the quick doc-links check also holds to existing paths.
+ACTIVE_PLAN = "ACT-v0.9.0-Architecture-and-Codebase-Simplification.md"
 
 # Lines on this allowlist are exempt from the strict '==' rule. Documented exceptions only — currently none.
 PINNING_ALLOWLIST: set[str] = set()
@@ -216,160 +236,21 @@ def _pass(check: str, detail: str = "") -> tuple[str, bool, str]:
     return (check, True, detail)
 
 
-class GuardedSpecError(ValueError):
-    """files/tests/guarded_groups.json is missing a part, names a missing suite or lists one twice."""
-
-
 class PolicyError(ValueError):
     """verification.json or coverage.json is unusable."""
 
 
-def load_guarded_spec() -> dict | None:
-    """The guarded-suite specification, or None when the test tree has none (then nothing is guarded)."""
-    path = TESTS_DIR / GUARDED_SPEC_NAME
-    if not path.is_file():
-        return None
-    spec = json.loads(path.read_text(encoding="utf-8"))
-    if spec.get("version") != 1 or not spec.get("groups"):
-        raise GuardedSpecError(f"{path.name}: unknown version or no groups")
-    seen: set[str] = set()
-    for group in spec["groups"]:
-        name, prefix, modules = group.get("name"), group.get("basetemp_prefix"), group.get("modules")
-        if not name or not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", name) or not prefix or not modules:
-            raise GuardedSpecError(f"{path.name}: group {name!r} needs a name, a basetemp_prefix and modules")
-        for module in modules:
-            if module in seen:
-                raise GuardedSpecError(f"{path.name}: {module} is listed in more than one group")
-            if Path(module).name != module or not (TESTS_DIR / module).is_file():
-                raise GuardedSpecError(f"{path.name}: {module} is not a test module in {TESTS_DIR}")
-            seen.add(module)
-    return spec
-
-
-def guarded_modules() -> list[str]:
-    """Every suite the guarded gate runs and the ordinary pytest gate therefore leaves out."""
-    spec = load_guarded_spec()
-    return [] if spec is None else [m for group in spec["groups"] for m in group["modules"]]
-
-
-def _ignore_arguments() -> list[str]:
-    return [f"--ignore={TESTS_DIR / module}" for module in guarded_modules()]
-
-
-def _sha256_of(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-#: v0.8.x P1B (darwin preflight): what the guarded specification pins only for Windows. The Windows venv's reviewed numpy
-#: site (``.venv/Lib/...``; guarded_pytest.py honours its rule only when ``os.name == "nt"``) and the Windows shells the
-#: guarded runner allows only for Windows fixtures (``cmd /c mklink /J`` junctions, ``tasklist``/``taskkill``,
-#: ``powershell``). Elsewhere they are inert, so they are left out of the darwin run's configuration instead of failing it
-#: as missing; on Windows every entry is pinned exactly as before.
-_WINDOWS_VENV_SITE = ".venv/Lib/"
-_WINDOWS_SHELLS = frozenset({"cmd", "powershell", "tasklist", "taskkill"})
-
-
-def _windows_only_guarded_entry(*, site: str | None = None, tool: str | None = None) -> bool:
-    if sys.platform == "win32":
-        return False
-    return (site is not None and site.startswith(_WINDOWS_VENV_SITE)) or (tool is not None and tool in _WINDOWS_SHELLS)
-
-
-def guarded_run_config(spec: dict) -> dict:
-    """guarded_pytest.py configuration version 1 for this tree: each reviewed process source pinned by its current
-    SHA-256 (the tree fingerprint and the runner's own re-check keep it from changing during the run), each tool by
-    resolved path and SHA-256. A listed source or tool that is missing fails the gate rather than being dropped."""
-    sites = {}
-    for relative, functions in spec.get("process_sites", {}).items():
-        if _windows_only_guarded_entry(site=relative):
-            continue
-        path = REPO_ROOT / relative
-        if not path.is_file():
-            raise GuardedSpecError(f"reviewed process source {relative} is missing")
-        sites[relative] = {"sha256": _sha256_of(path), "functions": list(functions)}
-    tools = {}
-    for name in spec.get("tools", []):
-        if _windows_only_guarded_entry(tool=name):
-            continue
-        found = shutil.which(name)
-        if not found:
-            raise GuardedSpecError(f"tool {name!r} is not on PATH")
-        resolved = Path(found).resolve()
-        tools[name] = {"path": str(resolved), "sha256": _sha256_of(resolved)}
-    return {"version": 1, "process_sites": sites, "tools": tools}
-
-
-def _guarded_command(config: Path, report: Path, basetemp: Path, targets: list[str], *, extra=()) -> list[str]:
-    """The runner under ``-I -B``. ``targets`` are module names or node ids relative to TESTS_DIR's parent's parent."""
-    resolved = [str(TESTS_DIR / target) for target in targets]
-    return [sys.executable, "-I", "-B", str(TESTS_DIR / "guarded_pytest.py"), str(config), str(report), *resolved,
-            "-q", "-p", "no:cacheprovider", *extra, f"--basetemp={basetemp}"]
-
-
-def _read_guard_report(path: Path) -> dict:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        return {"unreadable": f"{type(exc).__name__}: {exc}"}
-
-
-def _judge_group(name: str, returncode: int, report: dict, *, require_tests: bool = True) -> tuple[bool, str]:
-    """A group passes only on every one of: runner exit 0, pytest exit 0, at least one test passed, none failed
-    or errored, no unintended production write, no unqualified process and no network/model use."""
-    if "unreadable" in report:
-        return False, f"{name}: exit {returncode}, guard report {report['unreadable']}"
-    counts = report.get("counts", {})
-    problems = []
-    if returncode != 0 or report.get("outer_exit") != 0:
-        problems.append(f"exit {returncode}/outer {report.get('outer_exit')}")
-    if report.get("pytest_exit") != 0:
-        problems.append(f"pytest exit {report.get('pytest_exit')}")
-    if require_tests and not counts.get("passed"):
-        problems.append("no test passed")
-    for key in ("failed", "error"):
-        if counts.get(key):
-            problems.append(f"{counts[key]} {key}")
-    for key, label in (("unintended_production_refusals", "unintended production write(s)"),
-                       ("unexpected_processes", "unqualified process(es)"),
-                       ("network_model_refusals", "network/model refusal(s)")):
-        if report.get(key):
-            problems.append(f"{len(report[key])} {label}")
-    summary = ", ".join(f"{v} {k}" for k, v in sorted(counts.items())) or "no counts"
-    if problems:
-        return False, f"{name}: FAIL ({'; '.join(problems)}; {summary})"
-    return True, f"{name}: {summary}"
-
-
-def check_guarded_specification(membership: dict | None = None) -> tuple[str, bool, str]:
-    """The guarded specification is usable, every source and tool it pins exists, and its groups are exactly the membership
-    the policy names. Suite membership never changes as a side effect: moving a module takes an edit in both places."""
-    try:
-        spec = load_guarded_spec()
-    except (GuardedSpecError, ValueError) as exc:
-        return _fail("guarded", f"guarded-suite specification unusable: {exc}")
-    if spec is None:
-        return _fail("guarded", f"missing {TESTS_DIR / GUARDED_SPEC_NAME}")
-    try:
-        guarded_run_config(spec)
-    except (GuardedSpecError, OSError) as exc:
-        return _fail("guarded", str(exc))
-    if membership is not None:
-        actual = {group["name"]: list(group["modules"]) for group in spec["groups"]}
-        if actual != membership:
-            return _fail("guarded", f"guarded_groups.json {actual} differs from the policy's membership {membership}")
-    return _pass("guarded", f"{len(spec['groups'])} groups, {len(guarded_modules())} modules")
-
-
 def uv_projects() -> list[Path]:
-    """The app's base project and every engine's own (``tts.engines.registry`` names them). A synthetic gate fixture
+    """The app's base project and every engine's own (``act.runtime.engines`` names them). A synthetic gate fixture
     carries no engine registry: its base project is its only one."""
-    if not (IMPORT_ROOT / "tts" / "engines" / "registry.py").is_file():
-        return [REPO_ROOT]
+    base = REPO_ROOT / "env"  # act.runtime.env.env_paths.base_project; spelled here so a synthetic fixture needs no application
+    if not (IMPORT_ROOT / "act" / "runtime" / "engines.py").is_file():
+        return [base]
     if str(IMPORT_ROOT) not in sys.path:
         sys.path.insert(0, str(IMPORT_ROOT))
-    from tts.engines import registry
+    from act.runtime import engines as registry
 
-    return [REPO_ROOT] + [REPO_ROOT.joinpath(*item.project.split("/")) for item in registry.DEFINITIONS if item.project]
+    return [base] + [REPO_ROOT.joinpath(*item.project.split("/")) for item in registry.DEFINITIONS if item.project]
 
 
 def _unpinned(entries) -> list[str]:
@@ -391,12 +272,19 @@ def _project_name(project: Path) -> str:
         return str(project)
 
 
+#: v0.9.0 P04-E3: the folder, inside the ``deps`` check's own uv operation scratch (``env/uv/t/<id>/``), that serves as
+#: its private uv cache instead of the copy's ``env/cache/uv``.
+DEPS_UV_CACHE = "cache"
+
+
 def check_requirements(projects: list | None = None) -> tuple[str, bool, str]:
     """Every uv project (the base and each engine's own) declares only exact pins, and its ``uv.lock`` matches its
-    ``pyproject.toml`` (``uv lock --check --offline`` through ``shared/uv_runner.py``: no network, nothing written).
+    ``pyproject.toml`` (``uv lock --check --offline`` through ``act.runtime.env.uv``: no network, and since v0.9.0
+    P04-E3 nothing written outside the check's own uv operation folder, whose private empty cache
+    (:data:`DEPS_UV_CACHE`) replaces the copy's package cache ``env/cache/uv`` for these uv processes).
 
     v0.8.2 Phase 5C replaced the check of ``scripts/requirements.txt`` against its hash lock; Phase 6 retired those files.
-    The lock check is not run only for a declared synthetic gate fixture (``helpers/routine_context.synthetic_fixture``:
+    The lock check is not run only for a declared synthetic gate fixture (``routine_context.synthetic_fixture``:
     a test's disposable tree inside routine verification, which carries no uv of its own); the real checkout can never be
     one, and no policy setting turns it off (Phase 6 retired the ``deps.uv_lock_check`` switch).
     *projects*: the project folders to check (default: :func:`uv_projects`; tests pass their own copies)."""
@@ -427,27 +315,40 @@ def check_requirements(projects: list | None = None) -> tuple[str, bool, str]:
     if routine_context.synthetic_fixture(REPO_ROOT) is not None:  # a test's declared tree: no uv of its own
         return _pass("deps", f"{len(projects)} uv project(s) exactly pinned; uv lock --check NOT RUN "
                              "(a declared synthetic gate fixture)")
-    from shared import uv_runner
+    from act.runtime.env import uv as uv_runner
 
     problem = uv_runner.uv_problem(REPO_ROOT)
     if problem:
         return _fail("deps", f"the pinned uv is not installed in this copy ({problem}); start Setup_and_Run once")
     stale: list[str] = []
     flags = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if sys.platform == "win32" else {}
-    with uv_runner.Operation(REPO_ROOT) as operation:
-        env = uv_runner.environment(REPO_ROOT, operation, offline=True)
-        for project in projects:
-            name = _project_name(project)
-            command = uv_runner.lock_command(REPO_ROOT, check=True, project=project) + ["--offline"]
-            try:
-                proc = subprocess.run(command, env=env, capture_output=True, text=True, encoding="utf-8",
-                                      errors="replace", timeout=120, stdin=subprocess.DEVNULL, **flags)
-            except (OSError, subprocess.TimeoutExpired) as exc:
-                stale.append(f"{name}: uv could not check it ({exc})")
-                continue
-            if proc.returncode != 0:
-                lines = [line.strip() for line in (proc.stderr + proc.stdout).splitlines() if line.strip()]
-                stale.append(f"{name}: {lines[-1] if lines else f'exit {proc.returncode}'}")
+    try:
+        with uv_runner.Operation(REPO_ROOT) as operation:
+            env = uv_runner.environment(REPO_ROOT, operation, offline=True)
+            # v0.9.0 P04-E3: the check never uses the copy's package cache (env/cache/uv, the owner's repair
+            # cache). On an interpreter-cache miss -- after an OS update re-keys it, measured twice on HOME-PC -- uv
+            # writes there. The lock check needs no package from any cache (offline, it passes from an empty one),
+            # so it gets a fresh empty cache inside its own uv operation folder, removed with that folder when the
+            # check ends (a killed check's is cleared like any gone operation's, uv_runner.clear_stale_scratch).
+            # Setup and repair keep env/cache/uv.
+            isolated = operation.path / DEPS_UV_CACHE
+            isolated.mkdir()
+            env["UV_CACHE_DIR"] = str(isolated)
+            for project in projects:
+                name = _project_name(project)
+                command = uv_runner.lock_command(REPO_ROOT, check=True, project=project) + ["--offline"]
+                try:
+                    proc = subprocess.run(command, env=env, capture_output=True, text=True, encoding="utf-8",
+                                          errors="replace", timeout=120, stdin=subprocess.DEVNULL, **flags)
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    stale.append(f"{name}: uv could not check it ({exc})")
+                    continue
+                if proc.returncode != 0:
+                    lines = [line.strip() for line in (proc.stderr + proc.stdout).splitlines() if line.strip()]
+                    stale.append(f"{name}: {lines[-1] if lines else f'exit {proc.returncode}'}")
+    except (uv_runner.TargetRefused, OSError) as exc:  # v0.9.0 P04-E3: before any uv process; never a pass
+        return _fail("deps", f"uv.lock was not checked: the check's own uv operation folder or private cache could "
+                             f"not be made ({exc})")
     if stale:
         return _fail("deps", "uv.lock does not match pyproject.toml: " + "; ".join(stale[:5]))
     return _pass("deps", f"{len(projects)} uv projects exactly pinned; every uv.lock matches its pyproject.toml "
@@ -537,7 +438,7 @@ def check_doc_names(md_dir: Path | None = None) -> tuple[str, bool, str]:
 def check_config(
     config_file: Path | None = None, repo_root: Path | None = None
 ) -> tuple[str, bool, str]:
-    """The committed root config.toml parses and every key validates.
+    """The committed files/config/config.toml parses and every key validates.
 
     Reuses the application's own loader so there is one set of rules rather than
     two that can drift. The runtime *tolerates* a bad value (it falls back and
@@ -555,8 +456,8 @@ def check_config(
     if str(IMPORT_ROOT) not in sys.path:
         sys.path.insert(0, str(IMPORT_ROOT))
     try:
-        from shared import config as shared_config
-        from shared.version import VERSION
+        from act.core import config as shared_config
+        from act.core.version import VERSION
     except Exception as exc:  # noqa: BLE001 - report, never crash the gate
         return _fail("config", f"could not import the configuration loader: {exc}")
 
@@ -573,12 +474,6 @@ def check_config(
             "config",
             f"project.version {effective.project.version!r} != version.py {VERSION!r}",
         )
-    # v0.7.0 P03D: the shipped value is an explicit false. A developer who switched it on locally restores their own
-    # edit before a checkpoint; a deleted line would silently stop documenting the setting.
-    if effective.development.developer_mode:
-        return _fail("config", "developer_mode = true must never be committed; set it back to false under [development]")
-    if effective.source_of("development.developer_mode") != shared_config.SOURCE_TOML:
-        return _fail("config", "config.toml must state developer_mode = false under [development]")
     return _pass(
         "config",
         f"config.toml valid; version {effective.project.version}, "
@@ -597,7 +492,7 @@ _LINK = re.compile(r"\]\(([^)\s]+)\)")
 def check_doc_links() -> tuple[str, bool, str]:
     """Relative links of the permanent documents, GATE.md and the active plan resolve to existing paths (quick, v0.8.2)."""
     sources = [MD_DIR / name for name in CANONICAL_DOCS] + [GATE_DIR / "GATE.md",
-                                                            REPO_ROOT / PLANS_RELATIVE / "Developer-Experience-Upgrade.md"]
+                                                            REPO_ROOT / PLANS_RELATIVE / ACTIVE_PLAN]
     broken = []
     for source in sources:
         if not source.is_file():
@@ -617,13 +512,13 @@ def check_json_validity() -> tuple[str, bool, str]:
     import tomllib
 
     problems = []
-    for path in (POLICY_FILE, COVERAGE_FILE, TESTS_DIR / "guarded_groups.json"):
+    for path in (POLICY_FILE, COVERAGE_FILE):
         try:
             json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             problems.append(f"{path.name}: {exc}")
     try:
-        tomllib.loads((REPO_ROOT / "config.toml").read_text(encoding="utf-8"))
+        tomllib.loads(CONFIG_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         problems.append(f"config.toml: {exc}")
     return ("json-validity", not problems, "; ".join(problems) if problems else "policy JSON and config.toml parse")
@@ -658,7 +553,7 @@ def _digest_class(relative: str) -> str:
 def _local_only() -> list | None:
     """The owner-declared local-only entries of the policy (Phase 1A-1 R2, C2), or None when the policy is unavailable,
     malformed or lacks them (R3): never an empty list standing in for "nothing is private". Every reader that is handed None
-    withholds what it would read (tree_fingerprint, blob_map, the argv record), and the run stops at its own policy check."""
+    withholds what it would read (tree_fingerprint, the change set, the argv record), and the run stops at its own policy check."""
     try:
         return list(load_policy()["changed"]["local_only"])
     except (PolicyError, KeyError, TypeError):
@@ -870,6 +765,9 @@ def load_policy(path: Path | None = None) -> dict:
                         or any(not isinstance(nodeid, str) or not nodeid for nodeid in nodeids)
                         or len(set(nodeids)) != len(nodeids)):
                     raise PolicyError(f"{path.name}: skip rule {rule['id']} needs a nonempty list of unique node IDs")
+    exclusion_problems = coverage_model.platform_exclusion_problems(policy)
+    if exclusion_problems:
+        raise PolicyError(f"{path.name}: {'; '.join(exclusion_problems[:5])}")
     return policy
 
 
@@ -885,45 +783,27 @@ def load_coverage(path: Path | None = None) -> dict:
     return coverage
 
 
-def coverage_problems(coverage: dict) -> list[str]:
-    """The seed's own honesty: every test module and source it names must exist. It proves nothing about coverage."""
-    problems = []
-    for feature in coverage.get("features", []):
-        for selector in feature.get("selection", []):
-            if not (REPO_ROOT / selector).is_file():
-                problems.append(f"{feature['id']} selects {selector}, which does not exist")
-        for source in feature.get("source", []):
-            if not (REPO_ROOT / source["path"]).is_file():
-                problems.append(f"{feature['id']} names source {source['path']}, which does not exist")
-    return problems
-
-
 # --------------------------------------------------------------------------- #
 # One gate run
 # --------------------------------------------------------------------------- #
 def _ordinary_scope(targets) -> list[str]:
-    """An explicit plan's ordinary selectors. Only the full plan's ``ORDINARY_PARTITION`` stands for the whole ordinary suite
-    (every test module except the guarded ones); there is no implicit "everything" (v0.8.2 Phase 1A-1)."""
+    """An explicit plan's ordinary selectors. Only the full plan's ``ORDINARY_PARTITION`` stands for the whole ordinary suite;
+    there is no implicit "everything" (v0.8.2 Phase 1A-1)."""
     targets = list(targets)
     if not targets:
         raise ValueError("an empty ordinary selection has no pytest command")
     if targets == [execution_plan.ORDINARY_PARTITION]:
-        return [str(TESTS_DIR), *_ignore_arguments()]
+        return [str(TESTS_DIR)]
     if execution_plan.ORDINARY_PARTITION in targets:
         raise ValueError("the release partition cannot be combined with other selectors")
-    # Phase 1A-1 R1 (H4): independently of the plan, no guarded member reaches ordinary pytest, in any spelling (a case
-    # variant names the same file on NTFS and APFS) and with or without a node.
-    guarded = {module.casefold() for module in guarded_modules()}
-    for target in targets:
-        module = str(target).split("::", 1)[0].replace("\\", "/").rsplit("/", 1)[-1]
-        if module.casefold() in guarded:
-            raise ValueError(f"{target}: a guarded module runs only under its guarded group, never in ordinary pytest")
     return targets
 
 
 def _pytest_prefix() -> list[str]:
-    """Ordinary pytest: this interpreter, unbuffered, without the user site directory, in the scrubbed stage environment."""
-    return [sys.executable, "-u", "-s", "-m", "pytest"]
+    """Ordinary pytest: this interpreter, unbuffered, without the user site directory, in the scrubbed stage environment, on
+    the suite's own configuration named explicitly (v0.9.0 P04-D): tests/pytest.ini and its directory as the rootdir, whatever
+    the selectors, so the stage and a developer's ``pytest -c tests/pytest.ini`` read the same configuration."""
+    return [sys.executable, "-u", "-s", "-m", "pytest", "-c", str(PYTEST_INI)]
 
 
 def _pytest_command(junit_xml: Path, *, token: str, basetemp: Path, cache: Path, targets) -> list[str]:
@@ -960,7 +840,7 @@ class GateRun:
         self.args = args
         #: The execution plan resolved before this run existed (v0.8.2 Phase 1A-1); validated again before anything runs.
         self.plan = plan
-        #: Why no plan could be resolved (the policy or the guarded specification was unusable); preflight names it first.
+        #: Why no plan could be resolved (the policy was unusable); preflight names it first.
         self.plan_error = plan_error
         self.argv = argv
         self.record = record
@@ -970,7 +850,6 @@ class GateRun:
         self.stages: list[dict] = []
         self.probes: dict[str, pytest_reports.Probe] = {}
         self.collected_ordinary: list[str] | None = None
-        self.collected_guarded: dict[str, list[str]] = {}
         self.current_gate: str | None = None
         self.lifecycle = "created"
         self.policy: dict = {}
@@ -982,7 +861,6 @@ class GateRun:
         self.temp_trees: list[tuple[Path, Path]] = []
         self.module_skips: set[str] = set()
         self.cleanup_violations: list[dict] = []
-        self.guarded_work: tuple[Path, str] | None = None
         self.scratch_root: Path | None = None
         self.invocation_error: str | None = None
         self.scope = {"platform": sys.platform, "profile": args.mode, "full_acceptance": False}
@@ -990,14 +868,8 @@ class GateRun:
         self.coverage_result: coverage_model.CoverageResult | None = None
         #: Qualification scenarios this run executed, and their verdicts.
         self.qualified: dict[str, str] = {}
-        #: The contract the scenario's PASS was judged by, with what the gate measured (v0.8.2 Phase 9B-1F): sealed with the
-        #: result, so the reader of retained evidence applies the same contract (runstore._scenario_problems).
+        #: The requirements the scenario's PASS was judged by (sealed with the result for its reader).
         self.scenario_contract: dict | None = None
-        #: v0.8.2 Phase 9B-1T: the independent expectation the gate established before the scenario started, if its contract
-        #: names one (recorded with the contract; never the scenario's own word).
-        self.scenario_expectation: dict | None = None
-        #: v0.8.2 Phase 9B-2: the admitted heavyweight attempt this run holds (full, qualification --scenario), if any.
-        self.attempt = None
 
     # ------------------------------------------------------------------ bookkeeping
     def enter(self, lifecycle: str) -> None:
@@ -1020,63 +892,15 @@ class GateRun:
 
     def supervise(self, stage: str, argv, *, log: Path, env: dict, progress=()) -> winproc.ChildResult:
         budget = self.budget(stage)
-        binding = observer = None
-        if self.attempt is not None:
-            # v0.8.2 Phase 9B-2: inside an admitted attempt every stage is recorded before it starts and runs in its own
-            # named kill-on-close job; its children prove membership of that job to use the stage's permissions. A stage
-            # the attempt does not admit, or one past its deadline, never starts (admission.Refused -> BLOCKED).
-            current = tree_fingerprint(local_only=_local_only())
-            if (current.get("head") != self.attempt.record["identity"]["head"]
-                    or current.get("sha256") != self.attempt.record["identity"]["fingerprint"]
-                    or current.get("privacy") != "ok" or current.get("unreadable")
-                    or current.get("dirty_tracked") or current.get("untracked_in_scope")):
-                raise admission.Refused("mismatch", f"the admitted candidate changed before launching stage {stage}")
-            registry = None
-            if not winproc.IS_WINDOWS:
-                # Revision 47 (A5-M): the stage's observer serves intentional detachments from this private registry.
-                registry = self.scratch(f"a{len(self.attempt.record['stages'])}") / "reg"
-            binding = self.attempt.bind_stage(stage, argv, registry=registry)
-            env = {**env, **binding.env}
-            if registry is not None:
-                observer = posix_stage.StageObserver(
-                    registry, binding.env[admission.STAGE_ENV],
-                    lambda kind, entry, _binding=binding: self.attempt.posix_event(_binding, kind, entry),
-                    log=self.record.log)
-            self.record.log(f"{log.stem}: admitted stage {binding.index} ({stage}) of attempt {self.attempt.id}, "
-                            f"{'job ' + binding.job if binding.job else 'POSIX session observer ' + str(registry)}")
 
         def started(result: winproc.ChildResult) -> None:
             self.record.log(f"{log.stem} child started, pid {result.pid}, ownership {result.ownership}, "
                             f"error mode {result.error_mode_at_launch}")
-            if binding is not None:
-                if winproc.IS_WINDOWS:
-                    self.attempt.stage_started(binding, result.pid)
-                else:
-                    self.attempt.stage_started(binding, result.pid, leader=(result.posix or {}).get("leader"))
 
-        if binding is not None:
-            self.attempt.begin_launch(binding)
-        try:
-            result = winproc.run_supervised(
-                argv, log_path=log, cwd=REPO_ROOT, env=env, timeout=budget.get("timeout_seconds", 600),
-                stall=budget.get("stall_seconds"), progress_paths=progress, drain=budget.get("drain_seconds", 15),
-                kill_wait=budget.get("kill_wait_seconds", 20), on_start=started,
-                job_name=binding.job if binding is not None else None,
-                execution_end=binding.execution_end if binding is not None else None, observer=observer)
-        except winproc.JobUnavailable as exc:
-            if binding is not None:
-                started_stage = self.attempt.record["stages"][binding.index]
-                self.attempt.stage_ended(binding, {"ended": "not-started", "error": str(exc), "remaining": [],
-                                                   "survivors": [], "job_closed": exc.job_closed,
-                                                   "pid": started_stage.get("pid"), "start_clean": exc.clean})
-            raise
-        if binding is not None:
-            outcome = {"ended": result.ended, "returncode": result.returncode, "pid": result.pid,
-                       "seconds": round(result.seconds, 3), "remaining": result.remaining,
-                       "survivors": result.survivors, "job_closed": result.job_closed}
-            if not winproc.IS_WINDOWS:
-                outcome.update(posix=result.posix, doubts=result.doubts)
-            self.attempt.stage_ended(binding, outcome)
+        result = winproc.run_supervised(
+            argv, log_path=log, cwd=REPO_ROOT, env=env, timeout=budget.get("timeout_seconds", 600),
+            stall=budget.get("stall_seconds"), progress_paths=progress, drain=budget.get("drain_seconds", 15),
+            kill_wait=budget.get("kill_wait_seconds", 20), on_start=started)
         self.record.log(f"{log.stem} child pid {result.pid} ended: {result.ended}, exit {result.returncode}, "
                         f"{result.seconds:.1f}s, remaining {result.remaining}, survivors {result.survivors}"
                         + (f", doubts {result.doubts}" if result.doubts else ""))
@@ -1085,7 +909,7 @@ class GateRun:
     def stage_env(self, temp: Path, *, probe: Path | None = None, token: str = "") -> dict:
         env = {key: value for key, value in os.environ.items()
                if key.upper() not in _SCRUBBED_ENV and not key.upper().startswith(_SCRUBBED_ENV_PREFIXES)
-               and key.upper() != admission.STAGE_ENV and not _SCRUBBED_OPT_IN.match(key.upper())}
+               and not _SCRUBBED_OPT_IN.match(key.upper())}
         env.update(TEMP=str(temp), TMP=str(temp), TMPDIR=str(temp))
         if probe is not None:
             env.update(ACT_GATE_PROBE=str(probe), ACT_GATE_TOKEN=token)
@@ -1117,8 +941,6 @@ class GateRun:
             self._sequence()
         except runstore.RunRefused as exc:
             self.check("safe-paths", "BLOCKED", str(exc))
-        except admission.Refused as exc:
-            self.check("admission", "BLOCKED", f"{exc}; the stage did not start", refusal=exc.kind)
 
     def _sequence(self) -> None:
         self.enter("preflight")
@@ -1142,7 +964,7 @@ class GateRun:
             self.check("privacy", "BLOCKED", f"the starting identity was withheld ({self.identity_start.get('privacy')}): "
                                              "nothing runs without it")
             return
-        # Preflight first, as selection always followed it: a broken guarded specification or interpreter is named by its own
+        # Preflight first, as selection always followed it: a broken interpreter is named by its own
         # check, not hidden behind the plan it also prevents.
         if not self.preflight():
             return
@@ -1162,12 +984,9 @@ class GateRun:
         if self.args.collect_only:
             self.check("execution", "NOT RUN", "--collect-only: no test ran, so this establishes nothing")
             return
-        if plan.mode == "full" and not self.admit_attempt(plan):
-            return
         self.enter("running")
         self.run_acceptance(plan)
         self.run_ordinary(plan)
-        self.run_guarded(plan)
         if plan.release_partition:
             self.run_static()
         elif plan.static_checks:
@@ -1181,12 +1000,12 @@ class GateRun:
             if plan is None:
                 raise execution_plan.PlanError(self.plan_error or "no execution plan was resolved for this run")
             # Phase 1A-1 R1 (M3): the plan is admitted only as exactly the one resolve makes now from the authoritative
-            # request (this command line) under the current policy, guarded membership, classification and candidate.
+            # request (this command line) under the current policy, classification and candidate.
             request = plan_request(self.args)
             execution_plan.admit(plan, request, plan_context(request))
             if not plan.executable_now:
                 raise execution_plan.PlanError(f"{plan.mode}: {plan.activation}")
-        except (execution_plan.PlanError, GuardedSpecError, PolicyError, git_changes.ChangeError,
+        except (execution_plan.PlanError, PolicyError, git_changes.ChangeError,
                 effect_rules.DeclarationError, ValueError) as exc:
             self.invocation_error = str(exc)
             self.check("selection", "NOT RUN", str(exc))
@@ -1217,16 +1036,6 @@ class GateRun:
             "cwd": os.getcwd(), "repo_root": str(REPO_ROOT), "error_mode": self.established,
             "utc_offset": time.strftime("%z"), "environment": self.environment, "identity": self.identity_start,
         })
-        # Every file this run sees, as a git blob: what lets --evidence tell later which of this run's results a change reaches.
-        # Phase 1A-1 R3 (C2): never when the starting identity was withheld or unavailable -- nothing is hashed then.
-        if not self.identity_start.get("available") or self.identity_start.get("privacy", "ok") != "ok":
-            self.record.log("no file record for incremental evidence: the starting identity was withheld or unavailable")
-            return
-        try:
-            runstore.write_json_atomic(self.directory / evidence_ledger.FILES_NAME,
-                                       evidence_ledger.blob_map(REPO_ROOT, local_only=local_only))
-        except (OSError, RuntimeError, git_changes.ChangeError) as exc:  # its privacy check asks Git too (R2, C2)
-            self.record.log(f"no file record for incremental evidence: {exc}")
 
     def preflight(self) -> bool:
         wanted = self.args.platform
@@ -1238,9 +1047,7 @@ class GateRun:
             self.check("source-identity", "BLOCKED", f"fingerprint unavailable: {self.identity_start.get('error')}")
             return False
         self.check("source-identity", "PASS", f"HEAD {self.identity_start['head']}, tree {self.identity_start['sha256']}")
-        _, spec_ok, detail = check_guarded_specification(self.policy["inventory"]["guarded_membership"])
-        self.check("guarded-specification", "PASS" if spec_ok else "FAIL", detail)
-        return self.preflight_children() and spec_ok
+        return self.preflight_children()
 
     def preflight_children(self) -> bool:
         """Prove on real children what the suite will depend on: the pin, the job, the inherited mode and no dialog."""
@@ -1261,7 +1068,7 @@ class GateRun:
                                                  "run the gate with the project environment's python")
             return False
         if pin is None or found.group(1) != pin:
-            self.check("interpreter", "BLOCKED", f"pytest {found.group(1)} here; pyproject.toml's dev group pins {pin}")
+            self.check("interpreter", "BLOCKED", f"pytest {found.group(1)} here; env/pyproject.toml's dev group pins {pin}")
             return False
         self.check("interpreter", "PASS", f"pytest {pin} under {sys.executable}")
         if not result.clean:
@@ -1334,37 +1141,6 @@ class GateRun:
                 self.check(f"scenario:{name}", "BLOCKED", f"{exc}: a qualification scenario never starts inside routine "
                                                           "verification")
                 return
-        exact = runstore.exact_contract(scenario.get("pass_requires"))
-        if exact is not None and exact.get("expectation"):
-            # v0.8.2 Phase 9B-1T (Codex's 9B-1S A1/C1): what the candidate's own production metadata says the scenario must
-            # observe, established here, before it starts and independently of anything it reports. Without one a PASS is
-            # impossible, so the scenario is not started at all.
-            # v0.8.2 Phase 9B-1U (Codex's 9B-1T A1/C1): derived in isolation from the candidate's committed source, held to
-            # the same complete-expectation rules every reader of the sealed record applies, and the candidate checked
-            # again for drift -- all before anything of the scenario starts.
-            context = scenario_context(REPO_ROOT, self.identity_start.get("head"))
-            self.scenario_expectation = candidate_expectation(
-                exact["expectation"], runner, context, exact.get("semantics"), self.identity_start,
-                scratch=self.scratch("x"), policy=self.policy, env=self.stage_env(scratch / "t"))
-            if "unavailable" in self.scenario_expectation:
-                self.check(f"scenario:{name}", "BLOCKED", f"no independent expectation ({exact['expectation']}) of the candidate "
-                                                          f"could be established: {self.scenario_expectation['unavailable']}")
-                return
-            unusable = runstore.expectation_problems(exact, context, self.scenario_expectation)
-            if unusable:
-                self.check(f"scenario:{name}", "BLOCKED", f"the candidate's expectation ({exact['expectation']}) is not complete "
-                                                          f"and proved: {'; '.join(unusable[:8])}"[:2000])
-                return
-            self.record.log(f"expectation: {exact['expectation']} {self.scenario_expectation['sha256']}")
-            drift = candidate_drift(REPO_ROOT, self.identity_start, context, self.policy)
-            if drift:
-                self.check(f"scenario:{name}", "BLOCKED", f"the candidate changed after its expectation was derived: "
-                                                          f"{'; '.join(drift)}")
-                return
-        # v0.8.2 Phase 9B-2: the preparation above is metadata only. Nothing of the scenario starts before one owner
-        # authorization of this exact attempt is consumed under the machine-wide lock, and then only its admitted effects.
-        if not self.admit_attempt(self.admitted_scope_plan):
-            return
         try:
             for effect in effects or ["real-app-launch"]:
                 routine_context.check_operation(effect, f"the qualification scenario {name}", root=REPO_ROOT,
@@ -1373,10 +1149,15 @@ class GateRun:
         except PermissionError as exc:
             self.check(f"scenario:{name}", "BLOCKED", f"{exc}: the scenario did not start")
             return
+        env = self.stage_env(scratch / "t")
+        if scenario.get("pytest_nodes"):
+            # v0.9.0 D-90-1-R1: this scenario is a pytest session of the declared nodes its policy names. As for a full
+            # run's pytest stage, the gate alone grants their effects, to this stage alone; routine_effects still admits
+            # each node only what its own module declares for it.
+            env[GRANTED_ENV] = ",".join(effects)
+            self.record.log(f"qualification stage granted: {env[GRANTED_ENV]}")
         try:
-            result = self.supervise("qualification", command,
-                                    log=log, env=self.stage_env(scratch / "t"),
-                                    progress=(folder / "progress.log",))
+            result = self.supervise("qualification", command, log=log, env=env, progress=(folder / "progress.log",))
         except winproc.JobUnavailable as exc:
             self.check("process-ownership", "BLOCKED", f"no owned process tree can be established: {exc}")
             return
@@ -1408,125 +1189,13 @@ class GateRun:
         if status == "PASS":
             # What the reader cannot re-derive from the verdict alone, held by a check of its own (so the record stays one the
             # reader agrees with): the PASS is about this run's source, and it is the whole scenario.
-            context = scenario_context(REPO_ROOT, self.identity_start.get("head"))
-            expectation = self.scenario_expectation
-            self.scenario_contract = {"scenario": name, "pass_requires": scenario.get("pass_requires"), "context": context,
-                                      **({"expectation": expectation} if expectation is not None else {})}
+            self.scenario_contract = {"scenario": name, "pass_requires": scenario.get("pass_requires")}
             problems = scenario_evidence_problems(name, verdict, folder, self.identity_start.get("head"),
-                                                  scenario.get("pass_requires"), context=context, expectation=expectation)
+                                                  scenario.get("pass_requires"))
             self.check(f"scenario-evidence:{name}", "FAIL" if problems else "PASS",
                        "; ".join(problems[:8]) if problems else
                        f"its own identity names this run's HEAD, its runs are recorded, and every check the policy requires of "
                        f"a PASS is there ({len(judged)} checks, {verdict.get('runs')} runs)")
-
-    # ------------------------------------------------------------------ heavyweight admission (v0.8.2 Phase 9B-2)
-    def admitted_stages(self, plan: execution_plan.ExecutionPlan) -> list[dict]:
-        """The stages this attempt may start, each with its exact permitted entrypoints, effects, pytest nodes, number of
-        starts and budget: everything an owner authorizes is displayed from here."""
-
-        def stage(name: str, *, program, selection=(), count: int = 1, entrypoints=(), effects=(), nodes=None) -> dict:
-            budget = self.budget(name)
-            return {"name": name, "count": count, "program": program, "selection": list(selection),
-                    "entrypoints": sorted(entrypoints), "effects": sorted(set(effects)),
-                    "nodes": dict(sorted((nodes or {}).items())),
-                    "budget": {"timeout_seconds": budget.get("timeout_seconds", 600),
-                               "stall_seconds": budget.get("stall_seconds"),
-                               "drain_seconds": budget.get("drain_seconds", 15),
-                               "kill_wait_seconds": budget.get("kill_wait_seconds", 20)}}
-
-        if plan.mode == "qualification":
-            name = plan.scenario
-            entry = {**self.policy.get("scenarios", {}), **self.policy.get("darwin_scenarios", {})}[name]
-            roots = [routine_context.GATE + entry["runner"], *(routine_context.GATE + child for child in entry.get("children", []))]
-            return [stage("qualification", program=[sys.executable, "-u", str(REPO_ROOT / roots[0])],
-                          selection=[name], entrypoints=roots, effects=entry.get("effects", []))]
-        stages = []
-        if plan.journeys:
-            stages.append(stage("acceptance", program=[sys.executable, "-I", "-B", "-u", str(ACCEPTANCE_RUNNER)],
-                                selection=plan.journeys, entrypoints=admission.ACCEPTANCE_ROOTS,
-                                effects=("native-desktop", "real-app-launch")))
-        if plan.ordinary:
-            nodes = self.declared_nodes()
-            stages.append(stage("pytest", program=_pytest_prefix(), selection=_ordinary_scope(plan.ordinary),
-                                effects=[effect for effects in nodes.values() for effect in effects], nodes=nodes))
-        groups = self.guarded_groups(plan) if plan.guarded else []
-        if groups:
-            stages.append(stage("guarded", program=[sys.executable, "-I", "-B", str(TESTS_DIR / "guarded_pytest.py")],
-                                count=len(groups), selection=[[str(TESTS_DIR / target) for target in targets]
-                                                              for _group, targets in groups]))
-        return stages
-
-    def declared_nodes(self) -> dict[str, list[str]]:
-        """The release partition's declared heavyweight nodes (``ACT_EFFECTS``) outside the guarded groups: the only tests a
-        full run's pytest stage may admit, each for its own effects only."""
-        guarded = {f"files/tests/{module}" for modules in guarded_group_map().values() for module in modules}
-        classifier = effect_rules.Classifier(REPO_ROOT, self.policy, evidence_ledger.Closures(REPO_ROOT))
-        nodes = {}
-        for relative in sorted(p for p in _git(REPO_ROOT, "ls-files", "-z", "--", "files/tests").split("\0")
-                               if re.fullmatch(r"files/tests/(.*/)?test_[^/]*\.py", p or "") and p not in guarded):
-            for key, effects in classifier.facts(relative).declared.items():
-                nodes[relative if key == "*" else f"{relative}::{key}"] = sorted(effects)
-        return nodes
-
-    def attempt_identity(self, plan: execution_plan.ExecutionPlan) -> dict:
-        """Everything one authorization binds, resolved now from the tree, the policy and the admitted plan."""
-        start = tree_fingerprint(local_only=_local_only())
-        try:
-            tree = _git(REPO_ROOT, "rev-parse", f"{start.get('head')}^{{tree}}").strip()
-        except (OSError, subprocess.CalledProcessError):
-            tree = None
-        clean = bool(start.get("available") and start.get("privacy", "ok") == "ok" and not start.get("dirty_tracked")
-                     and not start.get("untracked_in_scope") and not start.get("deleted_tracked") and not start.get("unreadable"))
-        scenario, contract = plan.scenario, None
-        if scenario:
-            entry = {**self.policy.get("scenarios", {}), **self.policy.get("darwin_scenarios", {})}[scenario]
-            exact = runstore.exact_contract(entry.get("pass_requires")) or {}
-            contract = {"pass_requires": admission.digest_of(entry.get("pass_requires")), "semantics": exact.get("semantics"),
-                        "expectation_kind": exact.get("expectation")}
-        stages = self.admitted_stages(plan)
-        effects = sorted(set(plan.effects) | {effect for item in stages for effect in item["effects"]})
-        return {"contract": admission.CONTRACT, "head": start.get("head"), "tree": tree, "clean": clean,
-                "fingerprint": start.get("sha256"), "policy_digest": _policy_digest(),
-                "plan_digest": admission.digest_of(plan.record()), "platform": f"{sys.platform}/{platform.machine()}",
-                "mode": plan.mode, "scope": scenario or "full", "scenario_contract": contract,
-                "expectation": (self.scenario_expectation or {}).get("sha256"), "effects": effects,
-                "network": self.args.network, "stages": stages,
-                "deadline_seconds": admission.bound_deadline(stages)}
-
-    def admit_attempt(self, plan: execution_plan.ExecutionPlan) -> bool:
-        """Present the bound identity, take one owner authorization, lock, check, revalidate and consume. False (with the
-        refusal recorded as BLOCKED) when anything is missing, declined, expired, changed, busy, unverified or unresolved."""
-        authority, why = admission.authority_for(REPO_ROOT)
-        if authority is None:
-            self.check("admission", "BLOCKED", why, refusal="platform")
-            return False
-        identity = self.attempt_identity(plan)
-        if identity["fingerprint"] != self.identity_start.get("sha256"):
-            self.check("admission", "BLOCKED", "the tree changed after this run's start: nothing was authorized",
-                       refusal="mismatch")
-            return False
-
-        def revalidate() -> dict:
-            request = plan_request(self.args)
-            try:
-                execution_plan.admit(plan, request, plan_context(request))
-            except (execution_plan.PlanError, GuardedSpecError, PolicyError, git_changes.ChangeError,
-                    effect_rules.DeclarationError, ValueError) as exc:
-                raise admission.Refused("mismatch", f"the plan no longer resolves the same: {exc}") from None
-            return self.attempt_identity(plan)
-
-        gate = {"pid": os.getpid(), "run": self.record.run_id, "checkout": str(REPO_ROOT),
-                "scratch": str(self.scratch_root) if self.scratch_root is not None else None}
-        try:
-            self.attempt = admission.admit(authority, identity, revalidate, gate=gate, log=self.record.log)
-        except admission.Refused as exc:
-            self.check("admission", "BLOCKED", str(exc), refusal=exc.kind, authority=authority.kind,
-                       lock_abandoned=(exc.facts.get("lock") or {}).get("abandoned"))
-            return False
-        self.check("admission", "PASS", f"attempt {self.attempt.id} admitted ({self.attempt.kind}, {authority.mutex}); "
-                                        f"{identity['mode']} {identity['scope']} on {identity['platform']}, at most "
-                                        f"{identity['deadline_seconds']} s", attempt=self.attempt.id, kind=self.attempt.kind)
-        return True
 
     # ------------------------------------------------------------------ collection and partition
     def collect(self, plan: execution_plan.ExecutionPlan) -> bool:
@@ -1540,7 +1209,7 @@ class GateRun:
             command = _collect_command(token=token, basetemp=scratch / "b", cache=scratch / "c", targets=plan.ordinary)
             result = self.supervise("collect", command, log=log, progress=(probe,), env=self.stage_env(
                 scratch / "t", probe=probe, token=token))
-            parsed = pytest_reports.read_probe(probe, token)
+            parsed = pytest_reports.read_probe(probe, token, id_root=TEST_ID_ROOT)
             self.stages.append({"name": "collect-pytest", "log": self.relative(log), "probe": self.relative(probe), **result.record()})
             vanished = parsed.vanished() if parsed.valid and parsed.collected is not None else None
             if result.returncode != 0 or not parsed.valid or parsed.collected is None or parsed.collect_errors or vanished:
@@ -1551,12 +1220,6 @@ class GateRun:
             self.collected_ordinary = parsed.collected
             self._write_inventory("pytest", parsed.collected, parsed.collect_skips)
             self.judge_cleanup("collect-pytest", result)
-        groups = self.guarded_groups(plan)
-        for index, (group, targets) in enumerate(groups):
-            collected = self.collect_group(group, targets, index)
-            if collected is None:
-                return False
-            self.collected_guarded[group["name"]] = collected
         if not plan.release_partition:
             self.check("collection", "PASS", "selected scope collected")
             return True
@@ -1567,56 +1230,22 @@ class GateRun:
             sink.write("".join(f"{node}\n" for node in nodes))
         self.module_skips.update(row["id"] for row in skips if row["id"].endswith(".py"))
 
-    def collect_group(self, group: dict, targets: list[str], index: int) -> list[str] | None:
-        name, prefix = group["name"], group["basetemp_prefix"]
-        work, stamp = self.guarded_work_dir()
-        config = work / "config.json"
-        if not config.exists():
-            config.write_text(json.dumps(guarded_run_config(load_guarded_spec()), indent=1), encoding="utf-8")
-        report = work / f"c-{name}.json"
-        probe = work / f"c-{name}-probe.jsonl"
-        token = f"{self.record.run_id}-collect-{name}"
-        basetemp = self.guarded_root() / f"{prefix}c{stamp}{index}"
-        log = self.directory / "logs" / f"collect-guarded-{name}.log"
-        env = self.stage_env(self.scratch(f"cg{index}") / "t", probe=probe, token=token)
-        result = self.supervise("collect", _guarded_command(config, report, basetemp, targets, extra=("--collect-only",)),
-                                log=log, env=env, progress=(probe,))
-        parsed = pytest_reports.read_probe(probe, token)
-        stored = self.keep_report(probe, f"collect-guarded-{name}-probe.jsonl")
-        stored_report = self.keep_report(report, f"collect-guarded-{name}.json")
-        self.stages.append({"name": f"collect-guarded-{name}", "log": self.relative(log), "probe": self.relative(stored),
-                            "report": self.relative(stored_report), **result.record()})
-        ok, detail = _judge_group(name, result.returncode, _read_guard_report(report), require_tests=False)
-        vanished = parsed.vanished() if parsed.valid and parsed.collected is not None else None
-        if not ok or not parsed.valid or parsed.collected is None or parsed.collect_errors or vanished:
-            self.check("collection", "FAIL", f"guarded collection: {detail}; record {parsed.problem or 'ok'}; "
-                                             f"{len(parsed.collect_errors)} error(s)" + (f"; {vanished}" if vanished else ""))
-            return None
-        self.remember_temp(basetemp)
-        self._write_inventory(f"guarded-{name}", parsed.collected, parsed.collect_skips)
-        return parsed.collected
-
     def check_partition(self) -> bool:
         inventory = self.policy["inventory"]
-        prefix = TESTS_DIR.relative_to(REPO_ROOT).as_posix()
-        disk = {f"{prefix}/{path.name}" for path in TESTS_DIR.glob("test_*.py")}
+        prefix = TEST_ID_ROOT
+        # v0.9.0 P04-D: test modules live in the area folders below tests/ (tests/<area>/test_x.py), never in tests/ itself.
+        disk = {path.relative_to(REPO_ROOT).as_posix() for path in TESTS_DIR.rglob("test_*.py")}
         problems = pytest_reports.partition_problems(
-            self.collected_ordinary or [], self.collected_guarded, inventory["guarded_membership"], disk, prefix,
-            self.module_skips, set(inventory.get("modules_without_tests", {})))
+            self.collected_ordinary or [], disk, prefix, self.module_skips, set(inventory.get("modules_without_tests", {})))
         ordinary_count = len(self.collected_ordinary or [])
         if ordinary_count < inventory["minimum_ordinary"]:
             problems.append(f"{ordinary_count} ordinary tests collected, fewer than the required {inventory['minimum_ordinary']}")
-        for group, floor in inventory["minimum_guarded"].items():
-            if len(self.collected_guarded.get(group, [])) < floor:
-                problems.append(f"{len(self.collected_guarded.get(group, []))} tests in {group}, fewer than the required {floor}")
-        facts = {"ordinary": ordinary_count, "guarded": {g: len(n) for g, n in self.collected_guarded.items()},
-                 "modules_on_disk": len(disk), "module_level_skips": sorted(self.module_skips)}
+        facts = {"ordinary": ordinary_count, "modules_on_disk": len(disk), "module_level_skips": sorted(self.module_skips)}
         runstore.write_json_atomic(self.directory / "collection" / "partition.json", {"problems": problems, **facts})
         if problems:
             self.check("partition", "FAIL", "; ".join(problems[:6]), **facts)
             return False
-        self.check("partition", "PASS", f"{ordinary_count} ordinary + {sum(facts['guarded'].values())} guarded, disjoint, "
-                                        f"covering all {len(disk)} test modules on disk", **facts)
+        self.check("partition", "PASS", f"{ordinary_count} tests covering all {len(disk)} test modules on disk", **facts)
         return True
 
     # ------------------------------------------------------------------ the suites
@@ -1634,10 +1263,17 @@ class GateRun:
         command = _pytest_command(junit, token=token, basetemp=scratch / "b", cache=scratch / "c",
                                   targets=plan.ordinary)
         self.record.log(f"pytest command: {command}")
-        result = self.supervise("pytest", command, log=log, progress=(probe,),
-                                env=self.stage_env(scratch / "t", probe=probe, token=token))
-        report = pytest_reports.read_junit(junit, token)
-        parsed = pytest_reports.read_probe(probe, token)
+        env = self.stage_env(scratch / "t", probe=probe, token=token)
+        granted = sorted({effect for effects in self.declared_nodes().values() for effect in effects}) \
+            if plan.mode == "full" else []
+        if granted:
+            # The release partition's declared heavyweight tests (ACT_EFFECTS) may do what they declare, each only its own
+            # (routine_effects.admitted checks the running node's own declaration), and nothing else.
+            env[GRANTED_ENV] = ",".join(granted)
+            self.record.log(f"pytest stage granted: {env[GRANTED_ENV]}")
+        result = self.supervise("pytest", command, log=log, progress=(probe,), env=env)
+        report = pytest_reports.read_junit(junit, token, id_root=TEST_ID_ROOT)
+        parsed = pytest_reports.read_probe(probe, token, id_root=TEST_ID_ROOT)
         verdict = pytest_reports.judge_stage(result.returncode, result.ended, report, parsed, _tail(log), child_pid=result.pid)
         self.probes["pytest"] = parsed
         self.stages.append({"name": "pytest", "log": self.relative(log), "junit": self.relative(junit) if junit.is_file() else None,
@@ -1692,8 +1328,6 @@ class GateRun:
                             "scenarios": self.acceptance.scenarios, **result.record()})
         (self.directory / "acceptance-report.md").write_text("\n".join(acceptance_report.report_lines(self.acceptance)) + "\n",
                                                               encoding="utf-8", newline="\n")
-        runstore.write_json_atomic(self.reports() / evidence_ledger.VERDICTS_NAME,
-                                   [{key: item.get(key) for key in ("id", "verdict", "requirement", "reason")} for item in self.acceptance.scenarios])
         if sys.platform == "darwin" and self.acceptance.candidates:
             self.write_contact_sheet(evidence)
         self.check("acceptance", self.acceptance.status, self.acceptance.detail, exit_status=result.returncode, seconds=round(result.seconds, 3))
@@ -1730,97 +1364,6 @@ class GateRun:
         self.check("visual-baselines", "NOT RUN", f"{len(approved)} approved, {len(candidates)} candidates listed in visual-candidates.md for "
                                                   "the owner's review; no picture was compared or approved by this run", required=False)
 
-    def guarded_root(self) -> Path:
-        return REPO_ROOT / GUARDED_SUBDIR
-
-    def guarded_work_dir(self) -> tuple[Path, str]:
-        """This run's folder below the qualification root, created once. Short names on purpose: the spaCy consumer suite
-        refuses a fixture path near Windows' 248-character cwd bound, and pinned production checks read these prefixes."""
-        if self.guarded_work is None:
-            stamp = time.strftime("%y%m%d%H%M%S", time.gmtime()) + self.record.run_id.rsplit("_", 1)[-1]
-            root = self.guarded_root()
-            runstore.refuse_links(root, REPO_ROOT)
-            root.mkdir(parents=True, exist_ok=True)
-            work = root / f"verify-{stamp}"
-            work.mkdir()  # exclusive: nothing that exists is reused
-            self.guarded_work = (work, stamp)
-            self.remember_temp(work)
-        return self.guarded_work
-
-    def remember_temp(self, path: Path) -> None:
-        self.temp_trees.append((path, self.guarded_root()))
-
-    def keep_report(self, source: Path, name: str) -> Path | None:
-        """Copy a guarded artefact out of the qualification tree, where the guard let it be written, into this run."""
-        if not source.is_file():
-            return None
-        target = self.reports() / name
-        shutil.copyfile(source, target)
-        return target
-
-    def guarded_groups(self, plan: execution_plan.ExecutionPlan) -> list[tuple[dict, list[str]]]:
-        """The plan's guarded groups, each with the explicit targets it names (the full plan names every module of every group)."""
-        wanted = dict(plan.guarded)
-        return [(group, list(wanted[group["name"]])) for group in load_guarded_spec()["groups"] if group["name"] in wanted]
-
-    def run_guarded(self, plan: execution_plan.ExecutionPlan) -> None:
-        self.current_gate = "guarded"
-        self.mark()
-        groups = self.guarded_groups(plan)
-        if not groups:
-            self.check("guarded", "NOT APPLICABLE", "the selection holds no guarded test", required=False)
-            return
-        statuses, details = [], []
-        for index, (group, targets) in enumerate(groups):
-            status, detail = self.run_group(group, targets, index)
-            statuses.append(status)
-            details.append(detail)
-        self.check("guarded", _worst(statuses), "; ".join(details))
-
-    def run_group(self, group: dict, targets: list[str], index: int) -> tuple[str, str]:
-        name, prefix = group["name"], group["basetemp_prefix"]
-        try:
-            work, stamp = self.guarded_work_dir()
-            config = work / "config.json"
-            if not config.exists():
-                config.write_text(json.dumps(guarded_run_config(load_guarded_spec()), indent=1), encoding="utf-8")
-        except (GuardedSpecError, OSError, runstore.RunRefused) as exc:
-            return "FAIL", f"{name}: {exc}"
-        report = work / f"{name}.json"
-        probe = work / f"{name}-probe.jsonl"
-        junit = work / f"{name}.xml"
-        token = f"{self.record.run_id}-guarded-{name}"
-        basetemp = self.guarded_root() / f"{prefix}v{stamp}{index}"
-        log = self.directory / "logs" / f"guarded-{name}.log"
-        command = _guarded_command(config, report, basetemp, targets,
-                                   extra=(f"--junitxml={junit}", "-o", f"junit_suite_name={token}"))
-        env = self.stage_env(self.scratch(f"g{index}") / "t", probe=probe, token=token)
-        result = self.supervise("guarded", command, log=log, env=env, progress=(probe,))
-        guard = _read_guard_report(report)
-        parsed = pytest_reports.read_probe(probe, token)
-        junit_report = pytest_reports.read_junit(junit, token)
-        ok, detail = _judge_group(name, result.returncode, guard)
-        problems = _guard_identity_problems(guard, config)
-        if problems:
-            ok, detail = False, f"{name}: the guard report does not belong to this run: {'; '.join(problems)}"
-        verdict = pytest_reports.judge_stage(result.returncode, result.ended, junit_report, parsed, _tail(log),
-                                             child_pid=result.pid)
-        stored = {key: self.keep_report(source, target) for key, source, target in (
-            ("report", report, f"guarded-{name}.json"), ("probe", probe, f"guarded-{name}-probe.jsonl"),
-            ("junit", junit, f"guarded-{name}.xml"))}
-        self.probes[f"guarded-{name}"] = parsed
-        self.stages.append({"name": f"guarded-{name}", "log": self.relative(log),
-                            **{key: self.relative(path) for key, path in stored.items()},
-                            "junit_summary": pytest_reports.junit_summary(junit_report), "counts": parsed.counts,
-                            "guard": {key: guard.get(key) for key in ("pytest_exit", "outer_exit", "counts", "error_mode")},
-                            **result.record()})
-        self.judge_cleanup(f"guarded-{name}", result)
-        status = "FAIL" if not ok else verdict.status
-        if status != "PASS":
-            return status, detail if not ok else f"{name}: {verdict.detail}"
-        self.remember_temp(basetemp)
-        return "PASS", detail
-
     def run_static(self) -> None:
         for name, gate in _static_gates():
             self.current_gate = name
@@ -1851,7 +1394,7 @@ class GateRun:
             self.check("import-smoke", "FAIL", f"verification.json quick.import_smoke is not a list of module names: {modules}")
             return
         scratch = self.scratch("i")
-        code = f"import sys; sys.path.insert(0, {str(SCRIPTS_DIR)!r}); " + "; ".join(f"import {name}" for name in modules)
+        code = f"import sys; sys.path.insert(0, {str(SOURCE_ROOT)!r}); " + "; ".join(f"import {name}" for name in modules)
         log = self.directory / "logs" / "import-smoke.log"
         result = self.supervise("preflight", [sys.executable, "-I", "-B", "-c", code], log=log,
                                 env=self.stage_env(scratch / "t"))
@@ -1887,18 +1430,7 @@ class GateRun:
         identity_end = tree_fingerprint(local_only=_local_only()) if self.identity_start else {}
         match = self.check_tree(identity_end)
         status, exit_code = self.outcome()
-        if self.attempt is not None:
-            verified, doubts = self.attempt.cleanup_verified()
-            if not verified:
-                self.check("admission-cleanup", "FAIL", "; ".join(doubts))
-            elif status == "PASS":
-                plan = self.admitted_scope_plan.record()
-                problems = admission.execution_problems(self.attempt.evidence(), self.stages, plan)
-                if problems:
-                    self.check("admission-execution", "FAIL", "; ".join(problems))
-            status, exit_code = self.outcome()
-        # Keep admitted scratch until the durable terminal write and checked lock release both succeed.
-        temp_problems = [] if self.attempt is not None and status == "PASS" else self.remove_temp(status)
+        temp_problems = self.remove_temp(status)
         counts = self.counts()
         # A scenario is satisfied by a run that itself passed: its own PASS verdict inside a run that failed its cleanup, its
         # evidence or its tree check satisfies nothing (v0.7.2 Phase 9). ``ran`` keeps what each verdict made, either way.
@@ -1914,7 +1446,6 @@ class GateRun:
                          "locks_digest": self.identity_start.get("locks_digest"),
                          "docs_digest": self.identity_start.get("docs_digest"),
                          "tree_digest": self.identity_start.get("sha256"), "start_end_match": match,
-                         **({"git_tree": self.attempt.record["identity"]["tree"]} if self.attempt else {}),
                          "start": self.identity_start, "end": identity_end},
             "environment": self.environment, "counts": counts, "checks": self.checks, "stages": self.stages,
             "coverage": {**(self.coverage_result.record() if self.coverage_result else {"inventory_reviewed": False}),
@@ -1933,24 +1464,12 @@ class GateRun:
             "elapsed_seconds": round(time.monotonic() - self.began, 3),
             "invocation_error": self.invocation_error,
         }
-        if self.attempt is not None:
-            results["admission"] = self.attempt.evidence()
-            if status == "PASS":
-                results["cleanup"]["scratch_removal"] = "after terminal publication"
         self.write_summary(results)
         # The log is an artifact like any other, so it is finished before the manifest hashes it.
         self.record.log("\n".join(_report_lines(results, self.directory)))
         self.record.log(f"complete: RESULT {status}")
         self.record.close()
-        def complete_admission(sealed) -> None:
-            release = self.attempt.close(sealed["run_id"], sealed["seal"], status)
-            print(f"admission: attempt {self.attempt.id} {self.attempt.state}; lock released {release}")
-            if status == "PASS":
-                problems = self.remove_temp(status)
-                if problems:
-                    print(f"admission: scratch remains at {self.scratch_root}: {problems}")
-
-        return self.record.finalize(results, before_complete=complete_admission if self.attempt is not None else None)
+        return self.record.finalize(results)
 
     def check_requested_scope(self) -> None:
         """Phase 1A-1 R1 (M1): every item of the admitted plan's reported scope executed. A requested node that static
@@ -1958,19 +1477,30 @@ class GateRun:
         did not run is not covered by a stage's exit status. Judged only when every test stage itself passed: a stage that
         failed or did not run already makes the run non-PASS, with its own reason."""
         plan = getattr(self, "admitted_scope_plan", None)
-        stages = [check for check in self.checks if check["name"] in ("pytest", "guarded")]
+        stages = [check for check in self.checks if check["name"] == "pytest"]
         if plan is None or not plan.scope or not stages or any(check["status"] not in ("PASS", "NOT APPLICABLE")
                                                                   for check in stages):
             return
-        executed = {node if node.startswith("files/") else f"files/tests/{node}"
+        executed = {node if node.startswith(f"{TEST_ID_ROOT}/") else f"{TEST_ID_ROOT}/{node}"
                     for probe in self.probes.values() for node in probe.executed()}
         missing = execution_plan.unexecuted(plan, executed)
         self.check("requested-scope", "FAIL" if missing else "PASS",
                    f"{len(missing)} item(s) of the requested scope never executed: {missing[:6]}" if missing else
                    f"every one of the {len(plan.scope)} requested scope item(s) executed")
 
+    def declared_nodes(self) -> dict[str, list[str]]:
+        """The release partition's declared heavyweight nodes (``ACT_EFFECTS``): the only tests a full run's pytest stage
+        is granted anything for, each its own effects only (kept from v0.8.2 Phase 9B-2 without the admission around it)."""
+        classifier = effect_rules.Classifier(REPO_ROOT, self.policy, import_closure.Closures(REPO_ROOT))
+        nodes = {}
+        for relative in sorted(p for p in _git(REPO_ROOT, "ls-files", "-z", "--", TEST_ID_ROOT).split("\0")
+                               if re.fullmatch(re.escape(TEST_ID_ROOT) + r"/(.*/)?test_[^/]*\.py", p or "")):
+            for key, effects in classifier.facts(relative).declared.items():
+                nodes[relative if key == "*" else f"{relative}::{key}"] = sorted(effects)
+        return nodes
+
     def lifecycle_reached_tests(self) -> bool:
-        return any(c["name"] in ("acceptance", "pytest", "guarded") for c in self.checks)
+        return any(c["name"] in ("acceptance", "pytest") for c in self.checks)
 
     def check_error_mode(self) -> None:
         if not winproc.IS_WINDOWS:
@@ -2007,11 +1537,7 @@ class GateRun:
             executed = self.probes["pytest"].executed()
             if executed != set(self.collected_ordinary):
                 problems.append("ordinary: " + pytest_reports._difference(self.collected_ordinary, executed))
-        for group, nodes in self.collected_guarded.items():
-            probe = self.probes.get(f"guarded-{group}")
-            if probe is not None and probe.executed() != set(nodes):
-                problems.append(f"{group}: " + pytest_reports._difference(nodes, probe.executed()))
-        if self.collected_ordinary is None and not self.collected_guarded:
+        if self.collected_ordinary is None:
             return
         self.check("inventory", "FAIL" if problems else "PASS",
                    "; ".join(problems) if problems else "selected, collected and executed tests are the same set")
@@ -2025,8 +1551,8 @@ class GateRun:
     def check_coverage(self) -> None:
         """The inventory held to account, in two checks kept apart.
 
-        ``coverage-inventory`` is the inventory itself: reviewed, every discovered surface mapped, every application source file reviewed
-        as it is now and named by a feature, no dangling id, test, scenario, symbol or document. A full run also holds every test id to
+        ``coverage-inventory`` is the inventory itself: reviewed, every discovered surface mapped, every application source file named
+        by a feature, no dangling id, test, scenario, symbol or document (the per-file review stamps were retired in v0.9.0 P01-A). A full run also holds every test id to
         this run's exact collection. It is required in full runs when the policy requires a reviewed inventory; routine runs report
         it without being stopped by it (v0.8.2 simplification: volatile inventory checking is off the routine path).
 
@@ -2039,7 +1565,7 @@ class GateRun:
         reviewed_required = bool(self.policy.get("coverage", {}).get("require_reviewed_inventory"))
         collected = None
         if full and self.collected_ordinary is not None:
-            collected = set(self.collected_ordinary) | {node for nodes in self.collected_guarded.values() for node in nodes}
+            collected = set(self.collected_ordinary)
         passed = {node for probe in self.probes.values() for node, outcome in probe.outcomes.items()
                   if outcome.get("call") == "passed" and "failed" not in outcome.values()}
         passed_scenarios = {item["id"] for item in self.acceptance.scenarios if item["verdict"] == "PASS"} if self.acceptance else set()
@@ -2054,18 +1580,21 @@ class GateRun:
                 required_tools=list(policy.get("required_tools", [])))
             if reviewed_required:
                 problems.append(f"schema {coverage.get('schema_version', 1)}: a reviewed inventory is schema 2 or later")
+        # v0.9.0 P04-B/C-R5-B1: satisfaction is judged on this platform; only what the policy explicitly declares inapplicable here is set
+        # aside, and a feature with nothing applicable here earns nothing.
         self.coverage_result = coverage_model.evaluate(
             coverage, scenarios=scenarios, passed_tests=passed, passed_scenarios=passed_scenarios, collected=collected,
-            required_tools=list(policy.get("required_tools", [])), qualification_scenarios=SCENARIO_NAMES)
+            required_tools=list(policy.get("required_tools", [])), qualification_scenarios=SCENARIO_NAMES,
+            exclusions=coverage_model.platform_exclusions(self.policy, sys.platform))
         result = self.coverage_result
         result.problems = problems
         (self.directory / "coverage-report.md").write_text("\n".join(coverage_model.report_lines(result)) + "\n", encoding="utf-8", newline="\n")
         if reviewed_required:
             self.check("coverage-inventory", "FAIL" if problems else "PASS",
                        "; ".join(problems[:8]) + (f" (and {len(problems) - 8} more in coverage-report.md)" if len(problems) > 8 else "")
-                       if problems else f"reviewed; {result.inventoried} features, {result.surfaces.get('static', 0)} static and "
-                                        f"{result.surfaces.get('live', 0)} live surfaces indexed, every application source file reviewed "
-                                        "as it is now; the live index is judged by inventory.live-surfaces",
+                       if problems else f"checked; {result.inventoried} features, {result.surfaces.get('static', 0)} static and "
+                                        f"{result.surfaces.get('live', 0)} live surfaces indexed, every application source file mapped; "
+                                        "the live index is judged by inventory.live-surfaces",
                        required=self.args.mode == "full")
         else:
             self.check("coverage-inventory", "NOT APPLICABLE", "this policy does not require a reviewed inventory", required=False)
@@ -2075,12 +1604,20 @@ class GateRun:
             return
         # A blocked journey is reported as blocked by its own check, and what it would have satisfied stays visible in the report. Only a
         # run whose acceptance stage passed can be held to having satisfied everything.
-        unsatisfied = result.unsatisfied if self.acceptance is not None and self.acceptance.status == "PASS" else []
+        judged = self.acceptance is not None and self.acceptance.status == "PASS"
+        unsatisfied = result.unsatisfied if judged else []
         failing = [*([] if reviewed_required else problems), *(f"required but not satisfied in this full run: {item}" for item in unsatisfied[:20])]
         pending = ", ".join(f"{kind} {len(items)}" for kind, items in sorted(result.release_pending.items())) or "none"
-        self.check("coverage", "FAIL" if failing else "PASS", "; ".join(failing[:8]) if failing else
+        # What this run could not be held to stays visible (v0.9.0 P04-B/C-R5-B1); the verdict and its precedence are unchanged.
+        platform = (f"; on {result.platform} {result.inapplicable_items} routine item(s) of {len(result.platform_exclusions)} entries are "
+                    f"inapplicable by explicit policy and {len(result.platform_inapplicable)} entries have none applicable here "
+                    "(owed by the other platform's full run of the same source)") if result.platform_exclusions else ""
+        not_judged = "" if judged else (
+            f"; satisfaction not judged because acceptance did not pass: {len(result.unsatisfied)} required entries unsatisfied here"
+            + (f" ({', '.join(result.unsatisfied[:5])}{', ...' if len(result.unsatisfied) > 5 else ''})" if result.unsatisfied else ""))
+        self.check("coverage", "FAIL" if failing else "PASS", "; ".join(failing[:8]) + platform if failing else
                    f"{result.mapped_required} of {result.required} required entries mapped and {result.satisfied_required} satisfied here; "
-                   f"{len(result.unmapped_required)} with no routine evidence; release-pending: {pending}")
+                   f"{len(result.unmapped_required)} with no routine evidence; release-pending: {pending}{platform}{not_judged}")
 
     def check_later_requirements(self) -> None:
         for item in self.policy.get("later_phase_requirements", []):
@@ -2109,15 +1646,14 @@ class GateRun:
             return "NOT RUN", runstore.EXIT_INVALID
         status = _worst(c["status"] for c in self.checks if c.get("required", True))
         counts = self.counts()
-        static_only = bool(self.plan and self.plan.static_checks and not self.plan.ordinary and not self.plan.guarded
-                               and not self.plan.journeys)
+        static_only = bool(self.plan and self.plan.static_checks and not self.plan.ordinary and not self.plan.journeys)
         if status == "PASS" and self.args.mode != "qualification" and not (counts["executed"] or counts["journeys_passed"]
                                                                             or static_only):
             status = "NOT RUN"
         return status, runstore.EXIT_FOR_STATUS[status]
 
     def counts(self) -> dict:
-        totals = {"expected": len(self.collected_ordinary or []) + sum(len(n) for n in self.collected_guarded.values()),
+        totals = {"expected": len(self.collected_ordinary or []),
                   "collected": 0, "executed": 0, "passed": 0, "failed": 0, "errors": 0, "blocked": 0, "skipped": 0,
                   "xfailed": 0, "xpassed": 0, "deselected": 0}
         for probe in self.probes.values():
@@ -2261,164 +1797,7 @@ def judge_scenario(name: str, verdict, ended: str, returncode) -> tuple[str | No
     return ("FAIL" if problems else "PASS"), problems
 
 
-def scenario_context(repo_root: Path, head: str | None) -> dict:
-    """What the gate itself measured for a scenario's exact contract (v0.8.2 Phase 9B-1F): this run's HEAD, its Git tree,
-    the policy file's SHA-256 and the platform. Recorded with the sealed result, so a reader applies the same contract."""
-    try:
-        tree = _git(repo_root, "rev-parse", f"{head}^{{tree}}").strip() if head else None
-    except (OSError, subprocess.CalledProcessError):
-        tree = None
-    try:
-        policy = hashlib.sha256(POLICY_FILE.read_bytes()).hexdigest()
-    except OSError:
-        policy = None
-    return {"head": head, "tree": tree or None, "policy_sha256": policy, "platform": sys.platform}
-
-
-#: v0.8.2 Phase 9B-1T: how long the gate waits for a scenario runner to state the candidate's own expected assets.
-EXPECTATION_TIMEOUT_S = 120
-
-
-def _no_duplicate_fields(pairs):
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise ValueError("a field is named twice")
-    return fields
-
-
-def derivation_sites() -> list[str]:
-    """The site-packages the isolated derivation is given (the gate's own environment's, named explicitly: ``-S`` processes
-    none), each an existing folder."""
-    paths = sysconfig.get_paths()
-    return sorted({os.path.abspath(paths[key]) for key in ("purelib", "platlib") if os.path.isdir(paths.get(key) or "")})
-
-
-def candidate_expectation(kind: str, runner: str, context: dict, semantics, start: dict, *, scratch: Path, policy,
-                          env: dict | None = None, run=subprocess.run, repo_root: Path | None = None) -> dict:
-    """The independent expectation an exact contract names (``exact["expectation"]``; v0.8.2 Phase 9B-1T, Codex's 9B-1S
-    findings A1/C1), established by the gate before the scenario starts and recorded with the contract it seals.
-
-    v0.8.2 Phase 9B-1U (Codex's 9B-1T finding A1/C1): a clean starting fingerprint proved nothing about what the later
-    derivation process executed, so the derivation no longer runs on the working tree at all. In this order, each failure
-    giving ``unavailable`` (nothing then qualifies, and the gate starts nothing):
-
-    * only a working tree that is exactly its commit speaks for the candidate (*start*, the gate's own starting
-      fingerprint: no tracked file changed or deleted, no untracked file where code is read);
-    * the effective policy (*policy*, the one this run applies) must be the candidate's committed policy, parsed;
-    * the derivation's scopes are extracted from the candidate's Git tree, blob by blob, into *scratch*
-      (``candidate_source.extract``);
-    * the extracted ``helpers/derive_expectation.py`` runs the runner's ``derive_expectation()`` there (*runner*, relative
-      to the gate's folder) in an isolated interpreter (``-I -S -B -X pycache_prefix=<an empty folder>``, the gate's own
-      site-packages named explicitly), started with an empty working folder;
-    * its report must prove the answer came from the candidate's committed source alone (``candidate_source
-      .report_problems``), and the answer must be one JSON record with no field named twice.
-
-    The record is bound to this run's HEAD, Git tree, policy digest and semantic identity (*context*, *semantics*), states
-    the canonical SHA-256 of its assets and records how it was derived (``derivation``). Whether the assets are complete is
-    ``runstore.expectation_problems``' question, which the gate asks next. Nothing the scenario reports plays any part in
-    it; no path is named."""
-    repo_root = REPO_ROOT if repo_root is None else Path(repo_root)
-    bound = {"kind": kind, "head": context.get("head"), "tree": context.get("tree"),
-             "policy_sha256": context.get("policy_sha256"), "semantics": semantics}
-    start = start if isinstance(start, dict) else {}
-    changed = [*start.get("dirty_tracked", []), *start.get("deleted_tracked", []),
-               *(path for path in start.get("untracked_in_scope", []) if not str(path).startswith(_OUTPUTS_RELATIVE))]
-    if not start.get("available") or start.get("privacy", "ok") != "ok" or not context.get("head") \
-            or start.get("head") != context.get("head") or not context.get("tree") or not context.get("policy_sha256"):
-        return {**bound, "unavailable": "the candidate's commit, tree or policy could not be identified"}
-    if changed:
-        return {**bound, "unavailable": f"the working tree is not exactly the candidate's commit ({len(changed)} path(s) "
-                                        "differ from it)"}
-    tree = context["tree"]
-    try:
-        committed = candidate_source.committed_file(repo_root, tree, POLICY_FILE.relative_to(REPO_ROOT).as_posix())
-        if json.loads(committed.decode("utf-8")) != policy:
-            return {**bound, "unavailable": "the policy this run applies is not the candidate's committed policy"}
-        source = Path(scratch) / "src"
-        manifest = candidate_source.extract(repo_root, tree, source)
-        driver = candidate_source.committed_file(repo_root, tree, candidate_source.DRIVER)
-    except (candidate_source.SourceUnavailable, OSError, ValueError) as exc:
-        return {**bound, "unavailable": f"the candidate's committed source could not be extracted exactly: {exc}"[:1000]}
-    pycache, work = Path(scratch) / "pyc", Path(scratch) / "w"
-    pycache.mkdir()
-    work.mkdir()
-    sites = derivation_sites()
-    command = [sys.executable, *candidate_source.ISOLATION, "-X", f"pycache_prefix={pycache}",
-               "-c", candidate_source.LOAD_DRIVER, str(source.joinpath(*candidate_source.DRIVER.split("/"))), runner,
-               *(item for site in sites for item in ("--site", site))]
-    flags = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if sys.platform == "win32" else {}
-    try:
-        proc = run(command, cwd=str(work), env=env, capture_output=True, input=driver,
-                   timeout=EXPECTATION_TIMEOUT_S, **flags)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return {**bound, "unavailable": f"the isolated derivation could not finish ({type(exc).__name__})"}
-    lines = [line for line in (proc.stdout or b"").splitlines() if line.strip()]
-    try:
-        report = json.loads(lines[-1], object_pairs_hook=_no_duplicate_fields) if proc.returncode == 0 and lines else None
-    except ValueError:
-        report = None
-    if not isinstance(report, dict) or set(report) != {"answer", "provenance"}:
-        return {**bound, "unavailable": f"the isolated derivation exited {proc.returncode} without a usable report"}
-    unproved = candidate_source.report_problems(report, manifest, source, sites=sites, library=sys.base_prefix,
-                                                pycache=pycache)
-    if unproved:
-        return {**bound, "unavailable": "the derivation is not proved to come from the candidate's committed source alone: "
-                                        + "; ".join(unproved[:5])[:1500]}
-    answer = report["answer"]
-    if not isinstance(answer, dict) or not (set(answer) == {"assets"} or set(answer) == {"unavailable"}):
-        return {**bound, "unavailable": "the isolated derivation gave no usable answer"}
-    if "unavailable" in answer:
-        return {**bound, "unavailable": f"the candidate's metadata does not give it: {str(answer['unavailable'])[:1000]}"}
-    assets = answer["assets"]
-    if not isinstance(assets, dict) or assets.get("schema") != kind:
-        return {**bound, "unavailable": "the isolated derivation is not of the kind the contract names"}
-    proof = report["provenance"]
-    derivation = {
-        "source": candidate_source.SOURCE, "tree": tree, "files": len(manifest),
-        "inputs": runstore.scenario_semantics.DERIVATION_INPUTS,
-        "manifest_sha256": candidate_source.manifest_digest(manifest),
-        "policy_sha256": hashlib.sha256(committed).hexdigest(),
-        "isolation": [*candidate_source.ISOLATION, "pycache_prefix"],
-        "executed": len(proof["executed"]),
-        "third_party": {name: {"present": item.get("origin") != "absent",
-                               "version": item.get("version") if isinstance(item.get("version"), str) else None}
-                        for name, item in sorted(proof["third_party"].items())},
-        "proved": True}
-    return {**bound, "assets": assets, "sha256": runstore.expectation_digest(assets), "derivation": derivation}
-
-
-def candidate_drift(repo_root: Path, start: dict, context: dict, policy) -> list[str]:
-    """Why the candidate is no longer exactly what the run started from and derived its expectation from (v0.8.2 Phase
-    9B-1U), asked again just before the scenario starts: the working tree's bytes (a fresh ``tree_fingerprint``: the same
-    digest, nothing changed, deleted or untracked where code is read), its HEAD and Git tree, the policy file's digest and
-    the policy as parsed. ``[]`` when nothing moved. What changes after the scenario has started is the scenario's own
-    evidence's concern (its identity and the gate's closing fingerprint)."""
-    now = tree_fingerprint(repo_root)
-    if not now.get("available") or now.get("privacy", "ok") != "ok":
-        return ["the working tree could not be fingerprinted again"]
-    problems = []
-    if now.get("sha256") != start.get("sha256"):
-        problems.append("the working tree's bytes are not those the run started from")
-    moved = [*now.get("dirty_tracked", []), *now.get("deleted_tracked", []),
-             *(path for path in now.get("untracked_in_scope", []) if not str(path).startswith(_OUTPUTS_RELATIVE))]
-    if moved:
-        problems.append(f"{len(moved)} path(s) now differ from the candidate's commit")
-    if now.get("head") != start.get("head"):
-        problems.append("HEAD moved")
-    again = scenario_context(repo_root, now.get("head"))
-    for key in ("tree", "policy_sha256"):
-        if again.get(key) != context.get(key):
-            problems.append(f"the {'Git tree' if key == 'tree' else 'policy file'} changed")
-    try:
-        if load_policy() != policy:
-            problems.append("the policy as parsed changed")
-    except (OSError, ValueError, PolicyError) as exc:
-        problems.append(f"the policy can no longer be read ({type(exc).__name__})")
-    return problems
-
-
-def scenario_evidence_problems(name: str, verdict: dict, folder: Path, head: str | None, requires: dict | None, *,
-                               context: dict | None = None, expectation=None) -> list[str]:
+def scenario_evidence_problems(name: str, verdict: dict, folder: Path, head: str | None, requires: dict | None) -> list[str]:
     """Why a scenario's PASS verdict is not enough to accept, from what lies beside it (v0.7.2 Phase 9, P9-03).
 
     The verdict is the scenario's own word. Accepting it also needs: the scenario's record of what it measured
@@ -2427,18 +1806,7 @@ def scenario_evidence_problems(name: str, verdict: dict, folder: Path, head: str
     runs, the checks that must be there by name, and how many each family of checks must hold. A check that is missing
     was not passed. A scenario the policy gives no ``pass_requires`` cannot be accepted: nothing says what its PASS is.
 
-    v0.8.2 Phase 9B-1F: a scenario whose ``pass_requires`` is an exact contract (fresh-windows, optional-engines) is judged
-    by ``runstore.exact_scenario_problems`` alone -- exact check names and child labels, each child's actual outcome and an
-    identity of this scenario, platform, HEAD, tree and policy (*context*, what the gate measured) -- the same function the
-    reader of retained evidence applies. Counts are never enough for it.
-
-    v0.8.2 Phase 9B-1T: a contract that names an independent expectation is also held to *expectation*, the one the gate
-    established before the scenario started (:func:`candidate_expectation`), never anything the scenario wrote.
     """
-    exact = runstore.exact_contract(requires)
-    if exact is not None:
-        return runstore.exact_scenario_problems(name, verdict, folder, exact, context or {"head": head},
-                                                expectation=expectation)
     problems: list[str] = []
     try:
         identity = json.loads((folder / "identity.json").read_text(encoding="utf-8"))
@@ -2496,25 +1864,13 @@ def _tail(path: Path) -> str:
         return ""
 
 
-def _guard_identity_problems(report: dict, config: Path) -> list[str]:
-    """The report must have been written by this tree's runner over this run's configuration."""
-    if "unreadable" in report:
-        return []  # already a failure, reported as such
-    problems = []
-    if report.get("runner_sha256") != _sha256_of(TESTS_DIR / "guarded_pytest.py"):
-        problems.append("runner hash differs")
-    if report.get("config_sha256") != _sha256_of(config):
-        problems.append("configuration hash differs")
-    return problems
-
-
 def _pinned_pytest() -> str | None:
-    """The gate's one pytest pin: the ``dev`` dependency group of the root ``pyproject.toml`` (v0.8.2 Phase 4; the
+    """The gate's one pytest pin: the ``dev`` dependency group of the base ``env/pyproject.toml`` (v0.8.2 Phase 4; the
     developer profile installs exactly it through uv)."""
     import tomllib
 
     try:
-        project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        project = tomllib.loads((REPO_ROOT / "env" / "pyproject.toml").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     for entry in project.get("dependency-groups", {}).get("dev", []):
@@ -2544,6 +1900,53 @@ def _report_lines(results: dict, directory: Path) -> list[str]:
         lines.append(f"  scope: {results['mode']} selection only; NOT full acceptance")
     lines += ["=" * 60, f"  evidence: {directory}"]
     return lines
+
+
+#: v0.9.0 P04-E2: the POSIX signals that interrupt a run as Ctrl-C does (GATE.md, "Interruptions"). Windows has none to
+#: add: the kill-on-close Job ends a stopped gate's tree, SIGHUP does not exist and SIGTERM cannot be caught there.
+TERMINATION_SIGNALS: tuple = () if winproc.IS_WINDOWS else (signal.SIGTERM, signal.SIGHUP)
+
+
+class GateInterrupted(BaseException):
+    """SIGTERM or SIGHUP during a run (POSIX, v0.9.0 P04-E2). Raised wherever the gate is, like KeyboardInterrupt, so the
+    supervised stage's tree is stopped (``winproc.run_supervised``) and the run is recorded as interrupted. Not a
+    KeyboardInterrupt itself: one that escaped would end the process as if by SIGINT."""
+
+    def __init__(self, signum: int) -> None:
+        super().__init__(signum)
+        self.signum = signum
+        self.name = signal.Signals(signum).name
+
+
+class _TerminationSignals:
+    """The gate's own SIGTERM and SIGHUP handlers, held only while a run executes on the main thread (signal handlers
+    exist only there). Before v0.9.0 P04-E2 Python's default action ended the gate at once and its stage's process group,
+    a session of its own, worked on. The first such signal raises :class:`GateInterrupted`. One that arrives while an
+    interruption is already being stopped (this one or Ctrl-C's) or after the result is sealed is noted and ignored, so
+    the stop of the tree and the record always finish (SIGKILL still ends everything at once). Ctrl-C is untouched."""
+
+    def __init__(self) -> None:
+        self.previous: dict = {}
+        self.raised: int | None = None
+        self.sealed = False
+        self.ignored: list[str] = []
+
+    def install(self) -> None:
+        if TERMINATION_SIGNALS and threading.current_thread() is threading.main_thread():
+            for signum in TERMINATION_SIGNALS:
+                self.previous[signum] = signal.signal(signum, self._handle)
+
+    def _handle(self, signum, frame) -> None:
+        if self.raised is not None or self.sealed or isinstance(sys.exc_info()[1], (KeyboardInterrupt, GateInterrupted)):
+            self.ignored.append(signal.Signals(signum).name)
+            return
+        self.raised = signum
+        raise GateInterrupted(signum)
+
+    def restore(self) -> None:
+        for signum, handler in self.previous.items():
+            signal.signal(signum, signal.SIG_DFL if handler is None else handler)
+        self.previous = {}
 
 
 #: What stands in a logged or recorded command line for an argument that names an owner-private path (R3, C2).
@@ -2590,96 +1993,39 @@ def _execute_run(args, argv: list[str], established: dict, plan: execution_plan.
     argv = redact_argv(argv)  # R3 (C2): before the first log line and the start record
     record = runstore.RunRecord(directory)
     run = GateRun(args, argv, record, established, plan, plan_error)
+    signals = _TerminationSignals()
     try:
+        signals.install()  # inside the try: a signal that lands while it installs is already an interruption of this run
         run.mark()
         record.log(f"verify.py run {record.run_id}; argv {argv}; error mode {established}")
         run.execute()
         results = run.finalize()
+        signals.sealed = True
         print("\n".join(_report_lines(results, directory)))
         return results["exit_code"]
-    except KeyboardInterrupt:
-        _interrupt_attempt(run, "interrupted (KeyboardInterrupt)")
-        record.log(f"INTERRUPTED (KeyboardInterrupt) during gate {run.current_gate}; no result was recorded")
-        record.mark("interrupted", reason="interrupted (KeyboardInterrupt)", started_at=run.started_at,
+    except (KeyboardInterrupt, GateInterrupted) as exc:
+        cause = exc.name if isinstance(exc, GateInterrupted) else "KeyboardInterrupt"
+        record.log(f"INTERRUPTED ({cause}) during gate {run.current_gate}; no result was recorded")
+        record.mark("interrupted", reason=f"interrupted ({cause})", started_at=run.started_at,
                     current_gate=run.current_gate, interrupted_at=runstore.now_utc())
-        print(f"verify.py: INCOMPLETE - interrupted during gate {run.current_gate}; evidence: {directory}", file=sys.stderr)
-        return runstore.EXIT_INTERRUPTED
+        by = f" by {exc.name}" if isinstance(exc, GateInterrupted) else ""
+        try:
+            print(f"verify.py: INCOMPLETE - interrupted{by} during gate {run.current_gate}; evidence: {directory}",
+                  file=sys.stderr)
+        except OSError:  # SIGHUP: the terminal may be gone; the record already says what happened
+            pass
+        # 130 for Ctrl-C as always; 128 plus the signal's number for SIGTERM (143) and SIGHUP (129), as a shell reports.
+        return 128 + exc.signum if isinstance(exc, GateInterrupted) else runstore.EXIT_INTERRUPTED
     except BaseException as exc:
-        _interrupt_attempt(run, f"error: {type(exc).__name__}: {exc}")
         record.log(f"ERROR during gate {run.current_gate}; no result was recorded\n{traceback.format_exc()}")
         record.mark(run.lifecycle, reason=f"error: {type(exc).__name__}: {exc}", started_at=run.started_at,
                     current_gate=run.current_gate, failed_at=runstore.now_utc())
         raise
     finally:
+        signals.restore()
+        if signals.ignored:
+            record.log(f"{', '.join(signals.ignored)} received while the run was stopping or sealed: noted, not acted on")
         record.close()
-
-
-def _interrupt_attempt(run: GateRun, reason: str) -> None:
-    """An admitted attempt that did not reach its terminal record is recorded interrupted (it blocks the next attempt until
-    manual recovery) and its lock released. Never a terminal result; never a refund."""
-    attempt = run.attempt
-    if attempt is None or not attempt.lock.owned:
-        return
-    try:
-        attempt.interrupt(reason)
-        run.record.log(f"admission: attempt {attempt.id} recorded interrupted; manual recovery is required")
-    except BaseException as exc:  # noqa: BLE001 - the original exception is the one that propagates
-        run.record.log(f"admission: attempt {attempt.id} could not be recorded interrupted ({type(exc).__name__}); its record "
-                       "still blocks the next attempt")
-
-
-def _admission_command(args) -> int:
-    """--admission-status (read-only), --admission-init (create the protected control directory once) and
-    --admission-recover ATTEMPT (manual recovery by verified job state). Inside routine verification only a synthetic
-    fixture's own authority may be written."""
-    authority, why = admission.authority_for(REPO_ROOT)
-    if authority is None:
-        print(f"verify.py: {why}", file=sys.stderr)
-        return runstore.EXIT_BLOCKED
-    if args.admission_status:
-        print(json.dumps(admission.status(authority), indent=1))
-        return runstore.EXIT_PASS
-    if routine_context.in_routine() and authority.kind != "synthetic":
-        print("verify.py: refused: the production admission authority is never written inside routine verification",
-              file=sys.stderr)
-        return routine_context.REFUSED_EXIT
-    try:
-        if args.admission_init:
-            if authority.kind == "production" and not admission.console_input():
-                raise admission.Refused("noninteractive", "--admission-init requires an interactive input and output console")
-            store = admission.ControlStore(authority)
-            lock = admission.Lock(authority)
-            if admission.IS_WINDOWS:
-                lock.acquire()  # the named machine-wide mutex exists apart from the directory it serializes
-                try:
-                    created = store.initialize()
-                    store.verify()
-                finally:
-                    release = lock.release()
-            else:
-                # Revision 50: on POSIX the lock is a flock on the control directory itself, so it cannot exist before the
-                # directory does. The directory's creation is its own serialization (an exclusive mkdir; a second initializer
-                # is refused, nothing is replaced); then the new directory is locked and verified under that lock.
-                try:
-                    created = store.initialize()
-                except FileExistsError as exc:
-                    raise admission.Refused("control-exists", f"{exc.filename} already exists (another initialization "
-                                                              "created it); nothing was replaced") from None
-                lock.acquire()
-                try:
-                    store.verify()
-                finally:
-                    release = lock.release()
-            if release.get("released") is not True or release.get("closed") is not True:
-                raise admission.Refused("lock-release", f"initialization mutex release is unresolved: {release}")
-            print(f"admission: initialized {authority.control} for {created['mutex']}")
-            return runstore.EXIT_PASS
-        outcome = admission.recover(authority, args.admission_recover)
-        print(json.dumps(outcome, indent=1))
-        return runstore.EXIT_PASS
-    except admission.Refused as exc:
-        print(f"verify.py: admission refused ({exc.kind}): {exc}", file=sys.stderr)
-        return runstore.EXIT_BLOCKED
 
 
 def _not_in_place(directory: Path) -> str | None:
@@ -2702,11 +2048,6 @@ def _status_command(args) -> int:
     directory = Path(args.status)
     if not directory.is_absolute():
         directory = REPO_ROOT / directory
-    legacy = (directory / "result.json").is_file() and not (directory / runstore.RESULTS_NAME).exists()
-    if legacy or LEGACY_EVIDENCE_ROOT in directory.parents:
-        print(f"legacy evidence: {runstore.read_legacy_evidence_status(directory)}. A historical record of its own source, "
-              "under the old schema; never current acceptance.")
-        return runstore.EXIT_NOT_RUN
     identity, environment = (tree_fingerprint(), environment_identity()) if args.require_current else (None, None)
     outcome = runstore.read_run_status(directory, identity, environment)
     displaced = _not_in_place(directory)
@@ -2735,171 +2076,7 @@ def _status_command(args) -> int:
         else:
             print("  this PASS does not describe the current source and environment")
         return runstore.EXIT_NOT_RUN
-    if args.require_current and code == runstore.EXIT_PASS and outcome["results"]:
-        # v0.8.2 Phase 9B-1F: a historical scenario PASS (sealed before, or under another, exact contract) stays authentic
-        # as a record of its own run but is not acceptance of the current candidate.
-        try:
-            ineligible = runstore.qualification_eligibility(outcome["results"], load_policy())
-        except PolicyError as exc:
-            ineligible = [f"the current policy cannot be read ({exc})"]
-        # v0.8.2 Phase 9B-2: a full or qualification PASS stands for the current candidate only with its admission, owned
-        # stages and verified cleanup (act-admission/2); earlier runs keep their historical semantics.
-        ineligible += admission.eligibility(outcome["results"], REPO_ROOT, directory)
-        for problem in ineligible:
-            print(f"  not eligible: {problem}")
-        if ineligible:
-            return runstore.EXIT_NOT_RUN
     return code
-
-
-def _evidence_command(args) -> int:
-    """The incremental-evidence ledger (helpers/evidence_ledger.py). Prints EVIDENCE, never RESULT: it is not a gate run."""
-    # Phase 1A-1 R3 (C2): the policy and the current map (privacy and no-follow admission) come first; saved maps are read
-    # only after, each filtered as it is consumed (evidence_ledger.admit_names).
-    try:
-        policy = load_policy()
-        local_only = policy["changed"]["local_only"]
-        current = evidence_ledger.blob_map(REPO_ROOT, local_only=local_only)
-    except PolicyError as exc:
-        print(f"EVIDENCE: BLOCKED: the policy is unusable: {exc}")
-        return runstore.EXIT_BLOCKED
-    except (git_changes.PrivacyViolation, git_changes.ChangeError, RuntimeError, OSError) as exc:
-        print(f"EVIDENCE: BLOCKED: {exc}")
-        return runstore.EXIT_BLOCKED
-    roots = [OUTPUTS_ROOT, *[Path(item) if Path(item).is_absolute() else REPO_ROOT / item for item in (args.evidence_root or [])]]
-    runs, skipped = evidence_ledger.load_runs(REPO_ROOT, roots, local_only=local_only)
-    head = evidence_ledger._git(REPO_ROOT, "rev-parse", "HEAD").strip()
-    environment = environment_identity()
-    sys.path.insert(0, str(GATE_DIR))
-    import acceptance_runner
-
-    registry = acceptance_runner.load_scenarios()
-    tools = {sid: scenario.tool for sid, scenario in registry.items()}
-    requirements: list[dict] = []
-    tests, journeys, scenarios = list(args.test or []), list(args.journey or []), [args.scenario] if args.scenario else []
-    if not (tests or journeys or scenarios):
-        block = policy.get("darwin_p1b", {})
-        darwin = policy.get("acceptance", {}).get("darwin_map", {})
-        for requirement in block.get("requirements", []):
-            requirements.append(requirement)
-            if requirement["kind"] == "journeys":
-                journeys += [sid for sid, entry in darwin.items() if entry.get("class") == "automated" and not entry.get("pending_phase")]
-            elif requirement["kind"] == "tests":
-                tests += requirement["tests"]
-            elif requirement["kind"] == "scenario":
-                scenarios.append(requirement["scenario"])
-    tests, journeys, scenarios = (list(dict.fromkeys(group)) for group in (tests, journeys, scenarios))
-    items = evidence_ledger.build_items(REPO_ROOT, policy, tests=tests, journeys=journeys, scenarios=scenarios, journey_tools=tools)
-    entries = {(item.kind, item.id): evidence_ledger.assess(item, runs, current, head, environment, policy, root=REPO_ROOT)
-               for item in items}
-    print(f"incremental evidence at HEAD {head[:12]} ({len(runs)} recorded runs read; {len(skipped)} not admissible: unfinished, "
-          "unsealed or altered)")
-    for entry in entries.values():
-        print(f"  {entry['status']:<31} {entry['kind']:<8} {entry['item']}  -- {entry['why']}")
-        for path in entry.get("changed", [])[:5]:
-            print(f"{'':44}changed: {path}")
-    verdicts = [entry["status"] for entry in entries.values()]
-    if requirements:
-        print("\nP1B requirements (verification.json darwin_p1b):")
-        verdicts = []
-        for requirement in requirements:
-            kind = requirement["kind"]
-            if kind == "journeys":
-                status = evidence_ledger.worst(entries[("journey", sid)]["status"] for sid in journeys)
-            elif kind == "tests":
-                status = evidence_ledger.worst(entries[("test", test)]["status"] for test in requirement["tests"])
-            elif kind == "scenario":
-                status = entries[("scenario", requirement["scenario"])]["status"]
-            elif kind == "owner-visual":
-                status = _owner_visual_status(policy, current)
-            elif kind == "blocked-permission":
-                status = f"BLOCKED - needs {requirement['permission']}"
-            elif kind == "approved-exception":
-                status = approved_exception_label(requirement)
-            elif kind == "later-phase":
-                status = f"NOT RUN - LATER PHASE ({requirement['phase']})"
-            else:
-                status = "NOT APPLICABLE - JUSTIFIED"
-            label = {"PASS (current)": "AUTOMATED PASS", "PREVIOUSLY PASS - NOT AFFECTED": "AUTOMATED PASS (carried)",
-                     "FAIL": "AUTOMATED FAIL"}.get(status, status)
-            verdicts.append(label)
-            print(f"  {label:<40} {requirement['id']}: {requirement['what'][:110]}")
-    plan = evidence_ledger.rerun_plan(list(entries.values()), "macos" if sys.platform == "darwin" else "windows")
-    if plan:
-        print("\nTo rerun exactly what is not current:")
-        for line in plan:
-            print(f"  {line}")
-    outcome, code = evidence_outcome(verdicts)
-    print(f"\nEVIDENCE: {outcome} (incremental bookkeeping; not a canonical gate PASS -- the final release gate runs in full on the "
-          "finalized SHA on both platforms)")
-    return code
-
-
-#: The label every owner-approved P1B exception starts with. Never "PASS": the behaviour it names stays unverified.
-APPROVED_EXCEPTION = "APPROVED P1B EXCEPTION"
-
-
-def approved_exception_label(requirement: dict) -> str:
-    """An owner-approved exception, as the ledger shows it: the issue, that the behaviour is UNVERIFIED, who decided, when it
-    is revisited. A requirement that does not carry all four is refused rather than shown as accepted."""
-    missing = [key for key in ("issue", "decided", "revisit") if not str(requirement.get(key, "")).strip()]
-    if missing:
-        return f"BLOCKED - the exception record lacks {', '.join(missing)}"
-    return (f"{APPROVED_EXCEPTION} - {requirement['issue']} UNVERIFIED (owner decision {requirement['decided']}; revisit "
-            f"{requirement['revisit']})")
-
-
-def evidence_outcome(verdicts) -> tuple[str, int]:
-    """The ledger's one-line outcome from its requirement verdicts. Pure.
-
-    A failure, then anything blocked, then anything not current (a rerun the change needs, a requirement that never ran, the
-    owner's visual record re-opened by an application change) each outrank a completion. An owner-approved exception is
-    never a pass: it is named in the outcome, and it never stands in for any other requirement -- every other verdict is
-    judged as if it were not there.
-    """
-    verdicts = [str(verdict) for verdict in verdicts]
-    exceptions = [verdict for verdict in verdicts if verdict.startswith(APPROVED_EXCEPTION)]
-    others = [verdict for verdict in verdicts if not verdict.startswith(APPROVED_EXCEPTION)]
-    if any(verdict.startswith(("FAIL", "AUTOMATED FAIL")) for verdict in others):
-        return "FAIL", runstore.EXIT_FAIL
-    if any(verdict.startswith("BLOCKED") for verdict in others):
-        return "BLOCKED", runstore.EXIT_BLOCKED
-    if any(verdict.startswith(("NEEDS RERUN", "NOT RUN")) and not verdict.startswith("NOT RUN - LATER") for verdict in others):
-        return "INCOMPLETE", runstore.EXIT_NOT_RUN
-    if any(verdict.startswith("NEEDS RE-REVIEW") for verdict in others):
-        return "AWAITING THE OWNER'S VISUAL RE-REVIEW", runstore.EXIT_NOT_RUN
-    if exceptions:
-        named = "; ".join(verdict.split(" - ", 1)[1].split(" ", 1)[0] for verdict in exceptions)
-        return f"COMPLETE WITH {len(exceptions)} {APPROVED_EXCEPTION}(S) ({named}: UNVERIFIED)", runstore.EXIT_PASS
-    return "COMPLETE", runstore.EXIT_PASS
-
-
-def _owner_visual_status(policy: dict, current: dict) -> str:
-    """The owner's reported visual acceptance carries while the application's code is the code they looked at.
-
-    A path the policy names as never selecting anything (``changed.no_selection``, e.g. the owner's own untracked
-    ``scripts/project-status.py``) is not the application, here as in the ledger."""
-    pattern = policy.get("darwin_p1b", {}).get("owner_visual_record", "")
-    not_code = tuple(policy.get("changed", {}).get("no_selection", []))
-    found = sorted((REPO_ROOT / "files" / "dev-work" / "macos-acceptance" / "evidence").glob("*/owner-visual-acceptance.json"))
-    for path in reversed(found):
-        try:
-            record = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        sha = record.get("code_sha") or record.get("sha")
-        if not sha or path.parent.name != record.get("sha"):
-            continue
-        try:
-            then = evidence_ledger.blob_map_at(REPO_ROOT, sha, local_only=policy.get("changed", {}).get("local_only", []))
-        except RuntimeError:
-            return f"NOT RUN - the owner's record names {str(sha)[:12]}, which this repository does not have"
-        moved = [p for p in evidence_ledger.changed_between(then, current)
-                 if p.startswith(("scripts/", "config.toml")) and not (not_code and p.startswith(not_code))]
-        if moved:
-            return f"NEEDS RE-REVIEW - {len(moved)} application file(s) changed since the owner looked at {sha[:12]}"
-        return f"OWNER VISUAL ACCEPTANCE (reported at {sha[:12]}; application unchanged since)"
-    return f"NOT RUN - no owner visual record ({pattern})"
 
 
 class _OnceOnly(argparse.Action):
@@ -2925,15 +2102,15 @@ modes: quick (no selector); focused needs --test or --feature; changed takes an 
 the working tree); regression needs --component; qualification needs exactly one --scenario or one or more --journey; full
 takes no selector. --plan resolves and prints the execution plan of any of them and runs nothing.
 
-execution (GATE.md, v0.8.2): quick, focused, changed and regression execute and are routine. full and qualification
---scenario execute only with the owner's authorization for that run. qualification --journey prints its plan only (exit 3).
-focused never runs a journey: --journey is a qualification selector.
+execution (GATE.md): quick, focused, changed and regression execute and are routine. full and qualification --scenario
+execute when an agent runs them deliberately (heavy; never inside routine verification). qualification --journey prints its
+plan only (exit 3). focused never runs a journey: --journey is a qualification selector.
 
 --preflight-only and --collect-only leave evidence and never establish acceptance; they go only with an executable plan.
 
 exit codes: 0 PASS for the requested scope; 1 FAIL; 2 BLOCKED, a prerequisite is unavailable; 3 NOT RUN or incomplete,
-including no tests executed or a plan printed; 64 invalid invocation or configuration; 130 interrupted. Exit 0 does not imply
-release readiness.
+including no tests executed or a plan printed; 64 invalid invocation or configuration; 130 interrupted (Ctrl-C; on POSIX 143 by SIGTERM,
+129 by SIGHUP). Exit 0 does not imply release readiness.
 
 --audit-scratch lists every child of the scratch root with its owning run, size and whether it is in use, and changes nothing.
 
@@ -2948,7 +2125,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                          epilog=_HELP_EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--mode", action=_OnceOnly, choices=MODES, help="what to verify; see below")
     parser.add_argument("--test", action="append", metavar="ID",
-                        help="focused: a test module or node id under files/tests (repeatable)")
+                        help="focused: a test module or node id under tests/ (repeatable)")
     parser.add_argument("--feature", action="append", metavar="ID",
                         help="focused: a stable feature id from coverage.json, such as ACT.TTS.CANCEL (repeatable)")
     parser.add_argument("--component", action="append", metavar="ID",
@@ -2970,34 +2147,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--status", action=_OnceOnly, metavar="RUN_DIR", help="read a run back instead of starting one")
     parser.add_argument("--require-current", action="store_true", help="with --status: a PASS must describe the current source and environment")
     parser.add_argument("--audit-scratch", action="store_true", help="report who owns each scratch folder; removes nothing")
-    parser.add_argument("--evidence", action="store_true", help="incremental evidence bookkeeping over recorded runs; runs nothing")
-    parser.add_argument("--evidence-root", action="append", metavar="DIR",
-                        help="with --evidence: also read the runs below this outputs folder (another worktree of this repository)")
-    parser.add_argument("--admission-status", action="store_true", help="read the heavyweight admission authority; changes nothing")
-    parser.add_argument("--admission-init", action="store_true",
-                        help="create the protected admission control directory once (never replaces one)")
-    parser.add_argument("--admission-recover", action=_OnceOnly, metavar="ATTEMPT",
-                        help="manual recovery of one interrupted or unresolved attempt, by its recorded jobs")
     args = parser.parse_args(argv)
-    chosen = [args.admission_status, args.admission_init, bool(args.admission_recover)]
-    if any(chosen):
-        if sum(chosen) != 1 or any((args.mode, args.status, args.evidence, args.audit_scratch, args.require_current,
-                                     args.test, args.feature, args.component, args.journey, args.scenario, args.plan)):
-            parser.error("--admission-status, --admission-init and --admission-recover each stand alone")
-        return args
-    if args.evidence:
-        if args.component or args.feature or args.base or args.plan:
-            parser.error("--evidence takes --test, --journey, --scenario and --evidence-root only")
-        if args.mode or args.status or args.audit_scratch:
-            parser.error("--evidence stands alone (with --test, --journey, --scenario, --evidence-root)")
-        if args.test:
-            try:
-                args.test = [selection_rules.parse_selector(raw).split("::", 1)[0] for raw in args.test]
-            except selection_rules.SelectorError as exc:
-                parser.error(str(exc))
-        return args
-    if args.evidence_root:
-        parser.error("--evidence-root goes with --evidence")
     if args.audit_scratch:
         if args.mode or args.status or args.require_current:
             parser.error("--audit-scratch stands alone")
@@ -3050,7 +2200,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 
 # Named here as well as in the policy so a bad --network is refused before anything exists; a test keeps the two equal.
-_SCENARIO_NETWORK = {"edge-low-memory": ("online-edge",), "fresh-windows": ("online-setup",)}
+_SCENARIO_NETWORK = {"edge-low-memory": ("online-edge",)}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -3060,22 +2210,18 @@ def main(argv: list[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):  # a test name the console cannot encode must not crash a finished run
             stream.reconfigure(errors="backslashreplace")
     args = _parse_args(argv)
-    if args.admission_status or args.admission_init or args.admission_recover:
-        return _admission_command(args)
     if args.audit_scratch:
         print("\n".join(scratch_store.audit_lines(scratch_store.audit(SCRATCH_ROOT, OUTPUTS_ROOT))))
         return runstore.EXIT_PASS
     if args.status:
         return _status_command(args)
-    if args.evidence:
-        return _evidence_command(args)
     plan_error = None
     try:
         plan = resolve_plan(args)
     except (execution_plan.PlanError, git_changes.ChangeError, effect_rules.DeclarationError) as exc:
         print(f"verify.py: invalid request: {exc}", file=sys.stderr)
         return runstore.EXIT_INVALID
-    except (PolicyError, GuardedSpecError, ValueError) as exc:
+    except (PolicyError, ValueError) as exc:
         if args.plan or not _activated(args):
             print(f"verify.py: the policy cannot resolve a plan: {exc}", file=sys.stderr)
             return runstore.EXIT_INVALID
@@ -3089,7 +2235,7 @@ def main(argv: list[str] | None = None) -> int:
     # v0.8.2 Phase 1A-1 (R1): inside routine verification (a pytest process, or any child of one) the gate never executes a
     # run, wherever it lies -- this checkout, another checkout, a copy; reading, planning and --help stay available. The one
     # exception is a reviewed synthetic fixture tree, whose journey and scenario launches still refuse unless they start a
-    # declared stand-in (helpers/routine_context.py; check_operation in run_acceptance and check_scenario).
+    # declared stand-in (tests/support/routine_context.py; check_operation in run_acceptance and check_scenario).
     routine_context.refuse_under_routine("verify.py", "native-desktop", argv=[], root=REPO_ROOT,
                                          origin=str(REPO_ROOT / routine_context.ORCHESTRATOR))
     return _execute_run(args, list(sys.argv if argv is None else argv), established, plan, plan_error)
@@ -3103,14 +2249,9 @@ def _activated(args) -> bool:
     return args.mode != "qualification" or bool(args.scenario)
 
 
-def guarded_group_map() -> dict[str, list[str]]:
-    spec = load_guarded_spec()
-    return {} if spec is None else {group["name"]: list(group["modules"]) for group in spec["groups"]}
-
-
 def _policy_digest() -> str:
     digest = hashlib.sha256()
-    for path in (POLICY_FILE, COVERAGE_FILE, TESTS_DIR / GUARDED_SPEC_NAME):
+    for path in (POLICY_FILE, COVERAGE_FILE):
         try:
             digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\n")
         except OSError:
@@ -3137,12 +2278,11 @@ def plan_request(args) -> execution_plan.Request:
 
 
 def plan_context(request: execution_plan.Request) -> execution_plan.Context:
-    """Everything a plan is resolved from. Reads policy, coverage, the guarded specification, Git and test source text; never
-    imports a test module, probes a capability, starts a child or writes anything."""
+    """Everything a plan is resolved from. Reads policy, coverage, Git and test source text; never imports a test module,
+    probes a capability, starts a child or writes anything."""
     policy, coverage = load_policy(), load_coverage()
-    groups = guarded_group_map()
     native = {"win32": "windows", "darwin": "macos"}.get(sys.platform, sys.platform)
-    closures = evidence_ledger.Closures(REPO_ROOT)
+    closures = import_closure.Closures(REPO_ROOT)
     classifier = effect_rules.Classifier(REPO_ROOT, policy, closures)
     scenarios = {**policy.get("scenarios", {}), **policy.get("darwin_scenarios", {})}
     platforms = {**{name: "windows" for name in policy.get("scenarios", {})},
@@ -3153,7 +2293,7 @@ def plan_context(request: execution_plan.Request) -> execution_plan.Context:
     platforms.update({name: native for name in hosted})
     digest = _policy_digest()
     # One no-follow inventory per snapshot, shared by selector identity, the closures and the classifier (R1, H4 and C1).
-    context = execution_plan.Context(policy=policy, coverage=coverage, groups=groups, native_platform=native,
+    context = execution_plan.Context(policy=policy, coverage=coverage, native_platform=native,
                                      effects_for=classifier, scenarios=scenarios, scenario_platform=platforms,
                                      candidate=_candidate(policy, digest) if request.mode != "changed" else {},
                                      policy_digest=digest, inventory=closures.inventory)
@@ -3165,7 +2305,8 @@ def plan_context(request: execution_plan.Request) -> execution_plan.Context:
                              "limitation": git_changes.IDENTITY_LIMITATION}
         index = selection_rules.ReverseIndex(REPO_ROOT, closures)
         context.routing = selection_rules.route_changes(changes, policy, coverage, index, native_platform=native,
-                                                        known_journeys=context.known_journeys())
+                                                        known_journeys=context.known_journeys(),
+                                                        old_source=git_changes.old_source_reader(REPO_ROOT, changes))
     return context
 
 

@@ -1,13 +1,14 @@
-"""A0 characterization of the five TTS text routes (dev-only; never shipped, never imported by the app).
+"""A0 characterization of the TTS text routes (dev-only; never shipped, never imported by the app).
 
 Plan 01B (``files/plans/ACT-v0.6.7-Plan-01B-Text-Pipeline-and-Script-Layout.md``, correction 3) requires the
 text-processing behaviour of the ORIGINAL implementation to be recorded before any directory moves, so that the
 mechanical relocation (B1) and every later pure-refactor checkpoint can prove they changed no text path.
 
 What is recorded, per route, for a fixed set of inputs: the decoded and structured text, paragraphs, sentence and
-sub-chunk splits, chunks and their boundaries, the exact strings handed to the engine entry point, the text the pinned
-Chatterbox wheel would receive after ACT's structural-colon ``punc_norm``, the pause arithmetic that surrounds each
-chunk, and Qwen3's ordered source spans and per-chunk seeds.
+sub-chunk splits, chunks and their boundaries, the exact strings handed to the engine entry point, the pause arithmetic
+that surrounds each chunk. (Qwen3-TTS's route, with its ordered source spans and per-chunk seeds, went with that engine
+in v0.9.0 P01-C, and Chatterbox Turbo's, with the text its pinned wheel received after ACT's structural-colon
+``punc_norm``, in P01-D, each together with its golden; the other routes' goldens are unchanged.)
 
 These are text/chunk/seed baselines, **not audio**. Every engine call is replaced by a recording fake: nothing is
 synthesised, no model is loaded and no network connection is opened (the tool refuses to run if one is attempted).
@@ -15,7 +16,7 @@ synthesised, no model is loaded and no network connection is opened (the tool re
     python files/dev-tools/speech_characterization.py write     # regenerate the goldens (only on purpose)
     python files/dev-tools/speech_characterization.py check     # compare against the stored goldens (exit 1 on a diff)
 
-The goldens live in ``files/tests/golden/speech/`` (``files/test-files/`` is gitignored local-fixture space) and are checked by ``files/tests/test_speech_characterization.py``.
+The goldens live in ``tests/golden/speech/`` (``files/test-files/`` is gitignored local-fixture space) and are checked by ``tests/features/tts/test_speech_characterization.py``.
 The import root is discovered, so the same tool runs before and after the ``scripts/Universal`` -> ``scripts`` move.
 """
 from __future__ import annotations
@@ -28,13 +29,12 @@ import os
 import socket
 import sys
 import tempfile
-import types
 from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-GOLDEN_DIR = REPO_ROOT / "files" / "tests" / "golden" / "speech"
-ROUTES = ("extraction", "edge_direct", "edge_folder", "kokoro", "chatterbox", "qwen3")
+GOLDEN_DIR = REPO_ROOT / "tests" / "golden" / "speech"  # files/tests/golden/speech before v0.9.0 P04-D
+ROUTES = ("extraction", "edge_direct", "edge_folder", "kokoro")
 SCHEMA = 1
 
 #: A list of strings longer than this (total characters) is stored as per-item length + SHA-256 instead of verbatim.
@@ -42,14 +42,13 @@ VERBATIM_LIMIT = 6000
 
 
 def import_root() -> Path:
-    """The folder that holds the ``shared`` and ``tts`` packages (``scripts/Universal`` before checkpoint B1)."""
-    for candidate in (REPO_ROOT / "scripts", REPO_ROOT / "scripts" / "Universal"):
-        if (candidate / "shared" / "paths.py").is_file():
-            return candidate
-    raise RuntimeError("could not find the application's import root")
+    return REPO_ROOT / "src"
 
 
 def _ensure_importable() -> None:
+    tools = str(Path(__file__).resolve().parent)  # the QA corpus beside this tool
+    if tools not in sys.path:
+        sys.path.append(tools)
     root = str(import_root())
     if root not in sys.path:
         sys.path.insert(0, root)
@@ -102,7 +101,8 @@ OVERSIZED = (
     + "Short closing paragraph."
 )
 
-#: A single token longer than the largest engine ceiling in play (Qwen3 600) to record each engine's failure mode.
+#: A single token longer than every engine ceiling (written when Qwen3-TTS's 600 was the largest; the input is unchanged)
+#: to record each engine's failure mode.
 UNBROKEN_TOKEN = "Before " + "x" * 700 + " after."
 
 #: A PDF-page-shaped string for the extraction helpers.
@@ -120,7 +120,7 @@ PDF_PAGE = (
 def corpus() -> dict[str, str]:
     """Name -> text for every characterization input (decoded text; files add a BOM where noted)."""
     _ensure_importable()
-    from tts import quality_corpus as qc
+    import quality_corpus as qc
 
     inputs = {
         "structure": STRUCTURE,
@@ -208,8 +208,8 @@ def working_directory(path: Path):
 # --------------------------------------------------------------------------- #
 def collect_extraction() -> dict:
     _ensure_importable()
-    from tts import pdf_extractor as pdf
-    from tts.epub2tts_edge import runner
+    from act.features.tts import pdf_extractor as pdf
+    from act.features.tts.edge import runner
 
     out = {
         "clean_page_text": pdf._clean_page_text(PDF_PAGE),
@@ -267,7 +267,7 @@ def _edge_read_book(engine, book_contents: list[dict]) -> dict:
 
 def collect_edge_direct() -> dict:
     _ensure_importable()
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.features.tts.edge import epub2tts_edge as engine
 
     engine._SENTENCE_TOKENIZER = None  # the cached tokenizer must be rebuilt from NLTK's own model, as in a fresh process
     out: dict = {
@@ -314,7 +314,7 @@ def collect_edge_direct() -> dict:
 # --------------------------------------------------------------------------- #
 def collect_edge_folder() -> dict:
     _ensure_importable()
-    from tts import batch_convert as bc
+    from act.features.tts.edge import batch_convert as bc
 
     # v0.7.0 P01C removed END_RECORDING_SILENCE_MS (the folder route's closing silence), so it is no longer recorded.
     out: dict = {"constants": {"chunk_target": bc.CHUNK_TARGET, "chunk_pause_ms": bc.CHUNK_PAUSE_MS}, "inputs": {}}
@@ -353,8 +353,8 @@ def collect_kokoro() -> dict:
     import numpy as np
 
     _ensure_importable()
-    from tts import kokoro_synth as ks
-    from tts import local_engine_worker as worker
+    from act.features.tts.engines import kokoro as ks
+    from act.features.tts.engines import local_worker as worker
 
     out: dict = {"constants": {"sample_rate": ks.SAMPLE_RATE}, "inputs": {}}
     with tempfile.TemporaryDirectory(prefix="speech_char_in_") as tmp:
@@ -403,113 +403,11 @@ def collect_kokoro() -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# Route: Chatterbox Turbo
-# --------------------------------------------------------------------------- #
-def collect_chatterbox() -> dict:
-    import numpy as np
-
-    _ensure_importable()
-    from tts import chatterbox_synth as cb
-    from tts import local_engine_worker as worker
-
-    out: dict = {"constants": {"max_chunk_chars": cb.CHATTERBOX_MAX_CHUNK_CHARS, "colon_pause_ms": cb.COLON_PAUSE_MS},
-                 "inputs": {}}
-    with tempfile.TemporaryDirectory(prefix="speech_char_in_") as tmp:
-        for name, text in sorted(corpus().items()):
-            source = write_input(Path(tmp), name, text)
-            generated: list[str] = []
-            exported: list[dict] = []
-
-            class FakeModel:
-                sr = 24000
-
-                def generate(self, chunk, **kwargs):
-                    generated.append(chunk)
-                    return np.full(2400, 0.02, dtype="float32")  # 100 ms
-
-            def fake_export(arr, sample_rate, output_path, bitrate=None, log=None, _exported=exported):
-                _exported.append({"samples": int(len(arr)), "sample_rate": sample_rate})
-
-            model = FakeModel()
-
-            # Chatterbox is worker-only since v0.8.2 Phase 5D. Only the process boundary (``_worker_renderer``) is stood in
-            # for, as conftest's ``chatterbox_in_process_worker`` does: the worker's own ``ChatterboxAdapter`` loads the fake
-            # model and renders each chunk in this process; the reference recording is not checked (``resolve_reference``).
-            def renderer(voice_id, log, cancel_check=None, device=None, generation=None):
-                adapter = worker.ChatterboxAdapter()
-                adapter.load({"voice": voice_id, "device": device, "id": 0})
-
-                def render(text):
-                    pcm, _details = adapter.synthesize({"text": text, "voice": voice_id, "device": device, "id": 1})
-                    return np.asarray(pcm, dtype="float32")
-                return render
-
-            with quiet(), mock.patch.object(cb, "get_reference_voice", lambda voice_id: types.SimpleNamespace(label="Test voice")), \
-                    mock.patch.object(cb, "_get_model", lambda device=None: model), \
-                    mock.patch.object(cb, "load_conditionals", lambda *a, **k: None), \
-                    mock.patch.object(cb, "resolve_reference", lambda voice_id: None), \
-                    mock.patch.object(worker, "emit", lambda event, **fields: None), \
-                    mock.patch.object(cb, "_worker_renderer", renderer), \
-                    mock.patch.object(cb, "_export_mp3", fake_export):
-                result = attempt(cb.chatterbox_file_to_mp3, str(source), str(Path(tmp) / f"{name}.mp3"),
-                                 "chatterbox-female-1", 3000, 50)
-            planned = attempt(cb.split_for_chatterbox, text)
-            out["inputs"][name] = {
-                "split_default": pack(planned) if isinstance(planned, list) else planned,
-                "split_120": (lambda r: pack(r) if isinstance(r, list) else r)(attempt(cb.split_for_chatterbox, text, 120)),
-                "prose_colon_segments": pack([seg for chunk in (planned if isinstance(planned, list) else [])
-                                              for seg in cb.split_at_prose_colon(chunk)]),
-                "generate_calls": pack(generated),
-                "after_structural_colon_punc_norm": pack([cb._structural_colon_punc_norm(g) for g in generated]),
-                "assembled": exported, "result": result,
-            }
-    return out
-
-
-# --------------------------------------------------------------------------- #
-# Route: Qwen3
-# --------------------------------------------------------------------------- #
-QWEN3_VOICES_CHARACTERIZED = ("qwen3-aiden", "qwen3-ryan", "qwen3-female-1")
-
-
-def collect_qwen3() -> dict:
-    import numpy as np
-
-    _ensure_importable()
-    from tts import qwen3_synth as qs
-
-    out: dict = {"constants": {"max_chunk_chars": qs.QWEN3_MAX_CHUNK_CHARS if hasattr(qs, "QWEN3_MAX_CHUNK_CHARS") else None,
-                               "pipeline_revision": qs.PIPELINE_REVISION, "seed_base": qs.SEED_BASE}, "inputs": {}}
-    for name, text in sorted(corpus().items()):
-        prepared = qs.prepare_text(text)
-        record: dict = {"prepared": pack([prepared])}
-        for label, max_chars in (("default", qs.QWEN3_MAX_CHUNK_CHARS), ("200", 200)):
-            planned = attempt(qs.plan_chunks, prepared, max_chars)
-            if isinstance(planned, dict):
-                record[f"plan_{label}"] = planned
-                continue
-            record[f"plan_{label}"] = {
-                "n": len(planned), "boundaries": [c.boundary for c in planned],
-                "paragraphs": [c.paragraph for c in planned], "spans": [[c.start, c.end] for c in planned],
-                "texts": pack([c.text for c in planned]),
-            }
-            if label == "default":
-                record["seeds"] = {voice: [qs.derive_seed(voice, c) for c in planned] for voice in QWEN3_VOICES_CHARACTERIZED}
-                if sum(len(c.text) for c in planned) <= VERBATIM_LIMIT:
-                    record["chunks"] = [c.to_dict() for c in planned]
-        out["inputs"][name] = record
-    arrays = [np.ones(100, dtype="float32"), np.ones(250, dtype="float32")]
-    pcm, report = qs.assemble(arrays, 24000, chunk_pause_ms=50, end_silence_ms=3000)
-    out["assembly_policy"] = {"report": report, "total_samples": int(pcm.size)}
-    return out
-
-
-# --------------------------------------------------------------------------- #
 # Whole collection
 # --------------------------------------------------------------------------- #
 COLLECTORS = {
     "extraction": collect_extraction, "edge_direct": collect_edge_direct, "edge_folder": collect_edge_folder,
-    "kokoro": collect_kokoro, "chatterbox": collect_chatterbox, "qwen3": collect_qwen3,
+    "kokoro": collect_kokoro,
 }
 
 

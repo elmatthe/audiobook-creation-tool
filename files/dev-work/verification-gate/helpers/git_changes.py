@@ -15,7 +15,8 @@ The contract:
 * Unresolved index conflicts, an unknown, ambiguous or unrelated base, and several best merge bases are refused
   (:class:`ChangeError`, exit 64): no reliable selection exists.
 
-The candidate identity (:func:`candidate_identity`) is what the future admission contract (Phase 1A-2) binds a grant to: a
+The candidate identity (:func:`candidate_identity`) is what a plan records as its candidate (the admission contract that also
+bound a grant to it was retired in v0.9.0 P01-A): a
 digest of the physical checkout, HEAD, the index entries with their modes, the working bytes or deletion marker of every
 relevant changed and untracked path, and the policy digest. Links and reparse points are never followed; a file that changes
 while it is read is read once more and then refused. This is selection identity, not the Phase 1B evidence fingerprint.
@@ -181,35 +182,9 @@ def tracked_private_count(root: Path, local_only, *, case_sensitive: bool | None
     return sum(1 for path in _git(Path(root), "ls-files", "-z", "--cached")[1].split("\0") if private(path))
 
 
-def require_untracked_private(root: Path, local_only, *, case_sensitive: bool | None = None) -> None:
-    count = tracked_private_count(root, local_only, case_sensitive=case_sensitive)
-    if count:
-        raise PrivacyViolation(f"{count} tracked path(s) at owner-declared local-only entries (names withheld): local-only "
-                               "files are never tracked, and nothing is read or recorded until they are untracked")
-
-
 def linked_count(inventory, paths) -> int:
     """How many of ``paths`` are a link or lie below one, by the no-follow inventory (``lstat`` only, nothing read)."""
     return sum(1 for path in paths if inventory.classify(path) in (repo_files.LINK, repo_files.INSIDE_LINK))
-
-
-def admit_index(root: Path, local_only, inventory) -> list[str]:
-    """Phase 1A-1 R3 (C2): the whole index, admitted before any Git operation that compares or hashes working-tree content.
-
-    Names only (``ls-files -z``; no content). The policy must be usable (:func:`require_policy`); a tracked local-only path
-    raises :class:`PrivacyViolation` and a tracked path that is a link or lies below one raises :class:`LinkedPath`, both
-    without naming it. Returns the index's names."""
-    private = private_predicate(local_only, case_sensitive=inventory.case_sensitive)
-    names = [path for path in _git(Path(root), "ls-files", "-z", "--cached")[1].split("\0") if path]
-    count = sum(1 for path in names if private(path))
-    if count:
-        raise PrivacyViolation(f"{count} tracked path(s) at owner-declared local-only entries (names withheld): local-only "
-                               "files are never tracked, and nothing is read or recorded until they are untracked")
-    linked = linked_count(inventory, names)
-    if linked:
-        raise LinkedPath(f"{linked} tracked path(s) are links or lie below a link or reparse point (names withheld): Git "
-                         "would read through them, so nothing is compared or hashed")
-    return names
 
 
 def resolve_base(root: Path, base: str, head: str) -> dict:
@@ -344,6 +319,23 @@ def collect(root: Path, *, base: str | None = None, local_only=(), case_sensitiv
         if "staged" in change.sources and change.path not in worktree and change.status != "D" and "untracked" not in change.sources:
             changes.notes.append(f"{change.path}: staged, then reversed in the working tree; the working bytes (HEAD's) run")
     return changes
+
+
+def old_source_reader(root: Path, changes: ChangeSet):
+    """``path -> text or None``: a module as Git held it before it was deleted or moved, from HEAD and then the merge base of the
+    committed side. Only Git objects are read (never the working tree, so no link is followed), and only for a path the change set
+    already names, which is never a local-only one. Routing uses it to tell where a deleted test went by the test functions it
+    defined (v0.9.0 P07-C); None when no side held it."""
+    revisions = [changes.head] + ([changes.base["merge_base"]] if changes.base else [])
+
+    def read(path: str) -> str | None:
+        for revision in revisions:
+            code, out, _ = _git(Path(root), "show", f"{revision}:{path}", ok=(0, 128))
+            if code == 0:
+                return out
+        return None
+
+    return read
 
 
 #: What a plan's candidate identity is and is not (Phase 1A-1 R1, C4). Phase 1A-2 binds an authorization to the actual

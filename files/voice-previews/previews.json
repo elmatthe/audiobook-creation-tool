@@ -337,379 +337,183 @@
       }
     },
     {
-      "voice_id": "chatterbox-female-1",
-      "label": "Chatterbox - Female 1",
-      "backend": "chatterbox",
+      "voice_id": "omnivoice-female-1",
+      "label": "OmniVoice - Female 1",
+      "backend": "omnivoice",
       "rights": {
         "status": "owner_authorized",
-        "basis": "A synthetic voice derived from a bundled reference recording of another person. Publishing the short generated preview is authorized by the owner's decision of 2026-10-20. The rights to that recording have not been independently audited by this project, and this record makes no claim about them. The decision covers the generated preview only, never the reference recording or its transcript.",
+        "basis": "Local OmniVoice engine; each voice is conditioned on its own approved reference recording. The model card licenses the weights CC-BY-NC (non-commercial, no version given) and the audio tokenizer has the Boson Higgs Audio 2 Community License. Publishing the short generated preview is authorized by the owner's decision of 2026-12-23. This project has not independently reviewed what those licences mean for generated audio, and this record makes no claim about it.",
         "evidence": [],
-        "authorized_on": "2026-10-20",
-        "authorized_by": "owner (md-instructions/Decisions.md, 2026-10-20)"
+        "authorized_on": "2026-12-23",
+        "authorized_by": "owner (md-instructions/Decisions.md, 2026-12-23)"
       },
       "preview": {
         "status": "generated",
-        "file": "chatterbox-female-1.wav",
-        "sha256": "00ac14ecdf784cfb23c3ef26bbe27155a93e5443b3e249c17c766e7cf9f5e843",
-        "duration_s": 8.99,
+        "file": "omnivoice-female-1.wav",
+        "sha256": "c6b6bb39c300b1ef0ec4c5edec68b55de0e63839a3ad736f261cc5e72c6eb71f",
+        "duration_s": 9.17,
         "sample_rate": 24000,
-        "generated_on": "2026-10-20"
+        "generated_on": "2026-12-23",
+        "bytes": 440380,
+        "engine": {
+          "omnivoice": "0.2.1",
+          "model": "k2-fsa/OmniVoice",
+          "model_revision": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+          "pipeline_revision": 1,
+          "device": "GPU: NVIDIA GeForce RTX 5070"
+        },
+        "reference_sha256": "438329e6c39917b55a6833b0a1244c7375bf17a61580c3dc07b6098743d13249",
+        "application_commit": "ec2df9af2f3859a1c9e5d3dec45639d28efd1441"
       }
     },
     {
-      "voice_id": "chatterbox-female-2",
-      "label": "Chatterbox - Female 2",
-      "backend": "chatterbox",
+      "voice_id": "omnivoice-female-2",
+      "label": "OmniVoice - Female 2",
+      "backend": "omnivoice",
       "rights": {
         "status": "owner_authorized",
-        "basis": "A synthetic voice derived from a bundled reference recording of another person. Publishing the short generated preview is authorized by the owner's decision of 2026-10-20. The rights to that recording have not been independently audited by this project, and this record makes no claim about them. The decision covers the generated preview only, never the reference recording or its transcript.",
+        "basis": "Local OmniVoice engine; each voice is conditioned on its own approved reference recording. The model card licenses the weights CC-BY-NC (non-commercial, no version given) and the audio tokenizer has the Boson Higgs Audio 2 Community License. Publishing the short generated preview is authorized by the owner's decision of 2026-12-23. This project has not independently reviewed what those licences mean for generated audio, and this record makes no claim about it.",
         "evidence": [],
-        "authorized_on": "2026-10-20",
-        "authorized_by": "owner (md-instructions/Decisions.md, 2026-10-20)"
+        "authorized_on": "2026-12-23",
+        "authorized_by": "owner (md-instructions/Decisions.md, 2026-12-23)"
       },
       "preview": {
         "status": "generated",
-        "file": "chatterbox-female-2.wav",
-        "sha256": "9acebe25627d4831b1590fb70daf7c41ed4009b9ab995c218c7803f9af28d0fa",
-        "duration_s": 11.28,
+        "file": "omnivoice-female-2.wav",
+        "sha256": "eff52581a262704799ff618532eccda0d40e5f0b87de8dce3ee1816b4852f90b",
+        "duration_s": 10.61,
         "sample_rate": 24000,
-        "generated_on": "2026-10-20"
+        "generated_on": "2026-12-23",
+        "bytes": 509474,
+        "engine": {
+          "omnivoice": "0.2.1",
+          "model": "k2-fsa/OmniVoice",
+          "model_revision": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+          "pipeline_revision": 1,
+          "device": "GPU: NVIDIA GeForce RTX 5070"
+        },
+        "reference_sha256": "909a0ea7935385792075771291fd1aa922c22e3a0756fb6210f0b69830141861",
+        "application_commit": "ec2df9af2f3859a1c9e5d3dec45639d28efd1441"
       }
     },
     {
-      "voice_id": "chatterbox-male-1",
-      "label": "Chatterbox - Male 1",
-      "backend": "chatterbox",
+      "voice_id": "omnivoice-male-1",
+      "label": "OmniVoice - Male 1",
+      "backend": "omnivoice",
       "rights": {
         "status": "owner_authorized",
-        "basis": "A synthetic voice derived from a bundled reference recording of another person. Publishing the short generated preview is authorized by the owner's decision of 2026-10-20. The rights to that recording have not been independently audited by this project, and this record makes no claim about them. The decision covers the generated preview only, never the reference recording or its transcript.",
+        "basis": "Local OmniVoice engine; each voice is conditioned on its own approved reference recording. The model card licenses the weights CC-BY-NC (non-commercial, no version given) and the audio tokenizer has the Boson Higgs Audio 2 Community License. Publishing the short generated preview is authorized by the owner's decision of 2026-12-23. This project has not independently reviewed what those licences mean for generated audio, and this record makes no claim about it.",
         "evidence": [],
-        "authorized_on": "2026-10-20",
-        "authorized_by": "owner (md-instructions/Decisions.md, 2026-10-20)"
+        "authorized_on": "2026-12-23",
+        "authorized_by": "owner (md-instructions/Decisions.md, 2026-12-23)"
       },
       "preview": {
         "status": "generated",
-        "file": "chatterbox-male-1.wav",
-        "sha256": "c9548c5def79406a23097b00304d48c5524d6eaecb274d43d7b19841898f5d08",
-        "duration_s": 12.12,
+        "file": "omnivoice-male-1.wav",
+        "sha256": "bb80351b4fffbf2a00a01c793366a6a8f726394ef314d8b54cb173ab23c4e1e9",
+        "duration_s": 12.41,
         "sample_rate": 24000,
-        "generated_on": "2026-10-20"
+        "generated_on": "2026-12-23",
+        "bytes": 595936,
+        "engine": {
+          "omnivoice": "0.2.1",
+          "model": "k2-fsa/OmniVoice",
+          "model_revision": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+          "pipeline_revision": 1,
+          "device": "GPU: NVIDIA GeForce RTX 5070"
+        },
+        "reference_sha256": "7753385380675913f0b97c5a03ca6d63702dec13c4905d7f014dc45ef7b1ccf7",
+        "application_commit": "ec2df9af2f3859a1c9e5d3dec45639d28efd1441"
       }
     },
     {
-      "voice_id": "chatterbox-male-2",
-      "label": "Chatterbox - Male 2",
-      "backend": "chatterbox",
+      "voice_id": "omnivoice-male-2",
+      "label": "OmniVoice - Male 2",
+      "backend": "omnivoice",
       "rights": {
         "status": "owner_authorized",
-        "basis": "A synthetic voice derived from a bundled reference recording of another person. Publishing the short generated preview is authorized by the owner's decision of 2026-10-20. The rights to that recording have not been independently audited by this project, and this record makes no claim about them. The decision covers the generated preview only, never the reference recording or its transcript.",
+        "basis": "Local OmniVoice engine; each voice is conditioned on its own approved reference recording. The model card licenses the weights CC-BY-NC (non-commercial, no version given) and the audio tokenizer has the Boson Higgs Audio 2 Community License. Publishing the short generated preview is authorized by the owner's decision of 2026-12-23. This project has not independently reviewed what those licences mean for generated audio, and this record makes no claim about it.",
         "evidence": [],
-        "authorized_on": "2026-10-20",
-        "authorized_by": "owner (md-instructions/Decisions.md, 2026-10-20)"
+        "authorized_on": "2026-12-23",
+        "authorized_by": "owner (md-instructions/Decisions.md, 2026-12-23)"
       },
       "preview": {
         "status": "generated",
-        "file": "chatterbox-male-2.wav",
-        "sha256": "c4df76987d41e941fdb91d4cb1e54abae2140fd22bed965ed13f0681fcc00ad9",
-        "duration_s": 11.19,
+        "file": "omnivoice-male-2.wav",
+        "sha256": "f540731425dfccebe5f0e4923f56fa9149d4b9ade6854a58dfdd58033a927f2d",
+        "duration_s": 9.93,
         "sample_rate": 24000,
-        "generated_on": "2026-10-20"
+        "generated_on": "2026-12-23",
+        "bytes": 476764,
+        "engine": {
+          "omnivoice": "0.2.1",
+          "model": "k2-fsa/OmniVoice",
+          "model_revision": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+          "pipeline_revision": 1,
+          "device": "GPU: NVIDIA GeForce RTX 5070"
+        },
+        "reference_sha256": "0b2918438b877bbe35ff38d590adca2af00e213219588bbc39ad5505f4c5b678",
+        "application_commit": "ec2df9af2f3859a1c9e5d3dec45639d28efd1441"
       }
     },
     {
-      "voice_id": "chatterbox-male-3",
-      "label": "Chatterbox - Male 3",
-      "backend": "chatterbox",
+      "voice_id": "omnivoice-male-3",
+      "label": "OmniVoice - Male 3",
+      "backend": "omnivoice",
       "rights": {
         "status": "owner_authorized",
-        "basis": "A synthetic voice derived from a bundled reference recording of another person. Publishing the short generated preview is authorized by the owner's decision of 2026-10-20. The rights to that recording have not been independently audited by this project, and this record makes no claim about them. The decision covers the generated preview only, never the reference recording or its transcript.",
+        "basis": "Local OmniVoice engine; each voice is conditioned on its own approved reference recording. The model card licenses the weights CC-BY-NC (non-commercial, no version given) and the audio tokenizer has the Boson Higgs Audio 2 Community License. Publishing the short generated preview is authorized by the owner's decision of 2026-12-23. This project has not independently reviewed what those licences mean for generated audio, and this record makes no claim about it.",
         "evidence": [],
-        "authorized_on": "2026-10-20",
-        "authorized_by": "owner (md-instructions/Decisions.md, 2026-10-20)"
+        "authorized_on": "2026-12-23",
+        "authorized_by": "owner (md-instructions/Decisions.md, 2026-12-23)"
       },
       "preview": {
         "status": "generated",
-        "file": "chatterbox-male-3.wav",
-        "sha256": "8322cc0ee3a071c378f9bf24c1a285be963ab10fdfe748b2a9c29c69b9841fa4",
-        "duration_s": 10.92,
+        "file": "omnivoice-male-3.wav",
+        "sha256": "dcf08fbd1773ffada403834c9a73e5c1aef1f796c46e4ce0e27ace969d4d0df7",
+        "duration_s": 12.02,
         "sample_rate": 24000,
-        "generated_on": "2026-10-20"
+        "generated_on": "2026-12-23",
+        "bytes": 576836,
+        "engine": {
+          "omnivoice": "0.2.1",
+          "model": "k2-fsa/OmniVoice",
+          "model_revision": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+          "pipeline_revision": 1,
+          "device": "GPU: NVIDIA GeForce RTX 5070"
+        },
+        "reference_sha256": "5dc34276f15cb42b9a3a04dc67c6bc1fba1f3511c979c0ea81bc6751aa885b89",
+        "application_commit": "ec2df9af2f3859a1c9e5d3dec45639d28efd1441"
       }
     },
     {
-      "voice_id": "chatterbox-male-4",
-      "label": "Chatterbox - Male 4",
-      "backend": "chatterbox",
+      "voice_id": "omnivoice-male-4",
+      "label": "OmniVoice - Male 4",
+      "backend": "omnivoice",
       "rights": {
         "status": "owner_authorized",
-        "basis": "A synthetic voice derived from a bundled reference recording of another person. Publishing the short generated preview is authorized by the owner's decision of 2026-10-20. The rights to that recording have not been independently audited by this project, and this record makes no claim about them. The decision covers the generated preview only, never the reference recording or its transcript.",
+        "basis": "Local OmniVoice engine; each voice is conditioned on its own approved reference recording. The model card licenses the weights CC-BY-NC (non-commercial, no version given) and the audio tokenizer has the Boson Higgs Audio 2 Community License. Publishing the short generated preview is authorized by the owner's decision of 2026-12-23. This project has not independently reviewed what those licences mean for generated audio, and this record makes no claim about it.",
         "evidence": [],
-        "authorized_on": "2026-10-20",
-        "authorized_by": "owner (md-instructions/Decisions.md, 2026-10-20)"
+        "authorized_on": "2026-12-23",
+        "authorized_by": "owner (md-instructions/Decisions.md, 2026-12-23)"
       },
       "preview": {
         "status": "generated",
-        "file": "chatterbox-male-4.wav",
-        "sha256": "56234e9300629b69dc763591dcbfbfe296bf4f76132499ce546b7ff02e66cb9c",
-        "duration_s": 10.15,
+        "file": "omnivoice-male-4.wav",
+        "sha256": "7cc66cd5c9952d25186a6eaccf15555cd0cb89f8da7704ee0ba34b85e068f840",
+        "duration_s": 10.63,
         "sample_rate": 24000,
-        "generated_on": "2026-10-20"
-      }
-    },
-    {
-      "voice_id": "qwen3-aiden",
-      "label": "Qwen3 - Aiden",
-      "backend": "qwen3",
-      "rights": {
-        "status": "confirmed",
-        "basis": "Local Qwen3-TTS CustomVoice preset speaker, one of the model's own built-in speakers. The pinned model card declares license: apache-2.0; it does not document the provenance of the training audio, which this project has not audited. ACT supplies no reference recording to a preset voice, and the Apache-2.0 license places no restriction on the audio the weights produce.",
-        "evidence": [
-          {
-            "what": "Qwen3-TTS-12Hz-1.7B-CustomVoice model card at the pinned revision (front matter: license: apache-2.0)",
-            "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/resolve/0c0e3051f131929182e2c023b9537f8b1c68adfe/README.md",
-            "sha256": "64f65e809b51cc0c35f393fbbfcc2d735c0cb3fdbbc6f3fdc4a5e6ce55e9d088"
-          }
-        ],
-        "confirmed_on": "2026-10-19",
-        "confirmed_by": "license review (Claude Code); the owner may withdraw it"
-      },
-      "preview": {
-        "status": "generated",
-        "file": "qwen3-aiden.wav",
-        "sha256": "71e7f9773e5296542c5092653c26e3d1344f8fff6e0d81d22ec722004b4db90a",
-        "duration_s": 12.56,
-        "sample_rate": 24000,
-        "generated_on": "2026-10-19"
-      }
-    },
-    {
-      "voice_id": "qwen3-ryan",
-      "label": "Qwen3 - Ryan",
-      "backend": "qwen3",
-      "rights": {
-        "status": "confirmed",
-        "basis": "Local Qwen3-TTS CustomVoice preset speaker, one of the model's own built-in speakers. The pinned model card declares license: apache-2.0; it does not document the provenance of the training audio, which this project has not audited. ACT supplies no reference recording to a preset voice, and the Apache-2.0 license places no restriction on the audio the weights produce.",
-        "evidence": [
-          {
-            "what": "Qwen3-TTS-12Hz-1.7B-CustomVoice model card at the pinned revision (front matter: license: apache-2.0)",
-            "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/resolve/0c0e3051f131929182e2c023b9537f8b1c68adfe/README.md",
-            "sha256": "64f65e809b51cc0c35f393fbbfcc2d735c0cb3fdbbc6f3fdc4a5e6ce55e9d088"
-          }
-        ],
-        "confirmed_on": "2026-10-19",
-        "confirmed_by": "license review (Claude Code); the owner may withdraw it"
-      },
-      "preview": {
-        "status": "generated",
-        "file": "qwen3-ryan.wav",
-        "sha256": "8273092234c33f8dfad675fb23f2ec8cd6ccdfa8b7dafc00085ee12641460030",
-        "duration_s": 11.04,
-        "sample_rate": 24000,
-        "generated_on": "2026-10-19"
-      }
-    },
-    {
-      "voice_id": "qwen3-female-1",
-      "label": "Qwen3 - Female 1",
-      "backend": "qwen3",
-      "rights": {
-        "status": "owner_authorized",
-        "basis": "A synthetic voice derived from a bundled reference recording of another person. Publishing the short generated preview is authorized by the owner's decision of 2026-10-20. The rights to that recording have not been independently audited by this project, and this record makes no claim about them. The decision covers the generated preview only, never the reference recording or its transcript.",
-        "evidence": [],
-        "authorized_on": "2026-10-20",
-        "authorized_by": "owner (md-instructions/Decisions.md, 2026-10-20)"
-      },
-      "preview": {
-        "status": "generated",
-        "file": "qwen3-female-1.wav",
-        "sha256": "a6cb0c99ac27576abc28c6cb71ffa3bfc1187fdfd61493fdb62db84fbec28019",
-        "duration_s": 10.72,
-        "sample_rate": 24000,
-        "generated_on": "2026-10-20",
-        "generation_profile": {
-          "revision": 1,
-          "temperature": 0.7,
-          "subtalker_temperature": 0.8,
-          "reference_tail_silence_s": 0.6
+        "generated_on": "2026-12-23",
+        "bytes": 510362,
+        "engine": {
+          "omnivoice": "0.2.1",
+          "model": "k2-fsa/OmniVoice",
+          "model_revision": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+          "pipeline_revision": 1,
+          "device": "GPU: NVIDIA GeForce RTX 5070"
         },
-        "transcript": {
-          "status": "provisional",
-          "source": "Whisper draft of the original reference recording; not owner-approved",
-          "text_sha256": "e40fbde71669985cc41625375aa22c6ef9933afcb72fddaf05847fe81e5204ba"
-        },
-        "seed_take": 0,
-        "leading_fragment_trimmed_ms": 0,
-        "read_back_checked": true
-      }
-    },
-    {
-      "voice_id": "qwen3-female-2",
-      "label": "Qwen3 - Female 2",
-      "backend": "qwen3",
-      "rights": {
-        "status": "owner_authorized",
-        "basis": "A synthetic voice derived from a bundled reference recording of another person. Publishing the short generated preview is authorized by the owner's decision of 2026-10-20. The rights to that recording have not been independently audited by this project, and this record makes no claim about them. The decision covers the generated preview only, never the reference recording or its transcript.",
-        "evidence": [],
-        "authorized_on": "2026-10-20",
-        "authorized_by": "owner (md-instructions/Decisions.md, 2026-10-20)"
-      },
-      "preview": {
-        "status": "generated",
-        "file": "qwen3-female-2.wav",
-        "sha256": "8512cb810ee704019660ec8df60a3fbd787c89c78ee1de935cce46d12ac842ff",
-        "duration_s": 9.84,
-        "sample_rate": 24000,
-        "generated_on": "2026-10-20",
-        "generation_profile": {
-          "revision": 1,
-          "temperature": 0.7,
-          "subtalker_temperature": 0.8,
-          "reference_tail_silence_s": 0.6
-        },
-        "transcript": {
-          "status": "provisional",
-          "source": "Whisper draft of the original reference recording; not owner-approved",
-          "text_sha256": "dd7cbd39f94e746b2554cb48710ea0afa8e75eb17514989e33d2c327125680b8"
-        },
-        "seed_take": 0,
-        "leading_fragment_trimmed_ms": 0,
-        "read_back_checked": true
-      }
-    },
-    {
-      "voice_id": "qwen3-male-1",
-      "label": "Qwen3 - Male 1",
-      "backend": "qwen3",
-      "rights": {
-        "status": "owner_authorized",
-        "basis": "A synthetic voice derived from a bundled reference recording of another person. Publishing the short generated preview is authorized by the owner's decision of 2026-10-20. The rights to that recording have not been independently audited by this project, and this record makes no claim about them. The decision covers the generated preview only, never the reference recording or its transcript.",
-        "evidence": [],
-        "authorized_on": "2026-10-20",
-        "authorized_by": "owner (md-instructions/Decisions.md, 2026-10-20)"
-      },
-      "preview": {
-        "status": "generated",
-        "file": "qwen3-male-1.wav",
-        "sha256": "859bc544cc46aa1bc5e6670e63a06aa4be759aff47f6131e23c4accb8cf3a0e0",
-        "duration_s": 11.17,
-        "sample_rate": 24000,
-        "generated_on": "2026-10-20",
-        "generation_profile": {
-          "revision": 1,
-          "temperature": 0.7,
-          "subtalker_temperature": 0.8,
-          "reference_tail_silence_s": 0.6
-        },
-        "transcript": {
-          "status": "provisional",
-          "source": "Whisper draft of the original reference recording; not owner-approved",
-          "text_sha256": "5afea1f7de940a148339dc84e69965348a16f8a28a8c5c054522b0c25eae3f59"
-        },
-        "seed_take": 0,
-        "leading_fragment_trimmed_ms": 0,
-        "read_back_checked": true
-      }
-    },
-    {
-      "voice_id": "qwen3-male-2",
-      "label": "Qwen3 - Male 2",
-      "backend": "qwen3",
-      "rights": {
-        "status": "owner_authorized",
-        "basis": "A synthetic voice derived from a bundled reference recording of another person. Publishing the short generated preview is authorized by the owner's decision of 2026-10-20. The rights to that recording have not been independently audited by this project, and this record makes no claim about them. The decision covers the generated preview only, never the reference recording or its transcript.",
-        "evidence": [],
-        "authorized_on": "2026-10-20",
-        "authorized_by": "owner (md-instructions/Decisions.md, 2026-10-20)"
-      },
-      "preview": {
-        "status": "generated",
-        "file": "qwen3-male-2.wav",
-        "sha256": "040b69ce2b3d4b48f88edec3bd098ea1f32ce3b91ff70294d337cfbaf15bc4af",
-        "duration_s": 10.56,
-        "sample_rate": 24000,
-        "generated_on": "2026-10-20",
-        "generation_profile": {
-          "revision": 1,
-          "temperature": 0.7,
-          "subtalker_temperature": 0.8,
-          "reference_tail_silence_s": 0.6
-        },
-        "transcript": {
-          "status": "provisional",
-          "source": "Whisper draft of the original reference recording; not owner-approved",
-          "text_sha256": "3589fb60ebd9d2f6d4e15e981a2700be3994fabfbf3e1677c6d86f57eb2a887d"
-        },
-        "seed_take": 0,
-        "leading_fragment_trimmed_ms": 0,
-        "read_back_checked": true
-      }
-    },
-    {
-      "voice_id": "qwen3-male-3",
-      "label": "Qwen3 - Male 3",
-      "backend": "qwen3",
-      "rights": {
-        "status": "owner_authorized",
-        "basis": "A synthetic voice derived from a bundled reference recording of another person. Publishing the short generated preview is authorized by the owner's decision of 2026-10-20. The rights to that recording have not been independently audited by this project, and this record makes no claim about them. The decision covers the generated preview only, never the reference recording or its transcript.",
-        "evidence": [],
-        "authorized_on": "2026-10-20",
-        "authorized_by": "owner (md-instructions/Decisions.md, 2026-10-20)"
-      },
-      "preview": {
-        "status": "generated",
-        "file": "qwen3-male-3.wav",
-        "sha256": "510ce1e50c6660200da708664e2b9c53f39e3ab8d43e6e98cbfcb163603b8650",
-        "duration_s": 12.11,
-        "sample_rate": 24000,
-        "generated_on": "2026-10-20",
-        "generation_profile": {
-          "revision": 1,
-          "temperature": 0.7,
-          "subtalker_temperature": 0.8,
-          "reference_tail_silence_s": 0.6
-        },
-        "transcript": {
-          "status": "provisional",
-          "source": "Whisper draft of the original reference recording; not owner-approved",
-          "text_sha256": "7be44794203b1952805a11d35d36fa65b1deccc9dd7c29a405ca5a9a376996ce"
-        },
-        "seed_take": 0,
-        "leading_fragment_trimmed_ms": 0,
-        "read_back_checked": true
-      }
-    },
-    {
-      "voice_id": "qwen3-male-4",
-      "label": "Qwen3 - Male 4",
-      "backend": "qwen3",
-      "rights": {
-        "status": "owner_authorized",
-        "basis": "A synthetic voice derived from a bundled reference recording of another person. Publishing the short generated preview is authorized by the owner's decision of 2026-10-20. The rights to that recording have not been independently audited by this project, and this record makes no claim about them. The decision covers the generated preview only, never the reference recording or its transcript.",
-        "evidence": [],
-        "authorized_on": "2026-10-20",
-        "authorized_by": "owner (md-instructions/Decisions.md, 2026-10-20)"
-      },
-      "preview": {
-        "status": "generated",
-        "file": "qwen3-male-4.wav",
-        "sha256": "e95670550c267e1c217f468b73e4ff05677cc6cb4fe73f5cc4f20b754b2453dc",
-        "duration_s": 9.29,
-        "sample_rate": 24000,
-        "generated_on": "2026-10-20",
-        "generation_profile": {
-          "revision": 1,
-          "temperature": 0.7,
-          "subtalker_temperature": 0.8,
-          "reference_tail_silence_s": 0.6
-        },
-        "transcript": {
-          "status": "provisional",
-          "source": "Whisper draft of the original reference recording; not owner-approved",
-          "text_sha256": "257b969b72f6551a198bbb402600e07bc86f064058612f9a218250faf7a85d70"
-        },
-        "seed_take": 0,
-        "leading_fragment_trimmed_ms": 0,
-        "read_back_checked": true
+        "reference_sha256": "31d7305ce0257a56599607e575679763c49ce3ecd5541d81c6e6b877002d1d3d",
+        "application_commit": "ec2df9af2f3859a1c9e5d3dec45639d28efd1441"
       }
     }
   ],
@@ -730,5 +534,28 @@
       "A Qwen3 clone preview is only generated from an owner-approved transcript bound to its reference recording's SHA-256.",
       "Qwen3 production-clone qualification (S5) is unchanged by this decision."
     ]
+  },
+  "omnivoice_decision": {
+    "date": "2026-12-23",
+    "decided_by": "owner",
+    "decision": "One short generated preview of each of the six OmniVoice voices may be made and published in files/voice-previews/.",
+    "voices": [
+      "omnivoice-female-1",
+      "omnivoice-female-2",
+      "omnivoice-male-1",
+      "omnivoice-male-2",
+      "omnivoice-male-3",
+      "omnivoice-male-4"
+    ],
+    "supersedes": "The earlier deferral of the six OmniVoice previews, and nothing else.",
+    "scope": "Generated preview audio only.",
+    "not_covered": [
+      "the reference recordings",
+      "the reference transcripts",
+      "any untracked or private asset",
+      "approval of the audio quality of these six files",
+      "any voice that is not one of these six"
+    ],
+    "verification": "An owner publication decision. This project states the licences of the model and of its audio tokenizer but did not independently review what they mean for generated audio, and makes no claim about it."
   }
 }

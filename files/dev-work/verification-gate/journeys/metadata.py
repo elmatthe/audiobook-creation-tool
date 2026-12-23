@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import sys
 
-from journeys.common import Context, expect_clean_close, log_text, open_tool, oracle, scenario, wait_for_job, wait_until
+from journeys.common import (DEFAULT_JOB_SECONDS, Context, expect_clean_close, log_text, open_tool, oracle, scenario, wait_for_job,
+                             wait_until)
 
 TOOL = "m4b_metadata"
 
@@ -70,6 +71,10 @@ def save_then_clear(context: Context) -> None:
     answer = session.answer_dialog("Yes", title="Clear all tags")
     context.notes["clear_confirmation"] = answer
     wait_until(lambda: context.run_dir(TOOL, 2).exists(), 30, "the second run to begin")
+    # v0.9.0 P04-B/C-R5-A (D-R4-10): since v0.8.2 an accepted press is prepared off the Tk thread, which reserves this folder at
+    # once while ``jobs.state`` still reads the Save run's SUCCEEDED; the staged copy then lies inside the folder (its ``.work``)
+    # until the run publishes. So the run is waited for until the panel is neither preparing nor running it, and only then judged.
+    wait_until(lambda: not session.read(TOOL, "is_running"), DEFAULT_JOB_SECONDS, "the second run to end")
     report.equal("Clear: the run ended", wait_for_job(session, TOOL), "SUCCEEDED")
     session.screenshot("cleared")
     outputs = sorted(context.run_dir(TOOL, 2).rglob("*.m4b"))

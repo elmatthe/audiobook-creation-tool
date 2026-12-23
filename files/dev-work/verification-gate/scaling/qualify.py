@@ -38,7 +38,7 @@ qualification, and the open file-manager windows are counted before and after. P
       file, and the application wrote nothing beyond its feed but what it writes on the seeking route as well.
 * T5  peak staged bytes no higher than the seeking route's: every byte the application has staged (media and FFmpeg's
       diagnostics files alike), read exactly, against the largest exact peak of the same session's seeking runs, with
-      no allowance.
+      no allowance. FFmpeg's ``-progress`` records are counted apart (below).
 * T6  UI heartbeat p99 at most 0.25 s in every continuous run, and no stall over 2 s in one.
 * T7  Cancel during a late chapter settles within 2 s with every owned process stopped and reaped.
 * T8  every output of every case equals the pinned reference digest; ineligible books take the seeking route.
@@ -77,8 +77,21 @@ therefore fail by a byte or two when all the seeking runs of its book happened t
 reach; such a result is a FAIL of this scenario and is reported as one, never run again until it passes. The measured
 spread is recorded with the Phase 9 remediation evidence, for the owner.
 
+**T5 since v0.9.0 P08-C** (approved by the owner: a bounded correction of proven progress-record variability). The
+Converter's decoded-length measurement (P06-D) has FFmpeg write a progress record into a temporary beside each output.
+That file is no child's output sink, so the census counted it as media, and its length follows how long the measurement
+took (a block each 0.5 s) and the width of the numbers printed: 469 and 470 bytes for one chapter of the 12-hour book,
+so that the seeking route's own media peaks differed by one byte and T5 failed three times on figures that were not
+media (m4b-scaling afaf). **Before:** the seeking runs' media peaks identical; a one-decode run's peak of everything
+staged no higher than the seeking runs' largest; its media peak no higher than theirs. **Now:** the same three rules,
+with a proven progress record (``staging``, ``progress_record``) counted apart: media is genuine media; "everything staged" is media and
+diagnostics at one moment (``peak_compared_bytes``), still to the byte; and a one-decode run may not have more progress
+records staged at once than the seeking runs had. A record that does not prove to be one is media and fails T5. The raw
+total, records included, is kept and printed, and no byte of allowance was added anywhere. The historical results stand
+as they were judged.
+
 ``resource_checks`` judges both from the runs' summaries and nothing else, so the same code is exercised by
-``files/tests/test_verification_gate_contract.py`` on planted figures, by ``--smoke`` on a small real book, and by a
+``tests/verification/test_verification_gate_contract.py`` on planted figures, by ``--smoke`` on a small real book, and by a
 qualification.
 """
 from __future__ import annotations
@@ -95,8 +108,8 @@ from pathlib import Path
 
 if __name__ == "__main__":
     # Revision 47: refuse before the Windows-only imports below, so a copy refuses identically on every platform.
-    import importlib.util as _guard_util  # v0.8.2 Phase 1A-1: never inside routine verification (helpers/routine_context.py)
-    _guard_spec = _guard_util.spec_from_file_location("act_gate_routine_context", Path(__file__).resolve().parents[1] / "helpers" / "routine_context.py")
+    import importlib.util as _guard_util  # v0.8.2 Phase 1A-1: never inside routine verification (tests/support/routine_context.py)
+    _guard_spec = _guard_util.spec_from_file_location("act_gate_routine_context", Path(__file__).resolve().parents[4] / "tests" / "support" / "routine_context.py")
     _guard = _guard_util.module_from_spec(_guard_spec)
     _guard_spec.loader.exec_module(_guard)
     _guard.refuse_under_routine("scaling/qualify.py", "scaling")
@@ -104,17 +117,18 @@ if __name__ == "__main__":
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import common  # noqa: E402
+import progress_record  # noqa: E402
 import recipe  # noqa: E402
 
 def _routine_context():
-    """helpers/routine_context.py, loaded by path so this program's own imports stay as they are (v0.8.2 Phase 1A-1 R1)."""
+    """tests/support/routine_context.py, loaded by path so this program's own imports stay as they are (v0.8.2 Phase 1A-1 R1; v0.9.0 P07-A: moved from helpers/)."""
     import importlib.util
     import sys as _sys
 
     if "act_gate_routine_context" in _sys.modules:
         return _sys.modules["act_gate_routine_context"]
     spec = importlib.util.spec_from_file_location("act_gate_routine_context",
-                                                  Path(__file__).resolve().parents[1] / "helpers" / "routine_context.py")
+                                                  Path(__file__).resolve().parents[4] / "tests" / "support" / "routine_context.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     _sys.modules["act_gate_routine_context"] = module
@@ -483,11 +497,13 @@ def resource_checks(book: str, legacy: list[dict], auto: list[dict]) -> list[dic
     if len(legacy_media) != 1 or legacy_media[0] is None:
         measured_problems.append(f"the seeking route's own runs staged different media peaks {legacy_media}: not an exact figure")
     seeking_media = max((v for v in legacy_media if v is not None), default=0)
-    legacy_totals = [(s.get("staging") or {}).get("peak_total_bytes") for s in legacy]
+    legacy_totals = [(s.get("staging") or {}).get("peak_compared_bytes") for s in legacy]
     if any(not _is_count(value) for value in legacy_totals):
         measured_problems.append(f"the seeking route's peak totals {legacy_totals} are not all measured")
     #: "Peak staged bytes no higher than production's": production's is the largest exact peak of this session's seeking runs.
     seeking_total = max((v for v in legacy_totals if _is_count(v)), default=0)
+    seeking_records = max((v for v in ((s.get("staging") or {}).get("peak_progress_files") for s in legacy) if _is_count(v)),
+                          default=0)
     for summary in auto:
         decoder = summary["decoders"][0] if summary["decoders"] else {}
         buffered = decoder.get("peak_buffered", 0)
@@ -537,25 +553,33 @@ def resource_checks(book: str, legacy: list[dict], auto: list[dict]) -> list[dic
                       "disk_writes": disk_writes, "decoder_other": decoder_other, "app_other": app_other,
                       "failed_parts": failed}})
         staging = summary.get("staging") or {}
-        total = staging.get("peak_total_bytes")
+        total = staging.get("peak_compared_bytes")
         media = staging.get("peak_media_bytes")
+        records = staging.get("peak_progress_files")
         readings = staging.get("readings") if isinstance(staging.get("readings"), dict) else {}
         problems = list(measured_problems)
         if not _is_count(total) or total > seeking_total:
             problems.append(f"{total} bytes staged at the peak is more than the seeking route's {seeking_total}")
         if not _is_count(media) or media > seeking_media:
             problems.append(f"staged media {media} bytes is more than the seeking route's {seeking_media}")
+        if not _is_count(records) or records > seeking_records:
+            problems.append(f"{records} progress records staged at once is more than the seeking route's {seeking_records}")
         checks.append({
             "name": f"T5:{book}:{summary['label']}", "ok": not problems,
             "detail": (f"peak staged bytes {total} vs the seeking route's {seeking_total} (every owned temporary, media and "
                        f"diagnostics, exact, no allowance; the seeking runs' own peaks {legacy_totals}); of that, media "
-                       f"{media} vs {seeking_media}, diagnostics {staging.get('peak_diagnostics_bytes')}; read before "
+                       f"{media} vs {seeking_media}, diagnostics {staging.get('peak_diagnostics_bytes')}; FFmpeg's proven "
+                       f"progress records, counted apart, {records} at once vs {seeking_records} and "
+                       f"{staging.get('peak_progress_bytes')} bytes (everything staged, them included, "
+                       f"{staging.get('peak_total_bytes')}); read before "
                        f"{readings.get('remove')} removals, {readings.get('rename')} renames, {readings.get('truncate', 0)} "
                        f"truncations and {readings.get('open', 0)} writing-opens; left behind {staging.get('left_files')}; "
                        f"the 0.5 s sampler saw at most {summary['peak_staged_bytes']}"
                        + (f"; FAILED: {problems}" if problems else "")),
             "facts": {"total": total, "seeking_total": seeking_total, "seeking_totals": legacy_totals, "media": media,
                       "seeking_media": seeking_media, "diagnostics": staging.get("peak_diagnostics_bytes"),
+                      "progress_bytes": staging.get("peak_progress_bytes"), "progress_files": records,
+                      "raw_total": staging.get("peak_total_bytes"),
                       "sampled": summary["peak_staged_bytes"], "problems": problems}})
     return checks
 
@@ -585,12 +609,14 @@ def staging_problems(run: dict) -> list[str]:
     for key, what in (("unobserved", "the total fell without a reading"), ("links", "links among the temporaries"),
                       ("without_creation", "temporaries nobody saw created under this base in this run"),
                       ("written_by_the_application", "temporaries the application wrote through a handle of its own"),
+                      ("progress_unproven", "files given as a progress record that did not prove to be one"),
                       ("errors", "errors while reading")):
         found = observer.get(key)
         if not isinstance(found, list):
             problems.append(f"the record does not say whether there were {what}")
         elif found:
             problems.append(f"{what}: {found[:3]}")
+    problems.extend(progress_record.totals_problems(staging, run["files"]))
     readings = staging.get("readings") if isinstance(staging.get("readings"), dict) else {}
     if not (readings.get("rename", 0) >= run["files"] > 0):
         problems.append(f"{readings.get('rename')} readings before a rename for {run['files']} outputs")
@@ -617,8 +643,8 @@ def code_digest() -> str:
     """The tracked bytes of the application and this harness, as Git would store them, so the result names its code."""
     import hashlib  # noqa: PLC0415
     digest = hashlib.sha256()
-    listed = git("ls-files", "scripts", "files/dev-work/verification-gate/scaling").splitlines()
-    untracked = git("ls-files", "--others", "--exclude-standard", "scripts", "files/dev-work/verification-gate/scaling")
+    listed = git("ls-files", "src", "files/dev-work/verification-gate/scaling").splitlines()
+    untracked = git("ls-files", "--others", "--exclude-standard", "src", "files/dev-work/verification-gate/scaling")
     for relative in sorted(set(listed) | set(untracked.splitlines())):
         path = common.REPO_ROOT / relative
         if path.is_file():
@@ -627,8 +653,8 @@ def code_digest() -> str:
 
 
 def resolve_ffmpeg() -> str:
-    sys.path.insert(0, str(common.SCRIPTS))
-    from shared import ffmpeg_utils  # noqa: PLC0415
+    sys.path.insert(0, str(common.SOURCE_ROOT))
+    from act.media.ffmpeg import utils as ffmpeg_utils  # noqa: PLC0415
     return ffmpeg_utils.ffmpeg_cmd()
 
 
@@ -666,9 +692,12 @@ def main(argv=None) -> int:
     status, reason = "FAIL", ""
     qualification = None
     try:
-        sys.path.insert(0, str(common.SCRIPTS))
+        sys.path.insert(0, str(common.SOURCE_ROOT))
         try:
-            from m4b import m4b_continuous  # noqa: PLC0415
+            try:
+                from act.features.m4b_converter import continuous as m4b_continuous  # noqa: PLC0415
+            except ImportError:  # before v0.9.0 P06-D the route was an act.media module
+                from act.media.m4b import continuous as m4b_continuous  # noqa: PLC0415
         except ImportError as exc:
             status, reason = "BLOCKED", f"the application's M4B code is not here ({type(exc).__name__}: {exc})"
             return 2
@@ -678,8 +707,8 @@ def main(argv=None) -> int:
         reference = common.load_reference()
         build = common.pinned_build(reference, pair)
         identity = {"head": git("rev-parse", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
-                    "dirty": git("status", "--porcelain=v1", "--", "scripts", "files/dev-work/verification-gate"),
-                    "code_digest": code_digest(), "python": subprocess.run(
+                    "dirty": git("status", "--porcelain=v1", "--", "src", "files/dev-work/verification-gate"),
+                    "code_scope": "src", "code_digest": code_digest(), "python": subprocess.run(
                         [args.python, "-c", "import sys;print(sys.version.split()[0])"], capture_output=True,
                         text=True).stdout.strip(), "ffmpeg": pair, "min_saved_prefix_seconds": threshold,
                     "prefix_per_book_second": per_book_second}

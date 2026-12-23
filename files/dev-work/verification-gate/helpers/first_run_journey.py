@@ -3,7 +3,7 @@
 The journey (``journeys/setup.py``) opens the real first-run window of a disposable copy and cancels it before Begin Setup; everything
 it decides about isolation, the roster the window shows, what a click changed, the window's geometry, what the process did and what
 changed on disk is decided here, from facts it gathered, so the same rules are held to negative controls in
-``files/tests/test_macos_p5_first_run_choices.py`` without a desktop.
+``tests/verification/test_macos_p5_first_run_choices.py`` without a desktop.
 
   * :func:`isolation_problems` -- before anything is launched: the copy's own code says its root and every folder setup would write
     are the copy's, the interpreter is the app's own base Python outside the copy and every real cleanup target, and the copy holds no
@@ -34,7 +34,7 @@ from pathlib import Path
 
 from helpers.cleanup_journey import _inside, _reaches, _same, content_digest, find_links, protected_locations, protected_state, tree_problems
 
-__all__ = ["APPROVED", "CANCELLED_STATUS", "REQUIRED_CHECKS", "REQUIRED_PICTURES", "activity_problems", "content_digest", "copy_facts",
+__all__ = ["APPROVED", "CANCELLED_STATUS", "ESTIMATE_SENTENCE", "REQUIRED_CHECKS", "REQUIRED_PICTURES", "activity_problems", "content_digest", "copy_facts",
            "entry_problems", "exit_problems", "find_links", "geometry_problems", "isolation_problems", "leftover_problems",
            "outcome_problems", "protected_locations", "protected_state", "roster_findings", "roster_problems", "selection_problems", "text_clip_problems", "tree_problems",
            "unrelated_problems", "window_signature"]
@@ -42,10 +42,19 @@ __all__ = ["APPROVED", "CANCELLED_STATUS", "REQUIRED_CHECKS", "REQUIRED_PICTURES
 #: The first-run roster a Mac offers, as the owner approved it (P4C, 2026-11-16: Kokoro checked, OmniVoice unchecked; recorded in
 #: ``files/dev-work/macos-p4c/smoke/wizard-record.json``). Kept here on purpose, not read from bootstrap: this is what the window must
 #: show, checked against what it does. A change to an estimate or a description is a deliberate edit here, with the owner's approval.
+#: v0.9.0 P04-B/C-R5-A2 (owner approval, conditional on an independent derivation, which gave 518,053,052 bytes): Kokoro's
+#: estimate is "about 518.1 MB" -- the model, its nine voices and spaCy's wheel (344.7 MB, P4C's pin, when Kokoro shared the
+#: base environment) plus the 173.3 MB of packages its own engine environment adds since v0.8.2 Phase 5C.
+#: v0.9.0 P08-C (the owner's Q2 option A, implemented in P08-B): OmniVoice's estimate is "about 3.5 GB". Its engine packages are
+#: downloaded by uv, which the app neither counts nor caps, so the figure is an estimate and the window says so; the number
+#: (246.7 MB of locked packages plus the 3.27 GB model) is the one the owner approved in P4C, and only the word "about" is new.
+#: v0.9.0 P08-E (owner-approved): the welcome calls the review screen's figures what they are. A size is shown as "about N",
+#: never as "up to" it and never as an exact download.
+ESTIMATE_SENTENCE = "Estimated download sizes are shown for your review"
 APPROVED = (
-    {"component": "kokoro", "label": "Kokoro voices", "estimate": "344.7 MB", "default": True,
+    {"component": "kokoro", "label": "Kokoro voices", "estimate": "about 518.1 MB", "default": True,
      "note_has": ("Natural English voices", "this computer"), "note_lacks": ("NVIDIA", "Windows")},
-    {"component": "omnivoice", "label": "OmniVoice — Six Cloned Voices", "estimate": "3.5 GB", "default": False,
+    {"component": "omnivoice", "label": "OmniVoice — Six Cloned Voices", "estimate": "about 3.5 GB", "default": False,
      "note_has": ("Apple Silicon", "NON-COMMERCIAL", "CC-BY-NC", "audio tokenizer has its own licence",
                   "full terms are shown before anything is downloaded"), "note_lacks": ("NVIDIA", "Windows")},
 )
@@ -58,9 +67,9 @@ SETUP_LOG = re.compile(r"^files/runtime-data/logs/setup_\d{4}-\d{2}-\d{2}\.log$"
 #: What the log may say. A cancelled setup never reaches a step, so nothing here may name one.
 LOG_FORBIDDEN = ("pip install", "Creating the private", "Downloading", "Installing", "Collecting", "ffmpeg download", "SHA-256 verified")
 #: Entries whose appearance would mean an installation, or any application state, began.
-INSTALL_MARKS = (".venv", "files/bin", "files/runtime-data/python", "files/runtime-data/python-packages", "files/runtime-data/models",
+INSTALL_MARKS = ("env/.venv", "env/.venv-engines", "files/bin", "files/runtime-data/python", "files/runtime-data/python-packages", "files/runtime-data/models",
                  "files/runtime-data/nltk_data", "files/runtime-data/optional-setup", "files/runtime-data/omnivoice",
-                 "files/runtime-data/qwen3", "files/runtime-data/settings.json", "files/runtime-data/ffmpeg-state.json")
+                 "files/runtime-data/locks", "files/runtime-data/qwen3", "files/runtime-data/settings.json", "files/runtime-data/ffmpeg-state.json")
 #: What the record of the window may hold: it started, and it exited. Anything else is an action the journey never authorized.
 ALLOWED_EVENTS = ("started", "exit")
 
@@ -79,22 +88,23 @@ REQUIRED_PICTURES = ("first-run-choices", "first-run-both-ticked", "first-run-66
 _PROBE = r"""
 import json, sys
 root = sys.argv[1]
-sys.path.insert(0, root + "/scripts")
+sys.path.insert(0, root + "/src")
 import tkinter
-from shared import bootstrap, engine_policy
+from act.runtime.bootstrap import common, first_run, optional_engines
+from act.runtime import engine_policy
 facts = {
     "platform": sys.platform, "probe_interpreter": sys.executable, "probe_is_a_venv": sys.prefix != sys.base_prefix,
-    "tk_version": tkinter.TkVersion, "repo_root": str(bootstrap.REPO_ROOT), "bootstrap_module": str(bootstrap.__file__),
-    "mutable": {"virtual_environment": str(bootstrap.VENV_DIR), "portable_binaries": str(bootstrap.BIN_DIR),
-                "runtime_data": str(bootstrap.RESOURCES_DIR), "logs": str(bootstrap.LOGS_DIR), "app_python": str(bootstrap.APP_PYTHON)},
-    "choices": [[c, label, bool(default), note] for c, label, default, note in bootstrap.OPTIONAL_CHOICES],
-    "estimates": bootstrap.optional_estimates(),
-    "status": {"succeeded": bootstrap.setup_exit_code(started=True, done=True, ok=True),
-               "failed": bootstrap.setup_exit_code(started=True, done=True, ok=False),
-               "cancelled_before_begin": bootstrap.setup_exit_code(started=False, done=False, ok=False)},
-    "cancelled_constant": bootstrap.EXIT_SETUP_CANCELLED,
-    "offered": [c for c in ("kokoro", "chatterbox", "qwen3-customvoice", "qwen3-base", "omnivoice")
-                if engine_policy.component_offered(c, "darwin")],
+    "tk_version": tkinter.TkVersion, "repo_root": str(common.REPO_ROOT), "bootstrap_module": str(first_run.__file__),
+    "mutable": {"virtual_environment": str(common.VENV_DIR), "portable_binaries": str(common.BIN_DIR),
+                "runtime_data": str(common.RESOURCES_DIR), "logs": str(common.LOGS_DIR), "app_python": str(common.APP_PYTHON)},
+    "choices": [[c, label, bool(default), note] for c, label, default, note in optional_engines.OPTIONAL_CHOICES],
+    "estimates": optional_engines.optional_estimates(),
+    "status": {"succeeded": first_run.setup_exit_code(started=True, done=True, ok=True),
+               "failed": first_run.setup_exit_code(started=True, done=True, ok=False),
+               "cancelled_before_begin": first_run.setup_exit_code(started=False, done=False, ok=False)},
+    "cancelled_constant": common.EXIT_SETUP_CANCELLED,
+    "offered": [c for c in ("kokoro", "omnivoice")
+                if engine_policy.component_offered(c)],
 }
 print(json.dumps(facts))
 """
@@ -112,22 +122,23 @@ def copy_facts(copy: Path, *, python: str | Path | None = None, env: dict | None
 
 #: Where each mutable path of the copy must be, relative to the copy (what ``bootstrap.py`` says its layout is). The copy's own Python
 #: (``app_python``) is judged against the interpreter the window runs on: the copy must name the same place inside itself.
-MUTABLE = {"virtual_environment": ".venv", "portable_binaries": "files/bin", "runtime_data": "files/runtime-data",
+MUTABLE = {"virtual_environment": "env/.venv", "portable_binaries": "files/bin", "runtime_data": "files/runtime-data",
            "logs": "files/runtime-data/logs"}
-#: v0.8.2 Revision 51: the app's own base Python lives under the uv-managed install folder (``shared.uv_runner.python_install_dir``),
+#: v0.8.2 Revision 51: the app's own base Python lives under the uv-managed install folder (``act.runtime.env.uv.python_install_dir``),
 #: never ``files/runtime-data/python`` (v0.8.1 and earlier), which a candidate built by stage 0 does not have.
-MANAGED_PYTHON_ROOT = ("files", "runtime-data", "uv", "python")
+#: v0.9.0 P03-B: ``env/python`` (``files/runtime-data/uv/python`` before).
+MANAGED_PYTHON_ROOT = ("env", "python")
 
 
 def app_base_python(root: Path) -> Path:
     """The app's own base interpreter on a Mac: production's ``bootstrap.APP_PYTHON`` (``uv_runner.managed_python``), the pinned
-    versioned install under ``files/runtime-data/uv/python``, never uv's minor-version link and never what an older ``.venv`` was
-    built on. Its ``python_key`` is read from the checkout's own ``scripts/shared/uv_runner.py`` as data (its ``MACOS`` pins, by
+    versioned install under ``env/python``, never uv's minor-version link and never what an older ``.venv`` was
+    built on. Its ``python_key`` is read from the checkout's own ``src/act/runtime/env/uv.py`` as data (its ``MACOS`` pins, by
     AST: no import, no process); a path that does not exist when that cannot be read. The preflight then judges the rest."""
     root = Path(root)
     missing = root.joinpath(*MANAGED_PYTHON_ROOT, "unreadable-pin", "bin", "python3.12")
     try:
-        tree = ast.parse((root / "scripts" / "shared" / "uv_runner.py").read_text(encoding="utf-8"))
+        tree = ast.parse((root / "src" / "act" / "runtime" / "env" / "uv.py").read_text(encoding="utf-8"))
     except (OSError, SyntaxError, ValueError):
         return missing
     keys = [keyword.value.value for node in tree.body if isinstance(node, ast.Assign) and len(node.targets) == 1
@@ -156,8 +167,8 @@ def isolation_problems(facts: dict, *, copy: Path, scratch: Path, real_root: Pat
         problems.append(f"the copy's own path goes through a link ({copy} is really {os.path.realpath(copy)})")
     if not _same(facts.get("repo_root", ""), copy):
         problems.append(f"the copy's code says its root is {facts.get('repo_root')}, not {copy}")
-    if not _same(facts.get("bootstrap_module", ""), copy / "scripts" / "shared" / "bootstrap.py"):
-        problems.append(f"the setup code that would run is {facts.get('bootstrap_module')}, not the copy's own bootstrap.py")
+    if not _same(facts.get("bootstrap_module", ""), copy / "src" / "act" / "runtime" / "bootstrap" / "first_run.py"):
+        problems.append(f"the setup code that would run is {facts.get('bootstrap_module')}, not the copy's own bootstrap")
     mutable = facts.get("mutable", {})
     base = real_root.joinpath(*MANAGED_PYTHON_ROOT)
     expected = dict(MUTABLE)
@@ -233,8 +244,8 @@ def roster_findings(boxes: list[dict], labels: list[dict], *, facts: dict | None
         box, note = boxes[index], notes[index]
         if not box["text"].startswith(approved["label"]):
             found["choices"].append(f"choice {index + 1} reads {box['text']!r}, the approved roster says {approved['label']!r}")
-        if not box["text"].endswith(f"(up to {approved['estimate']})"):
-            found["estimates"].append(f"{approved['label']}: reads {box['text']!r}, the approved estimate is (up to {approved['estimate']})")
+        if not box["text"].endswith(f"({approved['estimate']})"):
+            found["estimates"].append(f"{approved['label']}: reads {box['text']!r}, the approved estimate is ({approved['estimate']})")
         if bool(box.get("selected")) is not approved["default"]:
             found["defaults"].append(f"{approved['label']} is {'ticked' if box.get('selected') else 'unticked'} by default; "
                                      f"the approved default is {'ticked' if approved['default'] else 'unticked'}")
@@ -244,6 +255,9 @@ def roster_findings(boxes: list[dict], labels: list[dict], *, facts: dict | None
         for phrase in approved["note_lacks"]:
             if phrase.lower() in note.lower():
                 found["descriptions"].append(f"{approved['label']}: its description names {phrase!r}, which a Mac does not have: {note[:160]!r}")
+    welcome = " ".join(label["text"] for label in labels)
+    if ESTIMATE_SENTENCE not in welcome or "exact download" in welcome.lower():
+        found["estimates"].append(f"the welcome does not call the download sizes estimates: {welcome[:600]!r}")
     shown = " ".join([box["text"] for box in boxes] + [label["text"] for label in labels]).lower()
     for word in ABSENT_WORDS:
         if word in shown:

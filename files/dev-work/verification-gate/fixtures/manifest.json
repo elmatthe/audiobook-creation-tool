@@ -2,7 +2,7 @@
   "schema_version": 1,
   "about": "Recipes for the deterministic inputs of the native and real-media journeys. Generated fresh in each run by helpers/media_fixtures.py from this file and the pinned FFmpeg, and validated before any application sees them. Synthetic, with no private data; the project's own generator is their provenance, and only the generated files carry FFmpeg's encoders.",
   "fake_orchestration_fixtures": [
-    {"where": "files/tests/test_tool_output_integration.py::mp3_fixture", "why": "ID3 header bytes with no audio, for orchestration only. It can never satisfy a real-media requirement."}
+    {"where": "tests/core/test_tool_output_integration.py::mp3_fixture", "why": "ID3 header bytes with no audio, for orchestration only. It can never satisfy a real-media requirement."}
   ],
   "fixtures": [
     {"id": "cover-png", "kind": "image", "folder": "art", "name": "cover.png", "format": "png", "size": [640, 480],

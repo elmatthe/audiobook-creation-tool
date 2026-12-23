@@ -25,7 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 GATE_DIR = HERE.parent
 REPO_ROOT = GATE_DIR.parents[2]
-SCRIPTS = REPO_ROOT / "scripts"
+SOURCE_ROOT = REPO_ROOT / "src"
 OUTPUTS = GATE_DIR / "outputs"
 # CREATE_NO_WINDOW on Windows; creationflags is refused on any other platform (v0.8.x P1B closeout: the darwin scenarios share this).
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
@@ -60,7 +60,7 @@ def sha256(path: Path) -> str:
 def code_digest(*extra: str) -> str:
     """The tracked and untracked bytes of the application and of this folder, as Git would store them, so a result names its code."""
     digest = hashlib.sha256()
-    roots = ("scripts", "files/dev-work/verification-gate/qualification", *extra)
+    roots = ("src", "files/dev-work/verification-gate/qualification", *extra)
     listed = git("ls-files", *roots).splitlines() + git("ls-files", "--others", "--exclude-standard", *roots).splitlines()
     for relative in sorted(set(listed)):
         path = REPO_ROOT / relative
@@ -177,17 +177,17 @@ def _end_job(job, bound_s: float) -> dict:
 
 
 def run_owned(argv: list, output, environment: dict, folder: Path, timeout: float) -> tuple[int | None, str, dict]:
-    """Run *argv* as a job-owned child (``tts.qwen3_process.spawn(require_job=True)``: started suspended, assigned, resumed),
+    """Run *argv* as a job-owned child (``act.runtime.process.job.spawn(require_job=True)``: started suspended, assigned, resumed),
     wait for it within *timeout*, then judge and close its job (:func:`owned_tree`; closing kills any straggler). A job that
     cannot be made is BLOCKED: the child is never started without one."""
-    if str(SCRIPTS) not in sys.path:
-        sys.path.insert(0, str(SCRIPTS))
-    from tts import qwen3_process
+    if str(SOURCE_ROOT) not in sys.path:
+        sys.path.insert(0, str(SOURCE_ROOT))
+    from act.runtime.process import job as process_containment
 
     try:
-        proc = qwen3_process.spawn(argv, require_job=True, stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                   env=environment, cwd=str(folder))
-    except qwen3_process.ContainmentUnavailable as exc:
+        proc = process_containment.spawn(argv, require_job=True, stdout=output, stderr=subprocess.STDOUT,
+                                         stdin=subprocess.DEVNULL, env=environment, cwd=str(folder))
+    except process_containment.ContainmentUnavailable as exc:
         raise Blocked(f"no owned process tree could be made for a qualification child: {exc}") from exc
     try:
         try:
@@ -196,7 +196,7 @@ def run_owned(argv: list, output, environment: dict, folder: Path, timeout: floa
             code, ended = None, "timeout"
         tree = owned_tree(getattr(proc, "act_job", None))
     finally:
-        qwen3_process.release(proc)
+        process_containment.release(proc)
     return code, ended, tree
 
 
@@ -230,8 +230,8 @@ class Scenario:
         record = {"scenario": self.name, "head": git("rev-parse", "HEAD"), "tree": git("rev-parse", "HEAD^{tree}"),
                   "policy_sha256": sha256(GATE_DIR / "verification.json"),
                   "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
-                  "dirty": git("status", "--porcelain=v1", "--", "scripts", "files/dev-work/verification-gate", "config.toml"),
-                  "code_digest": code_digest(), "python": sys.version.split()[0], "platform": sys.platform,
+                  "dirty": git("status", "--porcelain=v1", "--", "src", "files/dev-work/verification-gate", "files/config/config.toml"),
+                  "code_scope": "src", "code_digest": code_digest(), "python": sys.version.split()[0], "platform": sys.platform,
                   "windows": " ".join(os.popen("ver").read().split()) if sys.platform == "win32" else "", "network": self.args.network, **more}
         (self.root / "identity.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
         return record
@@ -241,8 +241,8 @@ class Scenario:
         """One contained case in a process of its own. Its ``result.json`` is the answer; its output is kept beside it.
 
         ``env`` is laid over this process's environment, or with ``exact_env`` is the child's whole environment, so a variable the
-        caller left out on purpose is really absent. ``wrap(argv, env)`` (an :class:`OfflineBoundary`'s) starts it inside a
-        per-run boundary. With ``job`` (v0.8.2 Phase 9B-1F) the child starts suspended in a Job Object of its own and runs only
+        caller left out on purpose is really absent. ``wrap(argv, env)``, when given, returns the command and
+        environment to start it with. With ``job`` (v0.8.2 Phase 9B-1F) the child starts suspended in a Job Object of its own and runs only
         once it is a member, so everything it and its descendants start is a member whatever happens to a parent between them;
         after it ends, the job's own accounting says whether anything is still running (``tree``, :func:`owned_tree`), and
         whatever is left is ended and its end proved."""
@@ -314,12 +314,12 @@ class Scenario:
 
 
 def _refuse_under_routine(name: str, argv, *, effect: str = "real-app-launch") -> None:
-    """v0.8.2 Phase 1A-1: a qualification scenario never starts inside routine verification (helpers/routine_context.py,
-    loaded by path so this folder's imports stay as they are)."""
+    """v0.8.2 Phase 1A-1: a qualification scenario never starts inside routine verification (tests/support/routine_context.py,
+    loaded by path so this folder's imports stay as they are; the gate's helpers/ before v0.9.0 P07-A)."""
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("act_gate_routine_context",
-                                                  Path(__file__).resolve().parents[1] / "helpers" / "routine_context.py")
+                                                  Path(__file__).resolve().parents[4] / "tests" / "support" / "routine_context.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module.refuse_under_routine(f"qualification scenario {name}", effect, argv)
@@ -380,7 +380,8 @@ def offline_refusal(event: str, arguments, *, loopback: str = "any", own_ports=f
 def no_network(log: list | None = None, *, loopback: str = "any") -> None:
     """Refuse, for the life of this process, every connection and name lookup :func:`offline_refusal` refuses, and record each
     attempt. An audit hook cannot be removed. It binds this Python process only: a native program it starts, an interpreter
-    and their descendants are outside it (that is :func:`offline_boundary`'s per-run egress denial)."""
+    and their descendants are outside it (v0.9.0 P01-A retired the unapproved per-run egress-denial contract with the
+    offline-repair qualification)."""
     import weakref
 
     listening: "weakref.WeakSet" = weakref.WeakSet()
@@ -414,62 +415,6 @@ def no_network(log: list | None = None, *, loopback: str = "any") -> None:
     sys.addaudithook(hook)
 
 
-# --------------------------------------------------------------------------- #
-# The per-run offline boundary (v0.8.2 Phase 9B-1F, the independent Phase 9B-1 re-verification)
-# --------------------------------------------------------------------------- #
-#: What an offline arm must be proved unable to reach before it runs: from the parent's own process, from a native child
-#: started under the boundary, and through a loopback listener of the parent standing in for a forwarding proxy. Each control
-#: aims only at a non-routable documentation address (TEST-NET-1, RFC 5737) or the parent's own loopback listener: proving
-#: the boundary never sends anything to a real host.
-BOUNDARY_CONTROLS = ("parent", "native-child", "loopback-forwarder")
-#: Why no offline arm can run here yet. No mechanism is approved: the candidates (a per-run Windows AppContainer with no
-#: network capability, a Windows Filtering Platform filter, a firewall rule) each change this account's or this computer's
-#: security configuration or need elevation, which the owner has not authorized; the request is recorded in the Phase 9A
-#: review (Phase 9B-1F dispositions). The Python audit hook, refused consent, uv's offline flag and proxy settings bind only
-#: this Python process or a cooperating program, never a native descendant.
-NO_BOUNDARY = ("no per-run network-egress denial is approved on this computer: the audit hook, refused download consent, uv's "
-               "--offline and proxy settings bind cooperating code only, never a native process or its descendants, and the "
-               "mechanism that would (a per-run AppContainer without network capabilities, or a firewall or filtering-platform "
-               "rule) needs the owner's authorization first")
-
-
-class OfflineBoundary:
-    """The contract a per-run egress denial meets before an offline arm runs under it. ``name`` says what it is; ``prove(folder)``
-    runs the :data:`BOUNDARY_CONTROLS` and returns ``{"name", "proved", "controls": {control: "denied" | why not}}`` (judged by
-    :func:`boundary_proof_problems`); ``wrap(argv, env)`` returns the command and environment that start *argv* inside the
-    boundary, so the child and every descendant are in it from their first instruction. Nothing here grants a network: the
-    online arms are started without it, and the gate's admission (Phase 9B-2) decides whether a run happens at all."""
-
-    name = ""
-
-    def prove(self, folder: Path) -> dict:  # pragma: no cover - the contract; no mechanism is approved yet
-        raise NotImplementedError
-
-    def wrap(self, argv: list, env: dict) -> tuple[list, dict]:  # pragma: no cover - likewise
-        raise NotImplementedError
-
-
-def offline_boundary() -> tuple[OfflineBoundary | None, str]:
-    """The approved per-run offline boundary, or ``(None, why not)``. The one place a mechanism is registered once the owner
-    approves it; until then every scenario with an offline arm is BLOCKED before it starts anything."""
-    return None, NO_BOUNDARY
-
-
-def boundary_proof_problems(proof) -> list[str]:
-    """Why a boundary's proof does not establish an egress denial: it must name itself, say proved, and show every control
-    of :data:`BOUNDARY_CONTROLS` denied -- the parent, a native child and the loopback forwarder."""
-    if not isinstance(proof, dict):
-        return ["no proof of the offline boundary"]
-    controls = proof.get("controls") if isinstance(proof.get("controls"), dict) else {}
-    problems = [f"control {name!r} was not denied: {controls.get(name, 'not run')}" for name in BOUNDARY_CONTROLS
-                if controls.get(name) != "denied"]
-    if not isinstance(proof.get("name"), str) or not proof.get("name"):
-        problems.append("the boundary does not say what it is")
-    if proof.get("proved") is not True:
-        problems.append("the boundary does not say it was proved")
-    return problems
-
-
 def contain_application(out: Path) -> dict:
     """Point the application at this run's own folders before it is imported, and prove the output base. Returns the proof.
 
@@ -483,8 +428,9 @@ def contain_application(out: Path) -> dict:
     for key in ("TEMP", "TMP", "TMPDIR"):
         os.environ[key] = str(temp)
     tempfile.tempdir = str(temp)
-    sys.path.insert(0, str(SCRIPTS))
-    from shared import ffmpeg_health, paths
+    sys.path.insert(0, str(SOURCE_ROOT))
+    from act.media.ffmpeg import health as ffmpeg_health
+    from act.core import paths
 
     runtime = out / "runtime-data"
     (runtime / "logs").mkdir(parents=True, exist_ok=True)
@@ -492,9 +438,9 @@ def contain_application(out: Path) -> dict:
     paths.RESOURCES_DIR, paths.LOGS_DIR, paths.SETTINGS_FILE = runtime, runtime / "logs", runtime / "settings.json"
     ffmpeg_health.RESOURCES_DIR = runtime
     shutil.copyfile(real_runtime / ffmpeg_health.HEALTH_STATE_NAME, runtime / ffmpeg_health.HEALTH_STATE_NAME)
-    from shared import config as shared_config
-    from shared import output_paths
-    from shared import subprocess_utils as sp
+    from act.core import config as shared_config
+    from act.core import output_paths
+    from act.runtime.process import subprocess_utils as sp
 
     base = out / "output-base"
     base.mkdir(exist_ok=True)

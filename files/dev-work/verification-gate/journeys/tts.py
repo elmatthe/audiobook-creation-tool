@@ -2,8 +2,8 @@
 
 Labelled honestly: the speech here is replayed, so these journeys are real-media evidence for everything after the service boundary and
 say nothing about Microsoft's engine. Real Edge belongs to the ``edge-low-memory`` qualification, because the routine gate has no network.
-``tts.kokoro-local`` is the one real engine in this set, where it is installed, and even that is one bounded sample rather than the
-``optional-engines`` qualification.
+``tts.kokoro-local`` is the one real engine in this set, where it is installed, and even that is one bounded sample, not a
+qualification of the local engines (the ``optional-engines`` scenario was retired in v0.9.0 P01-A; issue ACT72-082).
 """
 
 from __future__ import annotations
@@ -269,32 +269,34 @@ def no_text(context: Context) -> None:
 
 
 KOKORO_VOICE = "Kokoro Female (Default) - Heart (en-US)"
-KOKORO_VOICE_ID = "af_heart"  # the pinned voice file the Heart voice loads (tts.voice_registry)
+KOKORO_VOICE_ID = "af_heart"  # the pinned voice file the Heart voice loads (act.features.tts.voices)
 REPO_ROOT = Path(__file__).resolve().parents[4]
 MODEL_CACHE = REPO_ROOT / "files" / "runtime-data" / "models" / "huggingface"
 
 #: v0.8.2 Revision 50: what the candidate itself would answer before it synthesizes, asked of the candidate's own production modules
-#: (standard library only) in an isolated child: the managed environment's state (``shared.kokoro_env.assess``: its own location, no
-#: link, this copy's uv on the managed Python, a current receipt), the pinned model and voice files (``tts.model_assets.assess``: size and
+#: (standard library only) in an isolated child: the managed environment's state (``act.runtime.env.kokoro_env.assess``: its own location, no
+#: link, this copy's uv on the managed Python, a current receipt), the pinned model and voice files (``act.runtime.setup.model_assets.assess``: size and
 #: SHA-256, or a current verification record) and spaCy's English model in that environment (metadata only). Nothing is imported from the
 #: engine, nothing is loaded, started, written or downloaded. Every module the child ended up holding is reported, so that can be checked.
 _KOKORO_PROBE = """
 import json, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-sys.path.insert(0, str(root / "scripts"))
-from shared import kokoro_env
-from tts import model_assets as assets, qwen3_runtime as rt
+sys.path.insert(0, str(root / "src"))
+from act.runtime.env import kokoro_env
+from act.runtime.setup import model_assets as assets
+from act.runtime import support as rs
 state = kokoro_env.assess(root)
 names = (*assets.KOKORO_MODEL_NAMES, assets.kokoro_voice_name(sys.argv[2]))
 spacy = (assets.spacy_english_state(lambda name: kokoro_env.package_version(root, name))
          if state.state == kokoro_env.READY else None)
 print(json.dumps({
-    "root": str(rt.repo_root()), "modules": [kokoro_env.__file__, assets.__file__],
-    "env": [state.state, state.reason], "base_kokoro": kokoro_env.base_carries_kokoro(root),
+    "root": str(rs.repo_root()), "modules": [module.__file__ for name, module in sys.modules.items()
+                if name.partition(".")[0] == "act" and getattr(module, "__file__", None)],
+    "env": [state.state, state.reason],
     "files": {name: list(found) for name, found in assets.assess(assets.kokoro_set(), names).items()},
     "spacy": None if spacy is None else list(spacy),
-    "imported": sorted({name.split(".")[0] for name in sys.modules} - set(sys.stdlib_module_names) - {"__main__", "shared", "tts"}),
+    "imported": sorted({name.split(".")[0] for name in sys.modules} - set(sys.stdlib_module_names) - {"__main__", "act"}),
 }))
 """
 
@@ -315,19 +317,17 @@ def kokoro_facts(root: Path = REPO_ROOT, *, timeout: float = 120.0) -> dict:
 def kokoro_judgement(facts: dict, root: Path = REPO_ROOT, *, gate_has_kokoro: bool = False) -> tuple[bool, str]:
     """Applicable only when the candidate at ``root`` would really synthesize offline with what it holds: its own managed Kokoro
     environment READY, the pinned model and Heart voice READY, spaCy's English model READY. A ``kokoro`` package in the gate's own
-    interpreter or in the app's base ``.venv`` (the layout before v0.8.2 Phase 5C) never counts: the application never runs Kokoro there."""
+    interpreter never counts: the application never runs Kokoro there. (v0.9.0 P02-A: a Kokoro in the app's base ``.venv``, the layout
+    before v0.8.2 Phase 5C, is no longer recognised by the application, so the probe no longer reports it.)"""
     root = Path(root).resolve()
-    scripts = root / "scripts"
+    scripts = root / "src"
     if Path(facts.get("root", "")).resolve() != root or not all(Path(path).resolve().is_relative_to(scripts) for path in facts.get("modules", [])):
         return False, f"the readiness answer came from another copy ({facts.get('root')}), not the candidate {root}"
     if facts.get("imported"):
         return False, f"the readiness probe imported more than the standard library and the candidate's own modules: {facts['imported']}"
     state, reason = facts.get("env") or ["", "no answer"]
-    where = ".venv-engines/kokoro"
+    where = "env/.venv-engines/kokoro"
     if state == "absent":
-        if facts.get("base_kokoro"):
-            return False, (f"Kokoro is installed only in the app's own .venv (the layout before v0.8.2 Phase 5C); the candidate's managed {where} "
-                           "is not installed, and the application never synthesizes from the base environment")
         if gate_has_kokoro:
             return False, (f"the kokoro package is importable only by the gate's own interpreter; the candidate's managed {where} is not "
                            "installed, and the application never synthesizes from the gate's interpreter")
@@ -359,7 +359,7 @@ def kokoro_applicable(root: Path = REPO_ROOT, *, facts_of=kokoro_facts) -> tuple
 
 
 @scenario("tts.kokoro-local", tool="tts-audiobook", layers=("native", "media"), tier="journey", budget=420, applicable=kokoro_applicable,
-          summary="Real speech from the real local engine, from a real click on Start: one bounded sample where Kokoro is installed, and not the optional-engines qualification")
+          summary="Real speech from the real local engine, from a real click on Start: one bounded sample where Kokoro is installed, and not a local-engine qualification")
 def kokoro(context: Context) -> None:
     report = context.report
     source = context.fixtures.path("story-text-b")
@@ -370,7 +370,7 @@ def kokoro(context: Context) -> None:
     session.select_combo(TOOL, "voice_combo", KOKORO_VOICE)
     wait_until(lambda: "Kokoro" in session.widget(TOOL, "backend_lbl").get("text", ""), 10, "the engine line to say Kokoro")
     session.screenshot("ready")
-    context.notes["speech"] = "real Kokoro synthesis on this machine's CPU or GPU; one sample, not the optional-engines qualification"
+    context.notes["speech"] = "real Kokoro synthesis on this machine's CPU or GPU; one sample, not a local-engine qualification"
     session.click(TOOL, START)
     report.equal("the run ended", wait_for_job(session, TOOL, timeout=360), "SUCCEEDED")
     session.screenshot("finished")

@@ -1,19 +1,19 @@
 """Setup journeys: the real first-run window, and Clear Downloaded Data from the click to the next launch (v0.7.2 Phase 8, ACT72-055).
 
-Each runs a **disposable copy** of the application: the committed ``scripts/`` tree and the root files, as an extracted download has
-them. The application takes every folder it owns from where its own code is, so the copy is the only installation a journey here can
+Each runs a **disposable copy** of the application: the committed ``src/act/`` tree, the tracked ``env/`` project definitions and the
+root files, as an extracted download has them. The application takes every folder it owns from where its own code is, so the copy is the only installation a journey here can
 create, refuse, log into or delete from. This checkout's environment, FFmpeg, models and settings are never the target, and the
 runner's own before-and-after digest of the real ``files/runtime-data`` holds every journey to that.
 
   * ``setup.first-run-refuses-a-folder-too-deep``: the real first-run window with the real ``run_setup``. The copy sits in a folder
     whose path is too long for Windows, which is the product's own reason to refuse, so the failure is real and nothing is scripted:
     Begin Setup, the native "Setup did not complete" box, Open log folder, Close, exit status 1, and nothing installed.
-  * ``setup.first-run-choices-and-cancel``: the five voice choices as the window really shows them (OmniVoice the fifth since v0.8.0),
+  * ``setup.first-run-choices-and-cancel``: the two voice choices as the window really shows them (OmniVoice the last since v0.8.0),
     a choice changed by a real click, the window at its smallest size, then Cancel: exit status 2 and nothing created.
   * ``setup.clear-downloaded-data``: Preferences, the real dialog and its confirmation by real clicks; the application closes itself;
     the real helper process deletes exactly what was ticked, in the copy; the next launch shows the result once.
 
-What these do not show: a real base installation (downloads; the ``fresh-windows`` qualification), display scaling other than this
+What these do not show: a real base installation (downloads; owed by a native check of an extracted copy, issue ACT72-082), display scaling other than this
 desktop's, or macOS -- except ``setup.clear-downloaded-data``, which has a macOS counterpart (v0.8.0 P5): the same journey through the
 in-process macOS driver on a disposable copy in a Mac's layout, held first to an isolation preflight computed by the copy's own code
 (``helpers/cleanup_journey.py``; nothing is launched unless it passes) and judged on byte-level digests afterwards. So has
@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -40,13 +41,17 @@ GATE_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = GATE_DIR.parents[2]
 SETUP_LAUNCHER = GATE_DIR / "adapters" / "windows" / "setup_launcher.py"
 MACOS_SETUP_LAUNCHER = GATE_DIR / "adapters" / "macos" / "setup_launcher.py"
-ROOT_FILES = ("config.toml", "README.md", "Setup_and_Run-audiobook-creation-tool.bat")
+#: The named files beside ``src/`` and ``env/`` (v0.9.0 P04-E: the shipped defaults moved from the root to ``files/config/``).
+ROOT_FILES = ("files/config/config.toml", "README.md", "Setup_and_Run-audiobook-creation-tool.bat")
+#: The tracked files of ``env/`` a copy carries: the base and engine project definitions only (never an environment, interpreter,
+#: cache or model, which are untracked and generated; architecture plan 8.1).
+ENV_PROJECT_FILE = re.compile(r"env/(projects/[a-z0-9_-]+/)?(pyproject\.toml|uv\.lock)")
 SETUP_TITLE = "Audiobook Creation Tool — Setup"
-#: The first-run window's five choices, in order, with the defaults the owner approved: Kokoro on, the rest off. OmniVoice is the
-#: fifth (v0.8.0), off. Kept here on purpose, not read from bootstrap: this is what the window must show, checked against what it does.
+#: The first-run window's two choices, in order, with the defaults the owner approved: Kokoro on, OmniVoice (v0.8.0) off; the two
+#: Qwen3 choices were removed in v0.9.0 P01-C and Chatterbox Turbo's in P01-D. Kept here on purpose, not read from bootstrap: this is
+#: what the window must show, checked against what it does.
 #: (The path limits, by contrast, come from the copy's own bootstrap.app_path_limits() through the launcher's record.)
-CHOICES = (("Kokoro voices", True), ("Chatterbox Turbo voices", False), ("Qwen3 CustomVoice voices (Aiden, Ryan)", False),
-           ("Qwen3 Cloned Voices (six bundled voices)", False), ("OmniVoice — Six Cloned Voices", False))
+CHOICES = (("Kokoro voices", True), ("OmniVoice — Six Cloned Voices", False))
 
 
 def windows_units(path: Path) -> int:
@@ -59,13 +64,19 @@ def windows_units(path: Path) -> int:
 # The disposable copy
 # --------------------------------------------------------------------------- #
 def make_copy(root: Path) -> Path:
-    """The committed application, as an extracted download has it: every tracked file under ``scripts/`` and the root files. Nothing
-    untracked, no environment, no data. Made by this driver, below the scenario's Low-labelled scratch, so the application can write
-    into it and into nothing else."""
-    listed = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--", "scripts"], capture_output=True, check=True).stdout
+    """The committed application, as an extracted download has it: every tracked file under ``src/``, the tracked environment
+    project definitions under ``env/`` (v0.9.0 P03: the base and engine ``pyproject.toml`` and ``uv.lock``, which the first-run
+    estimates read and Clear Downloaded Data leaves in place; P04-B/C-R5-A, D-R4-8) and the root files. Nothing untracked: no
+    installed environment, interpreter, cache, model or data. Made by this driver, below the scenario's Low-labelled scratch, so
+    the application can write into it and into nothing else."""
+    listed = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--", "src", "env"], capture_output=True,
+                            check=True).stdout
     names = [name for name in listed.decode("utf-8").split("\0") if name]
-    if len(names) < 100:
-        raise RuntimeError(f"git listed only {len(names)} tracked files under scripts/")
+    if sum(name.startswith("src/") for name in names) < 100:
+        raise RuntimeError(f"git listed only {sum(name.startswith('src/') for name in names)} tracked files under src/")
+    projects = [name for name in names if name.startswith("env/")]
+    if not projects or any(not ENV_PROJECT_FILE.fullmatch(name) for name in projects):
+        raise RuntimeError(f"the tracked env/ files are not exactly project definitions: {projects}")
     for name in [*names, *ROOT_FILES]:
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -182,7 +193,7 @@ def first_run_refusal(context: Context) -> None:
 
     report.equal("the window is the setup window", session.client.call("window")["title"], SETUP_TITLE)
     boxes = shown(session, cls="TCheckbutton")
-    report.check("the five voice choices, in order", len(boxes) == len(CHOICES) and all(box["text"].startswith(label)
+    report.check("the two voice choices, in order", len(boxes) == len(CHOICES) and all(box["text"].startswith(label)
                                                                                        for box, (label, _default) in zip(boxes, CHOICES)),
                  [box["text"] for box in boxes])
     session.screenshot("first-run-intro")
@@ -218,14 +229,14 @@ def first_run_refusal(context: Context) -> None:
     report.check("nothing was installed: the only new files are setup's own log", bool(added) and
                  all(name.startswith("files/runtime-data/logs/setup_") for name in added), added)
     report.check("no file of the copy was changed", {name: size for name, size in after.items() if name in before} == before)
-    for absent in (".venv", "files/bin", "files/runtime-data/python-packages", "files/runtime-data/models"):
+    for absent in ("env/.venv", "files/bin", "files/runtime-data/python-packages", "files/runtime-data/models"):
         report.check(f"no {absent}", not (copy / absent).exists())
     written = "".join((copy / name).read_text(encoding="utf-8", errors="replace") for name in added)
     report.check("the log on disk holds the reason too", "too long for Windows" in written, written[-300:])
 
 
 @scenario("setup.first-run-choices-and-cancel", tool="setup", layers=("native", "visual"), tier="geometry", budget=240,
-          summary="The real first-run window's five voice choices and their defaults, one changed by a real click, every control on screen "
+          summary="The real first-run window's two voice choices and their defaults, one changed by a real click, every control on screen "
                   "at the window's smallest size, then Cancel: exit status 2 and nothing created")
 def first_run_cancel(context: Context) -> None:
     if sys.platform == "darwin":
@@ -240,19 +251,24 @@ def first_run_cancel(context: Context) -> None:
         return [(box["text"], bool(box.get("selected"))) for box in shown(session, cls="TCheckbutton")]
 
     found = choices()
-    report.equal("five choices", len(found), len(CHOICES))
+    report.equal("two choices", len(found), len(CHOICES))
     for (label, default), (text, selected) in zip(CHOICES, found):
         report.check(f"{label}: offered with its approved default ({'on' if default else 'off'})",
                      text.startswith(label) and selected is default, (text, selected))
-    report.check("each optional download states its size", all("(up to " in text for text, _selected in found), [t for t, _s in found])
+    report.check("each optional download states its size as an estimate, with no promised ceiling",
+                 all(" (about " in text and text.endswith(")") and "up to" not in text for text, _selected in found),
+                 [t for t, _s in found])
+    welcome = " ".join(item["text"] for item in shown(session, cls="TLabel"))
+    report.check("the welcome calls the download sizes estimates, never exact",
+                 first_run_journey.ESTIMATE_SENTENCE in welcome and "exact download" not in welcome.lower(), welcome[:600])
     session.screenshot("first-run-choices")
 
     click(session, one(session, "TCheckbutton", CHOICES[1][0], prefix=True))
-    wait_until(lambda: choices()[1][1] is True, 5, "the Chatterbox choice to be ticked")
+    wait_until(lambda: choices()[1][1] is True, 5, "the OmniVoice choice to be ticked")
     click(session, one(session, "TCheckbutton", CHOICES[0][0], prefix=True))
     wait_until(lambda: choices()[0][1] is False, 5, "the Kokoro choice to be cleared")
     report.equal("a real click changes one choice and no other", [selected for _text, selected in choices()],
-                 [False, True, False, False, False])
+                 [False, True])
 
     for size in ((660, 600), (760, 680)):
         native.resize_client(session.hwnd, *size)
@@ -275,23 +291,23 @@ def first_run_cancel(context: Context) -> None:
     after = listing(copy)
     report.check("nothing was created or changed in the copy but an empty log", {n: s for n, s in after.items() if n in before} == before
                  and all(name.startswith("files/runtime-data/logs/") for name in set(after) - set(before)), sorted(set(after) - set(before)))
-    report.check("no environment was begun", not (copy / ".venv").exists())
+    report.check("no environment was begun", not (copy / "env" / ".venv").exists())
 
 
 # --------------------------------------------------------------------------- #
 # Clear Downloaded Data
 # --------------------------------------------------------------------------- #
 #: (id, label on its row, what a person ticks here). Application logs is left unticked, so "only what was ticked" is part of the proof.
-ASSETS = (("virtual_environment", ".venv", True), ("portable_binaries", "files/bin", True),
+ASSETS = (("virtual_environment", "env/.venv", True), ("portable_binaries", "files/bin", True),
           ("downloaded_models", "files/runtime-data/models", True), ("application_logs", "files/runtime-data/logs", False))
 
 
 def seed_downloaded_data(copy: Path) -> dict[str, bytes]:
     """Stand-in downloaded data in each of the four places the catalog names, plus things beside them that must survive."""
     files = {
-        ".venv/pyvenv.cfg": b"home = C:\\nowhere\n",
-        ".venv/Scripts/python.exe": b"not a real interpreter",
-        ".venv/Lib/site-packages/sample/__init__.py": b"VALUE = 1\n",
+        "env/.venv/pyvenv.cfg": b"home = C:\\nowhere\n",
+        "env/.venv/Scripts/python.exe": b"not a real interpreter",
+        "env/.venv/Lib/site-packages/sample/__init__.py": b"VALUE = 1\n",
         "files/bin/ffmpeg.exe": b"not a real ffmpeg",
         "files/bin/ffprobe.exe": b"not a real ffprobe",
         "files/runtime-data/models/huggingface/hub/models--sample--voice/blobs/0001": b"m" * 4096,
@@ -321,7 +337,7 @@ def clear_downloaded_data(context: Context) -> None:
     bystander = make_copy(context.work / "bystander" / "app")
     seed_downloaded_data(bystander)
     bystander_before = scratch_store.tree_digest(bystander)
-    code_before = scratch_store.tree_digest(copy / "scripts")
+    code_before = scratch_store.tree_digest(copy / "src")
     state = copy / "files" / "runtime-data" / "maintenance"
 
     # app_launcher refuses to start unless the application it imported is this copy's own, so a session that starts is the copy.
@@ -374,14 +390,14 @@ def clear_downloaded_data(context: Context) -> None:
     report.check("the request was consumed before anything was deleted", (state / "cleanup-request.consumed.json").is_file()
                  and not (state / "cleanup-request.json").exists())
 
-    report.check("the environment folder is gone", not (copy / ".venv").exists())
+    report.check("the environment folder is gone", not (copy / "env" / ".venv").exists())
     for folder in ("files/bin", "files/runtime-data/models"):
         report.check(f"{folder} is kept, empty", (copy / folder).is_dir() and not any((copy / folder).iterdir()),
                      sorted(p.name for p in (copy / folder).iterdir()) if (copy / folder).is_dir() else "missing")
-    survivors = [name for name in seeded if not name.startswith((".venv/", "files/bin/", "files/runtime-data/models/"))]
+    survivors = [name for name in seeded if not name.startswith(("env/.venv/", "files/bin/", "files/runtime-data/models/"))]
     report.check("everything that was not ticked is still there, byte for byte",
                  all((copy / name).read_bytes() == seeded[name] for name in survivors), survivors)
-    report.equal("the application's own code was not touched", scratch_store.tree_digest(copy / "scripts"), code_before)
+    report.equal("the application's own code was not touched", scratch_store.tree_digest(copy / "src"), code_before)
     report.equal("a second installation beside it was not touched", scratch_store.tree_digest(bystander), bystander_before)
 
     relaunch = context.app(name="relaunch", app_root=str(copy))
@@ -550,10 +566,10 @@ def clear_downloaded_data_macos(context: Context) -> None:
     pinned = [name for name in seeded if name.startswith(cleanup_journey.VOLATILE_PREFIXES)]
     outcome = cleanup_journey.outcome_problems(before, after, pinned=pinned)
     report.check("only the ticked items were removed: every other entry is byte-identical", not outcome, outcome[:6])
-    report.equal("the helper held this copy's own engine lease: exactly its five empty locks appeared, in the copy",
+    report.equal("the helper held this copy's own engine lease: exactly its three empty locks appeared, in the copy",
                  sorted(name for name in set(after) - set(before) if name in cleanup_journey.LEASE_LOCKS
                         and after[name] == cleanup_journey.EMPTY_FILE), sorted(cleanup_journey.LEASE_LOCKS))
-    report.check("the environment folder is gone, with its links (removed as links)", not (copy / ".venv").exists()
+    report.check("the environment folder is gone, with its links (removed as links)", not (copy / "env" / ".venv").exists()
                  and not any((copy / link).is_symlink() for link in cleanup_journey.LINKS))
     for folder in ("files/bin", "files/runtime-data/models"):
         report.check(f"{folder} is kept, empty", (copy / folder).is_dir() and not any((copy / folder).iterdir()),
@@ -649,8 +665,8 @@ def first_run_cancel_macos(context: Context) -> None:
     session.start()
     started = wait_until(lambda: next((item for item in read_record(record) if item["kind"] == "started"), None), 10, "the window's record")
     command = _process_line(session.pid)
-    report.check("the real first-run window: the copy's own bootstrap.run_with_gui on the app's base Python, as the kernel lists it",
-                 Path(started["app_root"]) == copy and Path(started["bootstrap_file"]) == copy / "scripts" / "shared" / "bootstrap.py"
+    report.check("the real first-run window: the copy's own first_run.run_with_gui on the app's base Python, as the kernel lists it",
+                 Path(started["app_root"]) == copy and Path(started["bootstrap_file"]) == copy / "src" / "act" / "runtime" / "bootstrap" / "first_run.py"
                  and started["platform"] == "darwin" and command.split(None, 2)[2:3] == [f"{interpreter} -I -B {MACOS_SETUP_LAUNCHER} "
                                                                                           f"{session.work / 'setup-config.json'}"],
                  {"started": started, "ps": command})
@@ -678,7 +694,7 @@ def first_run_cancel_macos(context: Context) -> None:
     found = first_run_journey.roster_findings(boxes(), labels, facts=facts)
     report.check("exactly two choices, Kokoro then OmniVoice, as the copy's own code and the approved roster say", not found["choices"],
                  found["choices"] or [box["text"] for box in boxes()])
-    report.check("approved estimates: Kokoro up to 344.7 MB, OmniVoice up to 3.5 GB, the copy's own figures", not found["estimates"],
+    report.check("approved estimates: Kokoro about 518.1 MB, OmniVoice about 3.5 GB, the copy's own figures", not found["estimates"],
                  found["estimates"] or [box["text"] for box in boxes()])
     report.check("default: Kokoro ticked, OmniVoice unticked", not found["defaults"] and states() == [True, False],
                  found["defaults"] or states())
@@ -774,7 +790,7 @@ def first_run_cancel_macos(context: Context) -> None:
     changed = first_run_journey.outcome_problems(before, after, log_texts=logs)
     report.check("the copy is byte-identical but for the window's own dated setup log (if any), and no installation exists in it",
                  not changed, changed or {"new": sorted(set(after) - set(before)), "entries": len(after)})
-    report.check("no .venv, files/bin, models, python-packages, nltk_data or optional voice exists in the copy",
+    report.check("no env/.venv, files/bin, models, python-packages, nltk_data or optional voice exists in the copy",
                  not any((copy / name).exists() for name in first_run_journey.INSTALL_MARKS))
     report.check("a second installation beside it is byte-identical",
                  not cleanup_journey.tree_problems("the bystander", bystander_before, cleanup_journey.content_digest(bystander)))

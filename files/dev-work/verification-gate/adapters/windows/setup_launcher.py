@@ -26,14 +26,14 @@ import time
 from pathlib import Path
 
 def _routine_context():
-    """helpers/routine_context.py, loaded by path so this program's own imports stay as they are (v0.8.2 Phase 1A-1 R1)."""
+    """tests/support/routine_context.py, loaded by path so this program's own imports stay as they are (v0.8.2 Phase 1A-1 R1; v0.9.0 P07-A: moved from helpers/)."""
     import importlib.util
     import sys as _sys
 
     if "act_gate_routine_context" in _sys.modules:
         return _sys.modules["act_gate_routine_context"]
     spec = importlib.util.spec_from_file_location("act_gate_routine_context",
-                                                  Path(__file__).resolve().parents[2] / "helpers" / "routine_context.py")
+                                                  Path(__file__).resolve().parents[5] / "tests" / "support" / "routine_context.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     _sys.modules["act_gate_routine_context"] = module
@@ -47,7 +47,7 @@ REPO_ROOT = HERE.parents[4]
 def main() -> int:
     config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     app_root = Path(config["app_root"])
-    sys.path.insert(0, str(app_root / "scripts"))
+    sys.path.insert(0, str(app_root / "src"))
     sys.path.insert(0, str(HERE))
     record = Path(config["record"])
 
@@ -55,20 +55,21 @@ def main() -> int:
         with open(record, "a", encoding="utf-8") as sink:
             sink.write(json.dumps({"kind": kind, "at": time.monotonic(), **facts}) + "\n")
 
-    from shared import bootstrap, long_paths
+    from act.runtime.bootstrap import common, base_env, launch, first_run
+    from act.runtime import long_paths
 
-    if Path(bootstrap.REPO_ROOT).resolve() != app_root.resolve() or app_root.resolve() == REPO_ROOT.resolve():
-        raise SystemExit(f"refused: setup would run on {bootstrap.REPO_ROOT}, not the disposable copy {app_root}")
+    if Path(common.REPO_ROOT).resolve() != app_root.resolve() or app_root.resolve() == REPO_ROOT.resolve():
+        raise SystemExit(f"refused: setup would run on {common.REPO_ROOT}, not the disposable copy {app_root}")
     # The copy's own figures, from the production source the refusal itself uses: its folder's length counted as Windows
     # counts it (UTF-16 units) and the app's two limits (bootstrap.app_path_limits), so no journey keeps a copy of them.
-    limits = bootstrap.app_path_limits()
-    note("started", app_root=str(bootstrap.REPO_ROOT), venv=str(bootstrap.VENV_DIR), logs=str(bootstrap.LOGS_DIR),
-         path_length=long_paths.windows_length(str(bootstrap.REPO_ROOT)), long_paths=bootstrap.windows_long_paths_enabled(),
+    limits = base_env.app_path_limits()
+    note("started", app_root=str(common.REPO_ROOT), venv=str(common.VENV_DIR), logs=str(common.LOGS_DIR),
+         path_length=long_paths.windows_length(str(common.REPO_ROOT)), long_paths=base_env.windows_long_paths_enabled(),
          limits={"default": limits.default, "long_paths": limits.long_paths})
 
-    bootstrap._open_folder = lambda path: note("open-folder", path=str(path))
+    first_run._open_folder = lambda path: note("open-folder", path=str(path))
     os.startfile = lambda *args, **kwargs: note("startfile", args=[str(item) for item in args])
-    bootstrap.launch_gui = lambda log: note("launch-gui") or True
+    launch.launch_gui = lambda log: note("launch-gui") or True
 
     import tkinter as tk
 
@@ -84,7 +85,7 @@ def main() -> int:
             self._acceptance_channel = Channel(self, channel_file=config["channel_file"], resolve=lambda scope: self)
 
     tk.Tk = ObservedTk
-    code = bootstrap.run_with_gui()
+    code = first_run.run_with_gui()
     note("exit", code=code)
     return code
 

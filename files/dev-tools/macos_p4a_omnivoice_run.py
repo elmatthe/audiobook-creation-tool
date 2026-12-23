@@ -1,7 +1,7 @@
 """macos_p4a_omnivoice_run.py -- ACT v0.8.x macOS P4A: build the disposable OmniVoice environment and run stages S0-S4.
 
 Developer only: never shipped, never imported by the application, no product code changed. Run it with the app's own
-interpreter (it uses ACT's production text path): ``.venv/bin/python -I files/dev-tools/macos_p4a_omnivoice_run.py <cmd>``.
+interpreter (it uses ACT's production text path): ``env/.venv/bin/python -I files/dev-tools/macos_p4a_omnivoice_run.py <cmd>``.
 
 * ``verify-files``  re-hash every acquired file against the consented manifest (per-file receipt).
 * ``create-env``    ``files/dev-work/omnivoice-feasibility/venv`` from the app-owned CPython 3.12 (``files/runtime-data/
@@ -43,19 +43,19 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path[:0] = [str(REPO / "src"), str(REPO)]
 sys.path.insert(0, str(HERE))
 
 import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
 
 import macos_p4a_omnivoice as acq  # noqa: E402  (the consented manifest and its locations; acquisition code untouched)
-from tts import omnivoice_runtime as ov  # noqa: E402
-from tts import omnivoice_synth as osy  # noqa: E402
-from tts import qwen3_synth as _local  # noqa: E402
-from tts.speech.document import read_source_text  # noqa: E402,F401
-from tts.speech.pipeline import prepare  # noqa: E402
-from tts.speech.profiles import OMNIVOICE as OMNIVOICE_ROUTE  # noqa: E402
+from act.features.tts.engines.omnivoice import runtime as ov  # noqa: E402
+from act.features.tts.engines.omnivoice import synth as osy  # noqa: E402
+from act.features.tts.engines import local_synthesis
+from act.features.tts.speech.document import read_source_text  # noqa: E402,F401
+from act.features.tts.speech.pipeline import prepare  # noqa: E402
+from act.features.tts.speech.profiles import OMNIVOICE as OMNIVOICE_ROUTE  # noqa: E402
 
 AREA = acq.AREA
 VENV = AREA / "venv"
@@ -304,7 +304,7 @@ def worker_env() -> dict:
 
 
 def snapshot():
-    from tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
 
     return gvs.omnivoice_speech_prep()
 
@@ -313,7 +313,7 @@ def prepared_chunks(text: str, snap) -> list:
     prepared = prepare(text, snap, OMNIVOICE_ROUTE)
     chunks = osy.plan_chunks(prepared.text)
     if prepared.enabled:
-        _local.chunk_source_spans(prepared, chunks)
+        local_synthesis.chunk_source_spans(prepared, chunks)
     return chunks
 
 
@@ -399,7 +399,7 @@ def supervise(job: dict, job_dir: Path, *, on_event=None, stall_s: float = 1800.
                     continue
                 if line is None:
                     break
-                event = _local.parse_event(line)
+                event = local_synthesis.parse_event(line)
                 if event is None:
                     continue
                 last = time.monotonic()
@@ -597,7 +597,7 @@ def cmd_s1(args) -> int:
 # S2: the owner listening pack through the production source-to-MP3 path
 # --------------------------------------------------------------------------- #
 def production_sample(cfg: str, voice_id: str, text: str, dest: Path, snap) -> dict:
-    from tts import generate_voice_samples as gvs
+    import generate_voice_samples as gvs
 
     configure(cfg)
     voice = next(v for v in gvs.VOICES if v.backend == "omnivoice" and v.voice_id == voice_id)

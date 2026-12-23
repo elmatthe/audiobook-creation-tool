@@ -68,14 +68,14 @@ import staging as staging_census  # noqa: E402
 import winjob  # noqa: E402
 
 def _routine_context():
-    """helpers/routine_context.py, loaded by path so this program's own imports stay as they are (v0.8.2 Phase 1A-1 R1)."""
+    """tests/support/routine_context.py, loaded by path so this program's own imports stay as they are (v0.8.2 Phase 1A-1 R1; v0.9.0 P07-A: moved from helpers/)."""
     import importlib.util
     import sys as _sys
 
     if "act_gate_routine_context" in _sys.modules:
         return _sys.modules["act_gate_routine_context"]
     spec = importlib.util.spec_from_file_location("act_gate_routine_context",
-                                                  Path(__file__).resolve().parents[1] / "helpers" / "routine_context.py")
+                                                  Path(__file__).resolve().parents[4] / "tests" / "support" / "routine_context.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     _sys.modules["act_gate_routine_context"] = module
@@ -125,6 +125,11 @@ def classify(argv) -> str:
         return "decoder"
     if "pipe:0" in argv:
         return "pcm"
+    if any(flag == "-f" and muxer == "null" for flag, muxer in zip(argv, argv[1:])):
+        # v0.9.0 P06-D: every produced file is decoded once more to measure it (``decoded_length_argv``, the null muxer). It is
+        # not an audio pass. Counted as one (it used to fall through to "whole") it put the K-th "audio pass" of a continuous
+        # run on a measurement and not on an encoder, so the armed encoder kill never fired (v0.9.0 P08-B, run f90a).
+        return "measure"
     if "-ss" in argv:
         return "segment"
     if "-show_entries" in argv:
@@ -154,7 +159,7 @@ def inside(child: Path, parent: Path) -> bool:
 def neutralize_shell(sp_module, converter_module, os_module, reveals: list) -> None:
     """Make every way the panel opens the file manager only record the request, and prove it, before anything starts.
 
-    ``sp_module`` is ``shared.subprocess_utils`` (whose ``reveal_in_file_manager`` the Converter calls when a run ends),
+    ``sp_module`` is ``act.runtime.process.subprocess_utils`` (whose ``reveal_in_file_manager`` the Converter calls when a run ends),
     ``converter_module`` the Converter, which must reach that same module, and ``os_module`` the ``os`` whose
     ``startfile`` would open a shell window. Raises ``Refused`` (exit 3) if any of them could still open one.
     """
@@ -335,13 +340,13 @@ def main(argv=None) -> int:
     tempfile.tempdir = str(temp)
     code = args.code.resolve()
     sys.path.insert(0, str(code))
-    from shared import paths  # noqa: E402  (first application import: redirect before anything reads it)
+    from act.core import paths  # noqa: E402  (first application import: redirect before anything reads it)
     runtime = out / "runtime-data"
     runtime.mkdir()
     paths.RESOURCES_DIR = runtime
     paths.LOGS_DIR = runtime / "logs"
     paths.SETTINGS_FILE = runtime / "settings.json"
-    from shared import ffmpeg_utils  # noqa: E402
+    from act.media.ffmpeg import utils as ffmpeg_utils  # noqa: E402
     ffmpeg = str(Path(args.ffmpeg).resolve())
     ffprobe = str(Path(ffmpeg).with_name("ffprobe.exe" if ffmpeg.lower().endswith(".exe") else "ffprobe"))
     ffmpeg_utils._executable_pair = lambda: (ffmpeg, ffprobe)
@@ -349,17 +354,25 @@ def main(argv=None) -> int:
     ffmpeg_utils.ffprobe_path.cache_clear()
 
     import tkinter as tk  # noqa: E402
-    from shared import config as shared_config  # noqa: E402
-    from shared import output_paths  # noqa: E402
-    from shared import subprocess_utils as sp  # noqa: E402
-    from m4b import m4b_execution, m4b_probe  # noqa: E402
+    from act.core import config as shared_config  # noqa: E402
+    from act.core import output_paths  # noqa: E402
+    from act.runtime.process import subprocess_utils as sp  # noqa: E402
+    from act.media.m4b import execution as m4b_execution, probe as m4b_probe
+    from act.features.m4b_converter import processing as m4b_processing  # noqa: E402
     try:
-        from m4b import m4b_continuous  # noqa: E402
-    except ImportError:  # the v0.7.1 reference tree (204c33b) has only the seeking route
-        m4b_continuous = None
-    from m4b.converter import m4b_converter  # noqa: E402
-    from m4b.converter.m4b_metadata import MetadataMode  # noqa: E402
-    from m4b.converter.m4b_plan import ConversionMode  # noqa: E402
+        from act.features.m4b_converter import continuous as m4b_continuous  # noqa: E402
+    except ImportError:
+        try:  # before v0.9.0 P06-D the route was an act.media module
+            from act.media.m4b import continuous as m4b_continuous  # noqa: E402
+        except ImportError:  # the v0.7.1 reference tree (204c33b) has only the seeking route
+            m4b_continuous = None
+    from act.features.m4b_converter import panel as m4b_converter  # noqa: E402
+    try:
+        from act.features.m4b_converter import worker as m4b_worker  # v0.9.0 P06-D: the run's worker side
+    except ImportError:  # before P06-D the panel held the worker side
+        m4b_worker = m4b_converter
+    from act.features.m4b_converter.metadata import MetadataMode  # noqa: E402
+    from act.features.m4b_converter.plan import ConversionMode  # noqa: E402
 
     output_base = out / "output-base"
     output_base.mkdir()
@@ -415,6 +428,8 @@ def main(argv=None) -> int:
     real_popen = sp.popen
 
     def popen(cmd, **kwargs):
+        # Before the child starts: a temporary it is handed as its -progress target is its progress record (T5).
+        staging.progress_target(cmd)
         proc = real_popen(cmd, **kwargs)
         for stream in ("stdout", "stderr"):
             # A file handed to a child as where its output goes is that child's diagnostics: the only way a staged file
@@ -472,28 +487,30 @@ def main(argv=None) -> int:
     def run_argv(argv, **k):
         t0 = time.perf_counter()
         result = real_run_argv(argv, **k)
+        staging.progress_finished(argv)
         record_pass(argv, result, t0)
         return result
 
     def run_argv_streaming(argv, **k):
         t0 = time.perf_counter()
         result = real_streaming(argv, **k)
+        staging.progress_finished(argv)
         record_pass(argv, result, t0)
         return result
 
     m4b_execution.run_argv, m4b_execution.run_argv_streaming = run_argv, run_argv_streaming
-    real_measure = m4b_converter.measured_duration
+    real_measure = m4b_worker.measured_duration
 
-    def measured_duration(path):
+    def measured_duration(path, **kwargs):
         t0 = time.perf_counter()
         try:
-            return real_measure(path)
+            return real_measure(path, **kwargs)
         finally:
             if current["seg"] is not None:
                 current["seg"]["measure_s"] = time.perf_counter() - t0
 
-    m4b_converter.measured_duration = measured_duration
-    real_convert = m4b_execution.convert_segment
+    m4b_worker.measured_duration = measured_duration
+    real_convert = m4b_processing.convert_segment
 
     def convert_segment(work, **k):
         record = {"attempt": current["attempt"], "index": len(segments), "dest": work.destination.name,
@@ -511,7 +528,7 @@ def main(argv=None) -> int:
                       measured=outcome.measured)
         return outcome
 
-    m4b_execution.convert_segment = convert_segment
+    m4b_processing.convert_segment = convert_segment
 
     # ------------------------------------------------------------------ the panel
     tk_root = tk.Tk()
@@ -774,8 +791,8 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    import importlib.util as _guard_util  # v0.8.2 Phase 1A-1: never inside routine verification (helpers/routine_context.py)
-    _guard_spec = _guard_util.spec_from_file_location("act_gate_routine_context", Path(__file__).resolve().parents[1] / "helpers" / "routine_context.py")
+    import importlib.util as _guard_util  # v0.8.2 Phase 1A-1: never inside routine verification (tests/support/routine_context.py)
+    _guard_spec = _guard_util.spec_from_file_location("act_gate_routine_context", Path(__file__).resolve().parents[4] / "tests" / "support" / "routine_context.py")
     _guard = _guard_util.module_from_spec(_guard_spec)
     _guard_spec.loader.exec_module(_guard)
     _guard.refuse_under_routine("scaling/bench_run.py", "scaling")

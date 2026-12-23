@@ -2,14 +2,20 @@
 
 This is the authoritative ACT-specific verification policy. General verification guidance (the AI Workspace's, kept
 local-only) defers to this file; the module docstring and `--help` of `verify.py` describe what each mode *does*, this
-file says which of them an agent may *start*. Plan: `files/plans/Developer-Experience-Upgrade.md` (§5 and the
-"Verification simplification" amendment of 2026-11-27).
+file says which of them an agent may *start*. Root `AGENTS.md` (Application-First) wins over this file. Active plan:
+`files/plans/ACT-v0.9.0-Architecture-and-Codebase-Simplification.md` (section 10; P07 finishes the minimal gate).
 
-**Status: v0.8.2 verification simplification (2026-11-27).** The gate is an accident-prevention and verification tool for
-trusted repository tests and cooperating coding agents. It is not a security sandbox. Phase 1A-1's universal routine
-envelope (launch interception, child bootstrapping, per-child effect ledgers, explained-stop accounting, exact fixture
-profiles) was retired by owner directive; its R1-R3 review history and FAIL verdicts stay in the record. The routine modes
-now execute. Heavyweight work still needs the owner's authorization for each run.
+**Status: v0.9.0 P01-A verification diet (2026-12-02).** The gate is an accident-prevention and verification tool for
+trusted repository tests and cooperating coding agents, run by agents; the owner never operates it. It is not a security
+sandbox. P01-A retired the owner-operated heavyweight admission (`helpers/admission.py`, `posix_stage.py`,
+`posix_hold.py`, `--admission-*`), the incremental evidence ledger (`--evidence`), the guarded runner
+(`guarded_pytest.py`, `guarded_groups.json`), the fresh-windows, optional-engines and fresh-macos qualifications with
+their exact and semantic contracts and offline-repair arms, and `coverage.json`'s per-file review stamps (`restamp`).
+Git history and `md-instructions/Decisions.md` hold them. The v0.8.2 simplification (2026-11-27) had already retired
+Phase 1A-1's universal routine envelope.
+v0.9.0 P07-A (2026-12-18) removed the guarded-group split that P01-A had left inert in the plan, moved the routine marker contract into `tests/support/` and made `changed` routing canonical (see "Changed routing" below); the
+native journeys, adapters, qualification scenarios and modes are retained pending the owner decisions listed in plan 16.61. v0.9.0 P07-C (2026-12-18) made the source and test correspondence the one-hop import, identified a
+deleted test by its test functions and reconciled the 37 census ids that no longer resolve (`coverage.json` `macos.census_reconciliation`; plan 16.63).
 
 ## Modes
 
@@ -20,11 +26,11 @@ now execute. Heavyweight work still needs the owner's authorization for each run
 | `--mode focused --feature <id> [...]` | The feature's routine tests plus the guard; its journeys, media, qualification and owner checks are listed as obligations, never run. | **Yes, routine.** |
 | `--mode changed [--base REV]` | HEAD against staged, unstaged and untracked work (with `--base`, also the committed side since the merge base), routed tests, static checks, guards, gaps and obligations. An unresolved path is a gap: the plan is INCOMPLETE and nothing runs. No relevant change is NOT RUN. | **Yes, routine.** |
 | `--mode regression --component <id> [...]` | The reviewed components of `verification.json` `regression.components`, expanded through their features. No unnamed or `all` regression. | **Yes, routine.** |
-| `--mode qualification --scenario <name>` | One named scenario (with `--network <policy>` only where the scenario declares it). | Only with the **owner's authorization for that run**. |
+| `--mode qualification --scenario <name>` | One named scenario: `m4b-scaling`, `edge-low-memory` or `close-during-work` (Windows), `macos-native-dialogs`, `macos-visual`, `macos-kx10` or `macos-close-during-work` (macOS); `--network <policy>` only where the scenario declares it. | **Yes, a deliberate agent run** (below); refused under routine verification. |
 | `--mode qualification --journey <id> [...]` | A set of registered native journeys. | No: plan only. |
-| `--mode full` | The complete release partition: every journey, the whole ordinary suite, every guarded group, the static gates, the collection partition, the inventory and the self-tests. | Only with the **owner's authorization for that run**. |
+| `--mode full` | The complete release partition: every journey, the whole ordinary suite, the static gates, the collection partition, the inventory and the self-tests. | **Yes, a deliberate agent run** (below); refused under routine verification. |
 | any of the above `--plan` | Resolve and print the plan as JSON; run nothing, write nothing. Exit 3 (2 for another platform). | Data only. |
-| `--status`, `--evidence`, `--audit-scratch`, `--help` | Read-only readers. | Data only. |
+| `--status`, `--audit-scratch`, `--help` | Read-only readers. | Data only. |
 
 Refused before anything exists (exit 64): `--mode focused --journey`, an empty or unknown selector, an unknown feature,
 component, journey or scenario, `--component` outside regression, `--base` outside changed, qualification with neither or
@@ -33,12 +39,68 @@ both of `--scenario` and `--journey`, `--plan` with `--preflight-only`/`--collec
 **Plan status:** COMPLETE, INCOMPLETE (a requested test withheld, an unresolved gap, or only a guard would run), NOT RUN
 (nothing relevant), BLOCKED (another native platform). A plan is never a PASS; a plan that is not COMPLETE runs nothing.
 Selection (`helpers/execution_plan.py`, `helpers/selection.py`, `helpers/git_changes.py`, `helpers/repo_files.py`) is
-unchanged by the simplification: canonical selectors against a no-follow inventory, guarded membership by canonical path,
-rename-aware Git change collection, reverse-import routing, gaps instead of widening, and `execution_plan.admit`
-re-resolving the plan at the execution boundary.
+unchanged by the simplification: canonical selectors against a no-follow inventory, rename-aware Git change collection,
+reverse-import routing, gaps instead of widening, and `execution_plan.admit` re-resolving the plan at the execution
+boundary. The plan carries no guarded-group split: the guarded runner was retired in P01-A, and v0.9.0 P07-A removed the
+inert `guarded` plan key, the group membership in the planner and the group arguments of the partition check. Run records
+sealed before P07-A hold an always-empty `guarded` map, which every reader treats as absent.
+
+**Changed routing (v0.9.0 P07-A, P07-C, P07-B).** `changed` routes each path by what it is, and keeps four things apart: the tests it runs,
+the static checks it runs, the obligations it lists but never runs (native journeys, component regressions, qualification,
+archive evidence) and the gaps that make it INCOMPLETE.
+
+- A test runs itself. A deleted one is found by the test functions it defined (read from Git): the current modules that define
+  them, wherever they are now and whatever they are called, run. **Finding is not resolving (v0.9.0 P07-B).** Each function of the
+  deleted module is accounted for one by one and the plan says which way: *verified* (a successor of the same name keeps at least
+  70% of its body, or 50% in the module Git's own rename detection paired the old path with; the real P04-D relocation kept 9,930 of
+  9,967 functions this way), *retired* (`coverage.json` `macos.census_reconciliation` records it with a retiring category: the one
+  place a retirement is recorded), or *unresolved* (no successor, the same name over another body, or a name more than three
+  modules define). An unresolved function is a `deleted-test` gap: the plan is INCOMPLETE and names it, and every module that carries
+  any of the names still runs (a truthful partial selection, never COMPLETE). A name or a module name never resolves anything. Where
+  Git's text cannot be read only the module name is left; Git's own rename pairing with a current test module is the one credible
+  corroboration then, else the gap stays. A reviewed feature that names the deleted module and still has tests keeps verifying what
+  it verified (the same authority production source uses), so its surviving tests run and that resolves the plan. A base older than
+  P04-D shows the suite's old `files/tests/` paths.
+- A Git rename follows the move only when it keeps what the file is (v0.9.0 P07-B). The old side's `unmapped` gap is discharged by the
+  new path's routes only for the same classification (`selection.classification`: test, test support, gate, developer tool, production
+  source, static) and, for code, only by tests: source renamed into a test module or a test helper, or into a document that is
+  statically checked, keeps its gap, with why. A deleted test's functions are never discharged by the new path running.
+- Production source (`src/act`) runs the reviewed feature tests of `coverage.json` that name it plus the test modules that import
+  it themselves (one hop), within `changed.max_routed_modules` (40). The correspondence is the import, not the name: the whole
+  reverse closure reaches 197 or more of the 330 test modules (median 317) from every module and discriminates nothing, `src/act/x/y.py` and
+  `tests/x/test_y*.py` agree for 18 of 166 modules, while a module is imported by 11 test modules at the median and by more than
+  40 only for nine hubs (the launcher, the job and output layers, the process and FFmpeg utilities), which run their reviewed tests
+  only. Every production change **owes `component:<id>`** for each tool it serves, spelled as `--mode regression --component <id>`
+  accepts it (`mp3`, not the coverage tool name `mp3-tool`): what reaches the module through other modules is owed, never dropped.
+  A source no reviewed test names is a gap (even when tests import it), so is a tool without a component of its own. A heavyweight
+  test reached only because it imports a changed module is the qualification obligation the classifier names, not a gap; a test
+  that itself changed and cannot run here is a gap.
+- Collection and test infrastructure every test depends on (`changed.suite_wide`: `conftest.py`, `pytest.ini`, the routine
+  guard and the helpers every test loads) selects representative controls and stays INCOMPLETE by design until a broader run is
+  made.
+- Documents and configuration run static checks; `README.md`, the launchers and the environment manifests list the archive or
+  qualification evidence they owe. An unknown path is a gap, never a pass. `scripts/` is one directory route to the layout
+  canary: a legacy folder reappearing is the only thing a path there can mean.
 
 Exit codes: 0 PASS for the requested scope, 1 FAIL, 2 BLOCKED, 3 NOT RUN or incomplete, 64 invalid invocation, 130
-interrupted.
+interrupted (Ctrl-C); on POSIX also 143 interrupted by SIGTERM and 129 by SIGHUP (128 plus the signal's number).
+
+**Interruptions (v0.9.0 P04-E2).** Ctrl-C, and on POSIX SIGTERM and SIGHUP, stop a run the same way: the supervised stage's
+tree is stopped (TERM, then KILL after `kill_wait_seconds`), the run is INCOMPLETE with lifecycle `interrupted` and reason
+`interrupted (KeyboardInterrupt)`, `(SIGTERM)` or `(SIGHUP)`, its partial logs are kept and so is its scratch
+(`--audit-scratch` lists it as abandoned once the gate has ended). Before P04-E2 SIGTERM and SIGHUP ended a POSIX gate at
+once and its stage's process group, a session of its own, worked on. A second SIGTERM or SIGHUP while a stop is under way,
+or after the result is sealed, is noted in `verify.log` and ignored, so the stop and the record finish; a second Ctrl-C
+behaves as it always has. The handlers are the gate's only while a run executes on the main thread. **SIGKILL** cannot be
+handled by any process: a gate killed that way still leaves its POSIX stage's process group running (Windows: the
+kill-on-close Job ends it). A stage process that is itself running a gate in-process (the gate's own self-tests) takes the
+stop's TERM as an interruption of that inner run, so stopping such a stage can take until the KILL.
+
+**Start a gate in the foreground.** A command started as a background job (`&`, `nohup`, a wrapper script) from a non-interactive shell inherits an *ignored* SIGINT on POSIX, so
+the gate and its pytest never see Ctrl-C and the three tests that send one fail (`test_a_signalled_gate_stops_its_tree_records_the_interruption_and_spares_a_stranger[SIGINT]`,
+`test_an_interrupted_run_stops_its_child_and_is_recorded_as_incomplete`, `test_a_signal_arriving_while_the_tree_is_stopped_never_cuts_the_stop_short[SIGINT]`; the SIGTERM
+variants pass). That is a launch artifact, not a gate or application defect: run the same selection in the foreground (or restore the default SIGINT disposition before
+starting it) and keep the failed record. Observed on macOS in v0.9.0 P07-D (`…230736_regression_8380` FAIL as a background job, `…231746_regression_37f8` PASS in the foreground).
 
 ## What a PASS requires
 
@@ -51,9 +113,8 @@ JUnit report and the session probe (token, pid, collected, deselected and execut
 collection does not reconcile with what it kept and deselected fails. After a passing run, `requested-scope` reconciles
 every requested item with the node ids that actually executed: a missing requested node never passes on a guard alone.
 A skip must match its platform rule's reason and stay within the rule's count. A rule with `nodeids` also
-requires an exact match to one of those pytest node IDs. The darwin exception for the Windows fresh-install harness
-covers ten named tests. The Windows harness checks and native macOS qualification still apply. A second exact darwin
-rule, `windows-dialog-containment` (v0.8.2 Phase 9, owner-approved), covers the nine Windows-native tests of
+requires an exact match to one of those pytest node IDs. The exact darwin
+rule `windows-dialog-containment` (v0.8.2 Phase 9, owner-approved) covers the nine Windows-native tests of
 `test_dialog_containment.py`; its two portable checks run on macOS and are not excused.
 The owner-approved Darwin rule `work-area-process-creation-time-windows-only` covers exactly two stale uv
 scratch tests that need Windows process creation times, with a two-event limit. ACT72-076 remains open.
@@ -67,26 +128,86 @@ records platform, interpreter, command, plan, candidate identity, results and cl
 
 ## The routine guard
 
-`files/tests/conftest.py` installs `files/tests/routine_effects.py` before any test module is imported, in every pytest
-process of this checkout (gate stage or direct run):
+`tests/conftest.py` installs `tests/support/routine_effects.py` before any test module is imported, in every pytest
+process of this checkout (gate stage or direct run). The guard is self-contained in `tests/support/` (v0.9.0 P07-A): the
+marker contract it enforces is its sibling `routine_context.py`, the one authority of the marker, the effects and the
+entrypoint checks, and nothing of the gate folder is needed to install it. The gate, its adapters, the scaling and
+qualification programs and the developer tools load that same file by path:
 
 - **Marker.** `ACT_VERIFY_CONTEXT=routine` is set in the process environment, so every ordinary child inherits it. The
-  maintained heavyweight entrypoints check it themselves and refuse (`helpers/routine_context.py`
+  maintained heavyweight entrypoints check it themselves and refuse (`tests/support/routine_context.py`
   `refuse_under_routine` in their `__main__`, `check_operation` inside the callables that start real work: the gate's
   acceptance and scenario stages, the scaling programs, the native adapters, the real test drivers). The check is in their
   own bytes, so a copy anywhere refuses as the original does.
+- **Developer tools (v0.9.0 P04-E3).** The two tools P04-E moved into `files/dev-tools/` refuse themselves too:
+  `release.py` (`release-build`) and `generate_voice_samples.py` (`real-engine`, `external-network`) call
+  `refuse_under_routine` first in their `__main__` (`--help` stays usable; a `-h`/`--help` after a standalone `--` is
+  an ordinary argument, not a help request, and is refused, P04-E5), and the packager's imported build and
+  promotion may write only inside the session's disposable roots (`check_disposable_operation`; a build judges its
+  `candidates/` staging folder too, so a link there cannot lead it out, P04-E5), so a routine process
+  can never build into or promote within the real `files/releases`. The folder's other programs are classified
+  `refused` in the entrypoint table but do not check the marker themselves (the self-guard contract still exempts them,
+  as before P04-E); the samples tool's in-process synthesis stays under the audit hook below.
 - **Scrub.** `ACT_*_REAL` opt-ins and the destination overrides `ACT_P2_EVIDENCE`, `ACT_XHE_PROOF_APPLE_CAF`,
   `ACT_MAC_FFMPEG` are removed.
 - **In-process refusals** (one audit hook): a non-loopback network connection or lookup, a model library reading a weight
   file outside the session's basetemp, resolving a native input function outside the gate's input adapter, `os.startfile`.
+- **One real-engine skip is unreachable (v0.9.0 P02-D).** `test_omnivoice_phase1.py::test_real_clone_proof` decides its
+  skip at collection, where nothing is admitted, so no mode executes it, a full run included. Its skip is evidence of
+  nothing; native synthesis is owed at plan P03-D, P08 and P09.
+- **The 12 real-Kokoro tests run in a full run (v0.9.0 P04-B/C-R5-A2, owner-approved restricted route).**
+  `test_macos_p2_kokoro_real.py` decides each node's skip at test time, in its first fixture, before any fixture that checks
+  readiness, starts a worker or a window, or loads a model: not granted `real-engine` (every run but a full run), it
+  skips with nothing refused (`kokoro-p2-real-opt-in`, max 12). Granted, it requires this checkout's own Kokoro: its
+  engine environment READY (`kokoro_env.assess`, spaCy's pinned English model in it) and the pinned model and voices
+  READY, read only; anything else FAILS the node, never skips it. The six KX nodes declare `real-app-launch` too and start
+  the real window through the registered driver. Offline: the routine audit hook covers the pytest process only, not the
+  engine worker or any child; the worker loads only the verified local files, and a separate network-denied run
+  (`sandbox-exec`) of the same worker route is the evidence that it needs no network (Handoff, R5-A2). No acquisition,
+  install or download happens in any of them.
+- **The sealed `e12e` readback test is retired (owner decision D-90-6).** `test_r3_privacy.py` read that run from
+  `outputs/`, which no longer holds it, so a Windows full run recorded its skip as unexpected. The run is not recreated.
+  v0.9.0 P04-F5 retired that one test and its macOS allowance (`local-fixture-absent`, 8 -> 7). The reader is pinned on a
+  synthetic sealed run instead (`test_a_reader_that_brings_no_environment_cannot_read_current`): a privacy problem reads
+  stale without changing the recorded status, and reading alters nothing in the run folder. No test asserts that the
+  historical run itself stayed readable.
 - **Declared boundaries.** A test calls `routine_effects.require(effect, ...)` immediately before real heavyweight work;
-  `admitted()` is False everywhere except a declared node in an owner-admitted full run's pytest stage (Phase 9B-2). Such
-  tests are declared statically (`ACT_EFFECTS`) and routine plans withhold them.
+  `admitted()` is False everywhere except inside a test of a pytest session `verify.py` granted, whose own module declares
+  that effect for it in `ACT_EFFECTS`. `verify.py` sets `ACT_VERIFY_GRANTED_EFFECTS` on two stages alone and scrubs it
+  from every other: a full run's pytest stage (v0.9.0 P01-A), and a qualification scenario whose policy names
+  `pytest_nodes` (v0.9.0 D-90-1-R1, "Closing the application during work" below). Collection and imports get nothing.
+  Routine plans withhold declared tests.
+- **The grant is captured once (v0.9.0 P04-B/C-R5-A2).** `install` takes `ACT_VERIFY_GRANTED_EFFECTS` out of the
+  environment into the process; `admitted()` reads only that captured grant, so a variable set later expands nothing.
+  A child started on this process's own environment while a grant variable is set again, or while a grant-holder
+  declaration it did not publish is set, is refused (the variable is taken out first), so the test that set it fails.
+- **Registered drivers (v0.9.0 P04-B/C-R5-A, D-R4-7; corrected in R5-A2).** The grant holds in its own pytest process
+  only, and the marker reaches every child, so a real test driver refused itself in every route, a full run included. A
+  granted test may now start the one registered driver of its effect as its own direct child (`tests/support/routine_context.py`
+  `ADMISSIBLE_DRIVERS`: `tests/support/macos_gui_driver.py`, `real-app-launch`).
+  - **Holder.** A pytest process granted an admissible effect publishes `ACT_VERIFY_GRANT_HOLDER=<its pid>:<those
+    effects>` at installation, and nothing more; every other routine process drops an inherited declaration, and the gate
+    scrubs it from every stage. It grants nothing by itself.
+  - **Issue.** `routine_effects.admit_child(effect, driver, tmp_path)` refuses unless `require` admits that effect for that
+    very test. It writes a one-time admission into the test's disposable folder, naming the marked checkout's own driver,
+    the effect, a random token and the issuing process.
+  - **Consume.** The driver's own `refuse_under_routine` admits it only as the direct child of a parent that declares
+    itself the holder of that effect and issued the admission, within `ADMISSION_TTL_S` (120 s, never dated ahead). It
+    then claims the token: an exclusive `mkdir` of `act-admission-claims/<token>` in the session's first disposable root.
+    Of contenders racing for one token exactly one creates it, and a copy of the record anywhere is the same token, so
+    one admission starts one driver. (On APFS two simultaneous `unlink`s of one file both report success, so the file's
+    removal could not be the claim: R5-A1.) The driver then drops the holder declaration from its own environment.
+  - The marker stays on, so everything the driver starts is routine; the grant itself is never passed on, and nothing
+    else is admitted. Controls: `test_routine_guard.py` (a genuinely granted nested session, forged, copied, raced,
+    expired, misdirected and mutated admissions; inert stand-ins only).
+  - **Limits.** This is accident prevention, not authentication. A process that writes the holder declaration and a
+    record for its own child on purpose, or a test of a granted session that writes a record by hand for its own direct
+    child, is outside it; so is anything that replaces its child's environment (below).
 - **Refusals fail.** A refusal raises `EffectRefused`; `conftest.py` fails the test that caused it even if the test
   caught it, and fails the session. `expected_refusals(effect)` marks a synthetic negative control's own refusals as
   expected; it grants nothing.
 - **Synthetic gate fixtures.** A disposable tree inside the session's basetemp, declared in `act-synthetic-fixture.json`,
-  may run its own copy of `verify.py` and start that tree's stand-ins (`files/tests/routine_recipes/`). A real runner copied
+  may run its own copy of `verify.py` and start that tree's stand-ins (`tests/support/routine_recipes/`). A real runner copied
   there still refuses itself. The scripted acceptance stand-in creates every journey folder exclusively under a non-linked
   evidence folder and accepts only plain identifiers (R3-02).
 
@@ -94,66 +215,18 @@ Not covered, by design: a test that gives its child a replacement environment wi
 program's internals, a hostile process. Child processes are not intercepted, bootstrapped or accounted one by one: a test
 asserts its own child's behaviour (exit codes, cancellation, cleanup), and the gate supervises the stage's whole tree.
 
-## Guarded groups
+## Heavyweight runs (v0.9.0 P01-A)
 
-`files/tests/guarded_groups.json` lists the guarded modules: since v0.8.2 Phase 6 one group, `v3-planning`, holding
-`test_p05b_isolation.py` (the name is kept as a stable selector; the v3 optional-setup stack it was named after, and the
-`v3-supervisor` group, were retired with it). It runs only through the gate, once, under `files/tests/guarded_pytest.py`:
-process-site pins by SHA-256, `ProcessPolicy` exact profiles, write tripwire, network/model guard and the lifetime report
-through teardown. A guard finding fails the group even when its tests passed. The guarded runner no longer stacks the
-routine envelope or a ledger verdict on top (simplification); `conftest.py` still installs the routine guard inside it.
+Under routine verification (`ACT_VERIFY_CONTEXT=routine`) every heavyweight root and operation refuses itself. Outside it,
+`--mode full`, `--mode qualification --scenario`, native GUI journeys, the scaling programs and the real-engine test
+drivers are **deliberate agent runs**: an agent starts one when it is the proportionate check (`AGENTS.md` §5), supervises
+it to the end and reports it honestly. There is no admission prompt, no control directory and no owner console step.
 
-## Heavyweight operations: owner authorization required
-
-Never start, without the owner's explicit authorization for the named run (mode or scenario, platform, candidate): `--mode
-full`; `--mode qualification --scenario`; any native GUI journey; real-engine synthesis or model loads; setup, installers,
-optional-engine installs or repair against a real environment; network downloads; scaling, benchmarks and multi-hour
-runs; release builds and packaging of distributable archives. Authorization covers the named run only, never a later one.
-An agent never treats a failure of the cheaper checks as a reason to escalate on its own. Printing any plan is always
-allowed.
-
-**Admission (v0.8.2 Phase 9B-2, `helpers/admission.py`, `ACT.GATE.ADMISSION`).**
-Full and named qualification runs require one owner-supervised console confirmation covering the clean Git SHA and tree,
-fingerprint, policy and resolved plan, platform, scenario contract and expectation, stage programs and selections, effects,
-network policy and budgets. The gate displays those values before accepting `ADMIT <challenge>`. The prompt expires after
-ten minutes even if idle. The gate checks the revalidated identity and expiry again at exclusive record creation. A console
-establishes an interactive endpoint for cooperating agents. Agents never answer the challenge.
-
-The machine-wide mutex `Global\ACT-Dev-Heavyweight-Admission-1` and the protected control directory
-`C:\ACT-Dev\files\dev-work\heavyweight-admission` are verified before use. The owner creates the directory once at an
-interactive console with `--admission-init`. An unresolved record blocks another attempt. Windows starts an admitted child
-suspended, assigns it to a global kill-on-close Job Object, records ownership, then resumes it. The supervisor caps the
-execution window and reserves cleanup time. The stage's selection, checkout, effect and live membership determine child
-permissions. Production authority is refused in routine verification.
-
-The run stays incomplete until the sealed result, terminal attempt record and checked mutex release agree. Manual recovery
-weighs committed and interrupted records, verifies the exact global jobs, and retains interrupted evidence. A missing job
-cannot resolve a suspended launch whose assignment or cleanup was never proved. `--status --require-current` and `--evidence`
-require `act-admission/2` for a current heavyweight PASS on Windows. Earlier records keep their historical semantics. Phase 9B-2 and finding 9A-07 are independently closed at Windows source and inert-verification scope.
-
-**macOS (A5-M, Revision 47; corrected in Revision 48, independently accepted in Revision 49).** The authority is a non-blocking `flock` on
-`/Users/Shared/ACT-Dev/heavyweight-admission` for one developer account and cooperating agents. Its device, inode and
-owner are recorded at `--admission-init` and checked through held no-follow descriptors on every use. There is no
-elevation, and same-account hostility is outside the model. An admitted stage starts held in its own session and is
-released only after its identity is durably recorded. A child it launches in another session on purpose goes through
-`admission.launch_detached`: reserved, started held, identified, registered and acknowledged before it runs. At the end,
-everything owned is ended by identity and confirmed gone. An unregistered detachment, an unattributable orphan in the
-gate's coalition, an unfinished reservation or an observer failure is a doubt, and a doubt keeps the attempt unresolved.
-Admitted runs need a quiet machine, because unrelated orphans in the same terminal or IDE coalition also read as doubts.
-Revision 48: a process observation that cannot be read is unknown, never an end or an absence (the census then fails and
-known identities are still ended); a recycled session number is never owned. Each stage records its gate's coalition and
-boot when it is bound, so recovery after a killed gate takes its own census and refuses while a possible unregistered
-descendant survives; after a restart every recorded process has ended. Records use `act-admission-posix/2`, never Windows
-facts; Revision 47's `act-admission-posix/1` records are refused, and no earlier macOS run is eligible. Revision 49
-(independently accepted in Revision 50): every POSIX cleanup wait (leader stop, observer close, drain, SIGTERM, SIGKILL
-rounds, census-failure fallback) shares one monotonic deadline, the execution end plus exactly the admitted reserve
-(drain + 3 x kill-wait); past it owned identities are sent SIGKILL once and nothing waits, and a survivor is recorded with
-a doubt naming the exhausted budget, so the attempt is unresolved. The deadline bounds the explicit waits, not the latency
-of an individual kernel or file-system call. On Windows the 29 A5-M test events are excused only by the exact win32 rule
-`a5m-posix-stage-darwin-only`; every Windows admission test runs.
-[Revision 48](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-macos-a5-m-independent-review-and-corrections-revision-48-claude-code-2026-12-01),
-[Revision 49](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-final-admission-review-and-release-scope-closeout-revision-49-claude-code-2026-12-01),
-[Revision 50](../../plans/ACT-v0.8.2-Phase9A-Review.md#phase-9-admission-closeout-and-native-macos-acceptance-revision-50-claude-code-2026-12-01)
+Still needed first, because they are consequential actions and not verification steps: the owner's consent for network
+downloads, installs or repairs against a real environment, deleting data, and release publication (`AGENTS.md` §2).
+Native journeys drive real input on the desktop and scaling runs load the machine: start them only on a quiet machine,
+never while the owner's application or work is running from the checkout, and never disturb the owner's application.
+Printing any plan is always allowed.
 
 `tts.kokoro-local` (Revision 50) is applicable only when the candidate itself could synthesize: its own managed
 `.venv-engines/kokoro` READY by `shared.kokoro_env.assess`, the pinned model and Heart voice READY by
@@ -161,17 +234,38 @@ of an individual kernel or file-system call. On Windows the 29 A5-M test events 
 candidate's own production modules; nothing is loaded, written or downloaded. A `kokoro` package in the gate's interpreter
 or the base `.venv` never counts.
 
-The owner deferred the Windows OS-enforced offline boundary, AppContainer feasibility, lifecycle, B2 and the dependent
-strict qualification evidence to v0.9.0. The real `fresh-windows/4` and `optional-engines/4` scenarios remain BLOCKED.
-The full gate runs its entire native/routine partition and reports separate qualification obligations as pending. A
-required in-full stage that is BLOCKED still prevents a full PASS. Separate Windows scenario refusals satisfy nothing.
-Normal application checks continue through supported launchers and admitted gate entrypoints with their exact scope
-recorded. [Release verification manifest](../../plans/ACT-v0.8.2-Phase9A-Review.md#application-focused-release-verification-manifest)
+Real installation, repair and local-engine synthesis are no longer gate scenarios: a native check of an extracted copy
+owes them before the v0.9.0 release (plan P03-D, P08, P09; `coverage.json` issue ACT72-082).
 
-Routine scenario fixtures run a declared, byte-matching recipe at one of four exact runner paths. The recipe records its
-actual arguments for the five Phase 8 routing cases and the M4B scaling case. Their BLOCKED reasons come from test data.
-Separate controls verify gate and direct-entry refusal of copied real runners. The fixture-only counts policy isolates
-verdict routing, while separate checks enforce the production optional-engines expectation before supervision.
+Routine scenario fixtures run a declared, byte-matching recipe at one of the two exact Windows runner paths. The recipe
+records its actual arguments for the Edge routing cases and the M4B scaling case; their BLOCKED reasons come from test
+data. Separate controls verify gate and direct-entry refusal of copied real runners.
+
+## Closing the application during work (v0.9.0 D-90-1-R1)
+
+The heavy nodes of `test_close_during_work.py` (Windows) and `test_macos_close_during_work.py` (macOS) start the real
+application, so routine verification refuses them. Run them with:
+
+```
+env\.venv\Scripts\python.exe files/dev-work/verification-gate/verify.py --mode qualification --scenario close-during-work
+env/.venv/bin/python files/dev-work/verification-gate/verify.py --mode qualification --platform macos --scenario macos-close-during-work
+```
+
+- **What runs:** exactly the scenario's `pytest_nodes`, as an ordinary pytest session with this checkout's `conftest.py`
+  and routine guard, started by `qualification/close_during_work.py`. The gate grants the scenario's effects to that stage
+  alone; the runner started any other way is BLOCKED, and under routine verification it refuses.
+- **Admission:** a logged-in desktop and the acceptance runner's desktop lease; start it only on a quiet machine
+  ("Heavyweight runs" above). Application windows appear for about a minute.
+- **Evidence:** `outputs/<run>/qualification/`: `verdict.json` with one check per node id, `pytest.xml`, `pytest.log`,
+  `identity.json`, and under `evidence/` each arm's `facts.json`, status lines, standard error and forced-collection record,
+  kept on every path, a session that timed out (30 minutes) or was interrupted included (D-90-1-R2). Such a session is
+  FAIL, never PASS. A record that cannot be copied is named in `progress.log` with the reason, and the runner's own scratch
+  is then retained, its path logged, rather than removed (D-90-1-R3); the gate's scratch rule decides the rest (kept after a
+  run that is not a PASS). Such a run cannot pass (D-90-1-R4): it gets the failing check "evidence: every arm's record was
+  kept", because the runner's scratch lies inside the gate's and a PASS removed it with the uncopied record. A run whose
+  records were all kept has exactly the checks it had before.
+- **What it is not:** a person's click. Windows posts `WM_CLOSE` from outside; macOS runs the red button's command inside
+  the process, or has macOS deliver an application Quit from outside. The native shutdown journeys stay registered.
 
 ## Privacy and evidence identity
 
@@ -183,63 +277,90 @@ verdict routing, while separate checks enforce the production optional-engines e
   start and finish; a source edit during the run is not a PASS. Routine evidence never qualifies a different commit
   automatically; `--status --require-current` says `exact`, `docs-only` or `stale`.
 - **Documentation does not invalidate executable evidence.** `md-instructions/`, `files/plans/`, `files/release-history/`,
-  `README.md`, this `GATE.md` and the published review summaries in `files/codex-summary-for-remote-access/` are the
+  `README.md`, this `GATE.md` and the review summaries once in `files/codex-summary-for-remote-access/` (deleted by the owner) are the
   `docs` digest class: publishing a report or editing this policy text makes a run `docs-only`, never `stale` (R3 evidence
   finding).
 
 ## Commands
 
-Run from the repository root with the checkout's own interpreter (`.venv\Scripts\python.exe`; macOS `.venv/bin/python`).
+Run from the repository root with the checkout's own developer interpreter (`env\.venv\Scripts\python.exe`; macOS
+`env/.venv/bin/python`; since v0.9.0 P03-C/P03-D the environments live under `env/`, and an earlier top-level `.venv` is
+never used).
 
 | Command | What it does |
 |---|---|
 | `verify.py --mode quick` | Static checks and the import smoke. |
-| `verify.py --mode focused --test files/tests/test_x.py [--test files/tests/test_y.py::test_name]` | The routine gate run of named tests. |
+| `verify.py --mode focused --test tests/<area>/test_x.py [--test tests/<area>/test_y.py::test_name]` | The routine gate run of named tests. |
 | `verify.py --mode focused --feature ACT.X.Y` | A feature's routine tests. |
 | `verify.py --mode changed [--base REV]` | What the current change owes, run. Use `--plan` first to see gaps. |
 | `verify.py --mode regression --component <id>` | A reviewed component set. |
 | `verify.py --mode <any> ... --plan` | Prints the execution plan; runs and writes nothing. |
 | `verify.py --status <run> [--require-current]` | Reads a finished run back, read-only. |
-| `verify.py --evidence [--test ID]` | Bookkeeping over recorded runs; prints EVIDENCE, never RESULT. |
 | `verify.py --audit-scratch` | Lists the scratch root's children; changes nothing. |
-| `verify.py --admission-status` | Reads the admission authority and each attempt's state; changes nothing. |
-| `verify.py --admission-init` | At the owner console, creates the protected admission control directory once under the lock. |
-| `verify.py --admission-recover <attempt>` | At the owner console, confirms disposition after verifying the committed and interrupted stage records and global jobs (macOS: the recorded leader, sessions and registered identities). |
-| `python -m pytest files/tests/test_x.py -q -p no:cacheprovider --basetemp files/run-temp/<short>` | A direct targeted run (rules below). |
+| `python -m pytest -c tests/pytest.ini tests/<area>/test_x.py -q -p no:cacheprovider --basetemp files/run-temp/<short>` | A direct targeted run (rules below). |
+| `env\.venv\Scripts\ruff.exe check --config env/pyproject.toml src tests files/dev-tools files/dev-work/verification-gate` | Lint (v0.9.0 P07-B; macOS `env/.venv/bin/ruff`). Read-only; not a gate mode (below). |
 
-**Direct pytest.** Allowed for modules that need no guarded runner, from the repository root so `pytest.ini` and
-`conftest.py` load (never `--noconftest`, never `-p no:` a repository plugin). The routine guard is active; a direct run is
-a developer check, the gate run is the verification evidence. Modules in `guarded_groups.json` run only through the gate.
-Keep the basetemp short and under `files/run-temp/`. Include `test_application_source_boundary.py` when application
+**Direct pytest.** Allowed for every module, from the repository root, naming the tests so `tests/pytest.ini` and
+`tests/conftest.py` load (never `--noconftest`, never `-p no:` a repository plugin). Since v0.9.0 P04-D the suite is
+`tests/` (area folders mirroring `src/act`, plus `verification/` and `repository/`; helpers in `tests/support/`) and its one
+configuration is `tests/pytest.ini`: its folder is pytest's rootdir, so pytest prints `core/test_x.py::t` for the test the
+gate, its policy and its records name `tests/core/test_x.py::t`. The gate runs every pytest stage with `-c tests/pytest.ini`
+and reads the session probe and JUnit report back under `tests/`. The routine guard is active; a direct run is a developer check, the
+gate run is the verification evidence. Keep the basetemp short and outside the repository tree when a test builds Git
+fixtures; otherwise under `files/run-temp/`. Include `test_application_source_boundary.py` when application
 source changed. Count results from pytest's own summary or JUnit XML, never from a pipeline's exit code.
+
+**Ruff (v0.9.0 P07-B).** A pinned, developer-only linter: `ruff==0.17.8` in the `dev` group of `env/pyproject.toml`, installed by the developer profile
+(`bootstrap --profile dev`, the same re-sync the Briefing's package workflow ends with) and never by a user profile, a release archive's environment or the
+repair cache. Its one configuration is the `[tool.ruff]` table of that same file; the command above names it (`--config` is required: nothing above these folders
+configures Ruff, and `--config` keeps a user-level file from applying) and the four folders that hold every tracked Python file. The first gate is conservative:
+stable rules that find a real defect (undefined names, bare `except`, comparisons with `None`, `%`/`.format()` mistakes, misplaced `break`/`return`, Pylint's
+error rules, most of Bugbear) and that pass on the tree as adopted, so a finding is a new finding. It is not a gate mode, adds no check to `quick`, `focused`, `changed`
+or `regression`, never formats and never fixes (no `ruff format`, no `--fix`); `tests/runtime/test_uv_provisioning.py` section H holds the pin, the lock, the
+configuration and, where Ruff is installed, that the command passes the tree and finds representative defects. The inclusion guard holds that **every tracked Python
+file is included**. Which further Python files inside the four target folders are linted is Ruff's own decision under the configured excludes and Ruff's defaults (including its
+respect for `.gitignore`), and the guard asserts none of it. Measured on macOS (2026-12-19): the command listed exactly the 638 tracked files and did not list the 1,242 ignored Python files under the gate's
+`outputs/`; an eligible untracked file inside the folders may be linted. A rule with historical findings stays unselected
+until they are cleared: the backlog and its counts are in the plan's P07-B record (16.65). Promote one rule at a time, never with a blanket ignore or a file-wide
+`# ruff: noqa`; an inline `# noqa: CODE - reason` is for one line and names why.
 
 ## Known limitations
 
-- The gate needs the checkout's own real `.venv` (`guarded-specification` resolves a pinned numpy source inside it); a
-  junction is refused by design. Real-environment work ran in `C:\ACT-Dev` (D-1) until 2026-12-02; it now runs in the
-  canonical HOME-PC checkout (`AGENTS.md` §10), which has the dev profile. The Windows admission control directory above
-  still names `C:\ACT-Dev\...`; it was never initialized on HOME-PC, so no attempt record or control state existed or was
-  removed. Moving it is verification-infrastructure work and needs explicit owner approval (`AGENTS.md` §4).
-- **Development environment (v0.8.2 Phase 4).** The checkout's `.venv` is uv's, built on the managed CPython 3.12.15 in
-  `files/runtime-data/uv/python` with the **dev** profile: `python scripts/shared/bootstrap.py --profile dev` records the
+- The gate needs the checkout's own real developer environment, `env/.venv` (the top-level `.venv` of earlier versions is never used); a junction is refused by design. Real-environment work ran in
+  `C:\ACT-Dev` (D-1) until 2026-12-02; it now runs in the canonical checkout of each device (`AGENTS.md` §10), which has the dev
+  profile. The admission control directory was never initialized on HOME-PC and the mechanism is retired (P01-A).
+- **Tool places (v0.9.0 P03-B).** The app's pinned uv, managed CPython and package cache moved to `env/uv`,
+  `env/python` and `env/cache` (`src/act/runtime/env/env_paths.py` since P04-B/C). Both canonical checkouts have them since P03-D, so the `deps` check
+  finds the pinned uv.
+- **Environment places (v0.9.0 P03-C).** The app's environments are `env/.venv` and `env/.venv-engines/<engine>`
+  (`src/act/runtime/env/env_paths.py`). Both canonical checkouts have them since P03-D, and the developer
+  interpreter is `env/.venv`; an earlier top-level `.venv`, where one is still on disk, is used by neither the app nor the gate. The session guard watches `env/` (one level), the new environments' markers and stamps
+  and, once per session, `env/python` (its own standard library's first-import bytecode excused, nothing else); a test
+  that takes the real checkout's environment lease fails. (Switching the developer interpreter to `env/` was P03-D's, done.)
+- **Development environment (v0.8.2 Phase 4).** The checkout's developer environment, `env/.venv` (the top-level `.venv` before v0.9.0 P03-C), is uv's, built on the managed CPython 3.12.15 in
+  `env/python` (`files/runtime-data/uv/python` before v0.9.0 P03-B) with the **dev** profile: `python src/act/runtime/bootstrap/__main__.py --profile dev` (`scripts/shared/bootstrap.py` before P04-B/C) records the
   choice (it is never inferred from pytest) and every later sync keeps it. The gate's one pytest pin is the `dev` dependency
-  group of the root `pyproject.toml` (`verify.py` `_pinned_pytest`, the interpreter preflight). Since v0.8.2 Phase 5C the
-  `deps` check holds every uv project (the root and each registered engine's under `scripts/tts/engines/`) to exact pins and
-  runs `uv lock --check --offline` through the copy's own uv. Since Phase 6 there is no switch for it: only a tree that
-  declares itself a synthetic gate fixture (`helpers/routine_context.py`), which has no uv, reports the check as not run;
-  a real checkout always runs it. The frozen v0.8.1 requirement files are retired; `files/tests/test_dependency_locks.py`
+  group of the base `env/pyproject.toml` (`verify.py` `_pinned_pytest`, the interpreter preflight). Since v0.8.2 Phase 5C the
+  `deps` check holds every uv project (the base's in `env/` and each registered engine's under `env/projects/`) to exact pins and
+  runs `uv lock --check --offline` through the copy's own uv. Since v0.9.0 P04-E3 those uv processes get a fresh, empty
+  private cache inside the check's own uv operation folder (`env/uv/t/<id>/cache`, removed with it; a killed check's is
+  cleared like any gone operation's), never the copy's package cache `env/cache/uv`: on an interpreter-cache miss (after
+  an OS update re-keys it; HOME-PC's cache holds such entries from 2026-12-09 and 2026-12-11) uv wrote there, and the
+  session guard failed focused `3c29` for it. The check needs no package from a cache and passes offline from an empty
+  one; setup and repair keep `env/cache/uv`. Since Phase 6 there is no switch for it: only a tree that
+  declares itself a synthetic gate fixture (`tests/support/routine_context.py`), which has no uv, reports the check as not run;
+  a real checkout always runs it. The frozen v0.8.1 requirement files are retired; `tests/runtime/test_dependency_locks.py`
   pins each project's qualified set (count and digest per platform) and the app's own lock reader against an independent
-  walk. The workflow for changing a package is in `scripts/README.md`. Since 5C this checkout's `.venv` carries no Kokoro and since 5D
-  no Chatterbox Turbo (re-sync with `--profile dev` after a lock change): `C:\ACT-Dev` has a Kokoro environment (5D) but no
-  Chatterbox environment, so the real-wheel Chatterbox contract tests (`files/tests/chatterbox_wheel.py`) skip here (owner
-  decision, Handoff). `C:\ACT-Dev` was migrated through the repair transaction on
+  walk. The workflow for changing a package is in `md-instructions/Briefing.md` (§4, Developer workflows). Since 5C this checkout's `.venv` carries no Kokoro and since 5D
+  no Chatterbox Turbo (re-sync with `--profile dev` after a lock change). (Chatterbox Turbo, its engine project and its real-wheel
+  contract tests were removed in v0.9.0 P01-D.) `C:\ACT-Dev` was migrated through the repair transaction on
   2026-11-27 (Handoff, Phase 4). macOS (Phase 4 macOS acceptance): a new uv dev environment
   (`cpython-3.12.15-macos-aarch64-none`) runs quick and focused gate runs; `conftest.py` excuses that interpreter's own first-import
   standard-library bytecode (`lib/python3.12`, tag from `lib/libpython3.12.dylib`) as it does on Windows. The macOS real-uv stage 0 test
   needs the pinned uv and CPython archives in `files/temp/bootstrap/` (policy `macos-pinned-archives-not-downloaded`).
-- A changed plan that touches suite-wide test infrastructure (`changed.suite_wide`: `conftest.py`, the guard, the runners)
-  selects representative controls and records a gap: it is INCOMPLETE by design and owes a component regression or named
-  focused runs.
+- A changed plan that touches suite-wide test infrastructure (`changed.suite_wide`: `conftest.py`, `pytest.ini`, the routine
+  guard, the helpers every test loads) selects representative controls and records a gap: it is INCOMPLETE by design and owes
+  a component regression or named focused runs.
 - Native macOS verification of the simplified routine path ran in Phase 3B (2026-11-27, HOME-MacOS): marker inheritance,
   stall and total-timeout supervision of the stage's process group, canonical routing on case-insensitive APFS and stage/JUnit
   reporting pass. Three defects found there (Phase 3B report §7) are **corrected in v0.8.2 Phase 4, Windows-verified and
@@ -268,11 +389,12 @@ Simple rules, applied by hand; nothing deletes historical evidence automatically
 - **Own work.** Every agent removes its own disposable work (direct-run basetemps, probes, review bundles no longer needed)
   before it stops, and reports what it kept, what it removed and the space freed. The gate already removes its own
   `%TEMP%\act-gate` scratch after a clean run; `--audit-scratch` lists what is left there and changes nothing.
-- **Gate evidence.** `outputs/` run folders and the guarded basetemps under `files/dev-work/p05b-stage4c/` are kept while a
-  permanent document, the plan or a review cites them, and the newest run of each mode is always kept. Any other run folder
-  is eligible for manual removal after 7 days. Soft budget: 2 GiB for those two folders together (about 0.93 GiB at
-  Phase 2); over budget, report it at the checkpoint and remove only eligible folders of finished runs.
-- **Never removed by an agent:** `dist/`, `files/Archives/`, `.venv/`, `files/runtime-data/`, `files/bin/`, user data and
+- **Gate evidence.** `outputs/` run folders (and any historical guarded basetemps left under
+  `files/dev-work/p05b-stage4c/`) are kept while a permanent document, the plan or a review cites them, and the newest run
+  of each mode is always kept. Any other run folder is eligible for manual removal after 7 days. Soft budget: 2 GiB for
+  those folders together; over budget, report it at the checkpoint and remove only eligible folders of finished runs.
+- **Never removed by an agent:** `dist/`, `files/releases/`, `files/Archives/`, `.venv/`, `.venv-engines/`, `env/.venv/`,
+  `env/.venv-engines/`, `env/python/`, `env/uv/`, `env/cache/`, `files/runtime-data/`, `files/bin/`, user data and
   outputs, `files/test-files/`, the old worktree `files/dev-work/wt082` and the owner's listening evidence, another agent's
   scratch, an unknown path, an unreadable (ACL-locked) folder, a link or junction target. Unknown or unreadable means leave
   it and report it.
@@ -282,14 +404,18 @@ Simple rules, applied by hand; nothing deletes historical evidence automatically
 Phase 2 removed the four obsolete `files/dev-tools/*` programs that nothing imports; the other 13 the entrypoint table calls
 obsolete stay, because a maintained tool or a test that runs production code imports them.
 
-Still open from earlier phases: `coverage.require_reviewed_inventory` and the `source_review` stamps (moved off the
-routine path; Phase 2 or later). (`scripts/requirements.txt`, whose comment named the retired gate path, went in Phase 6.)
+Still open from earlier phases: `coverage.require_reviewed_inventory` (a full-run requirement). The `source_review`
+stamps were retired in v0.9.0 P01-A; `inventory.py check` still requires every application source file to be named by a
+feature. (`scripts/requirements.txt`, whose comment named the retired gate path, went in Phase 6.)
 
 Consumers of the five-document contract: `verify.py` `CANONICAL_DOCS` and `check_doc_names`;
-`files/tests/test_repository_contract.py`; `files/tests/test_plan3_boundaries.py`; the synthetic tree of
-`files/tests/test_verification_gate_contract.py`; `files/tests/test_verify_evidence.py`; Briefing's contract paragraph.
+`tests/repository/test_repository_contract.py`; `tests/core/test_plan3_boundaries.py`; the synthetic tree of
+`tests/verification/test_verification_gate_contract.py`; `tests/verification/test_verify_evidence.py`; Briefing's contract paragraph.
 
-## Next
+## History (v0.8.2; superseded where it names retired mechanisms)
+
+Everything below records v0.8.2 checkpoints as they stood. The admission, exact Windows scenario contracts, offline
+boundary and guarded runner it describes were retired in v0.9.0 P01-A; the record is kept, not current instruction.
 
 Phases 4 to 7 are accepted on both platforms; Phase 8 is done on Windows (2026-11-29: the owed packaging run `5967` PASS; no
 native proof needed the gate's heavyweight path, so 1A-2 stays unbuilt) and natively on macOS (2026-11-29: focused `000f` and `e81a`

@@ -29,11 +29,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 GATE_DIR = HERE.parents[1]
 REPO_ROOT = GATE_DIR.parents[2]
-for _path in (str(GATE_DIR), str(REPO_ROOT / "scripts" / "shared")):
+for _path in (str(GATE_DIR), str(REPO_ROOT / "src")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import child_ownership  # noqa: E402  (stdlib only: the kernel start-time reader)
+import act.runtime.process.ownership as child_ownership  # noqa: E402  (stdlib only: the kernel start-time reader)
 
 from helpers import visual_review  # noqa: E402
 
@@ -50,7 +50,7 @@ def source_identity() -> dict:
             done = subprocess.run(["git", "-C", str(REPO_ROOT), "--no-optional-locks", *args], capture_output=True, text=True)
             return done.stdout.strip() if done.returncode == 0 else ""
 
-        dirty = git("status", "--porcelain=v1", "--", "scripts", "files/dev-work/verification-gate", ":!files/dev-work/verification-gate/outputs")
+        dirty = git("status", "--porcelain=v1", "--", "src", "files/dev-work/verification-gate", ":!files/dev-work/verification-gate/outputs")
         _SOURCE.update(sha=git("rev-parse", "HEAD") or None, branch=git("rev-parse", "--abbrev-ref", "HEAD") or None,
                        dirty=bool(dirty), dirty_paths=dirty.splitlines()[:40])
     return dict(_SOURCE)
@@ -198,23 +198,14 @@ class AppSession:
         argv = [self.python, "-I", "-B", str(self.script), str(config_path)]
         try:
             # Its own process group: what the application starts without a group of its own stays in this one, so
-            # tear-down and the orphan check reach it. v0.8.2 Revision 47 (A5-M): outside routine verification this runs
-            # only inside an admitted stage, and the application's own session is an intentional detachment of it:
-            # reserved, held, identified, registered and acknowledged before it runs (helpers/admission.py).
-            from helpers import routine_context  # noqa: PLC0415
-
-            if routine_context.in_routine():
-                self.proc = subprocess.Popen(argv, cwd=self.work, env=env, stdin=subprocess.DEVNULL, stdout=stderr,
-                                             stderr=stderr, start_new_session=True)
-            else:
-                self.proc = routine_context.admission_module().launch_detached(
-                    argv, label=f"application session {self.name}", environ=env, cwd=self.work, env=env,
-                    stdin=subprocess.DEVNULL, stdout=stderr, stderr=stderr)
+            # tear-down and the orphan check reach it. (v0.9.0 P01-A: the admitted-stage session handoff of Revision 47,
+            # helpers/admission.py, is retired with heavyweight admission; every run starts it this way.)
+            self.proc = subprocess.Popen(argv, cwd=self.work, env=env, stdin=subprocess.DEVNULL, stdout=stderr,
+                                         stderr=stderr, start_new_session=True)
         finally:
             stderr.close()
         self.identity = (self.proc.pid, child_ownership.process_start_time(self.proc.pid))
-        self._log("launched", pid=self.proc.pid, ownership="own process group" if routine_context.in_routine()
-                  else "own session, registered with the admitted stage")
+        self._log("launched", pid=self.proc.pid, ownership="own process group")
         info = wait_until(lambda: self._read_channel_file(channel_file), startup, "the application's observation channel")
         self.pid = int(info["pid"])
         if self.pid != self.proc.pid:

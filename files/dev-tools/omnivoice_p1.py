@@ -5,12 +5,12 @@ It qualifies, on this computer, what ``files/dev-tools/omnivoice_p1_manifest.jso
 
 * ``plan``        what would be downloaded, from where, to where, and the disk it needs. No network.
 * ``fetch``       after the owner's consent only: every pinned wheel and model file, each accepted only at its exact size
-                  and SHA-256 (``tts.qwen3_setup.download_file``: resumable, bounded, verified) into
+                  and SHA-256 (``act.runtime.setup.downloads.download_file``: resumable, bounded, verified) into
                   ``files/runtime-data/omnivoice/``. Nothing goes to a Hugging Face or pip cache in the user profile.
 * ``create-env``  ``.venv-omnivoice`` from the verified base CPython 3.12 (the one the app's ``.venv`` was built from), then
                   pip installs the hash lock offline, from the verified wheels only. An existing folder there is never
                   repaired, replaced or deleted.
-* ``verify-env``  identity and isolation (``shared.venv_layout.assess_child``), ``pip check``, the installed set equal to
+* ``verify-env``  identity and isolation (``act.runtime.env.venv_layout.assess_child``), ``pip check``, the installed set equal to
                   the lock, and an import/GPU probe in the worker -- no model loaded.
 * ``excerpt``     the first 10.000 s of one canonical reference, as exact decoded frames, into a new file. The original
                   is read only and hashed before and after.
@@ -21,9 +21,14 @@ It qualifies, on this computer, what ``files/dev-tools/omnivoice_p1_manifest.jso
 Run it with the app's own interpreter (``.venv\\Scripts\\python.exe files/dev-tools/omnivoice_p1.py ...``).
 
 Superseded location (owner decision 2026-11-13, unified ``.venv`` layout): the application's OmniVoice engine now lives
-at ``.venv/engines/omnivoice``, built by the production installer (``tts.omnivoice_setup``), and the app never uses,
+at ``.venv/engines/omnivoice``, built by the production installer (``act.features.tts.engines.omnivoice.setup``), and the app never uses,
 adopts or repairs a ``.venv-omnivoice`` beside ``.venv``. This tool is kept unchanged as the Phase 1 qualification
 record: it still names the sibling it qualified, which the app only ever sets aside.
+
+v0.9.0 P01-C: the Phase 1 proof cloned one of the six Qwen3-TTS clone recordings (``Male-1``) against its approved
+full-length transcript; both were removed with Qwen3-TTS, so ``excerpt`` and ``prove`` now refuse (``PROOF_RETIRED``) and the
+recorded Phase 1 evidence stands as it was. ``plan``, ``fetch``, ``create-env`` and ``verify-env`` are unchanged, and the
+protected-state fingerprints no longer name the removed Qwen3-TTS environments, transcripts or lock.
 """
 
 from __future__ import annotations
@@ -48,11 +53,11 @@ from typing import Callable, Optional
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
-if str(REPO_ROOT / "scripts") not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+if str(REPO_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from shared import venv_layout  # noqa: E402
-from tts import qwen3_runtime as rt  # noqa: E402
+from act.runtime.env import venv_layout  # noqa: E402
+from act.runtime import support as runtime_support
 
 MANIFEST_PATH = HERE / "omnivoice_p1_manifest.json"
 LOCK_PATH = HERE / "omnivoice_p1_requirements.txt"
@@ -267,7 +272,7 @@ def file_state(path: Path, size: int, sha256: str, *, root: Path) -> tuple[str, 
     if info.st_size != size:
         return DAMAGED, f"{path.name} has {info.st_size} bytes, not {size}"
     try:
-        actual = rt.sha256_file(path)
+        actual = runtime_support.sha256_file(path)
     except OSError as exc:
         return UNVERIFIED, f"{path.name} cannot be read ({exc.strerror or exc})"
     if actual != sha256:
@@ -321,7 +326,7 @@ def download_plan(manifest: dict, layout: Layout) -> dict:
 def fetch(manifest: dict, layout: Layout, *, wheels: bool = True, model: bool = True,
           out: Callable[[str], None] = print, opener=None) -> dict:
     """Download every pinned file that is not already exactly here, then record what was verified."""
-    from tts import qwen3_setup  # the app's verified downloader: resumes, refuses a wrong size or hash
+    from act.runtime.setup import downloads as setup_support  # the app's verified downloader: resumes, refuses a wrong size or hash
 
     require_valid_manifest(manifest)
     items: list[tuple[str, str, Path, int, str]] = []
@@ -341,7 +346,7 @@ def fetch(manifest: dict, layout: Layout, *, wheels: bool = True, model: bool = 
             continue
         out(f"[fetch] {kind}: {path.name} ({size:,} bytes)")
         started = time.monotonic()
-        qwen3_setup.download_file(url, path, size, sha256, opener=opener)
+        setup_support.download_file(url, path, size, sha256, opener=opener)
         downloaded += size
         out(f"[fetch]   verified in {time.monotonic() - started:.0f} s")
     record = {"wheels_ready": wheel_state(manifest, layout)["ready"] if wheels else None,
@@ -412,7 +417,7 @@ def child_environment(layout: Layout, scratch: Path, *, base: Optional[dict] = N
     """The environment pip and the worker run in: offline, every cache inside *scratch*, nothing steering it.
 
     Caller settings for Python, pip, proxies and the Hub are dropped; ``PATH`` loses every other Python environment's
-    folders (``tts.qwen3_runtime.scrubbed_path``), so the app's ``.venv`` and the Qwen3 engine cannot leak in.
+    folders (``act.runtime.support.scrubbed_path``), so the app's ``.venv`` and the Qwen3 engine cannot leak in.
     """
     env = dict(os.environ if base is None else base)
     for name in list(env):
@@ -420,7 +425,7 @@ def child_environment(layout: Layout, scratch: Path, *, base: Optional[dict] = N
         if upper.startswith(_DROPPED_PREFIXES) or upper in _DROPPED_NAMES:
             del env[name]
     for name in [k for k in env if k.upper() == "PATH"]:
-        env[name] = rt.scrubbed_path(env[name], layout.env_dir)
+        env[name] = runtime_support.scrubbed_path(env[name], layout.env_dir)
     cache = Path(scratch) / "cache"
     env.update({
         "TEMP": str(Path(scratch) / "tmp"), "TMP": str(Path(scratch) / "tmp"), "TMPDIR": str(Path(scratch) / "tmp"),
@@ -444,21 +449,21 @@ def prepare_scratch(scratch: Path) -> Path:
 
 def run_logged(cmd: list[str], *, env: dict, cwd: Path, log_path: Path, timeout_s: float,
                on_line: Optional[Callable[[str], None]] = None) -> int:
-    """Run *cmd* contained in a Windows Job Object (``tts.qwen3_process``), every output line to *log_path*.
+    """Run *cmd* contained in a Windows Job Object (``act.runtime.process.job``), every output line to *log_path*.
 
     A run past *timeout_s* has its whole process tree stopped and counts as a failure.
     """
-    from tts import qwen3_process
+    from act.runtime.process import job as process_containment
 
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    proc = qwen3_process.spawn(cmd, require_job=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+    proc = process_containment.spawn(cmd, require_job=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env,
                                cwd=str(cwd))
     expired = threading.Event()
 
     def expire() -> None:
         expired.set()
-        qwen3_process.kill_tree(proc, wait_s=0)
+        process_containment.kill_tree(proc, wait_s=0)
 
     timer = threading.Timer(timeout_s, expire)
     timer.daemon = True
@@ -478,8 +483,8 @@ def run_logged(cmd: list[str], *, env: dict, cwd: Path, log_path: Path, timeout_
         return int(proc.returncode)
     finally:
         timer.cancel()
-        qwen3_process.kill_tree(proc, wait_s=5)
-        qwen3_process.release(proc)
+        process_containment.kill_tree(proc, wait_s=5)
+        process_containment.release(proc)
 
 
 def create_env(manifest: dict, layout: Layout, *, out: Callable[[str], None] = print) -> dict:
@@ -587,7 +592,7 @@ def verify_env(manifest: dict, layout: Layout, evidence: Path, *, out: Callable[
     pins = parse_lock(LOCK_PATH.read_text(encoding="utf-8"))
     difference = lock_difference(installed_distributions(python, env), pins)
     # Smart App Control refuses the first load of each new unsigned native file while it evaluates it, then allows it
-    # (the app's own engine probes retry the same way: tts.qwen3_setup.APPLICATION_CONTROL_ATTEMPTS). Only that refusal
+    # (the app's own engine probes retry the same way: act.features.tts.engines.omnivoice.setup.APPLICATION_CONTROL_ATTEMPTS). Only that refusal
     # is retried; every attempt's report is kept.
     attempts = []
     for attempt in range(1, APPLICATION_CONTROL_ATTEMPTS + 1):
@@ -625,7 +630,7 @@ def derive_excerpt(original: Path, destination: Path, *, seconds: int = EXCERPT_
         raise Phase1Error("the excerpt may never be written over its original")
     if os.path.lexists(destination):
         raise Phase1Error(f"{destination.name} already exists; an excerpt is only ever written to a new file")
-    before = (rt.sha256_file(original), os.stat(original).st_size, os.stat(original).st_mtime_ns)
+    before = (runtime_support.sha256_file(original), os.stat(original).st_size, os.stat(original).st_mtime_ns)
     with wave.open(str(original), "rb") as source:
         params = source.getparams()
         if params.comptype != "NONE":
@@ -653,7 +658,7 @@ def derive_excerpt(original: Path, destination: Path, *, seconds: int = EXCERPT_
             target.setframerate(params.framerate)
             target.writeframes(frames)
     os.replace(part, destination)
-    after = (rt.sha256_file(original), os.stat(original).st_size, os.stat(original).st_mtime_ns)
+    after = (runtime_support.sha256_file(original), os.stat(original).st_size, os.stat(original).st_mtime_ns)
     if after != before:
         raise Phase1Error(f"{original.name} changed while its excerpt was taken")
     return {
@@ -661,7 +666,7 @@ def derive_excerpt(original: Path, destination: Path, *, seconds: int = EXCERPT_
         "original_frames": params.nframes, "sample_rate": params.framerate, "channels": params.nchannels,
         "sample_width_bytes": params.sampwidth, "crop_start_frame": 0, "crop_end_frame": take,
         "crop_seconds": [0.0, take / params.framerate], "excerpt_duration_s": take / params.framerate,
-        "excerpt_wav_sha256": rt.sha256_file(destination), "excerpt_pcm_sha256": hashlib.sha256(frames).hexdigest(),
+        "excerpt_wav_sha256": runtime_support.sha256_file(destination), "excerpt_pcm_sha256": hashlib.sha256(frames).hexdigest(),
         "short_source_defect": short,
         "crop_rule": "first-10s" if end_frame is None or end_frame == end else "owner-accepted-shorter-whole-word",
     }
@@ -677,6 +682,11 @@ def transcript_problem(text: str) -> Optional[str]:
     return None
 
 
+def text_sha256(text: str) -> str:
+    """The SHA-256 of a transcript's UTF-8 text (the rule the app's clone transcripts were pinned with)."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def validate_excerpt_transcript(full_text: str, excerpt_text: str, excerpt_sha256: Optional[str] = None) -> None:
     """Refuse an excerpt transcript that is not the approved full transcript's own opening words.
 
@@ -688,7 +698,7 @@ def validate_excerpt_transcript(full_text: str, excerpt_text: str, excerpt_sha25
     problem = transcript_problem(excerpt_text)
     if problem:
         raise Phase1Error(f"the excerpt transcript is unusable: {problem}")
-    if excerpt_sha256 is not None and rt.transcript_sha256(excerpt_text) != excerpt_sha256:
+    if excerpt_sha256 is not None and text_sha256(excerpt_text) != excerpt_sha256:
         raise Phase1Error("the excerpt transcript does not match its recorded SHA-256")
     full, words = full_text.split(), excerpt_text.split()
     if len(words) >= len(full):
@@ -716,17 +726,17 @@ def prompt_identity(*, excerpt: dict, transcript_sha256: str, model: dict, omniv
     return key, fields
 
 
+PROOF_RETIRED = ("the Phase 1 proof used the Qwen3-TTS clone recordings and their approved full-length transcripts, which "
+                 "were removed with Qwen3-TTS in v0.9.0; the proof cannot be run again (its recorded evidence stands). "
+                 "OmniVoice is qualified by the production installer and its own tests.")
+
+
 def canonical_reference(reference_id: str) -> dict:
-    """The registered recording and the approved full-length transcript of one clone, verified against each other."""
-    voice = rt.get_voice("qwen3-" + reference_id.lower())
-    if voice.kind != rt.KIND_CLONE or voice.reference_name != reference_id:
-        raise Phase1Error(f"{reference_id} is not one of the six canonical clone references")
-    path = rt.reference_path(voice)
-    if rt.sha256_file(path) != voice.reference_sha256:
-        raise Phase1Error(f"{path.name} is not the registered recording (SHA-256 differs)")
-    full = rt.load_bundle()[reference_id]
-    return {"reference_id": reference_id, "path": path, "wav_sha256": voice.reference_sha256, "full_text": full,
-            "full_text_sha256": rt.transcript_sha256(full)}
+    """Was: the registered Qwen3-TTS clone recording and its approved full-length transcript, verified against each other.
+
+    Both left the repository with Qwen3-TTS (v0.9.0 P01-C), so there is nothing to verify against: always refused.
+    """
+    raise Phase1Error(f"{reference_id}: {PROOF_RETIRED}")
 
 
 # --------------------------------------------------------------------------- #
@@ -836,7 +846,7 @@ def wav_facts(path: Path) -> dict:
 
     return {"sample_rate": params.framerate, "channels": params.nchannels, "frames": params.nframes,
             "duration_s": round(params.nframes / params.framerate, 3), "peak_dbfs": dbfs(peak), "rms_dbfs": dbfs(rms),
-            "active_fraction": round(active / windows, 3) if windows else 0.0, "sha256": rt.sha256_file(path)}
+            "active_fraction": round(active / windows, 3) if windows else 0.0, "sha256": runtime_support.sha256_file(path)}
 
 
 def audible_problems(facts: dict) -> list[str]:
@@ -851,8 +861,8 @@ def audible_problems(facts: dict) -> list[str]:
 
 
 def protected_state(root: Path) -> dict:
-    """Fingerprints of what Phase 1 must never change: the app's and the Qwen3 environments, the six recordings, the
-    full-length transcripts and the two existing dependency locks."""
+    """Fingerprints of what Phase 1 must never change: the app's environment, the bundled clone recordings and the app's
+    dependency lock. (The Qwen3-TTS environments, transcripts and lock it also covered were removed in v0.9.0 P01-C.)"""
     def fingerprint(env: Path) -> Optional[dict]:
         cfg = env / "pyvenv.cfg"
         if not cfg.is_file():
@@ -860,20 +870,17 @@ def protected_state(root: Path) -> dict:
         site = env / "Lib" / "site-packages"
         names = sorted(p.name for p in site.iterdir()) if site.is_dir() else []
         scripts = sorted(p.name for p in (env / "Scripts").iterdir()) if (env / "Scripts").is_dir() else []
-        return {"pyvenv_cfg": rt.sha256_file(cfg),
+        return {"pyvenv_cfg": runtime_support.sha256_file(cfg),
                 "site_packages": hashlib.sha256("\n".join(names).encode("utf-8")).hexdigest(),
                 "scripts": hashlib.sha256("\n".join(scripts).encode("utf-8")).hexdigest()}
 
     refs = root / "files" / "Cloned-Voice-Uploads"
     return {
-        ".venv": fingerprint(root / ".venv"), ".venv/engines/qwen3": fingerprint(root / ".venv" / "engines" / "qwen3"),
-        ".venv-qwen3": fingerprint(root / ".venv-qwen3"),
+        ".venv": fingerprint(root / ".venv"),
         # v0.8.0 reference correction: every engine's own recordings, in their engine folders (Phase 1 ran when the six
         # shared WAVs sat at this folder's root; its recorded evidence is unchanged).
-        "references": {p.relative_to(refs).as_posix(): rt.sha256_file(p) for p in sorted(refs.rglob("*.wav"))},
-        "bundled_transcripts": rt.sha256_file(root / "scripts" / "tts" / "data" / "bundled_clone_transcripts.json"),
-        "requirements": {name: rt.sha256_file(root / "scripts" / name)
-                         for name in ("requirements.txt", "qwen3-requirements.txt")},
+        "references": {p.relative_to(refs).as_posix(): runtime_support.sha256_file(p) for p in sorted(refs.rglob("*.wav"))},
+        "requirements": {name: runtime_support.sha256_file(root / "scripts" / name) for name in ("requirements.txt",)},
     }
 
 
@@ -891,6 +898,8 @@ def prove(manifest: dict, layout: Layout, evidence: Path, *, timeout_s: float = 
           out: Callable[[str], None] = print) -> dict:
     """One real 10-second clone, offline, end to end; the report says PASS only if every check holds."""
     require_valid_manifest(manifest)
+    proof = proof_settings(manifest)
+    reference = canonical_reference(proof["reference_id"])  # refused since v0.9.0, before anything is written
     evidence.mkdir(parents=True, exist_ok=False)
     before = protected_state(layout.root)
     assessment = environment_assessment(layout)
@@ -901,8 +910,6 @@ def prove(manifest: dict, layout: Layout, evidence: Path, *, timeout_s: float = 
     if not models["ready"]:
         wrong = {rel: s for rel, s in models["files"].items() if s[0] != READY}
         raise Phase1Error(f"the model snapshot is NOT READY: {wrong or 'no audio_tokenizer folder'}")
-    proof = proof_settings(manifest)
-    reference = canonical_reference(proof["reference_id"])
     validate_excerpt_transcript(reference["full_text"], proof["excerpt_transcript"], proof["excerpt_transcript_sha256"])
     excerpt = derive_excerpt(reference["path"], evidence / "excerpt.wav", end_frame=proof["crop_end_frame"])
     key, identity = prompt_identity(excerpt=excerpt, transcript_sha256=proof["excerpt_transcript_sha256"],

@@ -5,7 +5,7 @@ only, never shipped, never imported by the app).
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py pack [--voice ID]  # the 12 primary MP3s
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py book            # multi-chunk book + VRAM trend
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py cancel          # Cancel in inference / encode
-    .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py smoke ENGINE    # edge|kokoro|chatterbox|qwen3
+    .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py smoke ENGINE    # edge|kokoro
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py installer       # readiness after relaunch
     .venv\\Scripts\\python.exe -I files\\dev-tools\\omnivoice_p4_acceptance.py index [FOLDER]  # owner index from a pack
 
@@ -35,25 +35,28 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path[:0] = [str(HERE), str(REPO / "src")]  # HERE: generate_voice_samples and quality_corpus
 
 import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
 
-from shared import ffmpeg_utils, paths, subprocess_utils  # noqa: E402
-from tts import generate_voice_samples as gvs  # noqa: E402
-from tts import omnivoice_runtime as ov  # noqa: E402
-from tts import omnivoice_synth as osy  # noqa: E402
-from tts import quality_corpus  # noqa: E402
-from tts.speech import classes  # noqa: E402
-from tts.speech.normalize import ruleset_fingerprint  # noqa: E402
-from tts.speech.pipeline import prepare  # noqa: E402
-from tts.voice_registry import VOICES  # noqa: E402
+from act.media.ffmpeg import utils as ffmpeg_utils
+from act.core import paths
+from act.runtime.process import subprocess_utils  # noqa: E402
+import generate_voice_samples as gvs  # noqa: E402
+from act.features.tts.engines.omnivoice import runtime as ov  # noqa: E402
+from act.features.tts.engines.omnivoice import synth as osy  # noqa: E402
+import quality_corpus  # noqa: E402
+from act.features.tts.speech import classes  # noqa: E402
+from act.features.tts.speech.normalize import ruleset_fingerprint  # noqa: E402
+from act.features.tts.speech.pipeline import prepare  # noqa: E402
+from act.features.tts.voices import VOICES  # noqa: E402
 
 PACK_ROOT = REPO / "files" / "test-for-manual-listen-elmatthe" / "omnivoice-v0.8.0-phase4"
 EVIDENCE_ROOT = REPO / "files" / "dev-work" / "ov-p4"
-CORPUS_DIR = REPO / "files" / "tests" / "golden" / "speech" / "corpus"
-G1_TESTS = REPO / "files" / "tests" / "test_speech_g1.py"
+# v0.9.0 P04-D: the suite moved from files/tests/ to tests/ (goldens in tests/golden/, this module in tests/features/tts/).
+CORPUS_DIR = REPO / "tests" / "golden" / "speech" / "corpus"
+G1_TESTS = REPO / "tests" / "features" / "tts" / "test_speech_g1.py"
 ROUTE = "omnivoice"
 OMNI = [v for v in VOICES if v.backend == "omnivoice"]
 AUDIBLE = tuple(c for c in classes.RULE_CLASSES if c != "HYG")
@@ -670,8 +673,8 @@ def cmd_cancel(_args) -> int:
     return 0 if ok else 1
 
 
-SMOKE_VOICE = {"edge": "en-US-SteffanNeural", "kokoro": "af_heart", "chatterbox": "chatterbox-female-1",
-               "qwen3": "qwen3-aiden"}
+#: v0.9.0 P01-C: Qwen3-TTS ("qwen3-aiden") went with that engine; P01-D: Chatterbox Turbo ("chatterbox-female-1") too.
+SMOKE_VOICE = {"edge": "en-US-SteffanNeural", "kokoro": "af_heart"}
 SMOKE_TEXT = "Dr. Elena Marsh checked the logbook in 1905. The ferry would not arrive before 7:15."
 
 
@@ -690,28 +693,18 @@ def cmd_smoke(args) -> int:
     started = time.perf_counter()
     try:
         if engine == "edge":
-            from tts import batch_convert
+            from act.features.tts.edge import batch_convert
             status = batch_convert.convert_single_pdf(src, out, voice.voice_id, preset.get("rate", "+0%"),
                                                       log=lines.append, out_mp3=mp3, speech_prep=snapshot)
             result = "PASS" if status[0] == "success" else f"FAIL: {status}"
         elif engine == "kokoro":
-            from tts.kokoro_synth import kokoro_file_to_mp3
+            from act.features.tts.engines.kokoro import kokoro_file_to_mp3
             kokoro_file_to_mp3(str(src), str(mp3), voice_id=voice.voice_id, speed=1.0,
                                end_silence_ms=int(preset["end_pause"]), chunk_pause_ms=int(preset["paragraphpause"]),
                                log=lines.append, bitrate="192k", speech_prep=snapshot)
             result = "PASS"
-        elif engine == "chatterbox":
-            from tts.chatterbox_synth import chatterbox_file_to_mp3
-            chatterbox_file_to_mp3(str(src), str(mp3), voice_id=voice.voice_id, end_silence_ms=int(preset["end_pause"]),
-                                   chunk_pause_ms=int(preset["paragraphpause"]), log=lines.append, bitrate="192k",
-                                   speech_prep=snapshot)
-            result = "PASS"
         else:
-            from tts.qwen3_synth import qwen3_file_to_mp3
-            qwen3_file_to_mp3(str(src), str(mp3), voice_id=voice.voice_id, end_silence_ms=int(preset["end_pause"]),
-                              chunk_pause_ms=int(preset["paragraphpause"]), log=lines.append, bitrate="192k",
-                              speech_prep=snapshot)
-            result = "PASS"
+            raise ValueError(f"no smoke path for {engine!r}")
     except BaseException as exc:  # noqa: BLE001
         result = f"FAIL: {type(exc).__name__}: {exc}"
     report = {"engine": engine, "voice": voice.voice_id, "result": result, "wall_s": round(time.perf_counter() - started, 2),
@@ -724,19 +717,21 @@ def cmd_smoke(args) -> int:
 
 
 def cmd_installer(_args) -> int:
-    """After a normal relaunch: the launch check, the real read-only plan for OmniVoice alone and with all five, and the
-    availability the panel asks for. Nothing is installed, downloaded or written by this."""
-    from shared import optional_setup_client as client
-    from tts import voice_install
+    """After a normal relaunch: the launch check, the real read-only plan for OmniVoice alone and with every optional
+    engine, and the availability the panel asks for. Nothing is installed, downloaded or written by this."""
+    from act.runtime.setup import client
+    from act.features.tts import voice_install
     out = EVIDENCE_ROOT / f"{stamp()}-installer"
     out.mkdir(parents=True)
     report: dict = {"receipt": ov.read_receipt(), "environment_status": list(ov.environment_status()),
                     "model_status": list(ov.model_status())}
-    check = subprocess.run([str(REPO / ".venv" / "Scripts" / "python.exe"), str(REPO / "scripts" / "shared" / "bootstrap.py"),
+    check = subprocess.run([str(REPO / "env" / ".venv" / "Scripts" / "python.exe"), str(REPO / "src" / "act" / "runtime" / "bootstrap" / "__main__.py"),
                             "--venv-check"], capture_output=True, text=True, timeout=120, cwd=str(REPO))
     report["launch_venv_check_exit"] = check.returncode
+    # v0.9.0 P01-C: "all-five" also asked for the two Qwen3-TTS components, which the setup now refuses as retired;
+    # P01-D: "all-engines" asked for Chatterbox Turbo too, retired the same way.
     for name, components in (("omnivoice", ["omnivoice"]),
-                             ("all-five", ["kokoro", "chatterbox", "qwen3-customvoice", "qwen3-base", "omnivoice"])):
+                             ("all-engines", ["kokoro", "omnivoice"])):
         started = time.perf_counter()
         result = client.plan(REPO, components)
         plan = result.get("plan") or {}

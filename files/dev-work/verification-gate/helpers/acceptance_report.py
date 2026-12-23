@@ -207,11 +207,12 @@ DARWIN_CLASSES = ("automated", "owner-manual", "not-applicable")
 #:   windows-only-installation-path-limit  the owner's P5-G exception (2026-11-18): the one journey whose subject is Windows' own
 #:                                         installation-path limit. ``bootstrap.install_path_problem`` returns no problem on any
 #:                                         other system, so a Mac has no refusal to show and must not fabricate one. Its entry must
-#:                                         keep the mandatory ``fresh-macos`` qualification (D9b): installation, repair and recovery
-#:                                         on a Mac are proved there, not waived here.
+#:                                         keep the mandatory ``macos-installation`` check (D9b): installation, repair and recovery
+#:                                         on a Mac are proved by a real installation verified natively there, not waived here
+#:                                         (v0.9.0 P01-A: it replaced the retired ``fresh-macos`` procedure).
 DARWIN_NA_SCOPE = {
     "windows-input-harness": {"prefix": "control."},
-    "windows-only-installation-path-limit": {"exact": ("setup.first-run-refuses-a-folder-too-deep",), "qualification": "fresh-macos"},
+    "windows-only-installation-path-limit": {"exact": ("setup.first-run-refuses-a-folder-too-deep",), "qualification": "macos-installation"},
 }
 DARWIN_NA_REASONS = tuple(DARWIN_NA_SCOPE)
 #: P1B closeout (owner's revised acceptance, 2026-11-15): what an automated counterpart's PASS must show, named per scenario in

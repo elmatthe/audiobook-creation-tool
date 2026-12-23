@@ -1,4 +1,4 @@
-"""One contained run of the REAL TTS panel for a qualification scenario (a child of edge_low_memory.py / optional_engines.py).
+"""One contained run of the REAL TTS panel for a qualification scenario (a child of edge_low_memory.py).
 
 The panel, its importer, its worker pool, its engines, its assembly, its encoder and its publication are production's. This file
 only chooses what a person would choose (files, voice, workers, when to press Pause or Cancel), watches from the side, and
@@ -184,17 +184,17 @@ def main() -> int:
         common.no_network(attempts)
     containment = common.contain_application(out)
 
-    from shared import ffmpeg_utils
-    from shared import subprocess_utils as sp
+    from act.media.ffmpeg import utils as ffmpeg_utils
+    from act.runtime.process import subprocess_utils as sp
 
     sp.install_no_window_guard()
     import tkinter as tk
 
-    from shared import job_control as jc  # noqa: F401
-    from tts import batch_convert
-    from tts import epub2tts_gui as gui
-    from tts import worker_limits
-    from tts.epub2tts_edge import epub2tts_edge as engine
+    from act.core import jobs as jc  # noqa: F401
+    from act.features.tts.edge import batch_convert
+    from act.features.tts import panel as gui
+    from act.features.tts import dispatch, worker_limits
+    from act.features.tts.edge import epub2tts_edge as engine
 
     ffmpeg, ffprobe = ffmpeg_utils.ffmpeg_cmd(), ffmpeg_utils.ffprobe_cmd()
     lock = threading.Lock()
@@ -255,7 +255,9 @@ def main() -> int:
                 record["end"] = now()
 
         worker_limits.assemble = assemble
-        gui.convert_with_edge_engine = wrap_file("direct", gui.convert_with_edge_engine, lambda item, *a, **k: item["source"])
+        # The direct route's entry point is ``dispatch.convert_with_edge_engine`` since the P06-F split of the TTS panel (v0.9.0 P08-B:
+        # the first run of this scenario after that split found the old name, ``gui.convert_with_edge_engine``, gone).
+        dispatch.convert_with_edge_engine = wrap_file("direct", dispatch.convert_with_edge_engine, lambda item, *a, **k: item["source"])
         batch_convert.convert_single_pdf = wrap_file("folder", batch_convert.convert_single_pdf, lambda path, *a, **k: path)
         engine.run_edgespeak = wrap_request("direct", engine.run_edgespeak, lambda s, v, f: s, lambda s, v, f: f)
         batch_convert.synthesize_chunk_mp3 = wrap_request("folder", batch_convert.synthesize_chunk_mp3,
@@ -433,7 +435,7 @@ def _identity(case: dict) -> dict:
             facts["torch_error"] = f"{type(exc).__name__}: {exc}"[:200]
         from importlib import metadata
 
-        for package in ("kokoro", "chatterbox-tts", "numpy", "transformers"):
+        for package in ("kokoro", "numpy", "transformers"):
             try:
                 facts[package] = metadata.version(package)
             except metadata.PackageNotFoundError:

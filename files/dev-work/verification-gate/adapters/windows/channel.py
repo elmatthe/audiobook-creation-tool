@@ -22,7 +22,9 @@ import tkinter as tk
 _STEP = re.compile(r"\.?([A-Za-z_][A-Za-z0-9_]*)|\[([^\]]+)\]")
 PUMP_MS = 15
 #: Where the walk that names live widgets may go: the application's own objects, Tk widgets, and plain containers. Nothing else is opened.
-_APP_MODULE_PREFIXES = ("shared.", "tts.", "mp3.", "m4b.", "artwork.")
+#: The application's own modules are the ``act`` package's since v0.9.0 P04-B/C (``launcher`` and ``shared.``/``tts.``/``mp3.``/``m4b.``/
+#: ``artwork.`` of ``scripts/`` before).
+_APP_MODULE_PREFIXES = ("act.",)
 #: A widget's own Tk plumbing. ``master`` leads up and ``children`` names widgets by Tk's generated names, so neither gives a key.
 _TK_PLUMBING = frozenset({"master", "tk", "children", "_w", "_name", "widgetName", "_tclCommands", "_last_child_ids", "_root"})
 _TEXT_CLASSES = frozenset({"TButton", "Button", "TCheckbutton", "Checkbutton", "TRadiobutton", "Radiobutton", "TMenubutton", "Menubutton",
@@ -84,7 +86,7 @@ def _plain(value):
 
 def _ours(value) -> bool:
     module = type(value).__module__ or ""
-    return module == "launcher" or module.startswith(_APP_MODULE_PREFIXES)
+    return module.startswith(_APP_MODULE_PREFIXES)
 
 
 def _key_text(candidate) -> str | None:

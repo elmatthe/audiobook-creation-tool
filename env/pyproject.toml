@@ -1,0 +1,128 @@
+# The application's base environment (.venv), locked in uv.lock for Windows x64 and Apple Silicon macOS (v0.8.2 Phase 4).
+#
+# A parity translation of the pins scripts/requirements.txt and its two hash locks held at v0.8.1: every package and
+# artifact hash still here is unchanged (Phase 3A/3B), pytest moved to the explicit "dev" group. Phase 5C moved Kokoro
+# into its own project (scripts/tts/engines/kokoro): the 12 pins and 40 packages only Kokoro needed went then. Phase 5D
+# moved Chatterbox Turbo into its own project (scripts/tts/engines/chatterbox): the 32 pins and 98 packages only it
+# needed are gone too (torch, transformers, gradio, diffusers, scipy, setuptools and the rest), leaving what the app
+# itself imports and their dependencies: 29 packages on Windows x64, 28 on an Apple Silicon Mac, each unchanged.
+# Installed only through scripts/shared/uv_runner.py (Setup_and_Run does it);
+# developers re-lock with "python scripts/shared/uv_runner.py lock" and choose the dev profile with
+# "python scripts/shared/bootstrap.py --profile dev". The version follows scripts/shared/version.py (a test pins it).
+
+[project]
+name = "audiobook-creation-tool"
+version = "0.9.0"
+description = "Audiobook Creation Tool: the application's base environment"
+requires-python = "==3.12.*"
+dependencies = [
+  "edge-tts==7.3.1",
+  "mutagen==1.47.0",
+  "nltk==3.9.4",
+  "pillow==12.2.0",
+  "pydub==0.25.1",
+  "pymupdf==1.27.2.3",
+  "tqdm==4.67.3",
+  "soundfile==0.13.1",
+  "audioop-lts==0.2.2 ; python_version >= \"3.13\"",
+  "numpy==1.26.4 ; python_version < \"3.13\"",
+  "pillow-heif==1.5.0",
+  "certifi==2026.10.19 ; python_version < \"3.13\"",
+  "multidict==7.1.0 ; python_version < \"3.13\"",
+  "pycparser==3.11 ; python_version < \"3.13\"",
+]
+
+[dependency-groups]
+dev = [
+  "pytest==9.1.1",
+  "ruff==0.17.8",
+]
+
+[tool.uv]
+package = false
+required-version = "==0.13.10"
+default-groups = []
+python-preference = "only-managed"
+python-downloads = "manual"
+environments = [
+  "sys_platform == 'win32' and platform_machine == 'AMD64'",
+  "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+constraint-dependencies = [
+  "aiohappyeyeballs==2.7.1",
+  "aiohttp==3.14.5",
+  "aiosignal==1.4.0",
+  "attrs==26.1.0",
+  "certifi==2026.10.19",
+  "cffi==2.1.1",
+  "click==8.5.0",
+  "cloudpickle==3.1.2",
+  "colorama==0.4.6",
+  "edge-tts==7.3.1",
+  "frozenlist==1.8.0",
+  "idna==3.20",
+  "iniconfig==2.3.1",
+  "joblib==1.6.0",
+  "multidict==7.1.0",
+  "mutagen==1.47.0",
+  "nltk==3.9.4",
+  "numpy==1.26.4",
+  "packaging==26.3",
+  "pillow==12.2.0",
+  "pillow-heif==1.5.0",
+  "pluggy==1.7.0",
+  "propcache==0.5.4",
+  "pycparser==3.11",
+  "pydub==0.25.1",
+  "pygments==2.21.0",
+  "pymupdf==1.27.2.3",
+  "regex==2026.9.29",
+  "soundfile==0.13.1",
+  "tabulate==0.10.0",
+  "tqdm==4.67.3",
+  "typing-extensions==4.16.0",
+  "yarl==1.25.1",
+]
+build-constraint-dependencies = [
+  { requirement = "setuptools==80.9.0", hashes = ["sha256:062d34222ad13e0cc312a4c02d73f059e86a4acbfbdea8f8f76b28c99f306922"] },
+]
+require-build-hashes = true
+
+# Ruff -- developer-only linting (v0.9.0 P07-B). This table is the ONE Ruff configuration; the program is the pinned "dev" dependency
+# above (never a runtime dependency: a user-profile install, the release archive's environment and the repair cache never hold it).
+# Run it from the repository root, always with --config (Ruff finds no configuration above these folders, and --config also keeps a
+# user-level ruff.toml from applying; the paths in this table resolve from the current directory):
+#   env/.venv/Scripts/ruff.exe check --config env/pyproject.toml src tests files/dev-tools files/dev-work/verification-gate   (Windows)
+#   env/.venv/bin/ruff check --config env/pyproject.toml src tests files/dev-tools files/dev-work/verification-gate           (macOS)
+# Those four folders hold every tracked Python file. Nothing is formatted or fixed automatically: no `ruff format`, no `--fix`.
+[tool.ruff]
+target-version = "py312"
+force-exclude = true
+extend-exclude = ["./env", "./dist", "./files/run-temp", "./scripts"]  # anchored: a bare name would also skip src/act/runtime/env
+cache-dir = "env/cache/ruff"  # inside the already-ignored env/cache, never a .ruff_cache beside the README
+
+[tool.ruff.lint]
+# A conservative first gate: stable rules that find a real defect and pass on the tree as adopted, so a new finding is a new defect.
+# Rules are named by code (their names change between Ruff releases). A rule with historical findings is not selected until those
+# are cleared (a ratchet, one rule at a time: add it here and fix what it reports); see the P07-B record in the plan for the backlog.
+select = [
+  "E9",                                            # syntax errors and unreadable files
+  "E711", "E712", "E713", "E714", "E721", "E722",  # == None / True, `not x in`, type() comparison, bare except
+  "F402", "F403", "F404", "F406", "F407",          # an import shadowed by a loop variable, star imports, misplaced __future__ imports
+  "F50", "F52",                                    # % and .format() strings that cannot fill their arguments
+  "F60", "F63", "F7",                              # repeated dict keys, invalid comparisons, assert or if on a tuple, misplaced break/return/yield
+  "F82",                                           # undefined names, including in __all__ and a local read before it is assigned
+  "PLE",                                           # Pylint's error rules (invalid characters, wrong special-method signatures, ...)
+  "B",                                             # flake8-bugbear: likely bugs (mutable defaults, a jump out of `finally`, ...)
+]
+# Bugbear rules the tree still has historical findings for. Not selected yet; deleting a line here selects it.
+ignore = [
+  "B007",  # an unused loop control variable
+  "B008",  # a function call in a parameter default
+  "B009", "B010",  # getattr / setattr with a constant name
+  "B017",  # assertRaises / pytest.raises on the bare Exception
+  "B023",  # a function defined in a loop that uses the loop variable
+  "B039",  # a mutable default for a ContextVar
+  "B904",  # `raise` inside `except` without `from`
+  "B905",  # zip() without an explicit strict=
+]

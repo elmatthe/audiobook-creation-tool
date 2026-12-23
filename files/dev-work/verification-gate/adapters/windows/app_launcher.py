@@ -10,8 +10,8 @@ in exactly these places, each named in the journey's evidence:
     records each request. Everything after that point (requests, pacing, assembly, encoding, publication) is the production code. It is
     labelled replayed speech in the evidence, never engine qualification.
   * when a journey asks, a garbage collection is forced onto a worker thread after the window has gone (see ``_force_worker_collection``),
-    with the two module lists that happen to hold the closed root emptied first, so the application's own holder (``launcher._ROOT``) is
-    all that stands between it and the crash. The negative control takes that holder away too.
+    with the closed root put in a reference cycle and the module list that could hold it emptied first, so the application's own holder
+    (``launcher._ROOT``) is all that stands between it and the crash. The negative control takes that holder away too.
   * revealing a folder in Explorer is recorded instead of performed. A finished Converter run reveals its folder, and a journey must not
     leave Explorer windows on the owner's desktop or hand them the foreground. Whether the application asked, and for which folder, is
     what the journey checks.
@@ -44,14 +44,14 @@ import weakref
 from pathlib import Path
 
 def _routine_context():
-    """helpers/routine_context.py, loaded by path so this program's own imports stay as they are (v0.8.2 Phase 1A-1 R1)."""
+    """tests/support/routine_context.py, loaded by path so this program's own imports stay as they are (v0.8.2 Phase 1A-1 R1; v0.9.0 P07-A: moved from helpers/)."""
     import importlib.util
     import sys as _sys
 
     if "act_gate_routine_context" in _sys.modules:
         return _sys.modules["act_gate_routine_context"]
     spec = importlib.util.spec_from_file_location("act_gate_routine_context",
-                                                  Path(__file__).resolve().parents[2] / "helpers" / "routine_context.py")
+                                                  Path(__file__).resolve().parents[5] / "tests" / "support" / "routine_context.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     _sys.modules["act_gate_routine_context"] = module
@@ -76,7 +76,7 @@ def _app_root() -> Path:
 
 
 APP_ROOT = _app_root()
-sys.path.insert(0, str(APP_ROOT / "scripts"))
+sys.path.insert(0, str(APP_ROOT / "src"))
 sys.path.insert(0, str(HERE))
 
 
@@ -87,7 +87,8 @@ def _load_config() -> dict:
 def _use_the_copy(config: dict) -> None:
     """A disposable copy is its own installation: its settings, logs and data stay where the application itself keeps them, inside it.
     Refuses unless the application really is the copy's, so nothing can be aimed at this checkout by a wrong path."""
-    from shared import ffmpeg_health, paths
+    from act.media.ffmpeg import health as ffmpeg_health
+    from act.core import paths
 
     if Path(paths.REPO_ROOT).resolve() != APP_ROOT.resolve() or APP_ROOT.resolve() == REPO_ROOT.resolve():
         raise SystemExit(f"refused: the application under test is {paths.REPO_ROOT}, not the disposable copy {APP_ROOT}")
@@ -104,7 +105,8 @@ def _isolate(config: dict) -> None:
     if config.get("app_root"):
         _use_the_copy(config)
         return
-    from shared import ffmpeg_health, paths
+    from act.media.ffmpeg import health as ffmpeg_health
+    from act.core import paths
 
     runtime = Path(config["runtime_dir"])
     runtime.mkdir(parents=True, exist_ok=True)
@@ -169,7 +171,7 @@ def _install_replay(config: dict) -> None:
 
 
 def _record_reveals(log: Path) -> None:
-    from shared import subprocess_utils
+    from act.runtime.process import subprocess_utils
 
     def record(path) -> None:
         with open(log, "a", encoding="utf-8") as sink:
@@ -260,7 +262,7 @@ def _force_worker_collection(root_gone: threading.Event, done: threading.Event, 
 def _slow_scans(seconds: float) -> None:
     """Each folder scan waits ``seconds`` at every Cancel checkpoint it reaches (v0.7.2 Phase 6, ACT72-056). Installed before the
     launcher builds a panel, so every coordinator it makes takes this scanner as its default."""
-    from shared import import_coordination
+    from act.core.importing import import_coordination
 
     real = import_coordination.scan_roots
 
@@ -299,7 +301,7 @@ def main() -> int:
     if config.get("slow_scan_seconds"):
         _slow_scans(float(config["slow_scan_seconds"]))
 
-    import launcher
+    import act.app.launcher as launcher
     from channel import Channel
 
     if config.get("real_model_cache"):
@@ -340,10 +342,15 @@ def main() -> int:
     exit_code = launcher.main()
     # main() has returned, so nothing on the main thread still holds the closed window.
     if force:
-        # These two lists happen to hold the closed root as well. Empty them, so what is tested is the application's own holder alone.
-        from shared import appearance, output_paths
+        # This list can hold the closed root as well. Empty it, so what is tested is the application's own holder alone.
+        # (The output displays' registry could too, until v0.9.0 P05-F made each display end with its panel.)
+        from act.ui import appearance
 
-        output_paths.forget_destination_hints()
+        # Until v0.9.0 P05-F the application also left the closed root in a reference cycle (a closed Cover Image panel went on listening).
+        # Without one, a root nobody holds is freed at once, here on the main thread, and no forced collection can meet it. So make one.
+        closed = roots[0]()
+        closed._reference_cycle = closed
+        del closed
         appearance._listeners.clear()
         if config.get("control_release_root"):
             launcher._ROOT = None  # a negative control: with the application's own holder gone too, the Phase 2 crash must be seen

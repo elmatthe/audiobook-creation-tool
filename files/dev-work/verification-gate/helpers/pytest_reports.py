@@ -1,7 +1,7 @@
 """Reading what a pytest stage reports and deciding what it may be taken to mean. Never PASS by omission.
 
 Three independent records meet here: the child's exit status, its JUnit file, and the session probe it wrote from inside
-(``files/tests/gate_session_probe.py``). A stage passes only when all three exist and agree. Exit status 0 alone is never
+(``tests/support/gate_session_probe.py``). A stage passes only when all three exist and agree. Exit status 0 alone is never
 enough: a test that never ran, a stale report and a wrapper hiding a failing child must all land somewhere other than PASS.
 
 pytest's own exit statuses (pytest 9.1.1, ``pytest.ExitCode``): 0 OK, 1 TESTS_FAILED, 2 INTERRUPTED (also collection
@@ -28,8 +28,21 @@ def junit_id(nodeid: str) -> str:
     return ".".join(names[:-1]) + "::" + names[-1]
 
 
-def read_junit(path: Path, expected_suite: str | None = None) -> dict:
-    """Totals and identities from a JUnit report, or why it cannot be trusted. Missing or truncated is never a pass."""
+def rebase(nodeid: str, id_root: str | None) -> str:
+    """A pytest node id (relative to pytest's rootdir) as the gate's identity of the test (relative to the repository).
+
+    v0.9.0 P04-D: every gate stage runs pytest with ``-c tests/pytest.ini``, so pytest names a test relative to ``tests/``
+    (``core/test_x.py::t``) while selectors, policy node ids and records name it by its repository path
+    (``tests/core/test_x.py::t``). ``id_root`` None leaves the id as it is."""
+    return nodeid if not id_root else f"{id_root}/{nodeid}"
+
+
+def read_junit(path: Path, expected_suite: str | None = None, *, id_root: str | None = None) -> dict:
+    """Totals and identities from a JUnit report, or why it cannot be trusted. Missing or truncated is never a pass.
+
+    With ``id_root`` (v0.9.0 P04-D) each testcase's classname, which pytest derives from its rootdir-relative node id, is
+    read under that root, as :func:`junit_id` derives it from the rebased id."""
+    class_root = f"{id_root.replace('/', '.')}." if id_root else ""
     path = Path(path)
     if not path.is_file():
         return {"valid": False, "problem": "missing"}
@@ -56,7 +69,7 @@ def read_junit(path: Path, expected_suite: str | None = None) -> dict:
     found = {"failures": 0, "errors": 0, "skipped": 0}
     for suite in suites:
         for case in suite.iter("testcase"):
-            ids.append(f"{case.get('classname')}::{case.get('name')}")
+            ids.append(f"{class_root}{case.get('classname')}::{case.get('name')}")
             found["failures"] += len(case.findall("failure"))
             found["errors"] += len(case.findall("error"))
             found["skipped"] += len(case.findall("skipped"))
@@ -119,8 +132,12 @@ class Probe:
         return None
 
 
-def read_probe(path: Path, expected_token: str | None = None, *, require_finish: bool = True) -> Probe:
-    """Parse a session probe file. A missing file, a token from another stage or a session that never finished is invalid."""
+def read_probe(path: Path, expected_token: str | None = None, *, require_finish: bool = True,
+               id_root: str | None = None) -> Probe:
+    """Parse a session probe file. A missing file, a token from another stage or a session that never finished is invalid.
+
+    With ``id_root`` (v0.9.0 P04-D) every node id the session recorded, relative to pytest's rootdir, is read as the gate's
+    repository-relative identity (:func:`rebase`)."""
     probe = Probe()
     path = Path(path)
     if not path.is_file():
@@ -139,6 +156,11 @@ def read_probe(path: Path, expected_token: str | None = None, *, require_finish:
             probe.problem = f"line {number} is not JSON: truncated or corrupt"
             return probe
         kind = row.get("e")
+        if id_root:
+            if "id" in row:
+                row["id"] = rebase(row["id"], id_root)
+            if "ids" in row:
+                row["ids"] = [rebase(nodeid, id_root) for nodeid in row["ids"]]
         if kind == "session-start":
             probe.session = row
         elif kind == "collected":
@@ -286,47 +308,20 @@ def module_of(nodeid: str) -> str:
     return nodeid.split("::", 1)[0]
 
 
-def partition_problems(ordinary: list[str], guarded: dict[str, list[str]], membership: dict[str, list[str]],
-                       disk_modules: set[str], tests_prefix: str, skipped_modules=frozenset(),
+def partition_problems(ordinary: list[str], disk_modules: set[str], tests_prefix: str, skipped_modules=frozenset(),
                        known_empty=frozenset()) -> list[str]:
-    """Ordinary and guarded collections must be disjoint, and together must account for every test module on disk.
+    """The collection must account for every test module on disk exactly once.
 
-    ``membership`` is each group's exact module list. A module moved to the ordinary suite, dropped from a group, listed
-    twice or collected nowhere is a defect in the partition, not a smaller test run. ``known_empty`` names modules the policy
-    says hold no pytest test, and a listed module that starts collecting tests is a stale entry, so the list cannot rot.
+    A node collected twice, a module on disk that collected nothing, or a collected module that is not on disk is a defect in
+    the partition, not a smaller test run. ``known_empty`` names modules the policy says hold no pytest test, and a listed
+    module that starts collecting tests is a stale entry, so the list cannot rot. (The guarded groups this once also
+    reconciled were retired in v0.9.0 P01-A and their inert split removed in P07-A.)
     """
     problems = []
     ordinary_set = set(ordinary)
     if len(ordinary_set) != len(ordinary):
         problems.append(f"{len(ordinary) - len(ordinary_set)} duplicated node(s) in the ordinary collection")
-    guarded_modules: dict[str, str] = {}
-    all_guarded: set[str] = set()
-    for group, modules in membership.items():
-        for module in modules:
-            name = f"{tests_prefix}/{module}"
-            if name in guarded_modules:
-                problems.append(f"{module} is listed in both {guarded_modules[name]} and {group}")
-            guarded_modules[name] = group
-    for group, nodes in guarded.items():
-        node_set = set(nodes)
-        if len(node_set) != len(nodes):
-            problems.append(f"{len(nodes) - len(node_set)} duplicated node(s) in group {group}")
-        if node_set & all_guarded:
-            problems.append(f"group {group} repeats {len(node_set & all_guarded)} node(s) of another group")
-        all_guarded |= node_set
-        collected_modules = {module_of(node) for node in nodes}
-        listed = {f"{tests_prefix}/{module}" for module in membership.get(group, [])}
-        for extra in sorted(collected_modules - listed):
-            problems.append(f"group {group} collected {extra}, which it does not list")
-        for omitted in sorted(listed - collected_modules - set(skipped_modules)):
-            problems.append(f"group {group} lists {omitted} but collected nothing from it")
-    overlap = ordinary_set & all_guarded
-    if overlap:
-        problems.append(f"{len(overlap)} node(s) are in both the ordinary and the guarded collections: {sorted(overlap)[:5]}")
-    moved = sorted({module_of(node) for node in ordinary_set} & set(guarded_modules))
-    for module in moved:
-        problems.append(f"{module} belongs to guarded group {guarded_modules[module]} but was collected as ordinary")
-    covered = {module_of(node) for node in ordinary_set | all_guarded} | set(skipped_modules)
+    covered = {module_of(node) for node in ordinary_set} | set(skipped_modules)
     empty = {f"{tests_prefix}/{module}" for module in known_empty}
     for module in sorted(empty & covered):
         problems.append(f"{module} is listed as holding no test, but tests were collected from it: remove the entry")
