@@ -277,7 +277,7 @@ env/.venv/bin/python files/dev-work/verification-gate/verify.py --mode qualifica
   start and finish; a source edit during the run is not a PASS. Routine evidence never qualifies a different commit
   automatically; `--status --require-current` says `exact`, `docs-only` or `stale`.
 - **Documentation does not invalidate executable evidence.** `md-instructions/`, `files/plans/`, `files/release-history/`,
-  `README.md`, this `GATE.md` and the published review summaries in `files/codex-summary-for-remote-access/` are the
+  `README.md`, this `GATE.md` and the review summaries once in `files/codex-summary-for-remote-access/` (deleted by the owner) are the
   `docs` digest class: publishing a report or editing this policy text makes a run `docs-only`, never `stale` (R3 evidence
   finding).
 

@@ -72,8 +72,8 @@ The names were kept because P07-D's accepted commit messages, plan 16.67 and the
 
 - **`files/dev-work/phase9-remote-review/`** (six reports, 2026-11-12): the v0.7.2 Phase 9 independent reviews, the remediation and the final PR-readiness record. Historical. `tests/verification/test_verification_gate_contract.py`
   classifies its top-level Markdown as history and `coverage.json` and that gate test cite the reports by path in the resolution text of the ACT72 items: they stay where they are.
-- **`files/codex-summary-for-remote-access/`** (three published review summaries, 2026-11-27): the v0.8.2 Phase 1A-1 R2 and R3 independent reviews and the verification-simplification investigation. Historical. `GATE.md` and
-  `verify.py` classify the folder as documentation.
+- **`files/codex-summary-for-remote-access/`** (three published review summaries, 2026-11-27): the v0.8.2 Phase 1A-1 R2 and R3 independent reviews and the verification-simplification investigation. **Deleted by the owner on `master` on 2026-12-03 (`cf2ab5b0`)**, a deletion v0.9.0's integration keeps;
+  the files stay readable in Git at `e5433d0`. `GATE.md` and `verify.py` still classify the path as documentation.
 - **`files/dev-work/feature-map/`** is **not history**: the nine detailed maps `Feature-Map.md` points to. A test pins the exact set.
 
 ## 6. Local and ignored evidence (not in Git)

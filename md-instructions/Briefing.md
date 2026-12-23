@@ -98,7 +98,6 @@ files/
   Archives/                 protected, local and ignored (historical archives)
   test-files/  Cloned-Voice-Uploads/   owner fixtures and recordings, local and ignored, never touched
   UI-Tool-Screenshots/  voice-previews/  tracked supporting assets
-  codex-summary-for-remote-access/     three published review summaries (history)
 dist/                       the releases folder before v0.9.0 P04-E: its archives stay, local and ignored
 .venv/  .venv-engines/  .venv.replaced*/  .venv.discarded*/
                 where earlier versions (and v0.9.0 until P03-C) kept the environments: no longer used, looked at, recovered
