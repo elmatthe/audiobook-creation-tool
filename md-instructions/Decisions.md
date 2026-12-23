@@ -214,7 +214,7 @@ Relative links inside the archived copies are as they were written for `md-instr
 
 ### 2026-12-23 — v0.9.0 P09-E: P09 A to D accepted; the owner approves listening and appearance and authorizes the six OmniVoice previews; integration and promotion wait
 
-**Recorded from planning and the owner (the P09-E assignment).** P09 A to D are ACCEPTED WITH QUALIFICATIONS: overall 90%, P09 80%. The owner approves the Windows and macOS listening evidence and visual evidence; accepts F4, F6, F7, F11, F12, F13
+**Recorded from planning and the owner (the P09-E assignment, given in the HOME-PC session).** P09 A to D are ACCEPTED WITH QUALIFICATIONS: overall 90%, P09 80%. The owner approves the Windows and macOS listening evidence and visual evidence; accepts F4, F6, F7, F11, F12, F13
 and the base repair question's wording as documented v0.9.0 qualifications, with their correction deferred and disclosed in the release notes; and authorizes making the six OmniVoice previews and publishing them in this repository. **This supersedes the deferral of those
 six previews and nothing else.** Not covered: a reference recording, a reference transcript, any untracked or private input. Q8 is discharged on both machines; the condition of Q1's exception is satisfied; every recorded verdict stays.
 The merge into `master` and the local promotion need the owner's separate authorization; no tag, GitHub release, draft or upload is authorized.

@@ -5760,7 +5760,7 @@ out and the review calls temporary; v0.8.2 says the same; setup checks for enoug
 **F12** a rebuild of the base environment does not check whether the app is open. The app says twice to close it first (Preferences & Data, Repair App Environment). On the Mac a second start had
 opened the app while the first waited at its question; after Yes the environment was replaced under the open app in about 5 s, and that app still opened the six tools and made a Kokoro
 narration. A narration or first import during the swap was not tested, and Windows was not tried; v0.8.2 has no such check either (read). **F13** (seen on the Mac) stopping OmniVoice during work
-can leave a folder of about 8 KB in the app's own `files/runtime-data/omnivoice/tmp`: code that PyTorch generates, no book text or audio; nothing removes it before the app folder is deleted. The
+can each time leave a folder of about 8 KB in the app's own `files/runtime-data/omnivoice/tmp`: code that PyTorch generates, no book text or audio; nothing removes it before the app folder is deleted. The
 tags v0.8.0 to v0.8.2 use the same folder. Also the base repair question's stale ceiling (16.85 C), a notice that says twice that a repair was not made, no
 scrollbar in the licence window, and a first-time setup that opens dark on a Dark Mac and turns Light at the review.
 
@@ -5857,7 +5857,7 @@ Planning reviews 16.87 and the candidate `ec2df9af`. P09-E (merge, tag, promotio
 ### 16.89 P09-E — the OmniVoice previews, the release notes, and what waits for the owner (E0 to E4 delivered 2026-12-23; not self-accepted)
 
 **A. Recorded from planning and the owner (the P09-E assignment, 2026-12-23).** P09 A to D are independently **ACCEPTED WITH QUALIFICATIONS**: overall 90%, P00 to P08 accepted with their
-qualifications, **P09 80%**; P09-E is outstanding. **The owner approves** the listening evidence and the visual evidence of Windows and macOS; **F4, F6, F7, F11, F12, F13 and the base repair question's
+qualifications, **P09 80%**; P09-E is outstanding. **The owner approves** (in that assignment, given in the HOME-PC session) the listening evidence and the visual evidence of Windows and macOS; **F4, F6, F7, F11, F12, F13 and the base repair question's
 wording as documented v0.9.0 qualifications**, their correction deferred and disclosed in the release notes; and the generation and repository publication of the six OmniVoice previews, which replaces
 their deferral alone (Q3). *Discharged:* Q8 on both machines (16.87 D, E). *Met:* the condition of the owner's Q1 exception (16.87 D). *Kept as recorded:* the final gates on `ec2df9af`, Windows
 `2026-12-23_014834_full_b566` **FAIL** on Q1's restricted journey alone and macOS `2026-12-23_005957_full_bb0b` **PASS**; `m4b-scaling` `2026-12-23_030311_qualification_e958` **PASS** (79 of 79, 207 runs);
@@ -5896,11 +5896,13 @@ links the gallery at that old commit. It is part of both accepted archives, so i
 the gallery's files committed beside the application and finds none of them inside. The release notes carry the approvals, the deferred corrections and the conditions not tested.
 
 **F. Verification (HOME-PC, over the preview work before its commit).** `focused` `2026-12-23_090512_focused_f278` (12 modules) **PASS**: 835 passed, 6 skipped within policy, 0 failed; `focused` `2026-12-23_090509_focused_bdea` (`test_release_packaging.py`)
-**PASS**: 321 passed, 0 failed. `changed` `2026-12-23_090429_changed_4c9a`: **NOT RUN**, it has no route for the gallery's files and refused to plan; the gate was not changed for it. Ruff clean; `inventory.py check` 0 problems, 270 features. No full gate, installation or scaling run was repeated: no packaged byte changed.
+**PASS**: 321 passed, 0 failed. `changed` `2026-12-23_090429_changed_4c9a`: **NOT RUN**, it has no route for the gallery's files and refused to plan; the gate was not changed for it. The 20 links, followed from GitHub's own page of the working branch,
+all gave the WAV with its recorded hash. **HOME-MacOS**, on `6e87e7f9` (its session's report): `focused` `2026-12-23_091341_focused_c98c` **PASS** (290 passed), `focused` `2026-12-23_091412_focused_fb05` (`test_release_packaging.py`) **PASS** (324 passed), `quick`
+`2026-12-23_091558_quick_e5ec` **PASS**; the 20 WAVs, the six references and both archives have their recorded hashes; it confirmed the table in C with its own script. Ruff clean; `inventory.py check` 0 problems, 270 features. No full gate, installation or scaling run was repeated: no packaged byte changed.
 
 **G. Prepared for E5 and E6, not done.** `master` (`cf2ab5b0`) has one commit this branch does not: the owner's deletion of the three files in `files/codex-summary-for-remote-access/`. A merge computed in memory has no conflict and differs from this branch by
 that deletion alone; every packaged path equals `ec2df9af`. The two have diverged, so an ordinary merge commit is needed. Nothing needs the three files; `GATE.md`, `files/documentation-history/README.md` and `Briefing.md` mention the folder and should be corrected
-with the merge. E6 is `release.py promote files/releases/candidates/v0.9.0-ec2df9af2f38 --commit ec2df9af2f3859a1c9e5d3dec45639d28efd1441`, into `files/releases/AudiobookTool-v0.9.0/`, which does not exist yet.
+with the merge; `verify.py` names it as a path prefix of its `docs` class, which does no harm without the folder. E6 is `release.py promote files/releases/candidates/v0.9.0-ec2df9af2f38 --commit ec2df9af2f3859a1c9e5d3dec45639d28efd1441`, into `files/releases/AudiobookTool-v0.9.0/`, which does not exist yet.
 
 **Not self-accepted.** Overall accepted progress stays 90% and P09 80% until planning reviews this record.
 
