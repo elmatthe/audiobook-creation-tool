@@ -19,7 +19,7 @@ owner chose Option A in principle, approving no specific removal; its replacemen
 PASS as additive Windows coverage. D-90-1-R1 (native macOS evidence and equivalence closure) done 2026-12-08 (16.51),
 nothing retired; not yet reviewed.**
 
-**Latest status, 2026-12-23 (P09 A to D delivered, awaiting review): the v0.9.0 candidate archives are built from `ec2df9af`; each was installed, used, damaged and repaired from its extracted archive, the Windows one on HOME-PC and the macOS one on HOME-MacOS, there after the two earlier candidates (16.87); overall accepted progress stays 90% and P09 0% until planning reviews it; P09-E is not authorized and nothing is merged, tagged or released.** Before that, 2026-12-22 (P09 A to D assigned): **planning independently ACCEPTED P08-E and the complete P08 milestone WITH QUALIFICATIONS (overall accepted progress 90%; P06 to P08 100%; P09 0%). P09-A to P09-D, the final release preparation, are authorized and under way (16.85); P09-E is not authorized and nothing is merged, tagged or released.** The older status lines below are history.
+**Latest status, 2026-12-23 (P09-E, E0 to E4 delivered): planning ACCEPTED P09 A to D WITH QUALIFICATIONS (overall 90%, P09 80%); the six OmniVoice previews are made and published on the working branch; the integration into `master` (E5) and the local promotion (E6) wait for the owner's separate authorization (16.89); nothing is merged, tagged or released.** Before that, the same day (P09 A to D delivered): **the v0.9.0 candidate archives are built from `ec2df9af`; each was installed, used, damaged and repaired from its extracted archive, the Windows one on HOME-PC and the macOS one on HOME-MacOS, there after the two earlier candidates (16.87); overall accepted progress stays 90% and P09 0% until planning reviews it; P09-E is not authorized and nothing is merged, tagged or released.** Before that, 2026-12-22 (P09 A to D assigned): **planning independently ACCEPTED P08-E and the complete P08 milestone WITH QUALIFICATIONS (overall accepted progress 90%; P06 to P08 100%; P09 0%). P09-A to P09-D, the final release preparation, are authorized and under way (16.85); P09-E is not authorized and nothing is merged, tagged or released.** The older status lines below are history.
 
 **Latest status, 2026-12-22 (P08-E assigned): planning independently ACCEPTED P08-D WITH QUALIFICATIONS (overall accepted progress 80%; P06 100%; P07 100%; P08 80%, four of five checkpoints). The owner accepted Q20 and the unmeasured Edge speed, approved the first-run estimate wording and kept the legacy OmniVoice proof for v0.9.0 (16.83). P08-E, the final regression and closeout, is under way; P09 is not authorized and nothing is merged, tagged or released.** The older status lines below are history.
 
@@ -5835,8 +5835,8 @@ P08-C narrations and P08-D's comparison stand as recorded; Q20 stays the owner's
 OmniVoice clone proof and the six previews (Q3, owner). `qualification:env/pyproject.toml` and `qualification:env/uv.lock` have no runnable scenario; D and E, both on the candidate, are the real installation and repair they ask for (Q8). A fuller Converter limit stays: two empty end-of-audio
 answers in a row would still refuse a complete book.
 
-**H. The owner's judgement.** Asked on 2026-12-23 and **not answered yet**, so nothing here is approved: five Windows voice samples (Kokoro Heart and George, OmniVoice Male 2 and Female 1, Edge Steffan) and pictures of
-the six tools in Light and Dark; the Mac's own samples, five from the `59b70ce3` copy and three from the candidate's (Kokoro Heart, OmniVoice Male 2 and Female 1), and its F5 pictures. No listening has been reported. The speech recogniser's figures in D show that words were spoken, not that they sound right. Q6 stays the owner's.
+**H. The owner's judgement.** Asked on 2026-12-23 and **answered with the P09-E assignment: the owner approves the listening and the visual evidence of both systems (16.89 A).** It was asked about: five Windows voice samples (Kokoro Heart and George, OmniVoice Male 2 and Female 1, Edge Steffan) and pictures of
+the six tools in Light and Dark; the Mac's own samples, five from the `59b70ce3` copy and three from the candidate's (Kokoro Heart, OmniVoice Male 2 and Female 1), and its F5 pictures. The speech recogniser's figures in D show that words were spoken, not that they sound right.
 
 **I. Preservation, checked at the end.** Compared with `3fb725f6` by identity, not only by count: the same 270 feature ids in the same order, the same 267 release-required ids, the same 37 census reconciliation entries; one entry changed
 (`ACT.SETUP.OPTIONAL-VOICES`: one contract and one test added for F8, nothing removed) and two interface bindings were added; `inventory.py check` 0 problems. `verification.json` and `verify.py` are unchanged. Of the 31 remote branches and tags only the
@@ -5850,6 +5850,60 @@ repository's gate and ignored local drivers; no MCP server. Evidence: the ignore
 
 **Not self-accepted.** Overall accepted progress stays 90% and P09 0% until planning reviews this record.
 
-### 16.88 Next action — STOP for independent review of P09 A to D
+### 16.88 Next action — STOP for independent review of P09 A to D (reviewed 2026-12-23: ACCEPTED WITH QUALIFICATIONS, 16.89)
 
 Planning reviews 16.87 and the candidate `ec2df9af`. P09-E (merge, tag, promotion, upload, publication) is not started and not authorized; v0.9.0 is not released.
+
+### 16.89 P09-E — the OmniVoice previews, the release notes, and what waits for the owner (E0 to E4 delivered 2026-12-23; not self-accepted)
+
+**A. Recorded from planning and the owner (the P09-E assignment, 2026-12-23).** P09 A to D are independently **ACCEPTED WITH QUALIFICATIONS**: overall 90%, P00 to P08 accepted with their
+qualifications, **P09 80%**; P09-E is outstanding. **The owner approves** the listening evidence and the visual evidence of Windows and macOS; **F4, F6, F7, F11, F12, F13 and the base repair question's
+wording as documented v0.9.0 qualifications**, their correction deferred and disclosed in the release notes; and the generation and repository publication of the six OmniVoice previews, which replaces
+their deferral alone (Q3). *Discharged:* Q8 on both machines (16.87 D, E). *Met:* the condition of the owner's Q1 exception (16.87 D). *Kept as recorded:* the final gates on `ec2df9af`, Windows
+`2026-12-23_014834_full_b566` **FAIL** on Q1's restricted journey alone and macOS `2026-12-23_005957_full_bb0b` **PASS**; `m4b-scaling` `2026-12-23_030311_qualification_e958` **PASS** (79 of 79, 207 runs);
+Q17's `doc-links` failures; Q19, open, with no tolerance; Q20, the accepted cost; and every earlier FAIL and stopped run. *Not authorized without a separate word of the owner:* the merge into `master` (E5) and
+the local promotion (E6). *Not authorized at all:* a tag, a GitHub release or draft, an asset upload, a move of `0.9.0`, a live Edge request, an acquisition.
+
+**B. The preview generator (E1).** `files/dev-tools/voice_previews.py` covers the whole registry (20 voices). An OmniVoice preview is one call of the application's own `omnivoice_file_to_mp3`: its availability
+answer, engine locks, managed environment, contained worker, the voice's one approved recording and transcript, and its fixed seeds; only the pauses are set to zero, as for every preview, and the
+`encoder` argument keeps the WAV the application would encode, so no MP3 is ever decoded back. `src/act` is unchanged. The owner's decision is a record of its own (`omnivoice_decision`, 2026-12-23);
+the 2026-10-20 decision and listening review are untouched and the page says that review does not cover these six. *Stricter than before:* an unregistered voice id is refused before any engine runs; a voice is never
+sent to an engine the registry does not give it; an OmniVoice record must name the engine, model revision, the voice's own reference (by hash), the application commit and the file size, or nothing is published; a
+preview is not made while `src/act` has uncommitted changes. Tests first (27 failed and 15 could not start on the old tool). Two assertions gave way to the owner's decision: the six "To Be Added" rows without a record,
+and the rule that the packaged README and the gallery's download links name the same commit (now: the README's is one fixed commit and the gallery names none).
+
+**C. The six previews (E2).** Made on HOME-PC on 2026-12-23, first attempt each, by the installed engine: omnivoice 0.2.1, `k2-fsa/OmniVoice` at `c5fdb5ccb189668d56333f77ba2629f4cd7535f4`, pipeline revision 1,
+torch 2.8.0+cu128 on an NVIDIA GeForce RTX 5070; application commit `ec2df9af`. All are 24 kHz mono 16-bit PCM WAV; no sample at full scale; 120 ms of quiet before the first sound.
+
+| Voice (file `<id>.wav`) | Bytes | Duration | Peak / RMS | Words read back | SHA-256 |
+|---|---|---|---|---|---|
+| `omnivoice-female-1` | 440,380 | 9.174 s | -2.3 / -18.9 dBFS | 29 of 34 | `c6b6bb39c300b1ef0ec4c5edec68b55de0e63839a3ad736f261cc5e72c6eb71f` |
+| `omnivoice-female-2` | 509,474 | 10.613 s | -3.7 / -21.6 dBFS | 29 of 34 | `eff52581a262704799ff618532eccda0d40e5f0b87de8dce3ee1816b4852f90b` |
+| `omnivoice-male-1` | 595,936 | 12.414 s | -0.5 / -17.3 dBFS | 30 of 34 | `bb80351b4fffbf2a00a01c793366a6a8f726394ef314d8b54cb173ab23c4e1e9` |
+| `omnivoice-male-2` | 476,764 | 9.932 s | -3.8 / -18.9 dBFS | 29 of 34 | `f540731425dfccebe5f0e4923f56fa9149d4b9ade6854a58dfdd58033a927f2d` |
+| `omnivoice-male-3` | 576,836 | 12.017 s | -1.3 / -18.6 dBFS | 29 of 34 | `dcf08fbd1773ffada403834c9a73e5c1aef1f796c46e4ce0e27ace969d4d0df7` |
+| `omnivoice-male-4` | 510,362 | 10.632 s | -2.3 / -20.5 dBFS | 30 of 34 | `7cc66cd5c9952d25186a6eaccf15555cd0cb89f8da7704ee0ba34b85e068f840` |
+
+*Read back* is Windows' own recogniser on a temporary copy with lowered pitch or tempo (it is weak on higher voices); it heard the sentence from "Welcome" to "tomorrow" in all six, missing words such as "calm"
+(heard as "column"); the published Kokoro Heart preview gives 30 of 34 the same way. No half-second piece of any preview matches its reference recording (highest correlation 0.63; a copied piece gives 1.00). **Nobody has listened to these six: the
+owner's approval in A does not cover them.** The 14 earlier previews and the six reference recordings are byte-identical to before; no Edge or Kokoro preview was made again, nothing was downloaded.
+
+**D. The gallery (E3).** 20 rows, 20 previews, no placeholder. Each link is relative, `<file>.wav?raw=true`: GitHub resolves it on the branch, tag or commit the page is read from and answers with the
+file itself, so the links hold after an integration into `master` too. Before, all named `f7963c31`, which predates the six files. *Limit, for the owner:* the packaged `README.md` was written before this: it says the OmniVoice voices "have no samples yet" and
+links the gallery at that old commit. It is part of both accepted archives, so it was not changed; the release notes say it.
+
+**E. The candidate (E4).** `ec2df9af` stays the packaged source and both archives stay as they are (16.87 A). Every change of P09-E is a document, a developer tool, a test or a gallery file, none of which a release ships; a new test builds both archives with
+the gallery's files committed beside the application and finds none of them inside. The release notes carry the approvals, the deferred corrections and the conditions not tested.
+
+**F. Verification (HOME-PC, over the preview work before its commit).** `focused` `2026-12-23_090512_focused_f278` (12 modules) **PASS**: 835 passed, 6 skipped within policy, 0 failed; `focused` `2026-12-23_090509_focused_bdea` (`test_release_packaging.py`)
+**PASS**: 321 passed, 0 failed. `changed` `2026-12-23_090429_changed_4c9a`: **NOT RUN**, it has no route for the gallery's files and refused to plan; the gate was not changed for it. Ruff clean; `inventory.py check` 0 problems, 270 features. No full gate, installation or scaling run was repeated: no packaged byte changed.
+
+**G. Prepared for E5 and E6, not done.** `master` (`cf2ab5b0`) has one commit this branch does not: the owner's deletion of the three files in `files/codex-summary-for-remote-access/`. A merge computed in memory has no conflict and differs from this branch by
+that deletion alone; every packaged path equals `ec2df9af`. The two have diverged, so an ordinary merge commit is needed. Nothing needs the three files; `GATE.md`, `files/documentation-history/README.md` and `Briefing.md` mention the folder and should be corrected
+with the merge. E6 is `release.py promote files/releases/candidates/v0.9.0-ec2df9af2f38 --commit ec2df9af2f3859a1c9e5d3dec45639d28efd1441`, into `files/releases/AudiobookTool-v0.9.0/`, which does not exist yet.
+
+**Not self-accepted.** Overall accepted progress stays 90% and P09 80% until planning reviews this record.
+
+### 16.90 Next action — the owner's word on E5 and E6
+
+E5 (merge into `master`) and E6 (local promotion) each need the owner's explicit authorization. A tag, a GitHub release and an upload are not part of P09-E and are not authorized; v0.9.0 is not released.
