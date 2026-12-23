@@ -347,6 +347,7 @@ def test_an_install_beside_an_earlier_version_s_engine_builds_its_own_and_leaves
     entry, engine = component(data, OV), unit(data, ENGINE)
     assert (entry["readiness"], entry["consent_scope"]) == (proto.MISSING, proto.SCOPE_INSTALL)
     assert engine["note"].startswith(f"{len(ov.pinned_packages())} locked packages, downloaded and installed by uv")
+    assert engine["note"].endswith(f"no package files are kept afterwards. {osu.engine_estimate_note()}".strip())
     assert "earlier" not in engine["note"] and engine["download"] == fig(WHEEL_BYTES, proto.APPROXIMATE)
     assert engine["disk"]["bytes"] > 0, "a build, not an adoption: the earlier engine is never taken over"
     assert unit(data, MODEL)["state"] == proto.READY

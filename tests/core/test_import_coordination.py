@@ -453,6 +453,13 @@ def test_a_committed_outcome_must_carry_the_commit_that_committed():
         ImportOutcome(status=OutcomeStatus.COMMITTED)
 
 
+@pytest.mark.parametrize("count, message", [(1, "Added 1 file."), (2, "Added 2 files.")])
+def test_the_finished_import_counts_its_files_in_words_that_fit(tmp_path, count, message):
+    folder = book(tmp_path, "Book", *("01.mp3", "02.mp3")[:count])
+    outcome = run_to_completion(coordinator_for(), folder_request(folder))
+    assert outcome.status is OutcomeStatus.COMMITTED and outcome.display_message == message
+
+
 def test_a_started_report_needs_an_operation_id():
     with pytest.raises(ImportCoordinationError, match="has an operation id"):
         StartReport(outcome=StartOutcome.STARTED)

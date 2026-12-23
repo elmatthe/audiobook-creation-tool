@@ -424,7 +424,7 @@ def _omnivoice_engine_unit() -> Unit:
     fetch = ov.wheels_total_bytes()  # uv downloads every locked package: no package cache is kept (approved A4/D-8)
     fresh = venv_layout.shown(f"{len(ov.pinned_packages())} locked packages, downloaded and installed by uv into "
                               "env\\.venv-engines\\omnivoice, each checked against the app's lock; no package files are "
-                              "kept afterwards")
+                              "kept afterwards.")
     if assessment.state == ov.ENGINE_ABSENT:
         note = fresh
     elif assessment.state == ov.ENGINE_INCOMPLETE:

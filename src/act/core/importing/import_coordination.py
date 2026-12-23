@@ -1302,7 +1302,7 @@ class ImportCoordinator:
         status = (
             OutcomeStatus.COMMITTED if commit.committed else OutcomeStatus.NOTHING_ADDED)
         message = (
-            f"Added {len(commit.added)} files." if commit.committed
+            f"Added {len(commit.added)} file{'' if len(commit.added) == 1 else 's'}." if commit.committed
             else "Nothing new was added to the imported list.")
         return ImportOutcome(
             status=status,

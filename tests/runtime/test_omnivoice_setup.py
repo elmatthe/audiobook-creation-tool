@@ -1381,6 +1381,54 @@ def test_the_licence_window_follows_the_apps_light_or_dark_choice(omni, tk_root,
             top.destroy()
 
 
+def test_the_licence_window_answers_while_install_and_continue_is_modal(omni, tk_root):
+    """macOS sends no click or wheel turn to a window other than the one holding the grab, so the licence window holds
+    it while it is on screen, and gives it back to Install & Continue when it is minimised or closed (v0.9.0 P09-C). In
+    the first-time setup nothing holds a grab, and nothing takes one."""
+    from act.ui.setup_panel import OptionalSetupPanel
+
+    data = omni.plan()
+    for modal in (True, False):
+        top = tk.Toplevel(tk_root)
+        try:
+            panel = OptionalSetupPanel(top, omni.root, [OV], on_done=lambda outcome: None,
+                                       run_plan=lambda *a, **k: {"state": proto.SUCCEEDED, "plan": data})
+            panel.pack(fill="both", expand=True)
+            settle(top)
+            if modal:
+                top.grab_set()
+            panel.start()
+            _pump(panel, lambda: panel.state == "review", "the review")
+
+            def held_by(window, when: str) -> None:
+                _pump(panel, lambda: tk_root.grab_current() is (window if modal else None), f"the grab {when}")
+
+            for leave in ("Close", "title bar"):
+                panel.show_terms()
+                window = panel.terms_window
+                _pump(panel, window.winfo_viewable, "the licence window on screen")
+                held_by(window, "while it is open")
+                window.iconify()
+                _pump(panel, lambda: not window.winfo_viewable(), "the licence window minimised")
+                held_by(top, "while it is minimised")
+                panel.show_terms()
+                assert panel.terms_window is window
+                _pump(panel, window.winfo_viewable, "View licence terms brings it back")
+                held_by(window, "when it is back")
+                if leave == "Close":
+                    next(w for w in _descendants(window) if isinstance(w, tk.ttk.Button) and w.cget("text") == "Close").invoke()
+                else:
+                    tk_root.tk.call(*tk_root.tk.splitlist(window.protocol("WM_DELETE_WINDOW")))
+                assert panel.terms_window is None and not window.winfo_exists()
+                held_by(top, f"after {leave}")
+            panel.show_terms()
+            _pump(panel, panel.terms_window.winfo_viewable, "the licence window on screen")
+        finally:
+            top.destroy()
+        settle(tk_root)
+        assert tk_root.grab_current() is None, "closing Install & Continue closes both and leaves no grab"
+
+
 def test_every_setup_panel_button_takes_its_approved_outline_role(omni, tk_root, monkeypatch):
     """Appendix A, conditional setup: every state of the Install & Continue panel, with a
     theme, takes its role; without one it stays generic (v0.8.1 Checkpoint B)."""

@@ -29200,7 +29200,8 @@
         "The setup worker runs only in the app's .venv and only if its whole process tree can be contained; a timed-out worker and its children are ended",
         "Each request gets exactly one terminal result, published once and never replaced",
         "The install log follows new steps while its reader is at the bottom and keeps a reader who scrolled up (wheel or scrollbar) in place",
-        "When the plan carries licence terms (OmniVoice, v0.8.0), the review shows them before Install and a View licence terms window lists each licence text at its pinned revision; opening or closing it is never a consent"
+        "When the plan carries licence terms (OmniVoice, v0.8.0), the review shows them before Install and a View licence terms window lists each licence text at its pinned revision; opening or closing it is never a consent",
+        "While Install & Continue is modal, the licence window holds the grab as long as it is on screen and gives it back when it is minimised or closed, so its own controls answer on macOS too (v0.9.0 P09-C)"
       ],
       "selection": [
         "tests/runtime/test_release_installer.py",
@@ -29243,6 +29244,10 @@
           {
             "kind": "behavior",
             "test": "tests/runtime/test_omnivoice_setup.py::test_the_review_shows_the_terms_and_reading_them_is_never_a_consent"
+          },
+          {
+            "kind": "behavior",
+            "test": "tests/runtime/test_omnivoice_setup.py::test_the_licence_window_answers_while_install_and_continue_is_modal"
           }
         ]
       },
@@ -31868,6 +31873,8 @@
       "binding:src/act/ui/widgets.py::bind_list_shortcuts::bind:sequence": "ACT.SHARED.FILE-LIST",
       "binding:src/act/ui/widgets.py::bind_list_shortcuts::bind:sequence#2": "ACT.SHARED.FILE-LIST",
       "binding:src/act/ui/setup_panel.py::OptionalSetupPanel.__init__::bind:<Configure>": "ACT.SETUP.OPTIONAL-VOICES",
+      "binding:src/act/ui/setup_panel.py::OptionalSetupPanel.show_terms::bind:<Map>": "ACT.SETUP.OPTIONAL-VOICES",
+      "binding:src/act/ui/setup_panel.py::OptionalSetupPanel.show_terms::bind:<Unmap>": "ACT.SETUP.OPTIONAL-VOICES",
       "binding:src/act/ui/setup_panel.py::OptionalSetupPanel.show_terms::protocol:WM_DELETE_WINDOW": "ACT.SETUP.OPTIONAL-VOICES",
       "binding:src/act/ui/preferences.py::CleanupConfirmationDialog.__init__::bind:<Escape>": "ACT.SETUP.CLEAR-DOWNLOADED-DATA",
       "binding:src/act/ui/preferences.py::CleanupConfirmationDialog.__init__::protocol:WM_DELETE_WINDOW": "ACT.SETUP.CLEAR-DOWNLOADED-DATA",

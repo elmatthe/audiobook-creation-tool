@@ -250,6 +250,7 @@ class OptionalSetupPanel(ttk.Frame):
             return
         if self.terms_window is not None:
             try:
+                self.terms_window.deiconify()
                 self.terms_window.lift()
                 return
             except tk.TclError:
@@ -282,10 +283,27 @@ class OptionalSetupPanel(ttk.Frame):
         body.configure(state="disabled")
         body.pack(fill="both", expand=True)
 
+        # Install & Continue is modal, and macOS then ignores a click or a wheel turn in every other window: so this one holds
+        # the grab while it is on screen, and gives it back when it is minimised or closed.
+        holder = self.grab_current()
+
+        def take_grab(event) -> None:
+            if event.widget is top:
+                top.grab_set()
+
+        def give_back(event) -> None:
+            if event.widget is top and holder.winfo_exists():
+                holder.grab_set()
+
         def close() -> None:
             self.terms_window = None
             top.destroy()
+            if holder is not None:
+                holder.grab_set()
 
+        if holder is not None:
+            top.bind("<Map>", take_grab, add="+")
+            top.bind("<Unmap>", give_back, add="+")
         ttk.Button(buttons, text="Close", command=close, style=self._action_style("close")).pack(side="right")
         top.protocol("WM_DELETE_WINDOW", close)
 
