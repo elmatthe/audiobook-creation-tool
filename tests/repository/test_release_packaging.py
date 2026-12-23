@@ -2477,19 +2477,35 @@ def test_the_readme_s_download_figures_are_the_ones_setup_shows():
     assert "The sizes are estimates, not limits" in README_TEXT
 
 
-def test_the_readme_gallery_link_points_at_the_same_ref_as_the_preview_downloads():
-    """Both move together at the owner's merge decision; until then they must not disagree."""
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("voice_previews_ref", REPO_ROOT / "files/dev-tools/voice_previews.py")
-    text = (REPO_ROOT / "files" / "dev-tools" / "voice_previews.py").read_text(encoding="utf-8")
-    raw_base = re.search(r'^RAW_BASE = "([^"]+)"', text, re.M).group(1)
-    raw_ref = re.match(r"https://github\.com/elmatthe/audiobook-creation-tool/raw/(.+)/files/voice-previews/$", raw_base)
+def test_the_readme_gallery_link_is_a_fixed_commit_and_the_gallery_itself_names_no_ref():
+    """The packaged README links the gallery as it was at one full commit, which cannot move or disappear under a reader.
+    The gallery's own download links are relative since v0.9.0 P09-E (they named that same commit until then, which predates
+    the six OmniVoice previews), so there is no second ref left that could disagree with it."""
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     gallery = re.search(r"\[voice previews\]\((https://github\.com/elmatthe/audiobook-creation-tool/blob/(.+?)"
                         r"/files/voice-previews/README\.md)\)", readme)
-    assert spec is not None and raw_ref and gallery
-    assert gallery.group(2) == raw_ref.group(1)
+    assert gallery and re.fullmatch(r"[0-9a-f]{40}", gallery.group(2))
+    for source in ("files/dev-tools/voice_previews.py", "files/voice-previews/README.md"):
+        assert "github.com/elmatthe" not in (REPO_ROOT / source).read_text(encoding="utf-8"), source
+
+
+def test_no_file_of_the_preview_gallery_is_a_member_of_a_release_archive(tmp_path):
+    """The real gallery's files, planted in the fixture repository and committed: a build ships none of them."""
+    root = fake_repo(tmp_path / "repo")
+    gallery = root / "files" / "voice-previews"
+    gallery.mkdir(parents=True, exist_ok=True)
+    planted = sorted(p.name for p in (REPO_ROOT / "files" / "voice-previews").iterdir() if p.is_file())
+    assert len([n for n in planted if n.endswith(".wav")]) == 20
+    for name in planted:
+        (gallery / name).write_bytes(b"planted " + name.encode("utf-8"))
+    git(root, "add", "--", "files/voice-previews")
+    git(root, "commit", "-q", "-m", "gallery")
+    assert run_main(root, tmp_path / "dist", os_names=release.RELEASE_OS_NAMES) == 0
+    archives = sorted(candidate_of(root, tmp_path / "dist").glob("*.zip"))
+    assert len(archives) == 2
+    for archive in archives:
+        members = names(archive)
+        assert members and not [m for m in members if "voice-previews" in m or Path(m).name in planted and m.endswith(".wav")]
 
 
 def test_the_ordinary_shared_build_produces_the_windows_and_macos_archives(tmp_path):

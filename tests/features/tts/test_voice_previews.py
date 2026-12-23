@@ -16,6 +16,10 @@ v0.9.0 P01-D removed Chatterbox Turbo the same way: its six previews left the co
 and with them the tests of what only it had (its encoder swap, now pinned on Kokoro's; its clone publication basis; the
 per-voice availability answer that kept an unavailable voice pending). Where a test used a Chatterbox voice as the subject
 of a shared rule, it now uses an Edge or Kokoro voice.
+
+v0.9.0 P09-E: the owner authorized the six OmniVoice previews (a separate, dated decision; the 2026-10-20 one and its
+listening review stay as they were made), so the collection is the whole registry, 20 voices, and the six "To Be Added"
+rows are gone. An OmniVoice preview also records what made it. The gallery's links are relative and name no branch or commit.
 """
 
 from __future__ import annotations
@@ -61,21 +65,49 @@ def test_the_committed_folder_is_consistent_with_the_registry_the_files_and_the_
     assert vp.check() == []
 
 
-def test_the_manifest_lists_exactly_the_14_roster_voices_in_registry_order():
+def test_the_manifest_lists_exactly_the_20_registered_voices_in_registry_order():
     from act.features.tts import voices as voice_registry
 
     ids = [v["voice_id"] for v in manifest()["voices"]]
-    assert ids == [e.voice_id for e in vp.registry_voices()] and len(ids) == 14
-    # v0.9.0 P01-D: the runtime roster is 20; the six OmniVoice voices are not in the historical preview collection, which
-    # is exactly the first 14 registry rows (Edge, Kokoro), unchanged.
-    assert len(voice_registry.VOICES) == 20 and ids == [e.voice_id for e in voice_registry.VOICES[:14]]
-    assert {e.backend for e in voice_registry.VOICES[14:]} == {"omnivoice"} and not any(i.startswith("omnivoice") for i in ids)
+    # v0.9.0 P09-E: the collection is the whole runtime roster (it was the first 14 rows, Edge and Kokoro, before).
+    assert ids == [e.voice_id for e in vp.registry_voices()] == [e.voice_id for e in voice_registry.VOICES] and len(ids) == 20
+    assert ids == EDGE_IDS + KOKORO_IDS + OMNIVOICE_IDS
+    assert [v["backend"] for v in manifest()["voices"]] == ["edge"] * 5 + ["kokoro"] * 9 + ["omnivoice"] * 6
     excluded = ("dylan", "eric", "ono", "serena", "sohee", "uncle", "vivian")
     assert not any(any(name in voice_id for name in excluded) for voice_id in ids)  # rejected presets never appear
 
 
 EDGE_IDS = ["en-US-SteffanNeural", "en-US-AndrewNeural", "en-US-AriaNeural", "en-US-AvaNeural", "en-US-JennyNeural"]
 KOKORO_IDS = ["af_heart", "af_bella", "am_michael", "am_fenrir", "am_puck", "am_onyx", "bf_emma", "bm_george", "bm_daniel"]
+OMNIVOICE_IDS = ["omnivoice-female-1", "omnivoice-female-2", "omnivoice-male-1", "omnivoice-male-2", "omnivoice-male-3",
+                 "omnivoice-male-4"]
+#: The 14 previews published before v0.9.0 P09-E, by their recorded SHA-256: that phase added six files and changed none.
+EARLIER_PREVIEWS = {
+    "en-US-SteffanNeural": "cf5a61e8c00dc4da2ff4c1851d217b0e4de52b0bc0fca8d5f74f2a1516cc1777",
+    "en-US-AndrewNeural": "57c9472b235499a4ac6a48444bcbcafcd33a5e4544472a9ce10ccfa32882dce6",
+    "en-US-AriaNeural": "680b424400ea831d349fa150d2817b6e5badff1ef2c8d49de7dd546d11be6baa",
+    "en-US-AvaNeural": "6068763c5e28fdb87e7804d011050ec503fd54717ce6d43c25941922cfd972f2",
+    "en-US-JennyNeural": "4fd22451e4f4f5a7a5111720e380c374e824fa063af01dd4e57b211a827eda35",
+    "af_heart": "0dbbce50f9128ffe2645496d7e59c061bbf447931412b5ccdb58c62e1cf9fae7",
+    "af_bella": "10fa3e725455dbd3f7e50055d17c2f7d8f18b851a1c33787ed9d7190a8c498fc",
+    "am_michael": "a9aa7bb60467194a8f96c174dd8717d1b2b8ac0e522bd16d15720931b06892fc",
+    "am_fenrir": "f23fac62fedd7c7c7bb5ce41b690d802b49bf4fd8c82d33587e725223f3bf082",
+    "am_puck": "cbb43dfc6c39adacd66f74e5bd9c150467817f631e4c730ccf3fef03dc80082a",
+    "am_onyx": "8086dc2fe4d7ed5d5fb8277aeed6c13c0e816439dd4eb762ea773917c86819b0",
+    "bf_emma": "55a9f80ebade7373ad180c7a4fa30a387670d08fbd9da567ae4eba04ed252a9b",
+    "bm_george": "4d81d99b867d477be4b6f4f2216a093ab40667ac58f9af87418ebbbe15712dea",
+    "bm_daniel": "30bfd5dea8d4dfff8c93ce7ac5676c8c85873ea5e3ab7fd0528411f2b6e001a4",
+}
+
+
+def test_the_14_earlier_previews_are_the_same_files_with_the_same_records():
+    assert sorted(EARLIER_PREVIEWS) == sorted(EDGE_IDS + KOKORO_IDS)
+    for voice_id, digest in EARLIER_PREVIEWS.items():
+        preview = record_of(voice_id)["preview"]
+        assert preview["sha256"] == digest == vp.sha256_file(vp.PREVIEW_DIR / f"{voice_id}.wav"), voice_id
+        assert preview["generated_on"] in ("2026-10-19", "2026-10-20"), voice_id  # not made again
+
+
 #: The eight Qwen3-TTS voices whose previews were published until v0.9.0 P01-C removed that engine.
 RETIRED_IDS = ["qwen3-aiden", "qwen3-ryan", *(f"qwen3-{g}-{n}" for g, n in (("female", 1), ("female", 2), ("male", 1),
                                                                             ("male", 2), ("male", 3), ("male", 4)))]
@@ -91,8 +123,8 @@ def test_the_eight_qwen3_previews_are_gone_from_the_manifest_the_folder_the_read
     readme = vp.README.read_text("utf-8")
     assert "qwen3-" not in readme and "| qwen3 |" not in readme and "clone narration profile" not in readme
     assert vp.RETIRED_NOTE in readme and "removed with those engines in v0.9.0" in vp.RETIRED_NOTE
-    assert vp.PREVIEW_BACKENDS == ("edge", "kokoro")
-    assert not set(RETIRED_IDS) & vp.OWNER_AUTHORIZED_VOICES
+    assert vp.PREVIEW_BACKENDS == ("edge", "kokoro", "omnivoice")
+    assert not set(RETIRED_IDS) & (vp.OWNER_AUTHORIZED_VOICES | vp.OMNIVOICE_AUTHORIZED_VOICES)
     for gone in ("QWEN3_PRESETS", "QWEN3_PRESET_BASIS", "CLONE_PENDING", "is_clone", "current_clone_profile",
                  "provisional_transcripts", "seed_take", "read_back_problems", "strip_leading_fragment", "MAX_TAKES"):
         assert not hasattr(vp, gone), gone
@@ -138,8 +170,9 @@ def test_the_owner_decision_is_recorded_as_a_publication_decision_not_a_legal_fi
     assert "did not independently verify" in decision["verification"]  # no invented third-party legal opinion
     assert any("reference recordings" in item for item in decision["not_covered"])
     assert any("transcript" in item for item in decision["not_covered"])
-    owner = sorted(v["voice_id"] for v in data["voices"] if v["rights"]["status"] == vp.RIGHTS_OWNER)
-    assert owner == sorted(EDGE_IDS) == sorted(vp.OWNER_AUTHORIZED_VOICES)
+    owner = sorted(v["voice_id"] for v in data["voices"] if v["rights"]["status"] == vp.RIGHTS_OWNER
+                   and v["rights"]["authorized_on"] == "2026-10-20")
+    assert owner == sorted(EDGE_IDS) == sorted(vp.OWNER_AUTHORIZED_VOICES)  # it still covers no OmniVoice voice
     for voice_id in owner:
         basis = record_of(voice_id)["rights"]["basis"]
         assert "owner" in basis and "makes no claim" in basis and "independently" in basis, voice_id
@@ -148,8 +181,29 @@ def test_the_owner_decision_is_recorded_as_a_publication_decision_not_a_legal_fi
         assert record_of(voice_id)["rights"]["status"] == vp.RIGHTS_CONFIRMED  # license evidence is untouched
 
 
+def test_the_omnivoice_authorization_is_a_separate_dated_record_for_exactly_those_six_generated_previews():
+    data = manifest()
+    decision = data["omnivoice_decision"]
+    assert decision == vp.OMNIVOICE_DECISION and decision["date"] == vp.OMNIVOICE_DECISION_DATE == "2026-12-23"
+    assert decision["decided_by"] == "owner" and decision["voices"] == OMNIVOICE_IDS
+    assert vp.OMNIVOICE_AUTHORIZED_VOICES == frozenset(OMNIVOICE_IDS)
+    not_covered = " | ".join(decision["not_covered"])
+    for item in ("reference recordings", "reference transcripts", "untracked or private", "audio quality"):
+        assert item in not_covered, item
+    owner = [v["voice_id"] for v in data["voices"] if v["rights"].get("authorized_on") == "2026-12-23"]
+    assert owner == OMNIVOICE_IDS
+    for voice_id in OMNIVOICE_IDS:
+        rights = record_of(voice_id)["rights"]
+        assert rights["status"] == vp.RIGHTS_OWNER and rights["basis"] == vp.OMNIVOICE_BASIS, voice_id
+    # The licences are stated, not judged: the weights are non-commercial and the tokenizer has its own licence.
+    assert "CC-BY-NC" in vp.OMNIVOICE_BASIS and "Boson Higgs Audio 2" in vp.OMNIVOICE_BASIS
+    assert "makes no claim" in vp.OMNIVOICE_BASIS
+    # The earlier decision and the earlier listening review name neither these voices nor this date.
+    assert "omnivoice" not in json.dumps([vp.OWNER_DECISION, vp.OWNER_LISTENING]).lower()
+
+
 def test_every_preview_of_the_collection_is_generated_and_none_is_pending():
-    for voice_id in EDGE_IDS + KOKORO_IDS:
+    for voice_id in EDGE_IDS + KOKORO_IDS + OMNIVOICE_IDS:
         record = record_of(voice_id)
         assert record["preview"]["status"] == vp.PREVIEW_GENERATED, voice_id
         assert (vp.PREVIEW_DIR / record["preview"]["file"]).is_file(), voice_id
@@ -169,8 +223,8 @@ def test_no_two_previews_are_the_same_recording_so_none_is_a_copy_under_another_
 def test_the_counts_add_up_and_nothing_is_blocked():
     c = vp.counts(manifest())
     generated = [v for v in manifest()["voices"] if v["preview"]["status"] == vp.PREVIEW_GENERATED]
-    assert c == {"total": 14, "generated": len(generated), "pending": 14 - len(generated), "blocked": 0}
-    assert c["generated"] == 14  # nine Kokoro, five Edge
+    assert c == {"total": 20, "generated": len(generated), "pending": 20 - len(generated), "blocked": 0}
+    assert c["generated"] == 20  # five Edge, nine Kokoro, six OmniVoice
 
 
 def test_the_confirmed_voices_carry_evidence_a_reader_can_check():
@@ -182,12 +236,23 @@ def test_the_confirmed_voices_carry_evidence_a_reader_can_check():
         assert "Apache-2.0" in record["rights"]["basis"] or "apache-2.0" in record["rights"]["basis"].lower()
 
 
+def omnivoice_facts(voice_id):
+    """What the tool records about the making of an OmniVoice preview (its production route returns it)."""
+    from act.features.tts.engines.omnivoice import runtime as ov
+
+    return {"engine": {"omnivoice": "0.2.1", "model": "k2-fsa/OmniVoice", "model_revision": "c" * 40, "pipeline_revision": 1,
+                       "device": "a test device"},
+            "reference_sha256": ov.get_voice(voice_id).reference_sha256, "application_commit": "a" * 40}
+
+
 def complete_set(data):
     """A manifest in which every voice is authorized and has a generated preview (what a finished set would be)."""
     for record in data["voices"]:
         if record["rights"]["status"] == vp.RIGHTS_UNRESOLVED:
             record["rights"] = {"status": vp.RIGHTS_CONFIRMED, "basis": "test", "evidence": [{"url": "https://example.test"}]}
         record["preview"] = {"status": vp.PREVIEW_GENERATED, "file": f"{record['voice_id']}.wav", "sha256": "0" * 64}
+        if record["backend"] == "omnivoice":
+            record["preview"].update(bytes=1, **omnivoice_facts(record["voice_id"]))
     return data
 
 
@@ -219,30 +284,42 @@ def test_the_readme_never_calls_an_incomplete_set_complete(folder):
     text = vp.README.read_text("utf-8")
     c = vp.counts(manifest())
     assert text == vp.render_readme(manifest())
-    assert f"**{c['generated']} of 14 previews are available.**" in text
+    assert f"**{c['generated']} of 20 previews are available.**" in text
     complete = vp.render_readme(complete_set(manifest()))  # only when every row has authorization AND a preview
-    assert "**14 of 14 previews are available.**" in complete and "not a complete set" not in complete
+    assert "**20 of 20 previews are available.**" in complete and "not a complete set" not in complete
     assert "Pending previews" not in complete
     make_pending(folder)
     incomplete = vp.README.read_text("utf-8")
-    assert "**12 of 14 previews are available.**" in incomplete
+    assert "**18 of 20 previews are available.**" in incomplete
     assert "not a complete set until every row is available" in incomplete and "pending generation" in incomplete
     assert "## Pending previews" in incomplete and f"- **Kokoro Male - George (en-UK)**: {vp.GENERIC_PENDING}" in incomplete
 
 
-def test_the_six_omnivoice_rows_are_display_only_placeholders_and_claim_no_preview_or_right():
-    """The owner's README lists six OmniVoice rows as "To Be Added"; the manifest stays the 14 authorized previews."""
+def test_the_gallery_has_20_rows_with_a_link_each_and_no_placeholder_is_left():
+    """(Until v0.9.0 P09-E the six OmniVoice rows were display-only placeholders without a manifest record.)"""
     data = manifest()
     text = vp.render_readme(data)
-    rows = [line for line in text.splitlines() if line.startswith("| Omnivoice - ")]
-    assert [r.split(" | ")[0][2:] for r in rows] == list(vp.OMNIVOICE_PLACEHOLDER_ROWS) and len(rows) == 6
-    assert all(r.endswith("| To Be Added | MacOS + Windows |") and ".wav" not in r for r in rows)
     assert "| Voice | Engine | Preview (raw WAV) | Availability |" in text and "| Publication |" not in text
-    assert len(data["voices"]) == 14 and vp.counts(data)["total"] == 14 and vp.counts(data)["generated"] == 14
-    assert "**14 of 14 previews are available.**" in text and "20 previews" not in text and "of 20" not in text
-    assert not any("omnivoice" in json.dumps(v).lower() for v in data["voices"])  # no manifest record, so no rights record
-    assert [v["voice_id"] for v in data["voices"]] == [e.voice_id for e in vp.registry_voices()]
-    assert len(re.findall(r"\]\(https://[^)]+\.wav\)", text)) == 14  # exactly the 14 published links
+    rows = [line for line in text.splitlines() if line.endswith("| MacOS + Windows |")]
+    assert [r.split(" | ")[0][2:] for r in rows] == [e.display_label for e in vp.registry_voices()] and len(rows) == 20
+    assert [r.split(" | ")[1] for r in rows] == ["edge"] * 5 + ["kokoro"] * 9 + ["omnivoice"] * 6
+    assert all(f"[{v['voice_id']}.wav](" in r for v, r in zip(data["voices"], rows))
+    assert "To Be Added" not in text and "**20 of 20 previews are available.**" in text and "of 14" not in text
+    for gone in ("OMNIVOICE_PLACEHOLDER_ROWS", "OMNIVOICE_PLACEHOLDER_ENGINE", "PLACEHOLDER_TEXT", "RAW_BASE"):
+        assert not hasattr(vp, gone), gone
+
+
+def test_the_readme_states_the_omnivoice_decision_its_licences_and_what_it_does_not_cover():
+    from act.features.tts.engines.omnivoice import runtime as ov
+
+    text = vp.render_readme(manifest())
+    section = text.split("## Publication decision for the OmniVoice voices")[1].split("\n## ")[0]
+    assert "2026-12-23" in section and vp.OMNIVOICE_DECISION["decision"] in section
+    assert "reference recordings" in section and "reference transcripts" in section
+    assert "NON-COMMERCIAL" in section and ov.TOKENIZER_ATTRIBUTION in section  # the attribution, as the licence words it
+    review = text.split("## Owner listening review")[1].split("\n## ")[0]
+    assert vp.OWNER_LISTENING["result"] in review and vp.LISTENING_SCOPE_NOTE in review
+    assert "does not cover the six OmniVoice previews" in vp.LISTENING_SCOPE_NOTE  # an earlier approval is never stretched
 
 
 def test_each_availability_cell_follows_the_applications_engine_policy():
@@ -286,8 +363,8 @@ def test_a_preview_for_a_withdrawn_voice_is_never_published_counted_or_claimed()
     with pytest.raises(vp.PreviewError, match="inconsistent"):
         vp.render_readme(data)
     complete = complete_set(manifest())
-    withdraw(complete["voices"][0])  # one withdrawn voice out of 14
-    assert vp.counts(complete)["generated"] == 13 and vp.counts(complete)["blocked"] == 1
+    withdraw(complete["voices"][0])  # one withdrawn voice out of 20
+    assert vp.counts(complete)["generated"] == 19 and vp.counts(complete)["blocked"] == 1
     assert any("not authorized" in p for p in vp.manifest_problems(data))
 
 
@@ -424,7 +501,7 @@ def test_the_folder_holds_only_audio_the_manifest_lists_plus_its_two_documents_a
     assert names == sorted(listed + ["previews.json", "README.md"])
     sizes = [p.stat().st_size for p in vp.PREVIEW_DIR.iterdir()]
     assert max(sizes) < 10**6  # a ten-second 24 kHz mono clip is about 0.5 MB; far below any hosting limit
-    assert sum(sizes) < 16 * 10**6  # about 7 MB for all 14: a public repo is not a media store
+    assert sum(sizes) < 16 * 10**6  # about 10 MB for all 20: a public repo is not a media store
 
 
 def test_no_private_path_or_account_name_is_in_the_published_record():
@@ -516,6 +593,28 @@ def test_generate_refuses_a_voice_the_owner_has_withdrawn(folder, monkeypatch):
     assert vp.counts(result) == before and not (folder / "en-US-SteffanNeural.wav").exists()
 
 
+def test_a_withdrawn_omnivoice_preview_is_blocked_never_regenerated_and_never_reauthorized_by_a_sync(folder, monkeypatch):
+    data = manifest()
+    withdraw(record_of("omnivoice-male-1", data))
+    (folder / "omnivoice-male-1.wav").unlink(missing_ok=True)
+    vp.MANIFEST.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setattr(vp, "synthesize", lambda *a: pytest.fail("an engine was run for a withdrawn voice"))
+    logs = []
+    result = vp.generate(["omnivoice-male-1"], log=logs.append)
+    assert logs == ["BLOCKED  omnivoice-male-1: publication is not authorized; no preview is made"]
+    assert record_of("omnivoice-male-1", result)["rights"]["status"] == vp.RIGHTS_UNRESOLVED
+    assert vp.counts(result)["blocked"] == 1 and "withdrawn" in vp.render_readme({**result, "_failures": None})
+
+
+@pytest.mark.parametrize("asked", [["nobody"], ["af_heart", "omnivoice-male-9"], ["qwen3-aiden"]])
+def test_generate_refuses_a_voice_id_that_is_not_registered_before_any_engine_runs(folder, monkeypatch, asked):
+    monkeypatch.setattr(vp, "synthesize", lambda *a: pytest.fail("an engine ran although one id is unknown"))
+    before = folder_state(folder)
+    with pytest.raises(vp.PreviewError, match="not a registered voice"):
+        vp.generate(asked, log=lambda m: None)
+    assert folder_state(folder) == before and vp.main(["generate", *asked]) == 3
+
+
 def test_a_voice_that_fails_is_reported_and_does_not_lose_the_others(folder, monkeypatch):
     def flaky(entry, text_path, out_wav):
         if entry.voice_id == "af_heart":
@@ -577,6 +676,24 @@ def test_the_checker_catches_each_kind_of_inconsistency(folder):
         lambda d: record_of("bm_george", d)["preview"].update(file="bm_george.wav", sha256="0" * 64)))
     assert any("schema 1" in p for p in problems(lambda d: d.update(schema=1)))
     assert any("owner's publication decision" in p for p in problems(lambda d: d.update(owner_decision={})))
+    assert any("OmniVoice decision" in p for p in problems(lambda d: d.pop("omnivoice_decision")))
+    # each decision authorizes its own voices, by its own date
+    assert any("date and who gave it" in p for p in problems(
+        lambda d: record_of("omnivoice-male-1", d)["rights"].update(authorized_on="2026-10-20")))
+    assert any("date and who gave it" in p for p in problems(
+        lambda d: record_of("en-US-AvaNeural", d)["rights"].update(authorized_on="2026-12-23")))
+    assert any("only by the owner's decision" in p for p in problems(
+        lambda d: record_of("omnivoice-male-1", d)["rights"].update(status=vp.RIGHTS_CONFIRMED, evidence=[{"url": "x"}])))
+    assert any("the registry has it as 'omnivoice'" in p for p in problems(
+        lambda d: record_of("omnivoice-female-2", d).update(backend="kokoro")))
+    # an OmniVoice preview says what made it, from the voice's own approved recording
+    for field in ("engine", "reference_sha256", "application_commit", "bytes"):
+        assert any("omnivoice-male-2" in p and "must record" in p for p in problems(
+            lambda d, f=field: record_of("omnivoice-male-2", d)["preview"].pop(f))), field
+    assert any("another voice's reference" in p for p in problems(
+        lambda d: record_of("omnivoice-male-2", d)["preview"].update(
+            reference_sha256=omnivoice_facts("omnivoice-male-3")["reference_sha256"])))
+    assert any("size differs" in p for p in problems(lambda d: record_of("omnivoice-male-2", d)["preview"].update(bytes=5)))
     assert any("no evidence" in p for p in problems(lambda d: d["voices"][5]["rights"].update(evidence=[])))
     assert any("no recorded basis" in p for p in problems(lambda d: d["voices"][5]["rights"].update(basis="")))
     assert any("does not match its recorded SHA-256" in p for p in problems(
@@ -631,12 +748,27 @@ def old_schema_manifest():
     return data
 
 
+def test_sync_adds_the_six_omnivoice_voices_as_pending_and_changes_nothing_of_the_other_14():
+    """The manifest as it was before v0.9.0 P09-E: 14 records and no OmniVoice decision."""
+    before = manifest()
+    before["voices"] = before["voices"][:14]
+    before.pop("omnivoice_decision")
+    snapshot = json.loads(json.dumps(before))
+    after = vp.sync(before)
+    assert after["voices"][:14] == snapshot["voices"] and after["owner_decision"] == snapshot["owner_decision"]
+    assert [v["voice_id"] for v in after["voices"][14:]] == OMNIVOICE_IDS
+    assert after["omnivoice_decision"] == vp.OMNIVOICE_DECISION and vp.manifest_problems(after) == []
+    assert vp.counts(after) == {"total": 20, "generated": 14, "pending": 6, "blocked": 0}
+    for record in after["voices"][14:]:
+        assert record["rights"]["status"] == vp.RIGHTS_OWNER and record["preview"]["pending_reason"] == vp.GENERIC_PENDING
+
+
 def test_sync_migrates_the_old_blanket_block_once_into_authorized_and_pending():
     old = old_schema_manifest()
     assert vp.counts(old)["blocked"] == 5
     migrated = vp.sync(old)
     assert migrated["schema"] == 2 and migrated["owner_decision"] == vp.OWNER_DECISION
-    assert vp.counts(migrated) == {"total": 14, "generated": 9, "pending": 5, "blocked": 0}
+    assert vp.counts(migrated) == {"total": 20, "generated": 15, "pending": 5, "blocked": 0}
     for voice_id in EDGE_IDS:
         record = record_of(voice_id, migrated)
         assert record["rights"]["status"] == vp.RIGHTS_OWNER and record["preview"]["status"] == vp.PREVIEW_PENDING
@@ -652,14 +784,14 @@ def test_after_the_migration_an_unresolved_voice_means_withdrawn_and_a_sync_keep
     assert record_of("en-US-AndrewNeural", synced)["preview"]["status"] == vp.PREVIEW_BLOCKED
 
 
-def test_status_reports_what_is_missing_and_why_and_exits_nonzero_until_all_14_exist(folder, capsys):
+def test_status_reports_what_is_missing_and_why_and_exits_nonzero_until_all_20_exist(folder, capsys):
     c = vp.counts(manifest())
-    assert c["generated"] == 14 and vp.main(["status"]) == 0
-    assert "14 of 14 previews available; 0 pending generation, 0 withdrawn." in capsys.readouterr().out
+    assert c["generated"] == 20 and vp.main(["status"]) == 0
+    assert "20 of 20 previews available; 0 pending generation, 0 withdrawn." in capsys.readouterr().out
     make_pending(folder)
     assert vp.main(["status"]) == 2
     out = capsys.readouterr().out
-    assert "12 of 14 previews available; 2 pending generation, 0 withdrawn." in out
+    assert "18 of 20 previews available; 2 pending generation, 0 withdrawn." in out
     assert "am_fenrir" in out and vp.GENERIC_PENDING in out
 
 
@@ -900,7 +1032,168 @@ def test_the_kokoro_encoder_swap_is_undone_even_when_the_engine_fails(tmp_path, 
     assert kokoro_synth._export_mp3 is original  # a failed take must not leave the app's encoder replaced
 
 
-@pytest.mark.parametrize("backend", ["mystery", "qwen3", "chatterbox", "omnivoice"])
+def registered(voice_id):
+    from act.features.tts import voices as voice_registry
+
+    return next(e for e in voice_registry.VOICES if e.voice_id == voice_id)
+
+
+@pytest.fixture()
+def fake_omnivoice(tmp_path_factory, monkeypatch):
+    """The OmniVoice entry point's own last steps (its real publication and encoder seam) after a stand-in for the worker."""
+    from act.features.tts.engines import kokoro as kokoro_synth
+    from act.features.tts.engines import local_synthesis
+    from act.features.tts.engines.omnivoice import synth as omnivoice_synth
+
+    calls = []
+
+    def entry_point(source, output, voice_id, end_silence_ms=0, chunk_pause_ms=700, log=print, *, encoder, **kwargs):
+        calls.append({"source": Path(source).read_text("utf-8"), "voice_id": voice_id, "end_silence_ms": end_silence_ms,
+                      "chunk_pause_ms": chunk_pause_ms, "other": kwargs})
+        log("OmniVoice is running on the GPU: Test GPU (model 1.0 s, clone prompt created in 0.1 s).")
+        work = tmp_path_factory.mktemp("job")  # the real one is in the engine's own jobs folder, never beside the output
+        t = np.arange(24000 * 10) / 24000
+        pcm = (0.2 * np.sin(2 * np.pi * 220 * t)).astype("float32")
+        pcm[:3600] = 0
+        fake.pcm = pcm
+        local_synthesis.publish_mp3(pcm, 24000, output, None, work_dir=work, encoder=encoder)
+
+    fake = type("Fake", (), {"calls": calls, "pcm": None})()
+    monkeypatch.setattr(omnivoice_synth, "omnivoice_file_to_mp3", entry_point)
+    monkeypatch.setattr(kokoro_synth, "kokoro_file_to_mp3", lambda *a, **k: pytest.fail("Kokoro stood in for OmniVoice"))
+    monkeypatch.setattr(vp, "_synthesize_edge", lambda *a, **k: pytest.fail("Edge stood in for OmniVoice"))
+    monkeypatch.setattr(vp, "application_commit", lambda: "b" * 40)
+    return fake
+
+
+@pytest.mark.parametrize("voice_id", OMNIVOICE_IDS)
+def test_an_omnivoice_preview_is_the_production_entrys_own_pcm_for_exactly_that_voice(fake_omnivoice, tmp_path, voice_id):
+    from act.features.tts.engines.omnivoice import runtime as ov
+
+    text_path = tmp_path / "sample.txt"
+    text_path.write_text(vp.SAMPLE_TEXT, encoding="utf-8")
+    facts = vp.synthesize(registered(voice_id), text_path, tmp_path / "out.wav")
+    # the shared sentence, the registered voice, no pauses, and every other argument the production default (the engine
+    # environment, the worker, the references, the locks and the availability answer are never replaced here)
+    assert fake_omnivoice.calls == [{"source": vp.SAMPLE_TEXT, "voice_id": voice_id, "end_silence_ms": 0,
+                                     "chunk_pause_ms": 0, "other": {}}]
+    info = sf.info(str(tmp_path / "out.wav"))
+    assert (info.format, info.subtype, info.samplerate, info.channels) == ("WAV", "PCM_16", 24000, 1)
+    samples, _rate = sf.read(str(tmp_path / "out.wav"), dtype="int16")
+    expected = np.clip(np.round(fake_omnivoice.pcm * 32767), -32768, 32767)
+    assert np.max(np.abs(samples[:expected.size].astype(int) - expected.astype(int))) <= 1  # lossless: never an MP3 decoded back
+    manifest_ = ov.load_manifest()
+    assert facts == {"engine": {"omnivoice": manifest_["engine"]["omnivoice"], "model": manifest_["model"]["repo"],
+                                "model_revision": manifest_["model"]["revision"], "pipeline_revision": 1,
+                                "device": "GPU: Test GPU"},
+                     "reference_sha256": ov.get_voice(voice_id).reference_sha256, "application_commit": "b" * 40}
+
+
+def test_each_omnivoice_voice_is_bound_to_its_own_registered_reference():
+    from act.features.tts.engines.omnivoice import runtime as ov
+
+    recorded = {v["voice_id"]: v["preview"]["reference_sha256"] for v in manifest()["voices"] if v["backend"] == "omnivoice"}
+    assert recorded == {v.voice_id: v.reference_sha256 for v in ov.OMNIVOICE_VOICES} and len(set(recorded.values())) == 6
+    assert {vid: vp.sha256_file(ov.reference_path(ov.get_voice(vid))) for vid in OMNIVOICE_IDS} == recorded
+
+
+@pytest.mark.parametrize("voice_id, backend", [("af_heart", "omnivoice"), ("omnivoice-male-1", "kokoro"),
+                                               ("omnivoice-male-1", "edge"), ("omnivoice-male-9", "omnivoice")])
+def test_a_voice_is_never_sent_to_an_engine_the_registry_does_not_give_it(fake_omnivoice, tmp_path, voice_id, backend):
+    entry = type("Entry", (), {"backend": backend, "voice_id": voice_id, "timing_preset": {"rate": "+0%"}})()
+    with pytest.raises(vp.PreviewError, match="not registered with the engine"):
+        vp.synthesize(entry, tmp_path / "s.txt", tmp_path / "o.wav")
+    assert fake_omnivoice.calls == [] and not (tmp_path / "o.wav").exists()
+
+
+def test_an_omnivoice_preview_is_published_with_its_record_and_the_other_files_stay(folder, fake_omnivoice):
+    before = folder_state(folder)
+    data = vp.generate(["omnivoice-female-1"], log=lambda m: None)
+    assert not data["_failures"] and [c["voice_id"] for c in fake_omnivoice.calls] == ["omnivoice-female-1"]
+    preview = record_of("omnivoice-female-1")["preview"]
+    assert set(preview) == {"status", "file", "sha256", "duration_s", "sample_rate", "generated_on", "bytes", "engine",
+                            "reference_sha256", "application_commit"}
+    path = folder / "omnivoice-female-1.wav"
+    assert preview["bytes"] == path.stat().st_size and preview["sha256"] == vp.sha256_file(path)
+    assert vp.check(None, folder) == []
+    after = folder_state(folder)
+
+    def same(name):  # a checkout may hold the two documents with CRLF; the tool writes LF
+        old, new = before.get(name), after.get(name)
+        return old == new or (not name.endswith(".wav") and old and old.replace(b"\r\n", b"\n") == new)
+
+    changed = {name for name in {*before, *after} if not same(name)}
+    assert changed == {"omnivoice-female-1.wav", "previews.json"}  # the README states no hash, so it reads the same
+
+
+@pytest.mark.parametrize("reason", ["the engine is not installed", "its reference recording cannot be used"])
+def test_an_unavailable_omnivoice_voice_stays_as_it_was_and_nothing_stands_in(folder, fake_omnivoice, monkeypatch, reason):
+    from act.features.tts.engines.omnivoice import runtime as ov
+    from act.features.tts.engines.omnivoice import synth as omnivoice_synth
+
+    def refuse(*args, **kwargs):
+        raise ov.OmniVoiceUnavailable(reason)
+
+    monkeypatch.setattr(omnivoice_synth, "omnivoice_file_to_mp3", refuse)
+    before = folder_state(folder)
+    data = vp.generate(["omnivoice-male-4"], log=lambda m: None)
+    assert len(data["_failures"]) == 1 and reason in data["_failures"][0] and folder_state(folder) == before
+
+
+@pytest.mark.parametrize("failing", ["save_manifest", "write_readme"])
+def test_an_omnivoice_publish_that_fails_puts_audio_manifest_and_readme_back(folder, fake_omnivoice, monkeypatch, failing):
+    before = folder_state(folder)
+    monkeypatch.setattr(vp, failing, boom)
+    with pytest.raises(OSError, match="disk full"):
+        vp.generate(["omnivoice-male-3"], log=lambda m: None)
+    assert folder_state(folder) == before and not (folder / ".scratch").exists()
+
+
+def test_an_omnivoice_take_without_its_provenance_is_not_published(folder, monkeypatch):
+    """A route that did not say what made the audio (a stand-in, a lossy detour) cannot reach the gallery."""
+    monkeypatch.setattr(vp, "synthesize", succeed)  # valid audio, but no engine, reference or commit
+    before = folder_state(folder)
+    with pytest.raises(vp.PreviewError, match="inconsistent"):
+        vp.generate(["omnivoice-male-2"], log=lambda m: None)
+    assert folder_state(folder) == before
+
+
+def test_the_provenance_commit_is_the_last_application_commit_and_uncommitted_application_code_is_refused(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    (repo / "src" / "act").mkdir(parents=True)
+
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", *args],
+                              cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q")
+    (repo / "src" / "act" / "a.py").write_text("one\n", encoding="utf-8")
+    git("add", "src")
+    git("commit", "-q", "-m", "application")
+    application = git("rev-parse", "HEAD")
+    (repo / "notes.md").write_text("a document\n", encoding="utf-8")
+    git("add", "notes.md")
+    git("commit", "-q", "-m", "document")
+    monkeypatch.setattr(vp, "ROOT", repo)
+    assert vp.application_commit() == application != git("rev-parse", "HEAD")
+    (repo / "src" / "act" / "b.py").write_text("not committed\n", encoding="utf-8")
+    with pytest.raises(vp.PreviewError, match="uncommitted"):
+        vp.application_commit()
+
+
+def test_neither_a_reference_recording_nor_its_transcript_is_in_the_gallery():
+    from act.features.tts.engines.omnivoice import runtime as ov
+
+    published = {vp.sha256_file(p) for p in vp.PREVIEW_DIR.glob("*.wav")}
+    text = (vp.PREVIEW_DIR / "previews.json").read_text("utf-8") + vp.README.read_text("utf-8")
+    for voice_id in OMNIVOICE_IDS:
+        spec = ov.reference_spec(voice_id)
+        assert spec.wav_sha256 not in published, voice_id
+        words = spec.text.split()
+        assert len(words) >= 5 and not any(" ".join(words[i:i + 5]) in text for i in range(len(words) - 4)), voice_id
+
+
+@pytest.mark.parametrize("backend", ["mystery", "qwen3", "chatterbox"])
 def test_a_backend_with_no_preview_path_is_refused_not_guessed(tmp_path, backend):
     entry = type("Entry", (), {"backend": backend, "voice_id": "x"})()
     with pytest.raises(vp.PreviewError, match="no preview path"):
@@ -912,12 +1205,14 @@ def test_a_backend_with_no_preview_path_is_refused_not_guessed(tmp_path, backend
 # --------------------------------------------------------------------------- #
 def test_every_available_preview_has_a_direct_raw_wav_link_to_a_file_that_exists():
     text = vp.README.read_text("utf-8")
-    links = re.findall(r"\[([^\]]+\.wav)\]\((https://[^)]+)\)", text)
+    links = re.findall(r"\[([^\]]+\.wav)\]\(([^)]+)\)", text)
     available = [v["preview"]["file"] for v in manifest()["voices"] if v["preview"]["status"] == vp.PREVIEW_GENERATED]
-    assert [name for name, _ in links] == available  # one link per available preview, in registry order
+    assert [name for name, _ in links] == available and len(links) == 20  # one link per available preview, in registry order
     for name, url in links:
-        assert url == vp.RAW_BASE + name and (vp.PREVIEW_DIR / name).is_file()
-    assert vp.RAW_BASE.startswith("https://github.com/elmatthe/audiobook-creation-tool/raw/") and vp.RAW_BASE.endswith("/files/voice-previews/")
+        # v0.9.0 P09-E: relative, so GitHub resolves it on whichever branch, tag or commit the page is read from; "?raw=true"
+        # is GitHub's own switch from the file's page to its bytes. No branch or commit is named, so none can go stale.
+        assert url == f"{name}?raw=true" and (vp.PREVIEW_DIR / name).is_file()
+    assert "/raw/" not in text and "/blob/" not in text and "github.com" not in text
     assert "not an approval of its audio quality" in text and "saves the file" in text  # honest about downloads and about quality
 
 
@@ -1015,11 +1310,11 @@ def _audio_hashes(folder_path: Path) -> dict:
 
 
 def _stress_registry(monkeypatch, name="interleaved"):
-    """The 14 collection rows relabelled "1".."14" and reordered, in memory only.
+    """The 20 collection rows relabelled "1".."20" and reordered, in memory only.
 
     "interleaved" deals the engines out in turn (Edge, Kokoro, Edge, ...) until each row is placed once. (The orders were
     borrowed from ``test_voice_labels`` while they covered exactly the collection; v0.9.0 made the collection 20 rows in
-    P01-C and 14 in P01-D, so they are built here from it.)"""
+    P01-C, 14 in P01-D and the whole roster of 20 in P09-E, so they are built here from it.)"""
     from act.features.tts import voices as voice_registry
 
     rows = vp.registry_voices()
@@ -1059,7 +1354,7 @@ def test_a_label_sync_changes_only_labels_and_order_and_never_the_audio(folder, 
     old = {v["voice_id"]: v for v in before["voices"]}
     for record in after["voices"]:
         assert {**record, "label": None} == {**old[record["voice_id"]], "label": None}
-    assert _audio_hashes(folder) == audio  # all 14 WAVs byte-identical
+    assert _audio_hashes(folder) == audio and len(audio) == 20  # every WAV byte-identical
     readme = vp.README.read_text("utf-8")
     assert readme == vp.render_readme(after) and "| 1 |" in readme and "Edge Male - Steffan" not in readme
     # the live, tracked folder was never written
@@ -1081,7 +1376,7 @@ def test_the_committed_manifest_already_carries_the_registrys_labels():
     from act.features.tts import voices as voice_registry
 
     assert [v["label"] for v in manifest()["voices"]] == [e.display_label for e in vp.registry_voices()]
-    assert [e.display_label for e in vp.registry_voices()] == [e.display_label for e in voice_registry.VOICES[:14]]
+    assert [e.display_label for e in vp.registry_voices()] == [e.display_label for e in voice_registry.VOICES]
     assert vp.sync_labels(manifest()) == manifest()  # a label sync of an up-to-date manifest is a no-op
 
 
@@ -1092,8 +1387,8 @@ def test_a_label_sync_refuses_a_roster_or_engine_change_and_leaves_the_data_alon
 
     data = manifest()
     snapshot = json.dumps(data, sort_keys=True)
-    shipped = vp.registry_voices()  # the 14-voice collection (the six OmniVoice voices are not in it)
-    assert len(shipped) == 14 and len(voice_registry.VOICES) == 20
+    shipped = vp.registry_voices()
+    assert len(shipped) == len(voice_registry.VOICES) == 20
     extra = replace(shipped[0], voice_id="en-US-NewNeural", display_label="Edge - New")
     for voices, expected in ((shipped[:-1], "list different voices"), (shipped + [extra], "list different voices"),
                              ([replace(shipped[5], backend="edge")] + shipped[:5] + shipped[6:], "identity change")):

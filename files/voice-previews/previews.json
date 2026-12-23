@@ -335,6 +335,186 @@
         "sample_rate": 24000,
         "generated_on": "2026-10-19"
       }
+    },
+    {
+      "voice_id": "omnivoice-female-1",
+      "label": "OmniVoice - Female 1",
+      "backend": "omnivoice",
+      "rights": {
+        "status": "owner_authorized",
+        "basis": "Local OmniVoice engine; each voice is conditioned on its own approved reference recording. The model card licenses the weights CC-BY-NC (non-commercial, no version given) and the audio tokenizer has the Boson Higgs Audio 2 Community License. Publishing the short generated preview is authorized by the owner's decision of 2026-12-23. This project has not independently reviewed what those licences mean for generated audio, and this record makes no claim about it.",
+        "evidence": [],
+        "authorized_on": "2026-12-23",
+        "authorized_by": "owner (md-instructions/Decisions.md, 2026-12-23)"
+      },
+      "preview": {
+        "status": "generated",
+        "file": "omnivoice-female-1.wav",
+        "sha256": "c6b6bb39c300b1ef0ec4c5edec68b55de0e63839a3ad736f261cc5e72c6eb71f",
+        "duration_s": 9.17,
+        "sample_rate": 24000,
+        "generated_on": "2026-12-23",
+        "bytes": 440380,
+        "engine": {
+          "omnivoice": "0.2.1",
+          "model": "k2-fsa/OmniVoice",
+          "model_revision": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+          "pipeline_revision": 1,
+          "device": "GPU: NVIDIA GeForce RTX 5070"
+        },
+        "reference_sha256": "438329e6c39917b55a6833b0a1244c7375bf17a61580c3dc07b6098743d13249",
+        "application_commit": "ec2df9af2f3859a1c9e5d3dec45639d28efd1441"
+      }
+    },
+    {
+      "voice_id": "omnivoice-female-2",
+      "label": "OmniVoice - Female 2",
+      "backend": "omnivoice",
+      "rights": {
+        "status": "owner_authorized",
+        "basis": "Local OmniVoice engine; each voice is conditioned on its own approved reference recording. The model card licenses the weights CC-BY-NC (non-commercial, no version given) and the audio tokenizer has the Boson Higgs Audio 2 Community License. Publishing the short generated preview is authorized by the owner's decision of 2026-12-23. This project has not independently reviewed what those licences mean for generated audio, and this record makes no claim about it.",
+        "evidence": [],
+        "authorized_on": "2026-12-23",
+        "authorized_by": "owner (md-instructions/Decisions.md, 2026-12-23)"
+      },
+      "preview": {
+        "status": "generated",
+        "file": "omnivoice-female-2.wav",
+        "sha256": "eff52581a262704799ff618532eccda0d40e5f0b87de8dce3ee1816b4852f90b",
+        "duration_s": 10.61,
+        "sample_rate": 24000,
+        "generated_on": "2026-12-23",
+        "bytes": 509474,
+        "engine": {
+          "omnivoice": "0.2.1",
+          "model": "k2-fsa/OmniVoice",
+          "model_revision": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+          "pipeline_revision": 1,
+          "device": "GPU: NVIDIA GeForce RTX 5070"
+        },
+        "reference_sha256": "909a0ea7935385792075771291fd1aa922c22e3a0756fb6210f0b69830141861",
+        "application_commit": "ec2df9af2f3859a1c9e5d3dec45639d28efd1441"
+      }
+    },
+    {
+      "voice_id": "omnivoice-male-1",
+      "label": "OmniVoice - Male 1",
+      "backend": "omnivoice",
+      "rights": {
+        "status": "owner_authorized",
+        "basis": "Local OmniVoice engine; each voice is conditioned on its own approved reference recording. The model card licenses the weights CC-BY-NC (non-commercial, no version given) and the audio tokenizer has the Boson Higgs Audio 2 Community License. Publishing the short generated preview is authorized by the owner's decision of 2026-12-23. This project has not independently reviewed what those licences mean for generated audio, and this record makes no claim about it.",
+        "evidence": [],
+        "authorized_on": "2026-12-23",
+        "authorized_by": "owner (md-instructions/Decisions.md, 2026-12-23)"
+      },
+      "preview": {
+        "status": "generated",
+        "file": "omnivoice-male-1.wav",
+        "sha256": "bb80351b4fffbf2a00a01c793366a6a8f726394ef314d8b54cb173ab23c4e1e9",
+        "duration_s": 12.41,
+        "sample_rate": 24000,
+        "generated_on": "2026-12-23",
+        "bytes": 595936,
+        "engine": {
+          "omnivoice": "0.2.1",
+          "model": "k2-fsa/OmniVoice",
+          "model_revision": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+          "pipeline_revision": 1,
+          "device": "GPU: NVIDIA GeForce RTX 5070"
+        },
+        "reference_sha256": "7753385380675913f0b97c5a03ca6d63702dec13c4905d7f014dc45ef7b1ccf7",
+        "application_commit": "ec2df9af2f3859a1c9e5d3dec45639d28efd1441"
+      }
+    },
+    {
+      "voice_id": "omnivoice-male-2",
+      "label": "OmniVoice - Male 2",
+      "backend": "omnivoice",
+      "rights": {
+        "status": "owner_authorized",
+        "basis": "Local OmniVoice engine; each voice is conditioned on its own approved reference recording. The model card licenses the weights CC-BY-NC (non-commercial, no version given) and the audio tokenizer has the Boson Higgs Audio 2 Community License. Publishing the short generated preview is authorized by the owner's decision of 2026-12-23. This project has not independently reviewed what those licences mean for generated audio, and this record makes no claim about it.",
+        "evidence": [],
+        "authorized_on": "2026-12-23",
+        "authorized_by": "owner (md-instructions/Decisions.md, 2026-12-23)"
+      },
+      "preview": {
+        "status": "generated",
+        "file": "omnivoice-male-2.wav",
+        "sha256": "f540731425dfccebe5f0e4923f56fa9149d4b9ade6854a58dfdd58033a927f2d",
+        "duration_s": 9.93,
+        "sample_rate": 24000,
+        "generated_on": "2026-12-23",
+        "bytes": 476764,
+        "engine": {
+          "omnivoice": "0.2.1",
+          "model": "k2-fsa/OmniVoice",
+          "model_revision": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+          "pipeline_revision": 1,
+          "device": "GPU: NVIDIA GeForce RTX 5070"
+        },
+        "reference_sha256": "0b2918438b877bbe35ff38d590adca2af00e213219588bbc39ad5505f4c5b678",
+        "application_commit": "ec2df9af2f3859a1c9e5d3dec45639d28efd1441"
+      }
+    },
+    {
+      "voice_id": "omnivoice-male-3",
+      "label": "OmniVoice - Male 3",
+      "backend": "omnivoice",
+      "rights": {
+        "status": "owner_authorized",
+        "basis": "Local OmniVoice engine; each voice is conditioned on its own approved reference recording. The model card licenses the weights CC-BY-NC (non-commercial, no version given) and the audio tokenizer has the Boson Higgs Audio 2 Community License. Publishing the short generated preview is authorized by the owner's decision of 2026-12-23. This project has not independently reviewed what those licences mean for generated audio, and this record makes no claim about it.",
+        "evidence": [],
+        "authorized_on": "2026-12-23",
+        "authorized_by": "owner (md-instructions/Decisions.md, 2026-12-23)"
+      },
+      "preview": {
+        "status": "generated",
+        "file": "omnivoice-male-3.wav",
+        "sha256": "dcf08fbd1773ffada403834c9a73e5c1aef1f796c46e4ce0e27ace969d4d0df7",
+        "duration_s": 12.02,
+        "sample_rate": 24000,
+        "generated_on": "2026-12-23",
+        "bytes": 576836,
+        "engine": {
+          "omnivoice": "0.2.1",
+          "model": "k2-fsa/OmniVoice",
+          "model_revision": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+          "pipeline_revision": 1,
+          "device": "GPU: NVIDIA GeForce RTX 5070"
+        },
+        "reference_sha256": "5dc34276f15cb42b9a3a04dc67c6bc1fba1f3511c979c0ea81bc6751aa885b89",
+        "application_commit": "ec2df9af2f3859a1c9e5d3dec45639d28efd1441"
+      }
+    },
+    {
+      "voice_id": "omnivoice-male-4",
+      "label": "OmniVoice - Male 4",
+      "backend": "omnivoice",
+      "rights": {
+        "status": "owner_authorized",
+        "basis": "Local OmniVoice engine; each voice is conditioned on its own approved reference recording. The model card licenses the weights CC-BY-NC (non-commercial, no version given) and the audio tokenizer has the Boson Higgs Audio 2 Community License. Publishing the short generated preview is authorized by the owner's decision of 2026-12-23. This project has not independently reviewed what those licences mean for generated audio, and this record makes no claim about it.",
+        "evidence": [],
+        "authorized_on": "2026-12-23",
+        "authorized_by": "owner (md-instructions/Decisions.md, 2026-12-23)"
+      },
+      "preview": {
+        "status": "generated",
+        "file": "omnivoice-male-4.wav",
+        "sha256": "7cc66cd5c9952d25186a6eaccf15555cd0cb89f8da7704ee0ba34b85e068f840",
+        "duration_s": 10.63,
+        "sample_rate": 24000,
+        "generated_on": "2026-12-23",
+        "bytes": 510362,
+        "engine": {
+          "omnivoice": "0.2.1",
+          "model": "k2-fsa/OmniVoice",
+          "model_revision": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+          "pipeline_revision": 1,
+          "device": "GPU: NVIDIA GeForce RTX 5070"
+        },
+        "reference_sha256": "31d7305ce0257a56599607e575679763c49ce3ecd5541d81c6e6b877002d1d3d",
+        "application_commit": "ec2df9af2f3859a1c9e5d3dec45639d28efd1441"
+      }
     }
   ],
   "owner_decision": {
@@ -354,5 +534,28 @@
       "A Qwen3 clone preview is only generated from an owner-approved transcript bound to its reference recording's SHA-256.",
       "Qwen3 production-clone qualification (S5) is unchanged by this decision."
     ]
+  },
+  "omnivoice_decision": {
+    "date": "2026-12-23",
+    "decided_by": "owner",
+    "decision": "One short generated preview of each of the six OmniVoice voices may be made and published in files/voice-previews/.",
+    "voices": [
+      "omnivoice-female-1",
+      "omnivoice-female-2",
+      "omnivoice-male-1",
+      "omnivoice-male-2",
+      "omnivoice-male-3",
+      "omnivoice-male-4"
+    ],
+    "supersedes": "The earlier deferral of the six OmniVoice previews, and nothing else.",
+    "scope": "Generated preview audio only.",
+    "not_covered": [
+      "the reference recordings",
+      "the reference transcripts",
+      "any untracked or private asset",
+      "approval of the audio quality of these six files",
+      "any voice that is not one of these six"
+    ],
+    "verification": "An owner publication decision. This project states the licences of the model and of its audio tokenizer but did not independently review what they mean for generated audio, and makes no claim about it."
   }
 }

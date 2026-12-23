@@ -1,4 +1,5 @@
-"""Permanent 10-second voice previews (v0.6.7; 14 voices since v0.9.0). Dev-only: never shipped, never imported by the app.
+"""Permanent 10-second voice previews (v0.6.7; the 20 registered voices since v0.9.0 P09-E). Dev-only: never shipped, never
+imported by the app.
 
 Publication. Owner ruling Q8 (``md-instructions/Decisions.md``, 2026-10-19) made a preview publishable only for a voice
 whose output rights were confirmed. The **owner's decision of 2026-10-20 supersedes that for preview audio**: short
@@ -16,8 +17,8 @@ preview it finds, regenerates the folder's README from the manifest, and states 
     python files/dev-tools/voice_previews.py generate [VOICE_ID ...]   # make previews for authorized voices that lack one
     python files/dev-tools/voice_previews.py readme              # rewrite the folder README from the manifest
 
-Previews are made through the PRODUCTION engine entry points (Kokoro file-to-MP3 and the Edge folder route's own
-request), with the pauses set to zero and the encode replaced by a lossless 16-bit WAV, so a preview is what
+Previews are made through the PRODUCTION engine entry points (Kokoro and OmniVoice file-to-MP3 and the Edge folder route's
+own request), with the pauses set to zero and the encode replaced by a lossless 16-bit WAV, so a preview is what
 the app would say, not a different path. A voice's engine is never substituted.
 
 v0.9.0 P01-C: the eight Qwen3-TTS previews (two preset voices, six clones) left the collection with that engine, and with
@@ -28,6 +29,11 @@ were made.
 v0.9.0 P01-D: the six Chatterbox Turbo previews left the collection with that engine (14 voices now: Edge and Kokoro), and
 with them its clone publication basis and the per-voice availability check only it answered (a missing model or reference
 recording kept a voice pending).
+
+v0.9.0 P09-E: the owner authorized the six OmniVoice previews (``OMNIVOICE_DECISION``, a decision of its own: the 2026-10-20
+one and its listening review cover other voices and are kept as they were made). Such a preview is made by the installed
+engine from the voice's own approved recording, as a conversion is, and its record says what made it. Nothing is
+installed, repaired or downloaded for it: a voice the app calls unavailable stays pending. The README's links are relative.
 """
 from __future__ import annotations
 
@@ -35,7 +41,9 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -48,9 +56,10 @@ SCRIPTS = ROOT / "src"
 PREVIEW_DIR = ROOT / "files" / "voice-previews"
 MANIFEST = PREVIEW_DIR / "previews.json"
 README = PREVIEW_DIR / "README.md"
-#: Direct links to the raw WAVs on the feature branch, so each row of the README is one click from the audio. GitHub serves a raw
-#: file as a download, so a click saves the WAV and opens it in the default audio player.
-RAW_BASE = "https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/"
+#: What turns a relative link to a WAV into a link to its bytes. GitHub resolves a README's relative link on the branch, tag or
+#: commit the page is read from, and ``?raw=true`` answers with the raw file instead of the file's page; it serves a raw file as a
+#: download, so a click saves the WAV. (Until v0.9.0 P09-E the links named one commit, which predates the OmniVoice previews.)
+RAW_QUERY = "?raw=true"
 
 SAMPLE_TEXT = ("Welcome. This is a short sample of my voice, reading a calm passage at an even pace, "
                "so that you can decide whether it suits the story you want to hear, today or tomorrow.")
@@ -102,6 +111,31 @@ OWNER_LISTENING = {
     "result": "The owner listened to all 28 published previews and approved their audio quality. The six Qwen3 clones "
               "passed at temperature 0.70 and sub-talker temperature 0.80; no further experiments are planned.",
     "not_covered": "It does not approve any reference transcript for production use."}
+#: The owner's decision about the six OmniVoice previews (v0.9.0 P09-E), made and recorded separately from the one above.
+OMNIVOICE_DECISION_DATE = "2026-12-23"
+OMNIVOICE_VOICE_IDS = ("omnivoice-female-1", "omnivoice-female-2", "omnivoice-male-1", "omnivoice-male-2",
+                       "omnivoice-male-3", "omnivoice-male-4")
+OMNIVOICE_AUTHORIZED_VOICES = frozenset(OMNIVOICE_VOICE_IDS)
+OMNIVOICE_DECISION = {
+    "date": OMNIVOICE_DECISION_DATE,
+    "decided_by": "owner",
+    "decision": "One short generated preview of each of the six OmniVoice voices may be made and published in "
+                "files/voice-previews/.",
+    "voices": list(OMNIVOICE_VOICE_IDS),
+    "supersedes": "The earlier deferral of the six OmniVoice previews, and nothing else.",
+    "scope": "Generated preview audio only.",
+    "not_covered": ["the reference recordings", "the reference transcripts", "any untracked or private asset",
+                    "approval of the audio quality of these six files",
+                    "any voice that is not one of these six"],
+    "verification": "An owner publication decision. This project states the licences of the model and of its audio "
+                    "tokenizer but did not independently review what they mean for generated audio, and makes no claim "
+                    "about it."}
+#: Which owner decision authorizes a voice, by the date its record must carry.
+OWNER_DECISION_DATES = {**{voice_id: OWNER_DECISION_DATE for voice_id in OWNER_AUTHORIZED_VOICES},
+                        **{voice_id: OMNIVOICE_DECISION_DATE for voice_id in OMNIVOICE_VOICE_IDS}}
+#: Stated after the owner's 2026-10-20 listening review, so it is never read as covering files made later.
+LISTENING_SCOPE_NOTE = ("That review covers the previews that existed then. It does not cover the six OmniVoice previews, "
+                        "which were made in v0.9.0; no listening review of those six is recorded.")
 #: Stated in the README after the decision, so the dated records above are not read as describing today's collection.
 RETIRED_NOTE = ("The eight Qwen3-TTS previews (the two preset voices and the six clones) and the six Chatterbox Turbo "
                 "previews were removed with those engines in v0.9.0; the owner's decision above and their listening review "
@@ -121,6 +155,14 @@ KOKORO_EVIDENCE = [{
 EDGE_BASIS = ("Microsoft's online Edge Read Aloud service, reached over the network. Publishing the short generated "
               "preview is authorized by the owner's decision of 2026-10-20. Microsoft's service terms have not been "
               "independently reviewed by this project, and this record makes no claim about them.")
+OMNIVOICE_BASIS = (
+    "Local OmniVoice engine; each voice is conditioned on its own approved reference recording. The model card licenses the "
+    "weights CC-BY-NC (non-commercial, no version given) and the audio tokenizer has the Boson Higgs Audio 2 Community "
+    "License. Publishing the short generated preview is authorized by the owner's decision of 2026-12-23. This project has "
+    "not independently reviewed what those licences mean for generated audio, and this record makes no claim about it.")
+#: What the record of an OmniVoice preview must also say: what made it, from which approved recording, and which committed
+#: application code. (No Edge or Kokoro record carries these; those previews were made before the tool recorded them.)
+OMNIVOICE_PROVENANCE_FIELDS = ("bytes", "engine", "reference_sha256", "application_commit")
 GENERIC_PENDING = "Publication is authorized; the preview has not been generated yet."
 
 
@@ -131,22 +173,13 @@ class PreviewError(RuntimeError):
 # --------------------------------------------------------------------------- #
 # Manifest
 # --------------------------------------------------------------------------- #
-#: v0.8.0 Phase 4: the preview gallery is the HISTORICAL collection of the voices of the engines the owner's 2026-10-20
-#: decision covered (28 then; 20 since v0.9.0 P01-C removed Qwen3-TTS's eight, 14 since P01-D removed Chatterbox Turbo's
-#: six). The six OmniVoice voices (v0.8.0) are
-#: registered and selectable but are not part of it: six new tracked previews need a separate owner authorization (plan
-#: section 5, Session 4), so an OmniVoice voice is neither listed, pending nor blocked here.
-PREVIEW_BACKENDS = ("edge", "kokoro")
-#: Display-only README rows for the six OmniVoice voices (the owner's 2026-11-16 presentation). They are NOT manifest records:
-#: no OmniVoice preview is authorized, generated, counted in "N of 14" or checked as a file. The README shows them as "To Be Added"
-#: and nothing here grants a publication right; adding a real preview needs its own owner authorization and manifest records.
-OMNIVOICE_PLACEHOLDER_ENGINE = "omnivoice"
-OMNIVOICE_PLACEHOLDER_ROWS = tuple(f"Omnivoice - {name}" for name in ("Female 1", "Female 2", "Male 1", "Male 2", "Male 3", "Male 4"))
-PLACEHOLDER_TEXT = "To Be Added"
+#: The engines whose voices the collection covers: every registered one since v0.9.0 P09-E. (Until then the six OmniVoice voices,
+#: registered since v0.8.0, waited for an owner authorization of their own and were display-only "To Be Added" rows.)
+PREVIEW_BACKENDS = ("edge", "kokoro", "omnivoice")
 
 
 def registry_voices() -> list:
-    """The registry's voices that the preview collection covers (Edge and Kokoro), in registry order."""
+    """The registry's voices that the preview collection covers, in registry order."""
     sys.path.insert(0, str(SCRIPTS))
     from act.features.tts import voices as voice_registry
 
@@ -166,8 +199,8 @@ def availability_for(backend: str) -> str:
 def rights_for(entry) -> dict:
     """The publication record a registry voice starts with.
 
-    ``confirmed`` only where a license a reader can check is recorded; ``owner_authorized`` only for a voice the owner's
-    2026-10-20 decision names; anything else starts ``unresolved`` (blocked) until someone decides.
+    ``confirmed`` only where a license a reader can check is recorded; ``owner_authorized`` only for a voice one of the
+    owner's decisions names; anything else starts ``unresolved`` (blocked) until someone decides.
     """
     reviewed = {"confirmed_on": "2026-10-19", "confirmed_by": "license review (Claude Code); the owner may withdraw it"}
     if entry.backend == "kokoro":
@@ -175,6 +208,9 @@ def rights_for(entry) -> dict:
     if entry.voice_id in OWNER_AUTHORIZED_VOICES:  # Edge only (and Chatterbox Turbo until v0.9.0 P01-D)
         return {"status": RIGHTS_OWNER, "basis": EDGE_BASIS, "evidence": [], "authorized_on": OWNER_DECISION_DATE,
                 "authorized_by": "owner (md-instructions/Decisions.md, 2026-10-20)"}
+    if entry.backend == "omnivoice" and entry.voice_id in OMNIVOICE_AUTHORIZED_VOICES:
+        return {"status": RIGHTS_OWNER, "basis": OMNIVOICE_BASIS, "evidence": [], "authorized_on": OMNIVOICE_DECISION_DATE,
+                "authorized_by": f"owner (md-instructions/Decisions.md, {OMNIVOICE_DECISION_DATE})"}
     return {"status": RIGHTS_UNRESOLVED, "basis": "No publication decision is recorded for this voice, so no preview is "
             "generated or published until the owner decides.", "evidence": []}
 
@@ -194,7 +230,8 @@ def new_entry(entry) -> dict:
 
 def load_manifest() -> dict:
     if not MANIFEST.is_file():
-        return {"schema": SCHEMA, "owner_decision": OWNER_DECISION, "sample_text": SAMPLE_TEXT, "voices": []}
+        return {"schema": SCHEMA, "owner_decision": OWNER_DECISION, "omnivoice_decision": OMNIVOICE_DECISION,
+                "sample_text": SAMPLE_TEXT, "voices": []}
     return json.loads(MANIFEST.read_text(encoding="utf-8"))
 
 
@@ -243,6 +280,7 @@ def sync(data: dict) -> dict:
             record["preview"]["pending_reason"] = pending_reason_for(entry)
         voices.append(record)
     data["voices"], data["sample_text"], data["schema"], data["owner_decision"] = voices, SAMPLE_TEXT, SCHEMA, OWNER_DECISION
+    data["omnivoice_decision"] = OMNIVOICE_DECISION
     return data
 
 
@@ -354,11 +392,31 @@ def audio_problems(path: Path) -> list[str]:
 # --------------------------------------------------------------------------- #
 # Validation of the whole folder
 # --------------------------------------------------------------------------- #
+def omnivoice_reference_sha256(voice_id: str) -> str | None:
+    """The approved recording the application binds this OmniVoice voice to, or ``None`` for an id it does not have."""
+    sys.path.insert(0, str(SCRIPTS))
+    from act.features.tts.engines.omnivoice import runtime as ov
+
+    return {voice.voice_id: voice.reference_sha256 for voice in ov.OMNIVOICE_VOICES}.get(voice_id)
+
+
+def provenance_problems(record: dict) -> list[str]:
+    """What the record of a generated OmniVoice preview does not say about its making, or says of another voice."""
+    vid, preview = record["voice_id"], record["preview"]
+    missing = [field for field in OMNIVOICE_PROVENANCE_FIELDS if not preview.get(field)]
+    problems = [f"{vid}: a generated OmniVoice preview must record {', '.join(missing)}"] if missing else []
+    if preview.get("reference_sha256") and preview["reference_sha256"] != omnivoice_reference_sha256(vid):
+        problems.append(f"{vid}: made from another voice's reference recording, not from the one registered for it")
+    return problems
+
+
 def manifest_problems(data: dict) -> list[str]:
     """Every way the manifest contradicts itself or the owner's rights rule, judged from the manifest alone."""
     problems: list[str] = []
     if data.get("owner_decision") != OWNER_DECISION:  # the README states it, so a damaged one must stop the README
         problems.append("the manifest does not carry the owner's publication decision as the tool states it (run sync)")
+    if data.get("omnivoice_decision") != OMNIVOICE_DECISION:
+        problems.append("the manifest does not carry the owner's OmniVoice decision as the tool states it (run sync)")
     ids = [v["voice_id"] for v in data.get("voices", [])]
     if len(set(ids)) != len(ids):
         problems.append("a voice id appears twice")
@@ -373,10 +431,12 @@ def manifest_problems(data: dict) -> list[str]:
         if rights["status"] == RIGHTS_CONFIRMED and not rights.get("evidence"):
             problems.append(f"{vid}: rights are marked confirmed with no evidence")
         if rights["status"] == RIGHTS_OWNER:
-            if vid not in OWNER_AUTHORIZED_VOICES:
+            if vid not in OWNER_DECISION_DATES:
                 problems.append(f"{vid}: marked owner-authorized but the owner's decision does not name this voice")
-            if rights.get("authorized_on") != OWNER_DECISION_DATE or not rights.get("authorized_by"):
+            if rights.get("authorized_on") != OWNER_DECISION_DATES.get(vid) or not rights.get("authorized_by"):
                 problems.append(f"{vid}: an owner authorization must record its date and who gave it")
+        if rights["status"] == RIGHTS_CONFIRMED and record["backend"] == "omnivoice":
+            problems.append(f"{vid}: an OmniVoice preview is authorized only by the owner's decision, not by a licence review")
         if rights["status"] == RIGHTS_UNRESOLVED and preview["status"] != PREVIEW_BLOCKED:
             problems.append(f"{vid}: rights are unresolved but the preview is {preview['status']!r}, not blocked")
         if rights["status"] in AUTHORIZED and preview["status"] == PREVIEW_BLOCKED:
@@ -393,6 +453,8 @@ def manifest_problems(data: dict) -> list[str]:
                 problems.append(f"{vid}: a preview exists for a voice whose publication is not authorized")
             if not preview.get("file") or not preview.get("sha256"):
                 problems.append(f"{vid}: a generated preview must name its file and SHA-256")
+            if record["backend"] == "omnivoice":
+                problems.extend(provenance_problems(record))
         clone_fields = [field for field in CLONE_ONLY_FIELDS if field in preview]
         if clone_fields:
             problems.append(f"{vid}: records {', '.join(clone_fields)}, which only a Qwen3-TTS clone preview had (that engine "
@@ -412,6 +474,9 @@ def check(data: dict | None = None, preview_dir: Path = PREVIEW_DIR) -> list[str
     stale = [e.voice_id for e in registry if e.voice_id in labels and labels[e.voice_id] != e.display_label]
     if stale:
         problems.append(f"the manifest's labels differ from the registry's for {', '.join(stale)} (run sync-labels)")
+    engines = {e.voice_id: e.backend for e in registry}
+    problems.extend(f"{v['voice_id']}: recorded as {v.get('backend')!r}, but the registry has it as {engines[v['voice_id']]!r}"
+                    for v in data.get("voices", []) if engines.get(v["voice_id"], v.get("backend")) != v.get("backend"))
     if data.get("sample_text") != SAMPLE_TEXT:
         problems.append("the manifest's sample text differs from the tool's")
     if data.get("schema") != SCHEMA:
@@ -429,6 +494,8 @@ def check(data: dict | None = None, preview_dir: Path = PREVIEW_DIR) -> list[str
                 continue
             if sha256_file(path) != preview.get("sha256"):
                 problems.append(f"{vid}: the preview file does not match its recorded SHA-256")
+            if preview.get("bytes") and preview["bytes"] != path.stat().st_size:
+                problems.append(f"{vid}: the preview file's size differs from the recorded one")
             problems.extend(f"{vid}: {p}" for p in audio_problems(path))
     stray = sorted(p.name for p in preview_dir.glob("*") if p.suffix.lower() in (".wav", ".mp3", ".flac", ".ogg")
                    and p.name not in wanted_files)
@@ -454,13 +521,21 @@ def counts(data: dict) -> dict:
     return {"total": len(voices), "generated": generated, "pending": pending, "blocked": len(voices) - generated - pending}
 
 
+def tokenizer_attribution() -> str:
+    """The attribution the audio tokenizer's licence asks for in documentation, in the application's own words for it."""
+    sys.path.insert(0, str(SCRIPTS))
+    from act.features.tts.engines.omnivoice import runtime as ov
+
+    return ov.TOKENIZER_ATTRIBUTION
+
+
 def render_readme(data: dict) -> str:
     problems = manifest_problems(data)
     if problems:  # never publish, or claim completeness for, a manifest that contradicts the rights rule
         raise PreviewError("the manifest is inconsistent, so no README is written: " + "; ".join(problems[:3]))
     c = counts(data)
     complete = c["generated"] == c["total"]
-    decision = data["owner_decision"]
+    decision, omnivoice = data["owner_decision"], data["omnivoice_decision"]
     lines = [
         "# Voice previews", "",
         "Short (about 10 second) samples of the voices in the Audiobook Creation Tool, all reading the same sentence so "
@@ -477,13 +552,10 @@ def render_readme(data: dict) -> str:
         "| Voice | Engine | Preview (raw WAV) | Availability |", "|---|---|---|---|"]
     for v in data["voices"]:
         preview = v["preview"]
-        link = f"[{preview['file']}]({RAW_BASE}{preview['file']})" if is_available(v) else \
+        link = f"[{preview['file']}]({preview['file']}{RAW_QUERY})" if is_available(v) else \
             ("pending generation" if preview["status"] == PREVIEW_PENDING else "withdrawn")
         # Availability is platform only (the owner's presentation).
         lines.append(f"| {v['label']} | {v['backend']} | {link} | {availability_for(v['backend'])} |")
-    # Display-only: after the manifest rows, never counted above, never given a link or a rights status.
-    lines += [f"| {label} | {label.split(' - ')[0]} | {PLACEHOLDER_TEXT} | {availability_for(OMNIVOICE_PLACEHOLDER_ENGINE)} |"
-              for label in OMNIVOICE_PLACEHOLDER_ROWS]
     lines += [
         "", "## Publication decision", "",
         f"On {decision['date']} the owner decided: {decision['decision']} This supersedes the earlier restriction: "
@@ -492,10 +564,18 @@ def render_readme(data: dict) -> str:
         f"- **What this is:** {decision['verification']}",
         "- **Kokoro voices** are generated by a local model whose license is Apache-2.0 (the evidence is recorded per voice "
         "in `previews.json`).",
-        *(f"- **Separate gate:** {gate}" for gate in decision["separate_gates"]), "", RETIRED_NOTE, ""]
+        *(f"- **Separate gate:** {gate}" for gate in decision["separate_gates"]), "", RETIRED_NOTE, "",
+        "## Publication decision for the OmniVoice voices", "",
+        f"On {omnivoice['date']} the owner decided: {omnivoice['decision']} This supersedes: {omnivoice['supersedes']}", "",
+        f"- **Scope:** {omnivoice['scope']} Not covered: {', '.join(omnivoice['not_covered'])}.",
+        f"- **What this is:** {omnivoice['verification']}",
+        "- **Licences:** OmniVoice's model weights are CC-BY-NC, **NON-COMMERCIAL** use only; its audio tokenizer has the "
+        "Boson Higgs Audio 2 Community License, which also forbids using its outputs to improve another large language model.",
+        f"- {tokenizer_attribution()}", ""]
     if complete:
         lines += ["## Owner listening review", "",
-                  f"On {OWNER_LISTENING['date']}: {OWNER_LISTENING['result']} {OWNER_LISTENING['not_covered']}", ""]
+                  f"On {OWNER_LISTENING['date']}: {OWNER_LISTENING['result']} {OWNER_LISTENING['not_covered']}", "",
+                  LISTENING_SCOPE_NOTE, ""]
     pending = [v for v in data["voices"] if v["preview"]["status"] == PREVIEW_PENDING and v["rights"]["status"] in AUTHORIZED]
     if pending:
         lines += ["## Pending previews", ""]
@@ -506,8 +586,10 @@ def render_readme(data: dict) -> str:
         "Each preview is produced by the app's own engine for that voice (not a separate path), with leading and trailing "
         f"silence trimmed to {EDGE_SILENCE_MS} ms, saved as 24 kHz mono 16-bit WAV, and checked for length "
         f"({MIN_SECONDS:.0f}-{MAX_SECONDS:.0f} s), clipping and silence. The Edge previews are a snapshot of Microsoft's "
-        "online service on the date recorded in `previews.json`. That file records every voice's publication basis, and "
-        "each preview's SHA-256, duration and date. Regenerate or validate with "
+        "online service on the date recorded in `previews.json`. The OmniVoice previews were made by the installed engine, "
+        "each from its voice's own reference recording. That file records every voice's publication basis, each preview's "
+        "SHA-256, duration and date, and for OmniVoice the engine, model revision and application commit. Regenerate or "
+        "validate with "
         "`python files/dev-tools/voice_previews.py generate | check | status`.", "",
         "These files live in the repository only. They are not part of the release archives, and no preview is rendered "
         "for the voices the maintainer excluded from the app.", ""]
@@ -517,9 +599,15 @@ def render_readme(data: dict) -> str:
 # --------------------------------------------------------------------------- #
 # Generation through the production engines
 # --------------------------------------------------------------------------- #
-def synthesize(entry, text_path: Path, out_wav: Path) -> None:
-    """Run the app's own entry point for this voice, capturing PCM instead of encoding an MP3."""
+def synthesize(entry, text_path: Path, out_wav: Path) -> dict | None:
+    """Run the app's own entry point for this voice, capturing PCM instead of encoding an MP3.
+
+    Returns what the record must say about the making of an OmniVoice preview; ``None`` for the other engines."""
     sys.path.insert(0, str(SCRIPTS))
+    if entry.backend not in PREVIEW_BACKENDS:
+        raise PreviewError(f"{entry.voice_id}: no preview path exists for backend {entry.backend!r}")
+    if entry.backend not in {e.backend for e in registry_voices() if e.voice_id == entry.voice_id}:
+        raise PreviewError(f"{entry.voice_id}: not registered with the engine {entry.backend!r}, so nothing was made")
     if entry.backend == "kokoro":
         from act.features.tts.engines import kokoro as kokoro_synth
 
@@ -534,7 +622,59 @@ def synthesize(entry, text_path: Path, out_wav: Path) -> None:
     elif entry.backend == "edge":
         _synthesize_edge(entry, text_path, out_wav)
     else:
-        raise PreviewError(f"{entry.voice_id}: no preview path exists for backend {entry.backend!r}")
+        return _synthesize_omnivoice(entry, text_path, out_wav)
+    return None
+
+
+def application_commit() -> str:
+    """The last commit that changed the application (``src/act``), which is what an OmniVoice preview was made with.
+
+    Refused while the application has uncommitted changes: the record would name code that did not make the audio."""
+    def git(*args: str) -> str:
+        done = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+        if done.returncode != 0:
+            raise PreviewError(f"git {args[0]} failed, so the application's commit is unknown: {done.stderr.strip()[:200]}")
+        return done.stdout.strip()
+
+    if git("status", "--porcelain", "--untracked-files=all", "--", "src/act"):
+        raise PreviewError("src/act has uncommitted changes, so no commit can be named as what made this preview")
+    commit = git("log", "-1", "--format=%H", "--", "src/act")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise PreviewError("no commit of the application was found")
+    return commit
+
+
+def _synthesize_omnivoice(entry, text_path: Path, out_wav: Path) -> dict:
+    """One OmniVoice conversion as the app makes it, its assembled 16-bit PCM kept instead of being encoded.
+
+    Everything is the entry point's own: whether the voice is available, the engine's locks, the managed environment, the
+    contained worker, the voice's one approved recording and transcript, the seeds and the tail policy. Only two of its
+    arguments are given: no pauses, as for every preview, and an ``encoder`` that copies the WAV the app would encode.
+    """
+    from act.features.tts.engines.omnivoice import runtime as ov
+    from act.features.tts.engines.omnivoice import synth as omnivoice_synth
+
+    commit = application_commit()  # before the engine runs: a preview that could not be recorded is not made
+    said: list[str] = []
+
+    def keep_pcm(wav: Path, encoded: Path, bitrate, *, work_dir: Path, cancel_check=None) -> None:
+        shutil.copyfile(wav, encoded)
+
+    def log(line: str) -> None:
+        said.append(str(line))
+        print(line)
+
+    omnivoice_synth.omnivoice_file_to_mp3(str(text_path), str(out_wav), voice_id=entry.voice_id, end_silence_ms=0,
+                                          chunk_pause_ms=0, log=log, encoder=keep_pcm)
+    device = next((m.group(1) for m in (re.search(r"OmniVoice is running on (?:the )?(.+?) \(model ", s) for s in said) if m),
+                  None)
+    if device is None:
+        raise PreviewError(f"{entry.voice_id}: the engine did not say what it ran on, so the preview is not recorded")
+    pinned = ov.load_manifest()
+    return {"engine": {"omnivoice": pinned["engine"]["omnivoice"], "model": pinned["model"]["repo"],
+                       "model_revision": pinned["model"]["revision"],
+                       "pipeline_revision": omnivoice_synth.PIPELINE_REVISION, "device": device},
+            "reference_sha256": ov.reference_spec(entry.voice_id).wav_sha256, "application_commit": commit}
 
 
 def _synthesize_edge(entry, text_path: Path, out_wav: Path) -> None:
@@ -630,6 +770,9 @@ def generate(voice_ids: list[str] | None = None, log=print) -> dict:
         raise PreviewError("the manifest is inconsistent; fix it before generating: " + "; ".join(problems[:3]))
     failures: list[str] = []
     registry = {e.voice_id: e for e in registry_voices()}
+    unknown = [vid for vid in voice_ids or () if vid not in registry]
+    if unknown:  # a mistyped id must not look like a run that had nothing to do
+        raise PreviewError(f"not a registered voice: {', '.join(unknown)}")
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
     scratch = PREVIEW_DIR / ".scratch"
     recovery = sorted(p.name for pattern in ("*.bak", "*.previous.wav") for p in scratch.glob(pattern))
@@ -654,7 +797,7 @@ def generate(voice_ids: list[str] | None = None, log=print) -> dict:
             candidate = scratch / f"{vid}.candidate.wav"
             try:
                 raw = scratch / f"{vid}.wav"
-                synthesize(registry[vid], text_path, raw)
+                made = synthesize(registry[vid], text_path, raw)
                 audio, rate = sf.read(str(raw), dtype="float32")
                 if audio.ndim != 1:
                     raise PreviewError(f"{vid}: the engine returned a non-mono waveform")
@@ -666,6 +809,8 @@ def generate(voice_ids: list[str] | None = None, log=print) -> dict:
                 meta = {"status": PREVIEW_GENERATED, "file": target.name, "sha256": sha256_file(candidate),
                         "duration_s": round(sf.info(str(candidate)).duration, 2), "sample_rate": rate,
                         "generated_on": datetime.date.today().isoformat()}
+                if made:
+                    meta.update(bytes=candidate.stat().st_size, **made)
             except Exception as exc:  # noqa: BLE001 - one voice failing must not lose the others
                 failures.append(f"{vid}: {exc}")  # nothing was published, so the previous good preview is untouched
                 log(f"FAILED   {vid}: {exc}")

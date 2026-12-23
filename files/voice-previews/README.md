@@ -2,7 +2,7 @@
 
 Short (about 10 second) samples of the voices in the Audiobook Creation Tool, all reading the same sentence so they can be compared.
 
-> **14 of 14 previews are available.** 
+> **20 of 20 previews are available.** 
 
 The sentence: *Welcome. This is a short sample of my voice, reading a calm passage at an even pace, so that you can decide whether it suits the story you want to hear, today or tomorrow.*
 
@@ -10,26 +10,26 @@ Each link below is the raw WAV. GitHub serves raw files as downloads, so a click
 
 | Voice | Engine | Preview (raw WAV) | Availability |
 |---|---|---|---|
-| Edge Male - Steffan (en-US) | edge | [en-US-SteffanNeural.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/en-US-SteffanNeural.wav) | MacOS + Windows |
-| Edge Male - Andrew (en-US) | edge | [en-US-AndrewNeural.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/en-US-AndrewNeural.wav) | MacOS + Windows |
-| Edge Female - Aria (en-US) | edge | [en-US-AriaNeural.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/en-US-AriaNeural.wav) | MacOS + Windows |
-| Edge Female - Ava (en-US) | edge | [en-US-AvaNeural.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/en-US-AvaNeural.wav) | MacOS + Windows |
-| Edge Female - Jenny (en-US) | edge | [en-US-JennyNeural.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/en-US-JennyNeural.wav) | MacOS + Windows |
-| Kokoro Female (Default) - Heart (en-US) | kokoro | [af_heart.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/af_heart.wav) | MacOS + Windows |
-| Kokoro Female - Bella (en-US) | kokoro | [af_bella.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/af_bella.wav) | MacOS + Windows |
-| Kokoro Male - Michael (en-US) | kokoro | [am_michael.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/am_michael.wav) | MacOS + Windows |
-| Kokoro Male - Fenrir (en-US) | kokoro | [am_fenrir.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/am_fenrir.wav) | MacOS + Windows |
-| Kokoro Male - Puck (en-US) | kokoro | [am_puck.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/am_puck.wav) | MacOS + Windows |
-| Kokoro Male - Onyx (en-US) | kokoro | [am_onyx.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/am_onyx.wav) | MacOS + Windows |
-| Kokoro Female - Emma (en-UK) | kokoro | [bf_emma.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/bf_emma.wav) | MacOS + Windows |
-| Kokoro Male - George (en-UK) | kokoro | [bm_george.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/bm_george.wav) | MacOS + Windows |
-| Kokoro Male - Daniel (en-UK) | kokoro | [bm_daniel.wav](https://github.com/elmatthe/audiobook-creation-tool/raw/f7963c31813a344a92a9f67e6c3af3fc2603f64d/files/voice-previews/bm_daniel.wav) | MacOS + Windows |
-| Omnivoice - Female 1 | Omnivoice | To Be Added | MacOS + Windows |
-| Omnivoice - Female 2 | Omnivoice | To Be Added | MacOS + Windows |
-| Omnivoice - Male 1 | Omnivoice | To Be Added | MacOS + Windows |
-| Omnivoice - Male 2 | Omnivoice | To Be Added | MacOS + Windows |
-| Omnivoice - Male 3 | Omnivoice | To Be Added | MacOS + Windows |
-| Omnivoice - Male 4 | Omnivoice | To Be Added | MacOS + Windows |
+| Edge Male - Steffan (en-US) | edge | [en-US-SteffanNeural.wav](en-US-SteffanNeural.wav?raw=true) | MacOS + Windows |
+| Edge Male - Andrew (en-US) | edge | [en-US-AndrewNeural.wav](en-US-AndrewNeural.wav?raw=true) | MacOS + Windows |
+| Edge Female - Aria (en-US) | edge | [en-US-AriaNeural.wav](en-US-AriaNeural.wav?raw=true) | MacOS + Windows |
+| Edge Female - Ava (en-US) | edge | [en-US-AvaNeural.wav](en-US-AvaNeural.wav?raw=true) | MacOS + Windows |
+| Edge Female - Jenny (en-US) | edge | [en-US-JennyNeural.wav](en-US-JennyNeural.wav?raw=true) | MacOS + Windows |
+| Kokoro Female (Default) - Heart (en-US) | kokoro | [af_heart.wav](af_heart.wav?raw=true) | MacOS + Windows |
+| Kokoro Female - Bella (en-US) | kokoro | [af_bella.wav](af_bella.wav?raw=true) | MacOS + Windows |
+| Kokoro Male - Michael (en-US) | kokoro | [am_michael.wav](am_michael.wav?raw=true) | MacOS + Windows |
+| Kokoro Male - Fenrir (en-US) | kokoro | [am_fenrir.wav](am_fenrir.wav?raw=true) | MacOS + Windows |
+| Kokoro Male - Puck (en-US) | kokoro | [am_puck.wav](am_puck.wav?raw=true) | MacOS + Windows |
+| Kokoro Male - Onyx (en-US) | kokoro | [am_onyx.wav](am_onyx.wav?raw=true) | MacOS + Windows |
+| Kokoro Female - Emma (en-UK) | kokoro | [bf_emma.wav](bf_emma.wav?raw=true) | MacOS + Windows |
+| Kokoro Male - George (en-UK) | kokoro | [bm_george.wav](bm_george.wav?raw=true) | MacOS + Windows |
+| Kokoro Male - Daniel (en-UK) | kokoro | [bm_daniel.wav](bm_daniel.wav?raw=true) | MacOS + Windows |
+| OmniVoice - Female 1 | omnivoice | [omnivoice-female-1.wav](omnivoice-female-1.wav?raw=true) | MacOS + Windows |
+| OmniVoice - Female 2 | omnivoice | [omnivoice-female-2.wav](omnivoice-female-2.wav?raw=true) | MacOS + Windows |
+| OmniVoice - Male 1 | omnivoice | [omnivoice-male-1.wav](omnivoice-male-1.wav?raw=true) | MacOS + Windows |
+| OmniVoice - Male 2 | omnivoice | [omnivoice-male-2.wav](omnivoice-male-2.wav?raw=true) | MacOS + Windows |
+| OmniVoice - Male 3 | omnivoice | [omnivoice-male-3.wav](omnivoice-male-3.wav?raw=true) | MacOS + Windows |
+| OmniVoice - Male 4 | omnivoice | [omnivoice-male-4.wav](omnivoice-male-4.wav?raw=true) | MacOS + Windows |
 
 ## Publication decision
 
@@ -43,12 +43,23 @@ On 2026-10-20 the owner decided: Short generated preview audio for all 28 regist
 
 The eight Qwen3-TTS previews (the two preset voices and the six clones) and the six Chatterbox Turbo previews were removed with those engines in v0.9.0; the owner's decision above and their listening review are kept as they were made.
 
+## Publication decision for the OmniVoice voices
+
+On 2026-12-23 the owner decided: One short generated preview of each of the six OmniVoice voices may be made and published in files/voice-previews/. This supersedes: The earlier deferral of the six OmniVoice previews, and nothing else.
+
+- **Scope:** Generated preview audio only. Not covered: the reference recordings, the reference transcripts, any untracked or private asset, approval of the audio quality of these six files, any voice that is not one of these six.
+- **What this is:** An owner publication decision. This project states the licences of the model and of its audio tokenizer but did not independently review what they mean for generated audio, and makes no claim about it.
+- **Licences:** OmniVoice's model weights are CC-BY-NC, **NON-COMMERCIAL** use only; its audio tokenizer has the Boson Higgs Audio 2 Community License, which also forbids using its outputs to improve another large language model.
+- Built with Higgs Materials licensed from Boson AI USA, Inc., Copyright Boson AI USA, Inc., All Rights Reserved and Meta Llama 3 licensed under the Meta Llama 3 Community License, Copyright Meta Platforms, Inc., All Rights Reserved.
+
 ## Owner listening review
 
 On 2026-10-20: The owner listened to all 28 published previews and approved their audio quality. The six Qwen3 clones passed at temperature 0.70 and sub-talker temperature 0.80; no further experiments are planned. It does not approve any reference transcript for production use.
 
+That review covers the previews that existed then. It does not cover the six OmniVoice previews, which were made in v0.9.0; no listening review of those six is recorded.
+
 ## How they are made
 
-Each preview is produced by the app's own engine for that voice (not a separate path), with leading and trailing silence trimmed to 120 ms, saved as 24 kHz mono 16-bit WAV, and checked for length (8-13 s), clipping and silence. The Edge previews are a snapshot of Microsoft's online service on the date recorded in `previews.json`. That file records every voice's publication basis, and each preview's SHA-256, duration and date. Regenerate or validate with `python files/dev-tools/voice_previews.py generate | check | status`.
+Each preview is produced by the app's own engine for that voice (not a separate path), with leading and trailing silence trimmed to 120 ms, saved as 24 kHz mono 16-bit WAV, and checked for length (8-13 s), clipping and silence. The Edge previews are a snapshot of Microsoft's online service on the date recorded in `previews.json`. The OmniVoice previews were made by the installed engine, each from its voice's own reference recording. That file records every voice's publication basis, each preview's SHA-256, duration and date, and for OmniVoice the engine, model revision and application commit. Regenerate or validate with `python files/dev-tools/voice_previews.py generate | check | status`.
 
 These files live in the repository only. They are not part of the release archives, and no preview is rendered for the voices the maintainer excluded from the app.
