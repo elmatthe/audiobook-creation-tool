@@ -212,7 +212,7 @@ Relative links inside the archived copies are as they were written for `md-instr
 
 ## 6. Entries (newest first; a new decision is added here, and the line of §2 or §3 it changes is edited in the same commit)
 
-### 2026-12-23 — v0.9.0 P09 A to D outcome: the candidate is `ec2df9af`; installed copies found four defects the gates had not, all corrected
+### 2026-12-23 — v0.9.0 P09 A to D outcome: the candidate is `ec2df9af`; installed copies found what the gates had not: four defects corrected, four more recorded
 
 **Findings (Claude Code, HOME-PC primary with HOME-MacOS; awaiting review).**
 1. Two candidates were replaced because a real installed Mac copy showed what no gate checks: windows unreadable in a Dark Mac with the app Light (F5), and a licence window
@@ -228,7 +228,7 @@ package files on Windows, about 1.6 GB beside the README's figure, as in v0.8.2)
 
 **Not decided here:** acceptance of P09 A to D and any progress figure; P09-E; F4, F6, F7, F11 and the base repair question's ceiling; what happens to the disposable installed copies.
 
-**Verified.** Plan 16.87, with its records in the ignored `files/dev-work/p09/` of each machine and the gate's `outputs/`.
+**Verified.** Plan 16.87, with its records in the ignored evidence folders it names and the gates' `outputs/`.
 
 ### 2026-12-22 — v0.9.0 P09 A to D assigned: planning accepts P08-E and the P08 milestone with qualifications; the release-candidate identity is 0.9.0
 

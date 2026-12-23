@@ -5755,7 +5755,7 @@ rename. A bounded wait in `release.py` is a suggestion for planning, not made.
 *Found and recorded, not changed* (none stops the product; for planning and the owner): **F4** damage to a Kokoro package other than kokoro, soundfile and scipy is noticed by a failed
 narration, not at launch; the next start repairs it. **F6** the Summary cuts a long reason, which for a damaged voice engine loses the sentence that says what to do; the Detailed page
 and the log keep it, and pressing Start again offers the repair. **F7** (macOS) a crash in the moment between a new environment's folder and its interpreter shows
-the first-time setup again; Begin Setup recovers and downloads nothing. **F11** (Windows) uv copies there, so Kokoro's kept package files take about 1.6 GB that the README's "about 2.3 GB" leaves
+the first-time setup again; Begin Setup recovers and downloads nothing (Cancel there would, as read in the launcher and not run, wrongly say that nothing is installed). **F11** (Windows) uv copies there, so Kokoro's kept package files take about 1.6 GB that the README's "about 2.3 GB" leaves
 out and the review calls temporary; v0.8.2 says the same; setup checks for enough space including them. Also the base repair question's stale ceiling (16.85 C), a notice that says twice that a repair was not made, no
 scrollbar in the licence window, and a first-time setup that opens dark on a Dark Mac and turns Light at the review.
 
@@ -5812,7 +5812,7 @@ earlier candidates were installed there, each with the owner's approval; a third
 | Outside the copy | 0 added, removed, changed | 0 added, removed, changed | |
 | The defect found | F5 **FAIL** (F6, F7 recorded) | F5 PASS; F8 **FAIL** | F8 PASS, eight cases under real mouse input on the archive's own source, **not in an installed copy** |
 
-NOT RUN on any commit there: an OmniVoice repair, Gatekeeper and App Translocation, the app in Dark on a Mac in Light mode, a measured download size.
+NOT RUN on any commit there: an OmniVoice repair, a restart or power loss during a repair (only a killed setup process and a closed terminal were tried), Gatekeeper and App Translocation, the app in Dark on a Mac in Light mode, a measured download size.
 
 **F. Retained qualifications** (historical; valid for their own commits, not rerun). What has changed since them in `src/act` is P08-E's two corrections, the version identity, F5, F8, F9 and F10.
 `edge-low-memory` `…231542_qualification_9feb` (memory governor and Edge requests: untouched). `close-during-work` `2026-12-19_182704_qualification_d8ca`: supplemented by D's six closes on the installed copy.
@@ -5820,7 +5820,7 @@ macOS native dialogs `b695`, KX10 `5035`, visual `a38c` and close-during-work `b
 P08-C narrations and P08-D's comparison stand as recorded; Q20 stays the owner's accepted cost.
 
 **G. Not run, and limits.** SmartScreen and Gatekeeper on a really downloaded ZIP (the candidates were never downloaded and carry no mark); a standard Windows account; another PC, graphics card, Mac or system version; a network that is really off; the legacy
-OmniVoice clone proof and the six previews (Q3, owner). `qualification:env/pyproject.toml` and `qualification:env/uv.lock` have no runnable scenario; D and E are the real installation and repair they ask for (Q8). A fuller Converter limit stays: two empty end-of-audio
+OmniVoice clone proof and the six previews (Q3, owner). `qualification:env/pyproject.toml` and `qualification:env/uv.lock` have no runnable scenario; D on the candidate, and E on the two earlier candidates with identical manifests and locks, are the real installation and repair they ask for (Q8). A fuller Converter limit stays: two empty end-of-audio
 answers in a row would still refuse a complete book.
 
 **H. The owner's judgement.** Asked on 2026-12-23 and **not answered yet**, so nothing here is approved: five Windows voice samples (Kokoro Heart and George, OmniVoice Male 2 and Female 1, Edge Steffan) and pictures of
@@ -5834,7 +5834,7 @@ Kept for the owner's word: the disposable installed copies (HOME-PC one, about 1
 
 **J. Work record.** HOME-PC held the write baton throughout; HOME-MacOS changed no tracked file. Commits: `2c0784cc` (identity, README), `1f3fbb96` (opening record), `59b70ce3` (two tests), `05af7f36` (F5), `ec2df9af` (F8 to F10), and
 the commit that holds this record. Models: `claude-opus-5-6` at effort `xhigh` in both sessions, as they report. Used: the systematic-debugging, test-driven-development and verification-before-completion skills (on HOME-MacOS as guidance loaded earlier, with executing-plans), cross-session messaging, the
-repository's gate and ignored local drivers; no MCP server. Evidence: the ignored `files/dev-work/p09/` on each machine and the gate's `outputs/`.
+repository's gate and ignored local drivers; no MCP server. Evidence: the ignored `files/dev-work/p09/` on HOME-PC, `p09/`, `p9b/` and `p9c/` (one per candidate) on HOME-MacOS, and each gate's `outputs/`.
 
 **Not self-accepted.** Overall accepted progress stays 90% and P09 0% until planning reviews this record.
 
